@@ -7,9 +7,10 @@
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
  *  - charge limit: stops charging at DATA/charge_limit percent (60-100) and
  *    resumes 5% below it, by toggling the AXP717 charger via sysfs.
- *  - run from charger (DATA/charge_bypass = 1): while plugged in, charging
+ *  - run from charger (DATA/charge_bypass = 1, or chosen in the plug-in popup):
+ *    below 50% it first charges to the charge limit (or 80%); otherwise charging
  *    stays off and the AXP717 powers the console straight from USB, so the
- *    battery rests where it is. It still charges back to 25% if below 20%.
+ *    battery rests where it is.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -153,6 +154,59 @@ static void drain_devices(void) {
         while (read(devs[i], &ev, sizeof ev) > 0) {}
 }
 
+/* ---- deep sleep: after DATA/sleep_poweroff minutes asleep (default 60,
+   0 = never) the device wakes on the RTC alarm, lets the game save its resume
+   point and powers off, so a forgotten console doesn't drain flat ---- */
+static int sleep_limit_s(void) {
+    char p[256];
+    snprintf(p, sizeof p, "%s/sleep_poweroff", DATA);
+    int m = read_int(p, 60);
+    return m > 0 && m <= 24 * 60 ? m * 60 : 0;
+}
+
+static void rtc_alarm(int seconds) {
+    glob_t g;
+    if (glob("/sys/class/rtc/rtc*/wakealarm", 0, NULL, &g) != 0) return;
+    for (size_t i = 0; i < g.gl_pathc; i++) {
+        write_str(g.gl_pathv[i], "0");
+        if (seconds > 0) {
+            char v[24];
+            snprintf(v, sizeof v, "+%d", seconds);
+            write_str(g.gl_pathv[i], v);
+        }
+    }
+    globfree(&g);
+}
+
+static void power_off_saving(void) {
+    fprintf(stderr, "hwd: asleep too long, saving and powering off\n");
+    signal_procs("retroarch", SIGCONT);
+    signal_procs("retroarch", SIGTERM);      /* RetroArch writes its resume point on the way out */
+    FILE *f = fopen("/run/ember-port.pid", "r");
+    if (f) {
+        int pid = 0;
+        if (fscanf(f, "%d", &pid) == 1 && pid > 1) { kill(-pid, SIGTERM); kill(pid, SIGTERM); }
+        fclose(f);
+    }
+    for (int i = 0; i < 150; i++) {
+        glob_t g;
+        int alive = 0;
+        if (glob("/proc/[0-9]*/comm", 0, NULL, &g) == 0) {
+            for (size_t k = 0; k < g.gl_pathc && !alive; k++) {
+                FILE *c = fopen(g.gl_pathv[k], "r");
+                char n[32] = "";
+                if (c) { if (fgets(n, sizeof n, c)) n[strcspn(n, "\n")] = 0; fclose(c); }
+                alive = !strcmp(n, "retroarch");
+            }
+            globfree(&g);
+        }
+        if (!alive) break;
+        usleep(100 * 1000);
+    }
+    sync();
+    execl("/sbin/poweroff", "poweroff", (char *)NULL);
+}
+
 static void go_to_sleep(void) {
     char blp[256] = "", bp[300];
     glob_t g;
@@ -169,7 +223,16 @@ static void go_to_sleep(void) {
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
     sync();
 
+    int limit = sleep_limit_s();
+    time_t slept_at = time(NULL);
+    double slept_mono = now();
+    if (limit) rtc_alarm(limit);
     int ok = try_suspend("mem") == 0 || try_suspend("freeze") == 0;
+    if (ok && limit) {
+        rtc_alarm(0);
+        /* woken by the alarm rather than the power key */
+        if (time(NULL) - slept_at >= limit - 5) power_off_saving();
+    }
     if (!ok) {
         /* no kernel sleep: screen stays off until the power key is pressed again */
         fprintf(stderr, "hwd: screen-off mode\n");
@@ -179,7 +242,11 @@ static void go_to_sleep(void) {
             FD_ZERO(&rf);
             int mx = -1;
             for (int i = 0; i < ndevs; i++) { FD_SET(devs[i], &rf); if (devs[i] > mx) mx = devs[i]; }
-            if (mx < 0 || select(mx + 1, &rf, NULL, NULL, NULL) < 0) { if (errno == EINTR) continue; break; }
+            struct timeval tv = {5, 0};
+            int r = mx < 0 ? -1 : select(mx + 1, &rf, NULL, NULL, &tv);
+            if (r < 0) { if (errno == EINTR) continue; break; }
+            if (limit && now() - slept_mono >= limit) { signal_procs("ember", SIGCONT); power_off_saving(); }
+            if (r == 0) continue;
             struct input_event ev;
             int wake = 0;
             for (int i = 0; i < ndevs; i++)
@@ -212,27 +279,44 @@ static void charge_check(void) {
     snprintf(p, sizeof p, "%s/charge_limit", DATA);
     int limit = read_int(p, 100);
     if (limit < 50 || limit > 100) limit = 100;
+    /* charge_bypass: 0 ask (the launcher's popup writes /run/ember-bypass for
+       this time plugged in; no answer = charge), 1 always, 2 never */
     snprintf(p, sizeof p, "%s/charge_bypass", DATA);
-    int bypass = read_int(p, 0) == 1;
+    int mode = read_int(p, 0);
     int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    if (!plugged) unlink("/run/ember-bypass");
+    int bypass = mode == 1 || (mode == 0 && read_int("/run/ember-bypass", 0) == 1);
     const char *bat = "/sys/class/power_supply/battery";
     snprintf(p, sizeof p, "%s/capacity", bat);
     int cap = read_int(p, -1);
     if (cap < 0) return;
 
-    /* stop charging at off_at, start again at on_at */
-    int off_at = limit < 100 ? limit : 101, on_at = limit - 5;
-    if (bypass && plugged) { off_at = 25; on_at = 19; }
+    /* Running from the charger: the battery rests, but once it is below 50%
+       it is topped up to the charge limit (80% when there is none) first.
+       Otherwise: stop charging at the limit, start again 5% below it. */
+    static int topping_up;
+    int want_charge;
+    if (bypass && plugged) {
+        int target = limit < 100 ? limit : 80;
+        if (cap < 50) topping_up = 1;
+        if (cap >= target) topping_up = 0;
+        want_charge = topping_up;
+    } else {
+        topping_up = 0;
+        if (limit >= 100) want_charge = 1;
+        else if (!disabled_by_us) want_charge = cap < limit;
+        else want_charge = cap <= limit - 5;
+    }
 
     snprintf(p, sizeof p, "%s/status", bat);
-    if (!disabled_by_us && cap >= off_at) {
+    if (!disabled_by_us && !want_charge) {
         write_str(p, "Not charging");
         disabled_by_us = 1;
         fprintf(stderr, "hwd: charging paused at %d%% (%s)\n", cap, bypass && plugged ? "running from charger" : "charge limit");
-    } else if (disabled_by_us && (off_at > 100 || cap <= on_at)) {
+    } else if (disabled_by_us && want_charge) {
         write_str(p, "Charging");
         disabled_by_us = 0;
-        fprintf(stderr, "hwd: charging resumed at %d%%\n", cap);
+        fprintf(stderr, "hwd: charging resumed at %d%%%s\n", cap, topping_up ? " (topping up before running from the charger)" : "");
     }
 }
 
@@ -240,7 +324,7 @@ static void charge_check(void) {
    every 5 minutes and whenever the charger or charging changes; about the last
    5 weeks are kept. Shown in Settings > Battery history and the companion app. ---- */
 static void history_log(void) {
-    static int last_plugged = -1, last_charging = -1, last_cap = -1;
+    static int last_plugged = -1, last_charging = -1;
     static time_t last_at;
     time_t t = time(NULL);
     if (t < 1700000000) return;                     /* clock not set yet */
@@ -252,7 +336,7 @@ static void history_log(void) {
     if (f) { if (!fgets(st, sizeof st, f)) st[0] = 0; fclose(f); }
     int charging = !strncmp(st, "Charging", 8) || !strncmp(st, "Full", 4);
     if (t - last_at < 300 && plugged == last_plugged && charging == last_charging) return;
-    last_at = t; last_plugged = plugged; last_charging = charging; last_cap = cap;
+    last_at = t; last_plugged = plugged; last_charging = charging;
     snprintf(p, sizeof p, "%s/battery-history.csv", DATA);
     struct stat sb;
     if (stat(p, &sb) == 0 && sb.st_size > 300 * 1024) {
@@ -276,6 +360,59 @@ static void history_log(void) {
     }
 }
 
+/* ---- performance mode: /run/ember-perf (one game's choice, set by the
+   launcher) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
+   3 auto (maximum while plugged in, balanced on battery; the default) ---- */
+static void perf_check(void) {
+    static int applied = -1;
+    char p[256];
+    int m = read_int("/run/ember-perf", -1);
+    if (m < 0 || m > 2) {
+        snprintf(p, sizeof p, "%s/perf_mode", DATA);
+        m = read_int(p, 3);
+        /* 3 = auto (default): Maximum while plugged in, Balanced on battery */
+        if (m == 3) m = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1 ? 2 : 0;
+    }
+    if (m < 0 || m > 2) m = 0;
+    if (m == applied) return;
+    applied = m;
+    const char *pol = "/sys/devices/system/cpu/cpufreq/policy0";
+    snprintf(p, sizeof p, "%s/scaling_governor", pol);
+    write_str(p, m == 2 ? "performance" : "schedutil");
+    snprintf(p, sizeof p, "%s/scaling_max_freq", pol);
+    write_str(p, m == 1 ? "1008000" : m == 2 ? "1512000" : "1416000");
+    snprintf(p, sizeof p, "%s/boost", pol);
+    write_str(p, m == 2 ? "1" : "0");
+    snprintf(p, sizeof p, "%s/scaling_max_freq", pol);   /* again: boost must be on for 1.5 GHz */
+    write_str(p, m == 1 ? "1008000" : m == 2 ? "1512000" : "1416000");
+    fprintf(stderr, "hwd: performance mode %d\n", m);
+}
+
+/* ---- TV out: when an HDMI cable is connected (and DATA/tv_out isn't 0)
+   the built-in screen is switched off so programs draw on the TV; the launcher
+   restarts its picture when /run/ember-hdmi changes ---- */
+static void hdmi_check(void) {
+    static int was = -1;
+    char hp[128] = "", dp[128] = "", st[32] = "", p[256];
+    glob_t g;
+    if (glob("/sys/class/drm/card*-HDMI-A-*/status", 0, NULL, &g) == 0 && g.gl_pathc) snprintf(hp, sizeof hp, "%s", g.gl_pathv[0]);
+    globfree(&g);
+    if (glob("/sys/class/drm/card*-DSI-*/status", 0, NULL, &g) == 0 && g.gl_pathc) snprintf(dp, sizeof dp, "%s", g.gl_pathv[0]);
+    globfree(&g);
+    if (!hp[0] || !dp[0]) return;
+    FILE *f = fopen(hp, "r");
+    if (f) { if (!fgets(st, sizeof st, f)) st[0] = 0; fclose(f); }
+    snprintf(p, sizeof p, "%s/tv_out", DATA);
+    int on = !strncmp(st, "connected", 9) && read_int(p, 1) != 0;
+    if (on == was) return;
+    was = on;
+    write_str(dp, on ? "off" : "detect");
+    if (glob("/sys/class/backlight/*/bl_power", 0, NULL, &g) == 0 && g.gl_pathc) write_str(g.gl_pathv[0], on ? "4" : "0");
+    globfree(&g);
+    if ((f = fopen("/run/ember-hdmi", "w"))) { fprintf(f, "%d\n", on); fclose(f); }
+    fprintf(stderr, "hwd: TV %s\n", on ? "connected: picture on the TV" : "off: picture on the built-in screen");
+}
+
 static void on_usr1(int s) { (void)s; want_sleep = 1; }
 
 int main(int argc, char **argv) {
@@ -293,7 +430,7 @@ int main(int argc, char **argv) {
         reap();
         if (want_sleep) { want_sleep = 0; go_to_sleep(); }
         double t = now();
-        if (t >= next_charge) { charge_check(); history_log(); next_charge = t + 5; }
+        if (t >= next_charge) { charge_check(); history_log(); perf_check(); hdmi_check(); next_charge = t + 3; }
         if (t >= next_rescan && ndevs == 0) { open_devices(); next_rescan = t + 10; }
 
         fd_set rf;

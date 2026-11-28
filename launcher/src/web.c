@@ -59,8 +59,8 @@ static const char *webroot = "/usr/share/ember/web";
 #define UPDATE_DONE "/tmp/ember-update.received"
 
 /* folders that are not systems: only on the main card */
-static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes"};
-#define NSPECIAL 5
+static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music"};
+#define NSPECIAL 6
 
 /* ---------- HTTP helpers ---------- */
 static void sendall(int fd, const void *buf, size_t n) {
@@ -341,7 +341,7 @@ static void api_info(int fd) {
     }
     fprintf(f, "],\"folders\":[{\"id\":\"bios\",\"name\":\"BIOS files\"},{\"id\":\"saves\",\"name\":\"Game saves\"},"
                "{\"id\":\"states\",\"name\":\"Save states\"},{\"id\":\"screenshots\",\"name\":\"Screenshots\"},"
-               "{\"id\":\"themes\",\"name\":\"Themes\"}]}");
+               "{\"id\":\"themes\",\"name\":\"Themes\"},{\"id\":\"music\",\"name\":\"Music\"}]}");
     fclose(f);
     reply(fd, 200, "application/json", buf, len);
     free(buf);

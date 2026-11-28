@@ -15,6 +15,12 @@
  *   3 4-way   - never a diagonal: the first direction pressed wins until it
  *               is let go
  *
+ * DS touch (/run/ember-touch exists, set by the launcher for DS games): while
+ * L2 is held the d-pad moves the stylus cursor and A taps. Those presses go out
+ * as extra buttons (BTN_TRIGGER_HAPPY1-5) that RetroArch has bound to the DS
+ * core's emulated pointer stick and "Tap Stylus"; L2 itself (lid close) is kept
+ * back while touch mode is on.
+ *
  * usage: ember-padd [DATA] [device name]
  */
 #define _GNU_SOURCE
@@ -44,6 +50,9 @@ static double pend[NDIR];          /* when a delayed press started, 0 = none */
 static int active = -1;            /* 4-way: the direction being reported */
 static int mode;
 static int sel_down, start_down;
+static int touch_mode, l2_down;         /* DS stylus: L2 held with /run/ember-touch present */
+static double next_touch_check;
+static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
 static double combo_since;        /* SELECT + START both held since, 0 = not */
 
 static double now(void) {
@@ -204,6 +213,7 @@ static int make_uinput(int src) {
     memset(keys, 0, sizeof keys);
     ioctl(src, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     ioctl(fd, UI_SET_EVBIT, EV_KEY);
+    for (int i = 0; i < 5; i++) ioctl(fd, UI_SET_KEYBIT, TOUCH_KEY[i]);   /* DS stylus (after every real button) */
     for (int k = 0; k <= KEY_MAX; k++)
         if (keys[k / (8 * sizeof(unsigned long))] & (1UL << (k % (8 * sizeof(unsigned long)))))
             ioctl(fd, UI_SET_KEYBIT, k);
@@ -245,6 +255,22 @@ int main(int argc, char **argv) {
             ssize_t n;
             while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) {
                 int d = ev.type == EV_KEY ? dir_of(ev.code) : -1;
+                if (ev.type == EV_KEY && ev.code == BTN_TL2 && ev.value != 2) {
+                    l2_down = ev.value != 0;
+                    if (touch_mode) {
+                        if (!l2_down) for (int i = 0; i < 5; i++) emit(EV_KEY, TOUCH_KEY[i], 0);
+                        sent = 1;
+                        continue;                   /* L2 = "touch", not the DS lid */
+                    }
+                }
+                if (touch_mode && l2_down && ev.type == EV_KEY && ev.value != 2 && (d >= 0 || ev.code == BTN_EAST)) {
+                    /* d-pad up/down/left/right -> HAPPY1-4, A -> HAPPY5 (tap) */
+                    int k = d == UP ? 0 : d == DOWN ? 1 : d == LEFT ? 2 : d == RIGHT ? 3 : 4;
+                    emit(EV_KEY, TOUCH_KEY[k], ev.value != 0);
+                    if (d >= 0) phys[d] = ev.value != 0;
+                    sent = 1;
+                    continue;
+                }
                 if (d >= 0) {
                     if (ev.value != 2) { dpad(d, ev.value != 0); sent = 1; }
                 } else if (ev.type == EV_SYN) {
@@ -261,6 +287,10 @@ int main(int argc, char **argv) {
         }
         if (sent) emit(EV_SYN, SYN_REPORT, 0);
         port_combo();
+        if (now() >= next_touch_check) {
+            touch_mode = access("/run/ember-touch", F_OK) == 0;
+            next_touch_check = now() + 0.5;
+        }
         if (now() >= next_mode) {
             int m = read_mode();
             if (m != mode) { mode = m; reset_filter(); fprintf(stderr, "padd: mode %d\n", mode); }

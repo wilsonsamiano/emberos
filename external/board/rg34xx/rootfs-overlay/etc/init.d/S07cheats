@@ -1,0 +1,8 @@
+#!/bin/sh
+# RetroArch's cheat database lives in one compressed image (saves space).
+case "$1" in
+start)
+	I=/usr/share/retroarch/cheats.sqfs D=/usr/share/retroarch/cheats
+	[ -f "$I" ] && ! grep -q " $D " /proc/mounts && mount -t squashfs -o loop,ro "$I" "$D" ;;
+stop) umount /usr/share/retroarch/cheats 2>/dev/null ;;
+esac

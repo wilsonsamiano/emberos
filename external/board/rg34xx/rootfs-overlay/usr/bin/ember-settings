@@ -41,8 +41,14 @@ get)
 		n=0; for t in $THEMES; do [ $n = 0 ] || printf ','; printf '{"name":"%s"}' "$t"; n=1; done
 	fi
 	gm=$(rd $DATA/ember/game_menu); case "$gm" in [0-9]|1[01]) ;; *) gm=0 ;; esac
+	pf=$(rd $DATA/perf_mode); case "$pf" in [0-3]) ;; *) pf=3 ;; esac
+	so=$(rd $DATA/sleep_poweroff); case "$so" in 0|15|30|60|120|240) ;; *) so=60 ;; esac
+	fl=$(rd $DATA/ember/filter); case "$fl" in [0-5]) ;; *) fl=0 ;; esac
+	lg=$(rd $DATA/ember/language); case "$lg" in es|pt|fr|de) ;; *) lg=en ;; esac
+	ss=$([ "$(rd $DATA/save_sync)" = 1 ] && echo true || echo false)
 	printf '],"game_menu":%s' "$gm"
-	byp=$([ "$(rd $DATA/charge_bypass)" = 1 ] && echo true || echo false)
+	printf ',"perf_mode":%s,"sleep_poweroff":%s,"filter":%s,"language":"%s","save_sync":%s' "$pf" "$so" "$fl" "$lg" "$ss"
+	byp=$(rd $DATA/charge_bypass); case "$byp" in 1|2) ;; *) byp=0 ;; esac
 	printf ',"timezone":%s,"charge_limit":%s,"charge_bypass":%s,"volume":%s,"brightness":%s,' "$(js "$tz")" "$lim" "$byp" "$vol" "$br"
 	dpad=$(rd $DATA/dpad_filter); case "$dpad" in [0-3]) ;; *) dpad=0 ;; esac
 	printf '"dpad_filter":%s,"netplay_name":%s,' "$dpad" "$(js "$(rd $DATA/ember/netplay_name)")"
@@ -66,12 +72,17 @@ set)
 		*)	cut -f1 /tmp/ember-themes.tsv 2>/dev/null | grep -qxF -- "$v" || exit 2
 			printf '%s\n' "$v" > $DATA/ember/theme_name ;;
 		esac ;;
+	perf_mode) case "$v" in [0-3]) echo "$v" > $DATA/perf_mode ;; *) exit 2 ;; esac ;;
+	sleep_poweroff) case "$v" in 0|15|30|60|120|240) echo "$v" > $DATA/sleep_poweroff ;; *) exit 2 ;; esac ;;
+	filter) case "$v" in [0-5]) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/filter ;; *) exit 2 ;; esac ;;
+	language) case "$v" in en|es|pt|fr|de) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/language ;; *) exit 2 ;; esac ;;
+	save_sync) case "$v" in 1) ember-sync on >/dev/null 2>&1 ;; 0) ember-sync off ;; *) exit 2 ;; esac ;;
 	game_menu) case "$v" in [0-9]|1[01]) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/game_menu ;; *) exit 2 ;; esac ;;
 	timezone)
 		[ -f "/usr/share/zoneinfo/$v" ] && ! echo "$v" | grep -q '\.\.' || exit 2
 		mkdir -p $DATA/ember; echo "$v" > $DATA/ember/timezone ;;
 	charge_limit) case "$v" in 60|70|80|90|100) echo "$v" > $DATA/charge_limit ;; *) exit 2 ;; esac ;;
-	charge_bypass) case "$v" in 0|1) echo "$v" > $DATA/charge_bypass ;; *) exit 2 ;; esac ;;
+	charge_bypass) case "$v" in 0|1|2) echo "$v" > $DATA/charge_bypass ;; *) exit 2 ;; esac ;;
 	volume) case "$v" in ''|*[!0-9]*) exit 2 ;; esac; ember-volume set "$v" ;;
 	brightness)
 		case "$v" in ''|*[!0-9]*) exit 2 ;; esac

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Save sync (Settings > Save sync), if it was left on.
+case "$1" in
+start) [ "$(ember-sync enabled)" = 1 ] && ember-sync on >/dev/null 2>&1 ;;
+stop)  killall syncthing 2>/dev/null ;;
+esac

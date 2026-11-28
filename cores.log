@@ -1,0 +1,18 @@
+make -C /home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot O=/home/wilsonsamiano/Work/rg34xx-os/output BR2_EXTERNAL=/home/wilsonsamiano/Work/rg34xx-os/external emberos_rg34xx_defconfig
+make[1]: Entering directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+  GEN     /home/wilsonsamiano/Work/rg34xx-os/output/Makefile
+#
+# configuration written to /home/wilsonsamiano/Work/rg34xx-os/output/.config
+#
+make[1]: Leaving directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+make -C /home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot O=/home/wilsonsamiano/Work/rg34xx-os/output BR2_EXTERNAL=/home/wilsonsamiano/Work/rg34xx-os/external Makefile
+make[1]: Entering directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+make[1]: Nothing to be done for 'Makefile'.
+make[1]: Leaving directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+make -C /home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot O=/home/wilsonsamiano/Work/rg34xx-os/output BR2_EXTERNAL=/home/wilsonsamiano/Work/rg34xx-os/external emberos_rg34xx_defconfig
+make[1]: Entering directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+  GEN     /home/wilsonsamiano/Work/rg34xx-os/output/Makefile
+#
+# configuration written to /home/wilsonsamiano/Work/rg34xx-os/output/.config
+#
+make[1]: Leaving directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'

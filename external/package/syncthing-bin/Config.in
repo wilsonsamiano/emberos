@@ -1,0 +1,6 @@
+config BR2_PACKAGE_SYNCTHING_BIN
+	bool "syncthing-bin"
+	depends on BR2_aarch64
+	help
+	  Syncthing (official static arm64 build), keeps saves in step
+	  with your computer or phone.

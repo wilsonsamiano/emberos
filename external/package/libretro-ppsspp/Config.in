@@ -1,0 +1,6 @@
+config BR2_PACKAGE_LIBRETRO_PPSSPP
+	bool "libretro-ppsspp"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_PACKAGE_MESA3D
+	help
+	  PPSSPP: Sony PSP (libretro core).

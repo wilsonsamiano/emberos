@@ -1,0 +1,44 @@
+#!/bin/sh
+# ember-sync enabled | on | off | status
+# Save sync with Syncthing: the ROMS card's saves folder is shared as
+# "EmberOS saves". Pair it from Syncthing's web page on port 8384 (user
+# emberos, password from "status"); Syncthing runs only while this is on.
+F=/roms/.ember/save_sync
+HOME_DIR=/roms/.ember/syncthing
+ST="syncthing --home=$HOME_DIR"
+PASS_FILE=$HOME_DIR/gui-password
+
+running() { pidof syncthing >/dev/null 2>&1; }
+
+start() {
+	mkdir -p "$HOME_DIR"
+	if [ ! -f "$HOME_DIR/config.xml" ]; then
+		pw=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-12)
+		$ST generate --gui-user=emberos --gui-password="$pw" --no-port-probing >/dev/null 2>&1 || return 1
+		echo "$pw" > "$PASS_FILE"
+	fi
+	running || setsid $ST serve --no-browser --no-restart --no-upgrade --gui-address=0.0.0.0:8384 \
+		>> /tmp/ember-sync.log 2>&1 &
+	# share the saves folder once the instance answers
+	(for i in $(seq 1 30); do
+		sleep 2
+		$ST cli config folders list 2>/dev/null >/dev/null || continue
+		if ! $ST cli config folders list 2>/dev/null | grep -qx emberos-saves; then
+			$ST cli config folders add --id emberos-saves --label "EmberOS saves" --path /roms/saves &&
+			$ST cli config folders emberos-saves ignore-perms set true
+		fi
+		break
+	done) >> /tmp/ember-sync.log 2>&1 &
+}
+
+case "$1" in
+enabled) [ "$(cat $F 2>/dev/null)" = 1 ] && echo 1 || echo 0 ;;
+on) echo 1 > $F; start ;;
+off) echo 0 > $F; killall syncthing 2>/dev/null ;;
+status)
+	if running; then
+		id=$($ST device-id 2>/dev/null)
+		echo "running ${id:-?} $(cat $PASS_FILE 2>/dev/null)"
+	else echo "stopped"; fi ;;
+*) echo "usage: ember-sync enabled|on|off|status" >&2; exit 2 ;;
+esac

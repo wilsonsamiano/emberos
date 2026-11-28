@@ -1,0 +1,363 @@
+make: Entering directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'
+[7m>>> libretro-desmume2015 422b688009ccb9f2917c086a8fe79c8cecb030ae Downloading[27m
+wget -nd -t 3 --connect-timeout=10 -O '/home/wilsonsamiano/Work/rg34xx-os/output/build/.libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz.sY9Uoe/output' 'https://github.com/libretro/desmume2015/archive/422b688009ccb9f2917c086a8fe79c8cecb030ae/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz' 
+--2026-11-28 11:12:40--  https://github.com/libretro/desmume2015/archive/422b688009ccb9f2917c086a8fe79c8cecb030ae/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz
+Loaded CA certificate '/etc/ssl/certs/ca-certificates.crt'
+Resolving github.com (github.com)... 140.82.112.3
+Connecting to github.com (github.com)|140.82.112.3|:443... connected.
+HTTP request sent, awaiting response... 302 Found
+Location: https://codeload.github.com/libretro/desmume2015/tar.gz/422b688009ccb9f2917c086a8fe79c8cecb030ae [following]
+--2026-11-28 11:12:41--  https://codeload.github.com/libretro/desmume2015/tar.gz/422b688009ccb9f2917c086a8fe79c8cecb030ae
+Resolving codeload.github.com (codeload.github.com)... 140.82.112.9
+Connecting to codeload.github.com (codeload.github.com)|140.82.112.9|:443... connected.
+HTTP request sent, awaiting response... 200 OK
+Length: unspecified [application/x-gzip]
+Saving to: ‘/home/wilsonsamiano/Work/rg34xx-os/output/build/.libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz.sY9Uoe/output’
+
+     0K .......... .......... .......... .......... ..........  268K
+    50K .......... .......... .......... .......... ..........  547K
+   100K .......... .......... .......... .......... .......... 1014K
+   150K .......... .......... .......... .......... ..........  517K
+   200K .......... .......... .......... .......... .......... 93.7M
+   250K .......... .......... .......... .......... ..........  871K
+   300K .......... .......... .......... .......... .......... 1.19M
+   350K .......... .......... .......... .......... .......... 4.12M
+   400K .......... .......... .......... .......... .......... 1.39M
+   450K .......... .......... .......... .......... ..........  339K
+   500K .......... .......... .......... .......... .......... 97.5M
+   550K .......... .......... .......... .......... ..........  117M
+   600K .......... .......... .......... .......... ..........  115M
+   650K .......... .......... .......... .......... ..........  121M
+   700K .......... .......... .......... .......... ..........  114M
+   750K .......... .......... .......... .......... ..........  121M
+   800K .......... .......... .......... .......... ..........  111M
+   850K .......... .......... .......... .......... .......... 1016K
+   900K .......... .......... .......... .......... .......... 93.2M
+   950K .......... .......... .......... .......... .......... 27.1M
+  1000K .......... .......... .......... .......... ..........  262K
+  1050K .......... .......... .......... .......... .......... 98.0M
+  1100K .......... .......... .......... .......... ..........  116M
+  1150K .......... .......... .......... .......... ..........  122M
+  1200K .......... .......... .......... .......... ..........  115M
+  1250K .......... .......... .......... .......... .......     116M=1.0s
+
+2026-11-28 11:12:42 (1.31 MB/s) - ‘/home/wilsonsamiano/Work/rg34xx-os/output/build/.libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz.sY9Uoe/output’ saved [1328825]
+
+WARNING: no hash file for libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz
+[7m>>> libretro-desmume2015 422b688009ccb9f2917c086a8fe79c8cecb030ae Extracting[27m
+gzip -d -c /home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot/dl/libretro-desmume2015/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae.tar.gz | tar --strip-components=1 -C /home/wilsonsamiano/Work/rg34xx-os/output/build/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae   -xf -
+[7m>>> libretro-desmume2015 422b688009ccb9f2917c086a8fe79c8cecb030ae Patching[27m
+[7m>>> libretro-desmume2015 422b688009ccb9f2917c086a8fe79c8cecb030ae Configuring[27m
+[7m>>> libretro-desmume2015 422b688009ccb9f2917c086a8fe79c8cecb030ae Building[27m
+GIT_DIR=. PATH="/home/wilsonsamiano/Work/rg34xx-os/output/host/bin:/home/wilsonsamiano/Work/rg34xx-os/output/host/sbin:/home/wilsonsamiano/.local/share/mise/command-wrappers/bin:/usr/share/omarchy/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/home/wilsonsamiano/.local/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/wilsonsamiano/.local/share/mise/installs/claude/latest:/home/wilsonsamiano/.local/share/mise/installs/gh/latest/gh_2.106.0_linux_amd64/bin:/home/wilsonsamiano/.local/share/mise/installs/grok/latest:/home/wilsonsamiano/.local/share/mise/installs/muse/latest:/home/wilsonsamiano/.local/share/mise/installs/node/latest/bin:/home/wilsonsamiano/.local/share/mise/shims" /usr/bin/make -j5 -C /home/wilsonsamiano/Work/rg34xx-os/output/build/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae/desmume -f Makefile.libretro platform=unix CC="/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-gcc" CXX="/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++" AR="/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-gcc-ar" LD="/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++"
+make[1]: Entering directory '/home/wilsonsamiano/Work/rg34xx-os/output/build/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae/desmume'
+fatal: not a git repository: '.'
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/armcpu.o src/armcpu.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/arm_instructions.o src/arm_instructions.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/bios.o src/bios.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/cp15.o src/cp15.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/emufile.o src/emufile.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/encrypt.o src/encrypt.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/FIFO.o src/FIFO.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/firmware.o src/firmware.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/GPU.o src/GPU.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/mc.o src/mc.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/path.o src/path.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/readwrite.o src/readwrite.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/wifi.o src/wifi.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/MMU.o src/MMU.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/NDSSystem.o src/NDSSystem.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/render3D.o src/render3D.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/rtc.o src/rtc.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/saves.o src/saves.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/slot1.o src/slot1.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/slot2.o src/slot2.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/SPU.o src/SPU.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/matrix.o src/matrix.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/gfx3d.o src/gfx3d.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/thumb_instructions.o src/thumb_instructions.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/advanscene.o src/utils/advanscene.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/datetime.o src/utils/datetime.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/emufat.o src/utils/emufat.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/xstring.o src/utils/xstring.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/decrypt/crc.o src/utils/decrypt/crc.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/decrypt/decrypt.o src/utils/decrypt/decrypt.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/decrypt/header.o src/utils/decrypt/header.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/vfat.o src/utils/vfat.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_auto.o src/addons/slot2_auto.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_mpcf.o src/addons/slot2_mpcf.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_paddle.o src/addons/slot2_paddle.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_gbagame.o src/addons/slot2_gbagame.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_none.o src/addons/slot2_none.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_rumblepak.o src/addons/slot2_rumblepak.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_guitarGrip.o src/addons/slot2_guitarGrip.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_expMemory.o src/addons/slot2_expMemory.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_piano.o src/addons/slot2_piano.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot2_passme.o src/addons/slot2_passme.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_none.o src/addons/slot1_none.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_r4.o src/addons/slot1_r4.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1comp_mc.o src/addons/slot1comp_mc.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1comp_rom.o src/addons/slot1comp_rom.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1comp_protocol.o src/addons/slot1comp_protocol.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_retail_mcrom.o src/addons/slot1_retail_mcrom.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_retail_nand.o src/addons/slot1_retail_nand.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_retail_auto.o src/addons/slot1_retail_auto.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/cheatSystem.o src/cheatSystem.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/texcache.o src/texcache.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/rasterize.o src/rasterize.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/mic.o src/mic.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/driver.o src/driver.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/libretro/libretro.o src/libretro/libretro.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/libretro/scrc32.o src/libretro/scrc32.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/addons/slot1_retail_mcrom_debug.o src/addons/slot1_retail_mcrom_debug.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/fsnitro.o src/utils/fsnitro.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/task.o src/utils/task.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/arm_jit.o src/arm_jit.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/assembler.o src/utils/AsmJit/core/assembler.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/assert.o src/utils/AsmJit/core/assert.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/buffer.o src/utils/AsmJit/core/buffer.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/compiler.o src/utils/AsmJit/core/compiler.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/compilercontext.o src/utils/AsmJit/core/compilercontext.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/compilerfunc.o src/utils/AsmJit/core/compilerfunc.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/compileritem.o src/utils/AsmJit/core/compileritem.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/context.o src/utils/AsmJit/core/context.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/cpuinfo.o src/utils/AsmJit/core/cpuinfo.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/defs.o src/utils/AsmJit/core/defs.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/func.o src/utils/AsmJit/core/func.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/logger.o src/utils/AsmJit/core/logger.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/memorymanager.o src/utils/AsmJit/core/memorymanager.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/memorymarker.o src/utils/AsmJit/core/memorymarker.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/operand.o src/utils/AsmJit/core/operand.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/stringbuilder.o src/utils/AsmJit/core/stringbuilder.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/stringutil.o src/utils/AsmJit/core/stringutil.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/virtualmemory.o src/utils/AsmJit/core/virtualmemory.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/core/zonememory.o src/utils/AsmJit/core/zonememory.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86assembler.o src/utils/AsmJit/x86/x86assembler.cpp
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86compiler.o src/utils/AsmJit/x86/x86compiler.cpp
+In file included from src/utils/AsmJit/x86/x86compiler.cpp:13:
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+In file included from src/utils/AsmJit/x86/x86compiler.cpp:14:
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘AsmJit::X86CompilerFuncCall* AsmJit::X86Compiler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:1572:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1572 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2068:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2068 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(const AsmJit::GpVar&, void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2156:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2156 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(void*, const AsmJit::GpVar&)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2164:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2164 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86compilercontext.o src/utils/AsmJit/x86/x86compilercontext.cpp
+In file included from src/utils/AsmJit/x86/x86assembler.cpp:20:
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp: In member function ‘void AsmJit::X86Assembler::_emitModM(uint8_t, const AsmJit::Mem&, sysint_t)’:
+src/utils/AsmJit/x86/x86assembler.cpp:238:19: warning: cast from ‘uint8_t*’ {aka ‘unsigned char*’} to ‘int32_t’ {aka ‘int’} loses precision [-fpermissive]
+  238 |       _emitInt32( (int32_t)((uint8_t*)mem._mem.target + disp) );
+      |                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp: In function ‘char* AsmJit::X86Assembler_dumpOperand(char*, const Operand*, uint32_t, uint32_t)’:
+src/utils/AsmJit/x86/x86assembler.cpp:677:37: warning: cast from ‘void*’ to ‘sysuint_t’ {aka ‘unsigned int’} loses precision [-fpermissive]
+  677 |         buf = StringUtil::utoa(buf, (sysuint_t)mem.getTarget() + mem.getDisplacement(), 16);
+      |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp: In member function ‘void AsmJit::X86Assembler::_emitInstruction(uint32_t, const AsmJit::Operand*, const AsmJit::Operand*, const AsmJit::Operand*)’:
+src/utils/AsmJit/x86/x86assembler.cpp:1098:48: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+ 1098 |         _emitJmpOrCallReloc(kX86InstGroupCall, (void*)imm.getValue());
+      |                                                ^~~~~~~~~~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp:1353:47: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+ 1353 |         _emitJmpOrCallReloc(kX86InstGroupJmp, (void*)imm.getValue());
+      |                                               ^~~~~~~~~~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp: In member function ‘virtual size_t AsmJit::X86Assembler::relocCode(void*, sysuint_t) const’:
+src/utils/AsmJit/x86/x86assembler.cpp:2693:15: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2693 |         val = (sysint_t)(r.address);
+      |               ^~~~~~~~~~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.cpp:2702:27: warning: cast from ‘void*’ to ‘sysuint_t’ {aka ‘unsigned int’} loses precision [-fpermissive]
+ 2702 |         val = (sysint_t)( (sysuint_t)r.address - (addressBase + (sysuint_t)r.offset + 4) );
+      |                           ^~~~~~~~~~~~~~~~~~~~
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86compilerfunc.o src/utils/AsmJit/x86/x86compilerfunc.cpp
+In file included from src/utils/AsmJit/x86/x86compilercontext.cpp:13:
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/../x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+In file included from src/utils/AsmJit/x86/x86compilercontext.cpp:14:
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘AsmJit::X86CompilerFuncCall* AsmJit::X86Compiler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:1572:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1572 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2068:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2068 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(const AsmJit::GpVar&, void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2156:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2156 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(void*, const AsmJit::GpVar&)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2164:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2164 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86compileritem.o src/utils/AsmJit/x86/x86compileritem.cpp
+In file included from src/utils/AsmJit/x86/../x86/x86compiler.h:18,
+                 from src/utils/AsmJit/x86/x86compileritem.cpp:13:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘AsmJit::X86CompilerFuncCall* AsmJit::X86Compiler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:1572:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1572 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2068:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2068 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(const AsmJit::GpVar&, void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2156:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2156 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(void*, const AsmJit::GpVar&)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2164:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2164 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+/home/wilsonsamiano/Work/rg34xx-os/output/host/bin/aarch64-buildroot-linux-gnu-g++ -DHAVE_JIT -O2 -DNDEBUG -fPIC  -Isrc/libretro-common/include -Isrc -Isrc/libretro   -fpermissive -c -osrc/utils/AsmJit/x86/x86cpuinfo.o src/utils/AsmJit/x86/x86cpuinfo.cpp
+src/utils/AsmJit/x86/x86cpuinfo.cpp: In function ‘void AsmJit::x86CpuId(uint32_t, X86CpuId*)’:
+src/utils/AsmJit/x86/x86cpuinfo.cpp:140:3: error: impossible constraint in ‘asm’
+  140 |   asm ("mov %%ebx, %%edi\n"    \
+      |   ^~~
+src/utils/AsmJit/x86/x86cpuinfo.cpp:151:3: note: in expansion of macro ‘__myCpuId’
+  151 |   __myCpuId(out->eax, out->ebx, out->ecx, out->edx, in);
+      |   ^~~~~~~~~
+make[1]: *** [Makefile.libretro:377: src/utils/AsmJit/x86/x86cpuinfo.o] Error 1
+make[1]: *** Waiting for unfinished jobs....
+In file included from src/utils/AsmJit/x86/../x86/x86compiler.h:18,
+                 from src/utils/AsmJit/x86/x86compilerfunc.cpp:13:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/../x86/../x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘AsmJit::X86CompilerFuncCall* AsmJit::X86Compiler::call(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:1572:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1572 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::jmp(void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2068:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2068 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(const AsmJit::GpVar&, void*)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2156:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2156 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/../x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(void*, const AsmJit::GpVar&)’:
+src/utils/AsmJit/x86/../x86/x86compiler.h:2164:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2164 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+In file included from src/utils/AsmJit/x86.h:14,
+                 from src/utils/AsmJit/AsmJit.h:338,
+                 from src/arm_jit.cpp:43:
+src/utils/AsmJit/x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::call(void*)’:
+src/utils/AsmJit/x86/x86assembler.h:786:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+  786 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::jmp(void*)’:
+src/utils/AsmJit/x86/x86assembler.h:1304:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1304 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(const AsmJit::GpReg&, void*)’:
+src/utils/AsmJit/x86/x86assembler.h:1395:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1395 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86assembler.h: In member function ‘void AsmJit::X86Assembler::mov_ptr(void*, const AsmJit::GpReg&)’:
+src/utils/AsmJit/x86/x86assembler.h:1404:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1404 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+In file included from src/utils/AsmJit/x86.h:15:
+src/utils/AsmJit/x86/x86compiler.h: In member function ‘AsmJit::X86CompilerFuncCall* AsmJit::X86Compiler::call(void*)’:
+src/utils/AsmJit/x86/x86compiler.h:1572:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 1572 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::jmp(void*)’:
+src/utils/AsmJit/x86/x86compiler.h:2068:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2068 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(const AsmJit::GpVar&, void*)’:
+src/utils/AsmJit/x86/x86compiler.h:2156:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2156 |     Imm imm((sysint_t)src);
+      |             ^~~~~~~~~~~~~
+src/utils/AsmJit/x86/x86compiler.h: In member function ‘void AsmJit::X86Compiler::mov_ptr(void*, const AsmJit::GpVar&)’:
+src/utils/AsmJit/x86/x86compiler.h:2164:13: warning: cast from ‘void*’ to ‘sysint_t’ {aka ‘int’} loses precision [-fpermissive]
+ 2164 |     Imm imm((sysint_t)dst);
+      |             ^~~~~~~~~~~~~
+make[1]: Leaving directory '/home/wilsonsamiano/Work/rg34xx-os/output/build/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae/desmume'
+make: *** [package/pkg-generic.mk:273: /home/wilsonsamiano/Work/rg34xx-os/output/build/libretro-desmume2015-422b688009ccb9f2917c086a8fe79c8cecb030ae/.stamp_built] Error 2
+make: Leaving directory '/home/wilsonsamiano/Work/rg34xx-os/third_party/buildroot'

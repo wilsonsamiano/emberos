@@ -1,0 +1,5 @@
+config BR2_PACKAGE_RETROARCH_SHADERS
+	bool "retroarch-shaders"
+	help
+	  A selection of libretro's GLSL shaders (CRT, LCD, scanlines,
+	  sharp scaling) for RetroArch on GLES.

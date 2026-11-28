@@ -90,6 +90,7 @@ function renderNav() {
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
     : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
+    : dir === 'music' ? 'MP3, OGG or FLAC files for Settings › Music on the device.'
     : dir === 'themes' ? 'Theme files: an EmberOS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';
 }
 ['nav-sys', 'nav-other'].forEach(id => $(id).addEventListener('click', e => {
@@ -297,7 +298,15 @@ async function loadSettings() {
   $('s-dpad').value = String(s.dpad_filter ?? 0);
   if (document.activeElement !== $('s-nick')) $('s-nick').value = s.netplay_name || '';
   document.querySelectorAll('[data-home]').forEach(c => { c.checked = s[c.dataset.home] !== false; });
-  $('s-bypass').checked = !!s.charge_bypass;
+  $('s-bypass').value = String(s.charge_bypass ?? 0);
+  $('s-filter').value = String(s.filter ?? 0);
+  $('s-perf').value = String(s.perf_mode ?? 3);
+  $('s-sleepoff').value = String(s.sleep_poweroff ?? 60);
+  $('s-lang').value = s.language || 'en';
+  $('s-sync').checked = !!s.save_sync;
+  $('sync-info').innerHTML = s.save_sync
+    ? `Open <a href="http://${location.hostname}:8384" target="_blank" rel="noopener">the device's sync page</a> (login under Settings › About on the device) and add your computer. The shared folder is "EmberOS saves".`
+    : $('sync-info').innerHTML;
   $('s-vol').value = s.volume; $('v-vol').textContent = s.volume + '%';
   $('s-br').value = s.brightness; $('v-br').textContent = s.brightness + '%';
   $('s-ra').checked = s.ra_enabled;
@@ -321,7 +330,12 @@ $('s-dpad').addEventListener('change', e => setSetting('dpad_filter', e.target.v
 $('s-nick').addEventListener('change', e => setSetting('netplay_name', e.target.value.trim()));
 document.querySelectorAll('[data-home]').forEach(c =>
   c.addEventListener('change', () => setSetting(c.dataset.home, c.checked ? '1' : '0')));
-$('s-bypass').addEventListener('change', e => setSetting('charge_bypass', e.target.checked ? '1' : '0'));
+$('s-bypass').addEventListener('change', e => setSetting('charge_bypass', e.target.value));
+$('s-filter').addEventListener('change', e => setSetting('filter', e.target.value));
+$('s-perf').addEventListener('change', e => setSetting('perf_mode', e.target.value));
+$('s-sleepoff').addEventListener('change', e => setSetting('sleep_poweroff', e.target.value));
+$('s-lang').addEventListener('change', e => setSetting('language', e.target.value));
+$('s-sync').addEventListener('change', async e => { await setSetting('save_sync', e.target.checked ? '1' : '0'); setTimeout(loadSettings, 1500); });
 for (const [id, key, label] of [['s-vol', 'volume', 'v-vol'], ['s-br', 'brightness', 'v-br']]) {
   let t;
   $(id).addEventListener('input', e => {

@@ -98,6 +98,49 @@ I["players4"] = icon(person(28, 2, .82) + person(72, 2, .82) + person(28, 52, .8
 I["ports"] = icon(circ(42, 22, 16) + rect(38, 30, 8, 40, 3) + rect(8, 64, 84, 30, 10),
                   circ(74, 79, 6) + rect(18, 77, 24, 4, 2))
 
+# ---- the other systems: a few shapes shared by similar machines ----
+def cart(label_holes=""):        # cartridge with a label and grip lines
+    return icon('<path d="M20,8h60a6,6 0 0 1 6,6v76h-72v-76a6,6 0 0 1 6-6z"/>',
+                rect(28, 20, 44, 34, 4) + rect(26, 66, 48, 4, 2) + rect(26, 76, 48, 4, 2) + label_holes)
+def disc():                      # CD
+    return icon(circ(50, 50, 44), circ(50, 50, 9) + '<path d="M50,14a36,36 0 0 1 36,36h-6a30,30 0 0 0-30-30z"/>')
+def wide_handheld(stick=False):  # landscape handheld, screen in the middle
+    left = circ(17, 50, 8) if stick else dpad(17, 50, 16)
+    return icon(rect(2, 26, 96, 48, 16), rect(31, 32, 38, 36, 3) + left + circ(82, 45, 4.5) + circ(90, 55, 4.5))
+def cabinet():                   # arcade cabinet
+    return icon('<path d="M26,4h48l-4,14v26l10,14v38h-60v-38l10-14v-26z"/>',
+                rect(33, 20, 34, 24, 3) + rect(30, 62, 40, 6, 3) + circ(40, 78, 4) + circ(60, 78, 4))
+I["n64"] = icon('<path d="M10,30h80c6,0 9,6 8,12l-6,22c-2,7-10,8-14,2l-8-12h-6l-4,30c-1,6-14,6-15,0l-4-30h-6l-8 12c-4,6-12,5-14-2l-6-22c-1-6 2-12 8-12z"/>',
+                dpad(22, 44, 14) + circ(50, 46, 5) + circ(74, 40, 3.6) + circ(82, 46, 3.6) + circ(74, 52, 3.6) + circ(66, 46, 3.6))
+I["nds"] = icon(rect(18, 2, 64, 46, 8) + rect(18, 52, 64, 46, 8),
+                rect(26, 8, 48, 34, 2) + rect(30, 58, 40, 30, 2) + rect(18, 47, 64, 6))
+I["psp"] = icon(rect(2, 28, 96, 44, 22), rect(26, 34, 48, 32, 2) + dpad(14, 46, 12) + circ(86, 42, 3.4) + circ(86, 54, 3.4) + circ(80, 48, 3.4) + circ(92, 48, 3.4) + circ(16, 62, 3.5))
+I["dreamcast"] = icon(circ(50, 50, 44), '<path d="M50,16a34,34 0 1 1-30,18a26,26 0 1 0 30-8a18,18 0 1 1-16,10a10,10 0 1 0 16-4z"/>')
+I["naomi"] = cabinet()
+I["fbneo"] = cabinet()
+I["mame"] = cabinet()
+I["neogeo"] = cabinet()
+I["segacd"] = disc()
+I["pcenginecd"] = disc()
+I["pcengine"] = icon(rect(6, 26, 88, 52, 8), rect(14, 34, 42, 8, 2) + rect(14, 48, 42, 4, 2) + rect(14, 58, 42, 4, 2) + circ(76, 52, 10))
+I["sg1000"] = cart()
+I["sega32x"] = cart()
+I["atari2600"] = cart()
+I["atari7800"] = cart()
+I["msx"] = icon(rect(2, 30, 96, 42, 6), ''.join(rect(8 + i * 9, 38, 7, 7, 1.5) for i in range(10)) + ''.join(rect(12 + i * 9, 49, 7, 7, 1.5) for i in range(9)) + rect(24, 60, 52, 7, 2))
+I["virtualboy"] = icon('<path d="M8,28h84c4,0 6,3 6,7v18c0,5-3,8-8,8h-24l-6-8h-20l-6,8h-24c-5,0-8-3-8-8v-18c0-4 2-7 6-7z"/>' + rect(44, 60, 12, 34, 3),
+                       circ(28, 44, 10) + circ(72, 44, 10))
+I["ngp"] = wide_handheld(stick=True)
+I["ngpc"] = wide_handheld(stick=True)
+I["wswan"] = wide_handheld()
+I["wswanc"] = wide_handheld()
+I["lynx"] = wide_handheld()
+I["music"] = icon('<path d="M38,14l50-10v60a12,12 0 1 1-8-11v-33l-34,7v47a12,12 0 1 1-8-11z"/>', "")
+
+# Discover: compass
+I["discover"] = icon(circ(50, 50, 46), circ(50, 50, 38) + '</g><g fill="#fff">'
+    + '<path d="M66,34l-10,24l-24,10l10-24z"/>' + '</g><g fill="#000">' + circ(50, 50, 4.5))
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 for k, v in I.items():

@@ -1,0 +1,35 @@
+#!/bin/sh
+# ember-stream pair HOST | stream HOST APP   (Moonlight game streaming)
+# pair writes /tmp/ember-stream.status: "pin NNNN", then "paired" or "failed <why>".
+# stream exits 2 when the PC isn't paired yet. Holding SELECT + START for two
+# seconds ends a stream (ember-padd, via /run/ember-port.pid).
+export HOME=${HOME:-/roms/.ember}
+ST=/tmp/ember-stream.status
+LOG=/tmp/ember-stream.log
+PAD='190000004b480000df14000000010000,H700 Gamepad,a:b1,b:b0,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,platform:Linux,'
+status() { echo "$*" > "$ST.tmp" && mv "$ST.tmp" "$ST"; }
+
+case "$1" in
+pair)
+	moonlight pair "$2" 2>&1 | tee -a "$LOG" | while IFS= read -r l; do
+		case "$l" in
+		*PIN*) status "pin $(echo "$l" | grep -o '[0-9]\{4\}' | tail -1)" ;;
+		*"Succesfully paired"*|*"Successfully paired"*|*"already paired"*) status paired ;;
+		*"Failed"*|*"failed"*|*"rror"*) status "failed $(echo "$l" | cut -c1-80)" ;;
+		esac
+	done
+	# still showing the PIN when moonlight gave up: it wasn't entered in time
+	[ "$(cut -c1-3 "$ST" 2>/dev/null)" = pin ] && status "failed no answer from the PC"
+	[ -s "$ST" ] || status "failed could not reach the PC" ;;
+stream)
+	export SDL_GAMECONTROLLERCONFIG="$PAD" SDL_VIDEODRIVER=kmsdrm
+	echo "=== $(date) stream $2 $3" >> "$LOG"
+	setsid moonlight stream -platform sdl -720 -fps 60 -bitrate 8000 -app "$3" "$2" >> "$LOG" 2>&1 &
+	pid=$!
+	echo $pid > /run/ember-port.pid
+	wait $pid; rc=$?
+	rm -f /run/ember-port.pid
+	tail -20 "$LOG" | grep -qi "not paired\|must pair\|pair first" && exit 2
+	exit $rc ;;
+*) echo "usage: ember-stream pair HOST | stream HOST APP" >&2; exit 2 ;;
+esac

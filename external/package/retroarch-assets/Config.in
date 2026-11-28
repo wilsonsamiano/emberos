@@ -1,0 +1,4 @@
+config BR2_PACKAGE_RETROARCH_ASSETS
+	bool "retroarch-assets"
+	help
+	  Fonts and icons for RetroArch's Ozone menu.

@@ -18,7 +18,8 @@ printf '{"version":%s,"device":%s,' "$(js "$(rd /etc/emberos-version)")" "$(js "
 
 limit=$(rd $DATA/charge_limit); [ -n "$limit" ] || limit=100
 charger=$(cat /sys/class/power_supply/*usb*/online 2>/dev/null | head -1)
-bypass=$([ "$(rd $DATA/charge_bypass)" = 1 ] && echo true || echo false)
+bm=$(rd $DATA/charge_bypass)
+bypass=$({ [ "$bm" = 1 ] || { [ "${bm:-0}" = 0 ] && [ "$(rd /run/ember-bypass)" = 1 ]; }; } && echo true || echo false)
 printf '"battery":{"pct":%s,"status":%s,"uv":%s,"ua":%s,"health":%s,"limit":%s,"charger":%s,"bypass":%s},' \
 	"$(num "$(rd $BAT/capacity)")" "$(js "$(rd $BAT/status)")" "$(num "$(rd $BAT/voltage_now)")" \
 	"$(num "$(rd $BAT/current_now)")" "$(js "$(rd $BAT/health)")" "$(num "$limit")" "$(num "$charger")" "$bypass"

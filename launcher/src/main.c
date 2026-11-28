@@ -28,6 +28,9 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -42,6 +45,7 @@
 #define MAX_ROMS 4096
 #define MAX_RECENT 20
 #define MAX_PADS 8
+#define SUPPORT_URL "buymeacoffee.com/wilsonsamiano"   /* Settings > Support EmberOS */
 #define PATH_LEN 1024
 
 /* ---------- theme (Settings > Theme) ---------- */
@@ -107,7 +111,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SETTINGS };
 typedef struct { enum TileKind kind; int sys; } Tile;
 
 /* a game RetroArch's lobby says someone is hosting */
@@ -126,8 +130,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_QUIT };
 
 static struct {
@@ -154,7 +158,7 @@ static struct {
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[4];          /* Favorites, Recent, 2 Players, 3-4 Players tiles shown */
+    int home_flags[5];          /* Favorites, Recent, 2 Players, 3-4 Players, Discover tiles shown */
     Rom *scratch;               /* MAX_ROMS, for building collections */
     time_t players_mtime;
 
@@ -164,7 +168,7 @@ static struct {
     char ra_config_dir[PATH_LEN];
 
     /* game options menu */
-    int gm_sys, gm_sel, gm_n, gm_items[10];
+    int gm_sys, gm_sel, gm_n, gm_items[16];
     char gm_path[PATH_LEN], gm_label[256];
     enum Screen gm_ret;
     int homeset_sel;
@@ -234,6 +238,17 @@ static struct {
     /* box art download (ember-scrape) and system update (ember-update) */
     pid_t scrape_pid, update_pid;
     pid_t pm_pid;               /* ember-portmaster install */
+    Uint32 chg_until;           /* charger popup open until (ticks), 0 = closed */
+    int chg_sel;
+    enum Screen sw_ret;         /* where the game switcher goes back to */
+    int stream_sel;
+    int info_scroll;            /* About this game: first line shown */
+    int ctl_sel, ctl_scope;     /* Controls page: row; 0 = this game, 1 = every game of the console */
+    Uint32 last_input;          /* for the screensaver */
+    enum Screen saver_ret;
+    int saver_sys;
+    char saver_path[PATH_LEN];
+    Uint32 saver_next;          /* when to move on to another game */
     int about_scroll;
     int upd_sel;
     char upd_state[96];
@@ -755,13 +770,98 @@ static void players_check(void) {
     G.coll_dirty = 1;
 }
 
+/* ---------- game media index (ember-media): pictures, videos and info that
+   Knulli/Batocera/ES-DE/muOS already put on the cards, DATA/media/<system>.tsv ---------- */
+enum { MF_NAME, MF_IMAGE, MF_THUMB, MF_MARQUEE, MF_VIDEO, MF_DESC, MF_YEAR, MF_GENRE, MF_DEV, MF_PUB,
+       MF_PLAYERS, MF_RATING, MF_PLAYCOUNT, MF_GAMETIME, MF_LASTPLAYED, MF_FAV, MF_N };
+typedef struct { char *path; char *f[MF_N]; } MEnt;
+static struct { int loaded, n; MEnt *e; } mtab[MAX_SYSTEMS];
+static time_t media_mtime;
+
+static void unesc(char *s) {           /* "\\n" -> newline, "\\\\" -> "\\" (in place) */
+    char *o = s;
+    for (; *s; s++) {
+        if (*s == '\\' && s[1] == 'n') { *o++ = '\n'; s++; }
+        else if (*s == '\\' && s[1] == '\\') { *o++ = '\\'; s++; }
+        else *o++ = *s;
+    }
+    *o = 0;
+}
+
+static int cmp_ment(const void *a, const void *b) { return strcmp(((const MEnt *)a)->path, ((const MEnt *)b)->path); }
+
+static void media_load(int sys) {
+    if (sys < 0 || sys >= G.nsys || mtab[sys].loaded) return;
+    mtab[sys].loaded = 1;
+    char p[PATH_LEN + 64];
+    snprintf(p, sizeof p, "%s/media/%s.tsv", G.data_dir, G.systems[sys].id);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    size_t cap = 0;
+    char *line = NULL;
+    ssize_t len;
+    int ncap = 0;
+    while ((len = getline(&line, &cap, f)) > 0) {
+        if (line[len - 1] == '\n') line[--len] = 0;
+        char *buf = strdup(line);
+        if (!buf) break;
+        MEnt m;
+        memset(&m, 0, sizeof m);
+        char *save = NULL, *t = buf;
+        m.path = buf;
+        char *tab = strchr(t, '\t');
+        if (!tab) { free(buf); continue; }
+        *tab = 0;
+        t = tab + 1;
+        for (int k = 0; k < MF_N; k++) {
+            char *nx = strchr(t, '\t');
+            if (nx) *nx = 0;
+            unesc(t);
+            m.f[k] = *t ? t : NULL;
+            if (!nx) break;
+            t = nx + 1;
+        }
+        (void)save;
+        if (mtab[sys].n == ncap) { ncap = ncap ? ncap * 2 : 256; mtab[sys].e = realloc(mtab[sys].e, (size_t)ncap * sizeof(MEnt)); }
+        mtab[sys].e[mtab[sys].n++] = m;
+    }
+    free(line);
+    fclose(f);
+    qsort(mtab[sys].e, (size_t)mtab[sys].n, sizeof(MEnt), cmp_ment);
+}
+
+static MEnt *media_get(int sys, const char *path) {
+    if (sys < 0 || sys >= G.nsys) return NULL;
+    media_load(sys);
+    if (!mtab[sys].n) return NULL;
+    MEnt k = {(char *)path, {0}};
+    return bsearch(&k, mtab[sys].e, (size_t)mtab[sys].n, sizeof(MEnt), cmp_ment);
+}
+
+/* new index from ember-media: forget the old one */
+static void media_index_check(void) {
+    char p[PATH_LEN + 32];
+    struct stat st;
+    snprintf(p, sizeof p, "%s/media/.updated", G.data_dir);
+    time_t m = stat(p, &st) == 0 ? st.st_mtime : 0;
+    if (m == media_mtime) return;
+    media_mtime = m;
+    for (int i = 0; i < MAX_SYSTEMS; i++) {
+        for (int k = 0; k < mtab[i].n; k++) free(mtab[i].e[k].path);
+        free(mtab[i].e);
+        mtab[i].e = NULL; mtab[i].n = 0; mtab[i].loaded = 0;
+    }
+}
+
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[4] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party"};
-static const char *HOME_NAME[4] = {"Favorites", "Recent", "2 Players", "3-4 Players"};
+static const char *HOME_PREF[5] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover"};
+static const char *HOME_NAME[5] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover"};
+#define NHOME 5
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : 4; }
 
 static void home_flags_load(void) {
-    for (int i = 0; i < 4; i++) G.home_flags[i] = pref_int(HOME_PREF[i], 1) != 0;
+    for (int i = 0; i < NHOME; i++) G.home_flags[i] = pref_int(HOME_PREF[i], 1) != 0;
 }
 
 static void build_tiles(void) {
@@ -769,6 +869,7 @@ static void build_tiles(void) {
     G.ntiles = 0;
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
+    if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
     for (int i = 0; i < G.nvis; i++) G.tiles[G.ntiles++] = (Tile){T_SYS, G.vis[i]};
     if (G.home_flags[2]) G.tiles[G.ntiles++] = (Tile){T_MULTI, -1};
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
@@ -783,6 +884,74 @@ static void build_tiles(void) {
 static const char *sys_name(int sys) { return sys >= 0 && sys < G.nsys ? G.systems[sys].name : "?"; }
 
 /* games for a collection tile; out NULL only counts */
+static void media_load(int sys);
+static MEnt *media_get(int sys, const char *path);
+static int is_fav(const char *path);
+/* ---------- Discover: a daily pick of games worth trying ----------
+   Scores every game the media index knows: its rating, whether its genre is
+   one you play (favorites and recent games), whether you have never played it,
+   and a little daily shuffle so the list changes each day. */
+typedef struct { MEnt *m; int sys; int score; } Pick;
+static int cmp_pick(const void *a, const void *b) { return ((const Pick *)b)->score - ((const Pick *)a)->score; }
+static int is_recent(const char *path) {
+    for (int i = 0; i < G.nrecent; i++) if (!strcmp(G.recent[i].path, path)) return 1;
+    return 0;
+}
+
+static int discover_build(Rom *out, int max) {
+    /* genres you like */
+    char liked[8][48];
+    int nliked = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        int cnt = pass == 0 ? G.ngopts : G.nrecent;
+        for (int i = 0; i < cnt && nliked < 8; i++) {
+            const char *path, *sid;
+            if (pass == 0) { if (strcmp(G.gopts[i].key, "fav")) continue; path = G.gopts[i].path; sid = G.gopts[i].val; }
+            else { path = G.recent[i].path; sid = G.recent[i].sys; }
+            MEnt *m = media_get(find_system(sid), path);
+            if (!m || !m->f[MF_GENRE]) continue;
+            int dup = 0;
+            for (int k = 0; k < nliked; k++) dup |= !strcmp(liked[k], m->f[MF_GENRE]);
+            if (!dup) snprintf(liked[nliked++], sizeof liked[0], "%s", m->f[MF_GENRE]);
+        }
+    }
+    int day = (int)(time(NULL) / 86400), cap = 0, n = 0;
+    Pick *pk = NULL;
+    for (int v = 0; v < G.nvis; v++) {
+        int sys = G.vis[v];
+        if (!strcmp(G.systems[sys].core, "port")) continue;
+        media_load(sys);
+        for (int i = 0; i < mtab[sys].n; i++) {
+            MEnt *m = &mtab[sys].e[i];
+            if (!m->f[MF_IMAGE] && !m->f[MF_DESC]) continue;     /* nothing to show for it */
+            int sc = m->f[MF_RATING] ? (int)(atof(m->f[MF_RATING]) * 60) : 25;
+            for (int k = 0; k < nliked; k++) if (m->f[MF_GENRE] && !strcmp(liked[k], m->f[MF_GENRE])) sc += 30;
+            int played = (m->f[MF_PLAYCOUNT] && atoi(m->f[MF_PLAYCOUNT]) > 0) || is_recent(m->path);
+            if (!played) sc += 15; else sc -= 40;
+            if (m->f[MF_VIDEO]) sc += 5;
+            unsigned h = 2166136261u + (unsigned)day * 7919u;
+            for (const char *c = m->path; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+            sc += (int)(h % 25);
+            if (n == cap) { cap = cap ? cap * 2 : 512; pk = realloc(pk, (size_t)cap * sizeof *pk); }
+            pk[n++] = (Pick){m, sys, sc};
+        }
+    }
+    if (n) qsort(pk, (size_t)n, sizeof *pk, cmp_pick);
+    int k = 0;
+    for (int i = 0; i < n && k < max && k < 40; i++) {
+        if (!file_exists(pk[i].m->path)) continue;
+        Rom *r = &out[k++];
+        snprintf(r->path, sizeof r->path, "%s", pk[i].m->path);
+        const char *b = strrchr(r->path, '/');
+        make_label(b ? b + 1 : r->path, r->label, sizeof r->label);
+        r->sys = (short)pk[i].sys;
+        r->fav = (signed char)is_fav(r->path);
+        r->players = 0;
+    }
+    free(pk);
+    return k;
+}
+
 static int coll_build(enum TileKind kind, Rom *out, int max) {
     int n = 0;
     if (kind == T_FAV) {
@@ -801,6 +970,9 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
             }
             n++;
         }
+    } else if (kind == T_DISCOVER) {
+        if (out) n = discover_build(out, max);
+        return n;                               /* already in its own order */
     } else {
         int min = kind == T_PARTY ? 3 : 2;
         if (!G.scratch) G.scratch = calloc(MAX_ROMS, sizeof(Rom));
@@ -918,10 +1090,22 @@ static int battery_percent(int *charging) {
     return pct;
 }
 
+/* a TV is connected and in use (ember-hwd switches the picture over) */
+static int hdmi_active(void) {
+    FILE *f = fopen("/run/ember-hdmi", "r");
+    if (!f) return 0;
+    int v = 0;
+    if (fscanf(f, "%d", &v) != 1) v = 0;
+    fclose(f);
+    return v == 1;
+}
+
 /* a charger is connected (also true while charging is paused) */
 static int battery_plugged(void) {
     return read_int_file(env_or("EMBER_USB_ONLINE", "/sys/class/power_supply/axp20x-usb/online"), 0) == 1;
 }
+
+static const char *PLUGGED_NAMES[3] = {"Ask each time", "Run from charger", "Charge battery"};
 
 /* Brightness: the user-facing 1-100% is mapped on a curve (pct^2) so every
    step looks about as big as the last; PWM brightness is linear in light. */
@@ -1057,6 +1241,7 @@ static enum Action key_action(SDL_Keycode k) {
     case SDLK_PAGEDOWN: case SDLK_w: return A_PGDN;
     case SDLK_c: return A_X;
     case SDLK_v: return A_Y;
+    case SDLK_s: return A_CANCEL;
     default: return A_NONE;
     }
 }
@@ -1197,7 +1382,59 @@ static TEntry *text_tex(TTF_Font *font, const char *s, Col c) {
 }
 
 /* align: 0 left, 1 center, 2 right. maxw clips (0 = no clip). */
+/* ---------- languages: /usr/share/ember/lang/<code>.txt, one
+   "English text<TAB>translation" per line. Every string on screen passes
+   through draw_text, which swaps in the translation when there is one. ---------- */
+typedef struct { char *en, *tr; } TrPair;
+static TrPair *tr_tab;
+static int tr_n;
+static const char *LANGS[][3] = {   /* code, name, RetroArch's user_language */
+    {"en", "English", "0"}, {"es", "Espa\xC3\xB1ol", "3"}, {"pt", "Portugu\xC3\xAAs", "7"},
+    {"fr", "Fran\xC3\xA7" "ais", "2"}, {"de", "Deutsch", "4"},
+};
+#define NLANGS ((int)(sizeof LANGS / sizeof LANGS[0]))
+static int lang_sel;
+
+static int cmp_tr(const void *a, const void *b) { return strcmp(((const TrPair *)a)->en, ((const TrPair *)b)->en); }
+
+static void lang_load(int i) {
+    for (int k = 0; k < tr_n; k++) free(tr_tab[k].en);
+    free(tr_tab);
+    tr_tab = NULL; tr_n = 0;
+    lang_sel = i >= 0 && i < NLANGS ? i : 0;
+    if (lang_sel == 0) return;
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s.txt", env_or("EMBER_LANG_DIR", "/usr/share/ember/lang"), LANGS[lang_sel][0]);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    char line[1024];
+    int cap = 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *tab = strchr(line, '\t');
+        if (!tab || line[0] == '#' || !tab[1]) continue;
+        *tab = 0;
+        if (tr_n == cap) { cap = cap ? cap * 2 : 256; tr_tab = realloc(tr_tab, (size_t)cap * sizeof *tr_tab); }
+        size_t l1 = strlen(line) + 1;
+        char *m = malloc(l1 + strlen(tab + 1) + 1);
+        memcpy(m, line, l1);
+        strcpy(m + l1, tab + 1);
+        tr_tab[tr_n].en = m; tr_tab[tr_n].tr = m + l1;
+        tr_n++;
+    }
+    fclose(f);
+    qsort(tr_tab, (size_t)tr_n, sizeof *tr_tab, cmp_tr);
+}
+
+static const char *tr(const char *s) {
+    if (!tr_n || !s || !*s) return s;
+    TrPair k = {(char *)s, NULL};
+    TrPair *h = bsearch(&k, tr_tab, (size_t)tr_n, sizeof *tr_tab, cmp_tr);
+    return h ? h->tr : s;
+}
+
 static int draw_text(TTF_Font *font, const char *s, int x, int y, Col c, int align, int maxw) {
+    s = tr(s);
     TEntry *e = text_tex(font, s, c);
     if (!e) return 0;
     int w = e->w;
@@ -1641,8 +1878,12 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Recent";
         snprintf(sub, n, "%d played", G.nrecent);
         break;
+    case T_DISCOVER:
+        *title = "Discover";
+        snprintf(sub, n, "picked for you today");
+        break;
     case T_FAV: case T_MULTI: case T_PARTY:
-        *title = HOME_NAME[t->kind == T_FAV ? 0 : t->kind == T_MULTI ? 2 : 3];
+        *title = HOME_NAME[home_idx(t->kind)];
         c = G.coll_count[t->kind];
         if (c) snprintf(sub, n, "%d game%s", c, c == 1 ? "" : "s");
         else snprintf(sub, n, "%s", t->kind == T_FAV ? "press Y on a game" : "none found yet");
@@ -1660,6 +1901,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_RECENT: return "recent";
     case T_MULTI: return "players2";
     case T_PARTY: return "players4";
+    case T_DISCOVER: return "discover";
     default: return "settings";
     }
 }
@@ -1762,6 +2004,11 @@ static const char *rom_label(int i, char *b, size_t n) {
     Rom *r = &G.roms[i];
     const char *star = r->fav && G.list_kind != T_FAV ? "\x01" : "";
     if (G.list_kind == T_SYS) snprintf(b, n, "%s%s", star, r->label);
+    else if (G.list_kind == T_DISCOVER) {
+        MEnt *m = media_get(r->sys, r->path);
+        if (m && m->f[MF_GENRE]) snprintf(b, n, "%s%s  \xC2\xB7  %s  \xC2\xB7  %s", star, r->label, sys_name(r->sys), m->f[MF_GENRE]);
+        else snprintf(b, n, "%s%s  \xC2\xB7  %s", star, r->label, sys_name(r->sys));
+    }
     else if (r->players > 1) snprintf(b, n, "%s%s  \xC2\xB7  %s  \xC2\xB7  %dP", star, r->label, sys_name(r->sys), r->players);
     else snprintf(b, n, "%s%s  \xC2\xB7  %s", star, r->label, sys_name(r->sys));
     return b;
@@ -1990,6 +2237,21 @@ static int run_quiet(char *const argv[]) { return cmd_capture(argv, NULL, 0); }
 /* ---------- media changes (second SD card in/out, uploads over Wi-Fi) ---------- */
 static void ra_load(void);
 
+static int video_up(void);
+static void video_down(void);
+/* TV connected or disconnected (ember-hwd): start the picture again so it
+   goes to the right screen */
+static void hdmi_check(void) {
+    static int seen = -1;
+    int on = hdmi_active();
+    if (seen == -1) { seen = on; return; }
+    if (on == seen) return;
+    seen = on;
+    video_down();
+    if (video_up() != 0) { G.running = 0; return; }
+    toast(on ? "Showing on the TV" : "Showing on the built-in screen");
+}
+
 /* theme files added or removed (companion app upload, card swap) */
 static void themes_check(void) {
     static time_t seen = -1;
@@ -2019,6 +2281,13 @@ static void settings_check(void) {
     if (first) return;
     themes_load();
     theme_load_saved();
+    {
+        char lc[8];
+        pref_str("ember/language", lc, sizeof lc);
+        int li = 0;
+        for (int i = 0; i < NLANGS; i++) if (!strcmp(lc, LANGS[i][0])) li = i;
+        if (li != lang_sel) lang_load(li);
+    }
     tcache_clear();
     tz_load();
     brightness_load();
@@ -2273,6 +2542,46 @@ static void art_clear(void) {
 }
 
 /* texture for a ROM: DATA/boxart/<system>/<file name without extension>.png */
+/* Pictures from other frontends are often 640px or more; decoding those on
+   every move through a list is slow on this chip. The first time one is shown
+   a small copy is kept in DATA/cache/art (the original is never touched). */
+#define ART_MAX 400
+static SDL_Surface *load_art_cached(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0) return NULL;
+    unsigned long h = 2166136261u;
+    for (const char *c = path; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    h ^= (unsigned long)st.st_mtime * 31 + (unsigned long)st.st_size;
+    char cp[PATH_LEN + 64];
+    snprintf(cp, sizeof cp, "%s/cache/art/%08lx.png", G.data_dir, h & 0xffffffffu);
+    SDL_Surface *sf = file_exists(cp) ? IMG_Load(cp) : NULL;
+    if (sf) return sf;
+    sf = IMG_Load(path);
+    if (!sf || (sf->w <= ART_MAX && sf->h <= ART_MAX)) return sf;
+    double k = (double)ART_MAX / (sf->w > sf->h ? sf->w : sf->h);
+    SDL_Surface *src = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_ARGB8888, 0);
+    SDL_Surface *small = SDL_CreateRGBSurfaceWithFormat(0, (int)(sf->w * k), (int)(sf->h * k), 32, SDL_PIXELFORMAT_ARGB8888);
+    if (src && small && SDL_SoftStretchLinear(src, NULL, small, NULL) == 0) {
+        char dir[PATH_LEN + 32];
+        snprintf(dir, sizeof dir, "%s/cache", G.data_dir);
+        mkdir(dir, 0755);
+        snprintf(dir, sizeof dir, "%s/cache/art", G.data_dir);
+        mkdir(dir, 0755);
+        IMG_SavePNG(small, cp);
+        SDL_FreeSurface(src);
+        SDL_FreeSurface(sf);
+        return small;
+    }
+    if (src) SDL_FreeSurface(src);
+    if (small) SDL_FreeSurface(small);
+    return sf;
+}
+
+static int find_system(const char *id);
+static MEnt *media_get(int sys, const char *path);
+
+/* texture for a ROM: the media index (other frontends' art), our own
+   DATA/boxart/<system>/<name>.png, or Batocera-named files beside the game */
 static SDL_Texture *art_for(const char *sys, const char *rom) {
     if (!strcmp(G.art_for, rom)) return G.art;
     art_clear();
@@ -2283,13 +2592,21 @@ static SDL_Texture *art_for(const char *sys, const char *rom) {
     snprintf(name, sizeof name, "%s", base);
     char *dot = strrchr(name, '.');
     if (dot) *dot = 0;
-    snprintf(p, sizeof p, "%s/%s/%s.png", G.art_dir, sys, name);
-    if (!file_exists(p)) {
+    MEnt *m = media_get(find_system(sys), rom);
+    int found = 0;
+    if (m && (m->f[MF_IMAGE] || m->f[MF_THUMB])) {
+        snprintf(p, sizeof p, "%s", m->f[MF_IMAGE] ? m->f[MF_IMAGE] : m->f[MF_THUMB]);
+        found = file_exists(p);
+    }
+    if (!found) {
+        snprintf(p, sizeof p, "%s/%s/%s.png", G.art_dir, sys, name);
+        found = file_exists(p);
+    }
+    if (!found) {
         /* art scraped by Knulli/Batocera/EmulationStation, next to the game */
         static const char *suffix[] = {"-image.png", "-thumb.png", "-boxart.png", ".png", "-image.jpg", "-thumb.jpg"};
         char dir[PATH_LEN];
         snprintf(dir, sizeof dir, "%.*s", (int)(base - rom), rom);    /* keeps the trailing / */
-        int found = 0;
         /* beside the game, or one folder up for a game in a folder of its own */
         for (int up = 0; up < 2 && !found; up++) {
             if (up) {
@@ -2307,7 +2624,7 @@ static SDL_Texture *art_for(const char *sys, const char *rom) {
         }
         if (!found) return NULL;
     }
-    SDL_Surface *sf = IMG_Load(p);
+    SDL_Surface *sf = load_art_cached(p);
     if (!sf) return NULL;
     G.art = SDL_CreateTextureFromSurface(G.ren, sf);
     SDL_FreeSurface(sf);
@@ -2540,7 +2857,8 @@ static void draw_about(void) {
         snprintf(p, sizeof p, "%s/status", bat);
         read_line(p, buf, sizeof buf);
         int lim = pref_int("charge_limit", 100);
-        if (!strcmp(buf, "Not charging") && pref_int("charge_bypass", 0) && battery_plugged()) snprintf(buf, sizeof buf, "Running from charger");
+        if (!strcmp(buf, "Not charging") && battery_plugged() && (pref_int("charge_bypass", 0) == 1 || read_int_file("/run/ember-bypass", 0) == 1))
+            snprintf(buf, sizeof buf, "Running from charger");
         else if (!strcmp(buf, "Not charging") && lim < 100) snprintf(buf, sizeof buf, "Holding at %d%% limit", lim);
         ROW("Battery", "%d%%  -  %s", cap, buf);
         snprintf(p, sizeof p, "%s/voltage_now", bat);
@@ -2556,7 +2874,19 @@ static void draw_about(void) {
         if (vmax > 0) ROW("Full-charge voltage", "%.2f V", vmax / 1e6);
     } else ROW("Battery", "not found");
     ROW("Charge limit", "%s", pref_int("charge_limit", 100) < 100 ? "On" : "Off");
-    ROW("When plugged in", "%s", pref_int("charge_bypass", 0) ? "Run from charger" : "Charge battery");
+    ROW("When plugged in", "%s", PLUGGED_NAMES[pref_int("charge_bypass", 0) % 3]);
+    ROW("Support EmberOS", "%s", SUPPORT_URL);
+    if (pref_int("save_sync", 0)) {
+        char st[160] = "";
+        FILE *pp = popen("ember-sync status 2>/dev/null", "r");
+        if (pp) { if (!fgets(st, sizeof st, pp)) st[0] = 0; pclose(pp); }
+        char id[80] = "", pw[40] = "";
+        if (sscanf(st, "running %79s %39s", id, pw) >= 1) {
+            ROW("Save sync page", "http://%s:8384", G.wip[0] ? G.wip : "<this device>");
+            ROW("Save sync login", "emberos / %s", pw[0] ? pw : "?");
+            ROW("Save sync device ID", "%.*s...", 23, id);
+        } else ROW("Save sync", "starting...");
+    }
 
     if (storage_line(G.roms_dir, buf, sizeof buf)) ROW("Games card (ROMS)", "%s", buf);
     for (int r = 0; r < G.nroots; r++)
@@ -2657,8 +2987,8 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     memset(G.kb_text, 0, sizeof G.kb_text);
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
-    G.kb_row = what == KB_NETIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP;
+    G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
+    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -2667,7 +2997,7 @@ static void kb_close(void) {
     memset(G.kb_text, 0, sizeof G.kb_text);
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
-             : G.kb_for == KB_NETIP ? SCR_JOIN : SCR_CHEEVOS;
+             : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -2692,6 +3022,14 @@ static void kb_done(void) {
         pref_set_str("ember/netplay_name", n);
         kb_close();
         toast(n[0] ? "Saved" : "Using the default name");
+        return;
+    }
+    if (G.kb_for == KB_STREAMIP) {
+        char ip[64];
+        snprintf(ip, sizeof ip, "%s", G.kb_text);
+        trim(ip);
+        pref_set_str("ember/stream_host", ip);
+        kb_close();
         return;
     }
     if (G.kb_for == KB_NETIP) {
@@ -2775,7 +3113,8 @@ static void draw_keyboard(void) {
     else for (size_t i = 0; i < len && i < 63; i++) strcat(shown, "\xE2\x80\xA2");   /* bullet */
     int tw = len ? draw_text(G.f_med, shown, 40, 75, C_TEXT, 0, SCREEN_W - 100) : 0;
     if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
-                                 : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20" : "Enter password", 40, 75, C_DIM, 0, 0);
+                                 : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
+                                 : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20" : "Enter password", 40, 75, C_DIM, 0, 0);
     if ((SDL_GetTicks() / 500) % 2) fill(40 + tw + 2, 74, 2, 28, C_ACCENT);
     char count[16];
     snprintf(count, sizeof count, "%zu", len);
@@ -2798,6 +3137,187 @@ static void draw_keyboard(void) {
         }
     draw_footer(G.kb_for == KB_WIFI ? "A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel"
                                     : "A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel");
+}
+
+/* Screen filters (RetroArch GLSL shaders, retroarch-shaders package) */
+static const struct { const char *name, *shader; } FILTERS[] = {
+    {"Off", ""}, {"Sharp pixels", "interpolation/sharp-bilinear-simple.glslp"},
+    {"LCD grid", "handheld/zfast-lcd.glslp"}, {"CRT", "crt/zfast-crt.glslp"},
+    {"Scanlines", "scanlines/scanline.glslp"}, {"Game Boy green", "handheld/gameboy.glslp"},
+};
+#define NFILTERS ((int)(sizeof FILTERS / sizeof FILTERS[0]))
+static const char *BOOTLOGO_NAMES[3] = {"Theme", "Your picture", "Off"};
+static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
+static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
+#define NSAVER 5
+static const int SLEEP_OFF_MIN[] = {0, 15, 30, 60, 120, 240};
+#define NSLEEP_OFF 6
+
+/* heavy systems where rewind would slow the game down */
+static int rewind_ok(const System *s) {
+    static const char *heavy[] = {"psx", "n64", "nds", "psp", "dreamcast", "naomi", "mame", "fbneo", "neogeo",
+                                  "segacd", "pcenginecd", "sega32x", "port", NULL};
+    for (int i = 0; heavy[i]; i++) if (!strcmp(s->id, heavy[i]) || !strcmp(s->core, heavy[i])) return 0;
+    return 1;
+}
+
+/* the picture size a system makes (for borders), and whether it's a handheld
+   (shown at whole-number scale) or a TV console (shown 4:3) */
+static void native_size(const char *id, int *w, int *h, int *tv) {
+    static const struct { const char *id; int w, h, tv; } T[] = {
+        {"gb", 160, 144, 0}, {"gbc", 160, 144, 0}, {"gg", 160, 144, 0}, {"gba", 240, 160, 0},
+        {"ngp", 160, 152, 0}, {"ngpc", 160, 152, 0}, {"wswan", 224, 144, 0}, {"wswanc", 224, 144, 0},
+        {"lynx", 160, 102, 0}, {"virtualboy", 384, 224, 0}, {"nds", 256, 384, 0}, {"psp", 480, 272, 0},
+    };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++)
+        if (!strcmp(T[i].id, id)) { *w = T[i].w; *h = T[i].h; *tv = T[i].tv; return; }
+    *w = 4; *h = 3; *tv = 1;
+}
+
+/* ---------- controls: what each button does per console, remapping, and
+   the d-pad as an analog stick (the RG34XX has no sticks) ----------
+   RetroArch "RetroPad" buttons and the RG34XX button that is each one by default
+   (indices as in the H700 Gamepad autoconfig). */
+static const struct { const char *key, *name; int idx; } PADB[] = {
+    {"a", "A", 1}, {"b", "B", 0}, {"x", "X", 2}, {"y", "Y", 3}, {"l", "L1", 4}, {"r", "R1", 5},
+    {"l2", "L2", 6}, {"r2", "R2", 7}, {"select", "SELECT", 8}, {"start", "START", 9},
+};
+#define NPADB 10
+static int padb_find(const char *k) { for (int i = 0; i < NPADB; i++) if (!strcmp(PADB[i].key, k)) return i; return -1; }
+
+/* each console's buttons: "console button=RetroPad key" pairs, and a note */
+static const struct { const char *ids, *map, *note; int dpad; } CTRL[] = {
+    {" gb gbc nes fds ", "A=a B=b Select=select Start=start", NULL, 0},
+    {" gba ", "A=a B=b L=l R=r Select=select Start=start", NULL, 0},
+    {" snes ", "A=a B=b X=x Y=y L=l R=r Select=select Start=start", NULL, 0},
+    {" md segacd sega32x ", "A=y B=b C=a X=l Y=x Z=r Mode=select Start=start", "X, Y, Z and Mode are for 6-button games.", 0},
+    {" sms sg1000 ", "1=b 2=a Pause=start", NULL, 0},
+    {" gg ", "1=b 2=a Start=start", NULL, 0},
+    {" psx ", "Cross=b Circle=a Square=y Triangle=x L1=l R1=r L2=l2 R2=r2 Select=select Start=start", NULL, 0},
+    {" psp ", "Cross=b Circle=a Square=y Triangle=x L=l R=r Select=select Start=start", "The d-pad also works as the analog stick.", 1},
+    {" n64 ", "A=b B=y Z=l2 L=l R=r Start=start", "C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.", 1},
+    {" nds ", "A=a B=b X=x Y=y L=l R=r Select=select Start=start", "Touch screen: hold L2, move the stylus with the d-pad, tap with A.", 0},
+    {" dreamcast naomi ", "A=b B=a X=y Y=x L-trigger=l2 R-trigger=r2 Start=start", "The d-pad also works as the analog stick.", 1},
+    {" pcengine pcenginecd ", "I=a II=b III=y IV=x V=l VI=r Select=select Run=start", "III-VI are for 6-button games.", 0},
+    {" ngp ngpc ", "A=b B=a Option=start", NULL, 0},
+    {" wswan wswanc ", "A=a B=b Start=start", "The second d-pad (vertical games) is on L1, R1, L2 and R2.", 0},
+    {" virtualboy ", "A=a B=b L=l R=r Select=select Start=start", "The right d-pad is on L2, R2 and the stick buttons.", 0},
+    {" lynx ", "A=a B=b Option-1=l Option-2=r Pause=start", NULL, 0},
+    {" atari2600 ", "Fire=b Select=select Reset=start Left-difficulty=l Right-difficulty=r", NULL, 0},
+    {" atari7800 ", "Button-1=b Button-2=a Select=select Pause=start", NULL, 0},
+    {" msx ", "Fire-A=a Fire-B=b Select=select Start=start", NULL, 0},
+    {" neogeo ", "A=b B=a C=y D=x Coin=select Start=start", NULL, 0},
+    {" fbneo mame ", "Button-1=b Button-2=a Button-3=y Button-4=x Button-5=l Button-6=r Coin=select Start=start", "Button order can differ between arcade games.", 0},
+};
+#define NCTRL ((int)(sizeof CTRL / sizeof CTRL[0]))
+static int ctrl_for(int sys) {
+    if (sys < 0 || sys >= G.nsys) return -1;
+    char k[40];
+    snprintf(k, sizeof k, " %s ", G.systems[sys].id);
+    for (int i = 0; i < NCTRL; i++) if (strstr(CTRL[i].ids, k)) return i;
+    return -1;
+}
+static const char *DPADMODE_NAMES[2] = {"D-pad only", "D-pad + analog stick"};
+
+/* remaps: DATA/ember/maps/<system>.txt, lines "*<TAB>b=1,a=0" (whole system) or
+   "<game path><TAB>..." (one game); values are RG34XX button indices */
+typedef struct { int idx[NPADB]; } PadMap;
+static void padmap_default(PadMap *m) { for (int i = 0; i < NPADB; i++) m->idx[i] = PADB[i].idx; }
+static void padmap_parse(PadMap *m, const char *v) {
+    char buf[256];
+    snprintf(buf, sizeof buf, "%s", v);
+    for (char *save = NULL, *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
+        char *eq = strchr(t, '=');
+        if (!eq) continue;
+        *eq = 0;
+        int i = padb_find(t), x = atoi(eq + 1);
+        if (i >= 0 && x >= 0 && x < 10) m->idx[i] = x;
+    }
+}
+static void maps_path(int sys, char *out, size_t n) { snprintf(out, n, "%s/ember/maps/%s.txt", G.data_dir, G.systems[sys].id); }
+/* the map in force for a game: defaults, then the system's, then the game's */
+static void padmap_get(int sys, const char *path, PadMap *m, int *game_has, int *sys_has) {
+    padmap_default(m);
+    if (game_has) *game_has = 0;
+    if (sys_has) *sys_has = 0;
+    char p[PATH_LEN + 64], line[PATH_LEN + 300], gameval[300] = "";
+    maps_path(sys, p, sizeof p);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        if (!strcmp(line, "*")) { padmap_parse(m, tab + 1); if (sys_has) *sys_has = 1; }
+        else if (path && !strcmp(line, path)) { snprintf(gameval, sizeof gameval, "%s", tab + 1); if (game_has) *game_has = 1; }
+    }
+    fclose(f);
+    if (gameval[0]) padmap_parse(m, gameval);
+}
+/* store m for the whole system (path NULL) or one game; NULL m removes it */
+static void padmap_put(int sys, const char *path, const PadMap *m) {
+    char p[PATH_LEN + 64], tmp[PATH_LEN + 80], line[PATH_LEN + 300];
+    char d[PATH_LEN + 32];
+    snprintf(d, sizeof d, "%s/ember/maps", G.data_dir);
+    mkdir(d, 0755);
+    maps_path(sys, p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    const char *key = path ? path : "*";
+    FILE *in = fopen(p, "r"), *out = fopen(tmp, "w");
+    if (!out) { if (in) fclose(in); return; }
+    if (in) {
+        while (fgets(line, sizeof line, in)) {
+            char *tab = strchr(line, '\t');
+            if (tab && (size_t)(tab - line) == strlen(key) && !strncmp(line, key, strlen(key))) continue;
+            fputs(line, out);
+        }
+        fclose(in);
+    }
+    if (m) {
+        fprintf(out, "%s\t", key);
+        int first = 1;
+        for (int i = 0; i < NPADB; i++)
+            if (m->idx[i] != PADB[i].idx) { fprintf(out, "%s%s=%d", first ? "" : ",", PADB[i].key, m->idx[i]); first = 0; }
+        fputc('\n', out);
+    }
+    fclose(out);
+    rename(tmp, p);
+}
+
+static int dpad_mode(int sys, const char *path) {
+    int m = gopt_int(path, "dpadmode", -1);
+    if (m == 0 || m == 1) return m;
+    int c = ctrl_for(sys);
+    return c >= 0 ? CTRL[c].dpad : 0;
+}
+
+/* RetroArch input binds for player 1 (the built-in controls), written at every
+   launch so nothing from an earlier game sticks */
+static void write_binds(FILE *f, int sys, const char *rom) {
+    PadMap m;
+    padmap_get(sys, rom, &m, NULL, NULL);
+    int ds = !strcmp(G.systems[sys].core, "desmume2015");
+    for (int i = 0; i < NPADB; i++) {
+        if (ds && !strcmp(PADB[i].key, "r2")) continue;     /* R2 is the stylus tap below */
+        if (m.idx[i] != PADB[i].idx) fprintf(f, "input_player1_%s_btn = \"%d\"\n", PADB[i].key, m.idx[i]);
+        else fprintf(f, "input_player1_%s_btn = \"nul\"\n", PADB[i].key);
+    }
+    int dm = dpad_mode(sys, rom);
+    const char *dir[4] = {"up", "down", "left", "right"};
+    const int didx[4] = {13, 14, 15, 16};
+    /* d-pad as the left analog stick (up = -Y, down = +Y, left = -X, right = +X) */
+    fprintf(f, "input_player1_l_y_minus_btn = \"%s\"\ninput_player1_l_y_plus_btn = \"%s\"\n"
+               "input_player1_l_x_minus_btn = \"%s\"\ninput_player1_l_x_plus_btn = \"%s\"\n",
+            dm ? "13" : "nul", dm ? "14" : "nul", dm ? "15" : "nul", dm ? "16" : "nul");
+    /* the d-pad keeps working as a d-pad too (RetroArch's menu needs it) */
+    for (int i = 0; i < 4; i++) fprintf(f, "input_player1_%s_btn = \"nul\"\n", dir[i]);
+    (void)didx;
+    /* DS: the stylus (ember-padd sends buttons 17-21 while L2 is held) */
+    fprintf(f, "input_player1_r_y_minus_btn = \"%s\"\ninput_player1_r_y_plus_btn = \"%s\"\n"
+               "input_player1_r_x_minus_btn = \"%s\"\ninput_player1_r_x_plus_btn = \"%s\"\n",
+            ds ? "17" : "nul", ds ? "18" : "nul", ds ? "19" : "nul", ds ? "20" : "nul");
+    if (ds) fprintf(f, "input_player1_r2_btn = \"21\"\n");
 }
 
 /* RetroArch's menu in a game (Settings > In-game menu): Ozone in one of its
@@ -2891,8 +3411,9 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
-enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_THEME, SET_GMENU, SET_HOME, SET_DPAD, SET_TZ, SET_CHARGE, SET_PLUGGED, SET_BATHIST,
-       SET_RA, SET_NICK, SET_ART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_ABOUT, SET_COUNT };
+enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
+       SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_COUNT };
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 #define NCHARGE 5
 
@@ -2903,10 +3424,10 @@ static void slider(int x, int y, int w, int pct, int sel) {
 
 static void draw_settings(void) {
     draw_header("Settings");
-    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Theme",
-                                    "In-game menu", "Home screen", "D-pad filter", "Time zone", "Charge limit", "When plugged in", "Battery history",
-                                    "RetroAchievements", "Netplay name", "Box art & players", "PortMaster (ports)", "Rescan games",
-                                    "Update EmberOS", "About"};
+    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Theme",
+                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screen filter", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
+                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
+                                    "Update EmberOS", "Support EmberOS", "About"};
     int rows = 7, row_h = 54, y0 = 58;
     if (G.set_sel < G.set_top) G.set_top = G.set_sel;
     if (G.set_sel >= G.set_top + rows) G.set_top = G.set_sel - rows + 1;
@@ -2946,7 +3467,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_PLUGGED:
-            snprintf(val, sizeof val, "%s", pref_int("charge_bypass", 0) ? "< Run from charger >" : "< Charge battery >");
+            snprintf(val, sizeof val, "< %s >", PLUGGED_NAMES[pref_int("charge_bypass", 0) % 3]);
             break;
         case SET_RA: snprintf(val, sizeof val, "%s", !G.ra_on ? "Off" : G.ra_user[0] ? G.ra_user : "On"); break;
         case SET_HOME: {
@@ -2957,9 +3478,31 @@ static void draw_settings(void) {
         }
         case SET_DPAD: snprintf(val, sizeof val, "< %s >", DPAD_NAMES[pref_int("dpad_filter", 0) & 3]); break;
         case SET_GMENU: snprintf(val, sizeof val, "< %s >", GAME_MENUS[game_menu()].name); break;
+        case SET_PREVIEWS: snprintf(val, sizeof val, "< %s >", pref_int("ember/previews", 1) ? "On" : "Off"); break;
+        case SET_SAVER: {
+            int m = pref_int("ember/saver", 5);
+            if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< After %d min >", m);
+            break;
+        }
+        case SET_FILTER: snprintf(val, sizeof val, "< %s >", FILTERS[pref_int("ember/filter", 0) % NFILTERS].name); break;
+        case SET_INTSCALE: snprintf(val, sizeof val, "< %s >", pref_int("ember/intscale", 0) ? "On" : "Off"); break;
+        case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
+        case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 0) ? "On (SELECT+L2)" : "Off"); break;
+        case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
+        case SET_SLEEPOFF: {
+            int m = pref_int("sleep_poweroff", 60);
+            if (m <= 0) snprintf(val, sizeof val, "< Never >");
+            else if (m < 60) snprintf(val, sizeof val, "< After %d min >", m);
+            else snprintf(val, sizeof val, "< After %d h >", m / 60);
+            break;
+        }
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
+        case SET_SHAREART: snprintf(val, sizeof val, "%s", G.players_pid > 0 ? "Working..." : ""); break;
+        case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
+        case SET_BOOTLOGO: snprintf(val, sizeof val, "< %s >", BOOTLOGO_NAMES[pref_int("ember/bootlogo", 0) % 3]); break;
+        case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
@@ -2978,7 +3521,9 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU) hint = "LEFT/RIGHT  change     B  back";
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+             G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -3125,6 +3670,13 @@ static unsigned col_argb(Col c) { return 0xFF000000u | (unsigned)c.r << 16 | (un
 /* menu settings for RetroArch; the RGUI colours go in their own small file */
 static void write_menu_cfg(FILE *f) {
     int m = game_menu();
+    /* readable on a 3.5" 720x480 screen: RetroArch's own fonts and icons,
+       a bigger menu, and a real font for messages and achievement pop-ups */
+    fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
+               "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
+               "rgui_internal_upscale_level = \"0\"\n"
+               "video_font_path = \"/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf\"\nvideo_font_size = \"24.000000\"\n"
+               "menu_widget_scale_auto = \"false\"\nmenu_widget_scale_factor = \"1.500000\"\n");
     if (GAME_MENUS[m].ozone >= 0) {
         fprintf(f, "menu_driver = \"ozone\"\nozone_menu_color_theme = \"%d\"\n", GAME_MENUS[m].ozone);
         return;
@@ -3149,6 +3701,52 @@ static void write_menu_cfg(FILE *f) {
     fprintf(f, "menu_driver = \"rgui\"\nrgui_menu_color_theme = \"0\"\nrgui_menu_theme_preset = \"%s\"\n"
                "rgui_aspect_ratio_lock = \"0\"\nrgui_background_filler_thickness_enable = \"false\"\n"
                "rgui_border_filler_thickness_enable = \"false\"\n", preset);
+}
+
+/* Borders: the game is drawn in a fixed rectangle (RetroArch custom viewport)
+   and an overlay picture in the theme's colours fills the rest of the screen.
+   Only on the built-in 720x480 screen, not on a TV. */
+static int border_overlay(const System *s, char *ovl, size_t n, int *vx, int *vy, int *vw, int *vh) {
+    int w, h, tv;
+    native_size(s->id, &w, &h, &tv);
+    if (tv) { *vh = SCREEN_H; *vw = SCREEN_H * 4 / 3; }
+    else {
+        int k = SCREEN_W / w < SCREEN_H / h ? SCREEN_W / w : SCREEN_H / h;
+        if (k < 1) k = 1;
+        *vw = w * k; *vh = h * k;
+        if (*vw == SCREEN_W && *vh == SCREEN_H) return 0;   /* fills the screen: nothing to frame */
+    }
+    *vx = (SCREEN_W - *vw) / 2; *vy = (SCREEN_H - *vh) / 2;
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!sf) return 0;
+    const Theme *t = &THEMES[theme_sel];
+    SDL_FillRect(sf, NULL, SDL_MapRGBA(sf->format, t->bg.r, t->bg.g, t->bg.b, 255));
+    if (t->wall[0]) {
+        SDL_Surface *wp = IMG_Load(t->wall);
+        if (wp) {
+            SDL_Surface *cv = SDL_ConvertSurface(wp, sf->format, 0);
+            if (cv) { SDL_BlitScaled(cv, NULL, sf, NULL); SDL_FreeSurface(cv); }
+            SDL_FreeSurface(wp);
+        }
+    }
+    /* a thin accent frame around the game, then a see-through hole */
+    SDL_Rect fr = {*vx - 4, *vy - 4, *vw + 8, *vh + 8};
+    SDL_FillRect(sf, &fr, SDL_MapRGBA(sf->format, t->accent.r, t->accent.g, t->accent.b, 255));
+    SDL_Rect fi = {*vx - 2, *vy - 2, *vw + 4, *vh + 4};
+    SDL_FillRect(sf, &fi, SDL_MapRGBA(sf->format, t->panel.r, t->panel.g, t->panel.b, 255));
+    SDL_Rect hole = {*vx, *vy, *vw, *vh};
+    SDL_FillRect(sf, &hole, SDL_MapRGBA(sf->format, 0, 0, 0, 0));
+    char png[PATH_LEN];
+    snprintf(png, sizeof png, "/tmp/ember-border.png");
+    int ok = IMG_SavePNG(sf, png) == 0;
+    SDL_FreeSurface(sf);
+    if (!ok) return 0;
+    snprintf(ovl, n, "/tmp/ember-border.cfg");
+    FILE *f = fopen(ovl, "w");
+    if (!f) return 0;
+    fprintf(f, "overlays = 1\noverlay0_overlay = \"%s\"\noverlay0_full_screen = true\noverlay0_descs = 0\n", png);
+    fclose(f);
+    return 1;
 }
 
 static void write_launch_cfg(int sys, const char *rom, const Net *net, const char *cfg) {
@@ -3183,6 +3781,39 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
             p1, p2, nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
+    fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
+    write_binds(f, sys, rom);
+    if (!strcmp(G.systems[sys].core, "desmume2015")) {
+        /* the stylus: an on-screen pointer moved by the (d-pad driven) right stick */
+        char opt[PATH_LEN + 64];
+        snprintf(opt, sizeof opt, "%s/DeSmuME 2015/DeSmuME 2015.opt", G.ra_config_dir);
+        char dir[PATH_LEN + 32];
+        snprintf(dir, sizeof dir, "%s/DeSmuME 2015", G.ra_config_dir);
+        mkdir(G.ra_config_dir, 0755);
+        mkdir(dir, 0755);
+        opt_file_set(opt, "desmume_pointer_device_r", "emulated", 1);
+        opt_file_set(opt, "desmume_pointer_colour", "white", 1);
+    }
+    /* screen filter: this game's, else the default */
+    const System *sy = &G.systems[sys];
+    int flt = gopt_int(rom, "filter", -1);
+    if (flt < 0 || flt >= NFILTERS) flt = pref_int("ember/filter", 0) % NFILTERS;
+    if (flt > 0 && strcmp(sy->core, "port"))
+        fprintf(f, "video_shader_enable = \"true\"\nvideo_shader = \"/usr/share/retroarch/shaders/%s\"\n", FILTERS[flt].shader);
+    else fprintf(f, "video_shader_enable = \"false\"\n");
+    fprintf(f, "rewind_enable = \"%s\"\n", pref_int("ember/rewind", 0) && rewind_ok(sy) ? "true" : "false");
+    int vx, vy, vw, vh;
+    char ovl[PATH_LEN];
+    if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
+        fprintf(f, "video_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
+                   "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n"
+                   "input_overlay_enable = \"true\"\ninput_overlay = \"%s\"\ninput_overlay_opacity = \"1.000000\"\n"
+                   "input_overlay_hide_in_menu = \"true\"\ninput_overlay_auto_scale = \"false\"\n",
+                vx, vy, vw, vh, ovl);
+    } else {
+        fprintf(f, "input_overlay_enable = \"false\"\nvideo_aspect_ratio_auto = \"true\"\naspect_ratio_index = \"22\"\nvideo_scale_integer = \"%s\"\n",
+                pref_int("ember/intscale", 0) ? "true" : "false");
+    }
     fclose(f);
 }
 
@@ -3198,6 +3829,9 @@ static void splash(const char *title, const char *l1, const char *l2, Uint32 ms)
     SDL_Delay(ms);
 }
 
+static void music_stop(void);
+static void music_open(void);
+static void preview_stop(void);
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
     push_recent(s->id, rom);
@@ -3210,6 +3844,13 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     int dm = gopt_int(rom, "dpad", -1);
     if (dm < 0 || dm > 3) dm = pref_int("dpad_filter", 0);
     write_int_file(dpad_run, dm);
+    /* performance mode for this game (ember-hwd) */
+    const char *perf_run = env_or("EMBER_PERF_RUN", "/run/ember-perf");
+    int pm = gopt_int(rom, "perf", -1);
+    if (pm >= 0 && pm <= 2) write_int_file(perf_run, pm); else unlink(perf_run);
+    /* DS: hold L2 for the stylus (ember-padd) */
+    const char *touch_run = env_or("EMBER_TOUCH_RUN", "/run/ember-touch");
+    if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
 
     if (net && net->mode == NET_HOST_INTERNET) {
         char nick[64], l1[160];
@@ -3224,6 +3865,8 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         splash("Joining...", net->ip, NULL, 1200);
     }
 
+    music_stop();                         /* the game needs the sound card */
+    preview_stop();
     video_down();
     close_pads();
 
@@ -3256,6 +3899,8 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     int status = 0;
     if (pid > 0) waitpid(pid, &status, 0);
     unlink(dpad_run);
+    unlink(perf_run);
+    unlink(touch_run);
 
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();
@@ -3307,8 +3952,9 @@ static void players_refresh(int online) {
     if (pid == 0) {
         int nul = open("/dev/null", O_RDWR);
         if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        if (online) execlp("ember-players", "ember-players", "--online", (char *)NULL);
-        else execlp("ember-players", "ember-players", (char *)NULL);
+        /* player counts, then the pictures/videos/info index */
+        if (online) execlp("sh", "sh", "-c", "ember-players --online; ember-media scan", (char *)NULL);
+        else execlp("sh", "sh", "-c", "ember-players; ember-media scan", (char *)NULL);
         _exit(127);
     }
     if (pid > 0) G.players_pid = pid;
@@ -3318,6 +3964,7 @@ static void players_reap(void) {
     if (G.players_pid > 0 && waitpid(G.players_pid, NULL, WNOHANG) == G.players_pid) {
         G.players_pid = 0;
         players_check();
+        media_index_check();
     }
 }
 
@@ -3350,7 +3997,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF };
 
 static void gmenu_open(int sys, const char *path) {
     G.gm_sys = sys;
@@ -3358,10 +4005,18 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD};
+    int items[] = {GM_PLAY, GM_INFO, GM_CONTROLS, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
+    int ctl = ctrl_for(sys);
     int port = !strcmp(G.systems[sys].core, "port");      /* no netplay for ports */
+    MEnt *me = media_get(sys, path);
+    int has_info = me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME]);
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
-        if (!port || (items[i] != GM_HOST_NET && items[i] != GM_HOST_LAN && items[i] != GM_JOIN)) G.gm_items[G.gm_n++] = items[i];
+        if (items[i] == GM_INFO && !has_info) continue;
+        else if (items[i] == GM_CONTROLS && ctl < 0) continue;
+        else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
+        else
+        if (!port || (items[i] != GM_HOST_NET && items[i] != GM_HOST_LAN && items[i] != GM_JOIN && items[i] != GM_FILTER))
+            G.gm_items[G.gm_n++] = items[i];
     if (tap_kind(sys)) G.gm_items[G.gm_n++] = GM_TAP;
     G.gm_sel = 0;
     G.gm_ret = G.screen;
@@ -3377,6 +4032,25 @@ static void gm_value(int item, char *out, size_t n) {
         if (o > 0) snprintf(out, n, "< %d >", o);
         else if (pl > 0) snprintf(out, n, "< Auto: %d >", pl);
         else snprintf(out, n, "< Auto: unknown >");
+        break;
+    }
+    case GM_DPADMODE: {
+        int m = gopt_int(G.gm_path, "dpadmode", -1);
+        int c = ctrl_for(G.gm_sys);
+        if (m < 0 || m > 1) snprintf(out, n, "< Default: %s >", DPADMODE_NAMES[c >= 0 ? CTRL[c].dpad : 0]);
+        else snprintf(out, n, "< %s >", DPADMODE_NAMES[m]);
+        break;
+    }
+    case GM_FILTER: {
+        int m = gopt_int(G.gm_path, "filter", -1);
+        if (m < 0 || m >= NFILTERS) snprintf(out, n, "< Default: %s >", FILTERS[pref_int("ember/filter", 0) % NFILTERS].name);
+        else snprintf(out, n, "< %s >", FILTERS[m].name);
+        break;
+    }
+    case GM_PERF: {
+        int m = gopt_int(G.gm_path, "perf", -1);
+        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", PERF_NAMES[pref_int("perf_mode", 3) % 4]);
+        else snprintf(out, n, "< %s >", PERF_NAMES[m]);
         break;
     }
     case GM_DPAD: {
@@ -3402,7 +4076,12 @@ static const char *gm_name(int item) {
     case GM_HOST_LAN: return "Host on this Wi-Fi";
     case GM_JOIN: return "Join a game";
     case GM_PLAYERS: return "Players";
+    case GM_INFO: return "About this game";
+    case GM_CONTROLS: return "Controls";
+    case GM_DPADMODE: return "D-pad acts as";
     case GM_DPAD: return "D-pad filter";
+    case GM_FILTER: return "Screen filter";
+    case GM_PERF: return "Performance";
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
     }
     return "";
@@ -3412,7 +4091,9 @@ static void draw_gmenu(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 170});
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
-    int row = 42, w = 600, h = 64 + G.gm_n * row + 8, x = (SCREEN_W - w) / 2, y = (SCREEN_H - 34 - h) / 2;
+    int row = (SCREEN_H - 34 - 84) / (G.gm_n ? G.gm_n : 1);
+    if (row > 42) row = 42;
+    int w = 600, h = 64 + G.gm_n * row + 8, x = (SCREEN_W - w) / 2, y = (SCREEN_H - 34 - h) / 2;
     fill_round(x, y, w, h, 18, C_PANEL);
     draw_text(G.f_med, G.gm_label, SCREEN_W / 2, y + 14, C_ACCENT2, 1, w - 40);
     char val[64];
@@ -3420,12 +4101,13 @@ static void draw_gmenu(void) {
         int yy = y + 56 + i * row, sel = i == G.gm_sel;
         if (sel) fill_round(x + 12, yy, w - 24, row - 4, 10, C_ACCENT);
         Col tc = sel ? C_DARK : C_TEXT;
-        draw_text(G.f_med, gm_name(G.gm_items[i]), x + 30, yy + 6, tc, 0, 300);
+        int ty = yy + (row - 4 - 26) / 2;
+        draw_text(G.f_med, gm_name(G.gm_items[i]), x + 30, ty, tc, 0, 300);
         gm_value(G.gm_items[i], val, sizeof val);
-        if (val[0]) draw_text(G.f_med, val, x + w - 30, yy + 6, sel ? C_DARK : C_DIM, 2, 300);
+        if (val[0]) draw_text(G.f_med, val, x + w - 30, ty, sel ? C_DARK : C_DIM, 2, 300);
     }
     int it = G.gm_items[G.gm_sel];
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -3446,6 +4128,14 @@ static void gm_change(int item, int d) {
         if (m > 3) m = -1;
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, "dpad", m >= 0 ? v : NULL);
+    } else if (item == GM_FILTER || item == GM_PERF || item == GM_DPADMODE) {
+        const char *key = item == GM_FILTER ? "filter" : item == GM_PERF ? "perf" : "dpadmode";
+        int max = item == GM_FILTER ? NFILTERS - 1 : item == GM_DPADMODE ? 1 : 2;
+        int m = gopt_int(G.gm_path, key, -1) + d;           /* -1 = default */
+        if (m < -1) m = max;
+        if (m > max) m = -1;
+        snprintf(v, sizeof v, "%d", m);
+        gopt_set(G.gm_path, key, m >= 0 ? v : NULL);
     } else if (item == GM_TAP) {
         int max = tap_kind(G.gm_sys) == 2 ? 2 : 1;
         int m = gopt_int(G.gm_path, "tap", -1) + d;         /* -1 = auto */
@@ -3462,6 +4152,8 @@ static void gm_select(void) {
     snprintf(path, sizeof path, "%s", G.gm_path);
     switch (it) {
     case GM_PLAY: G.screen = G.gm_ret; launch(G.gm_sys, path); break;
+    case GM_INFO: G.info_scroll = 0; G.screen = SCR_INFO; break;
+    case GM_CONTROLS: G.ctl_sel = 0; G.ctl_scope = 0; G.screen = SCR_CONTROLS; break;
     case GM_FAV:
         if (G.gm_ret == SCR_GAMES && G.nroms && !strcmp(G.roms[G.game_sel].path, path)) list_toggle_fav();
         else toggle_fav(G.gm_sys, path);
@@ -3610,15 +4302,15 @@ static void join_go(const char *ip, int port, const char *session) {
 /* ---------- Settings > Home screen ---------- */
 static void draw_homeset(void) {
     draw_header("Home screen");
-    for (int i = 0; i < 4; i++) {
-        int y = 62 + i * 54, sel = i == G.homeset_sel;
-        fill_round(12, y, SCREEN_W - 28, 46, 12, sel ? C_ACCENT : C_PANEL);
-        draw_text(G.f_med, HOME_NAME[i], 30, y + 9, sel ? C_DARK : C_TEXT, 0, 0);
-        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 9, sel ? C_DARK : C_DIM, 2, 0);
+    for (int i = 0; i < NHOME; i++) {
+        int y = 62 + i * 50, sel = i == G.homeset_sel;
+        fill_round(12, y, SCREEN_W - 28, 44, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, HOME_NAME[i], 30, y + 8, sel ? C_DARK : C_TEXT, 0, 0);
+        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 8, sel ? C_DARK : C_DIM, 2, 0);
     }
     draw_text(G.f_small, "2 Players and 3-4 Players list every game that many people can play together.",
-              30, 62 + 4 * 54 + 8, C_DIM, 0, SCREEN_W - 60);
-    draw_text(G.f_small, "Bluetooth or USB controllers become players 2, 3 and 4.", 30, 62 + 4 * 54 + 34, C_DIM, 0, SCREEN_W - 60);
+              30, 62 + NHOME * 50 + 4, C_DIM, 0, SCREEN_W - 60);
+    draw_text(G.f_small, "Discover suggests well-rated games you haven't played, like the ones you play most.", 30, 62 + NHOME * 50 + 30, C_DIM, 0, SCREEN_W - 60);
     draw_footer("A  show/hide     B  back");
 }
 
@@ -3659,6 +4351,7 @@ static void open_bt(void) {
     G.bt_poll_at = SDL_GetTicks() + 2000;
 }
 
+static void bootlogo_write(void);
 static void settings_change(int d) {
     switch (G.set_sel) {
     case SET_BRIGHT: if (G.bright >= 0) { brightness_set(G.bright + d); } break;
@@ -3669,6 +4362,7 @@ static void settings_change(int d) {
         tcache_clear();
         pref_set_int("ember/theme", theme_sel < NBUILTIN ? theme_sel : 0);
         pref_set_str("ember/theme_name", THEMES[theme_sel].name);
+        bootlogo_write();
         break;
     case SET_CHARGE: {
         int lim = pref_int("charge_limit", 100), k = 0;
@@ -3685,6 +4379,57 @@ static void settings_change(int d) {
     case SET_GMENU:
         pref_set_int("ember/game_menu", (game_menu() + NGAME_MENUS + d) % NGAME_MENUS);
         break;
+    case SET_SAVER: {
+        int cur = pref_int("ember/saver", 5), k = 2;
+        for (int i = 0; i < NSAVER; i++) if (SAVER_MIN[i] == cur) k = i;
+        pref_set_int("ember/saver", SAVER_MIN[(k + NSAVER + d) % NSAVER]);
+        break;
+    }
+    case SET_PREVIEWS: pref_set_int("ember/previews", !pref_int("ember/previews", 1)); break;
+    case SET_FILTER: pref_set_int("ember/filter", (pref_int("ember/filter", 0) % NFILTERS + NFILTERS + d) % NFILTERS); break;
+    case SET_INTSCALE: pref_set_int("ember/intscale", !pref_int("ember/intscale", 0)); break;
+    case SET_BORDER:
+        pref_set_int("ember/border", !pref_int("ember/border", 0));
+        if (pref_int("ember/border", 0)) toast("Handheld games get a border in the theme's colours");
+        break;
+    case SET_REWIND:
+        pref_set_int("ember/rewind", !pref_int("ember/rewind", 0));
+        if (pref_int("ember/rewind", 0)) toast("Hold SELECT + L2 in a game to rewind (8/16-bit systems)");
+        break;
+    case SET_PERF: {
+        /* order when stepping: Auto, Balanced, Battery saver, Maximum */
+        static const int order[4] = {3, 0, 1, 2};
+        int cur = pref_int("perf_mode", 3), k = 0;
+        for (int i = 0; i < 4; i++) if (order[i] == cur) k = i;
+        int m = order[(k + 4 + d) % 4];
+        pref_set_int("perf_mode", m);
+        static const char *what[4] = {"Balanced: full speed when a game needs it", "Battery saver: CPU capped at 1 GHz",
+                                      "Maximum: CPU at 1.5 GHz all the time, uses more battery",
+                                      "Auto: Maximum while plugged in, Balanced on battery"};
+        toast(what[m]);
+        break;
+    }
+    case SET_LANG: {
+        int m = (lang_sel + NLANGS + d) % NLANGS;
+        lang_load(m);
+        pref_set_str("ember/language", LANGS[m][0]);
+        tcache_clear();
+        break;
+    }
+    case SET_BOOTLOGO: {
+        int m = (pref_int("ember/bootlogo", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/bootlogo", m);
+        bootlogo_write();
+        if (m == 1) toast("Put bootlogo.png or bootlogo.jpg on the games card (ROMS)");
+        break;
+    }
+    case SET_SLEEPOFF: {
+        int cur = pref_int("sleep_poweroff", 60), k = 3;
+        for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
+        k = (k + NSLEEP_OFF + d) % NSLEEP_OFF;
+        pref_set_int("sleep_poweroff", SLEEP_OFF_MIN[k]);
+        break;
+    }
     case SET_DPAD: {
         int m = ((pref_int("dpad_filter", 0) & 3) + 4 + d) % 4;
         pref_set_int("dpad_filter", m);
@@ -3694,9 +4439,11 @@ static void settings_change(int d) {
         break;
     }
     case SET_PLUGGED: {
-        int on = !pref_int("charge_bypass", 0);
-        pref_set_int("charge_bypass", on);
-        toast(on ? "Plugged in: runs from the charger, battery rests" : "Plugged in: charges the battery");
+        int m = (pref_int("charge_bypass", 0) % 3 + 3 + d) % 3;
+        pref_set_int("charge_bypass", m);
+        static const char *what[3] = {"Plugged in: asks whether to charge or run from the charger",
+                                      "Plugged in: runs from the charger, battery rests", "Plugged in: charges the battery"};
+        toast(what[m]);
         break;
     }
     }
@@ -3716,23 +4463,907 @@ static void settings_select(void) {
         break;
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
-    case SET_PLUGGED: case SET_DPAD: case SET_GMENU: settings_change(1); break;
+    case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: if (G.scrape_pid <= 0) scrape_start(); break;
     case SET_PORTMASTER: pm_start(); break;
+    case SET_SHAREART:
+        /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
+           so Knulli/Batocera/ES-DE on the same card see it too */
+        if (G.players_pid <= 0) {
+            pid_t pid = fork();
+            if (pid == 0) {
+                int nul = open("/dev/null", O_RDWR);
+                if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
+                execlp("ember-media", "ember-media", "export", (char *)NULL);
+                _exit(127);
+            }
+            if (pid > 0) { G.players_pid = pid; toast("Sharing box art with other systems on this card"); }
+        }
+        break;
+    case SET_STREAM: G.stream_sel = 0; G.screen = SCR_STREAM; break;
+    case SET_MUSIC: music_open(); break;
+    case SET_SYNC: {
+        int on = !pref_int("save_sync", 0);
+        if (system(on ? "ember-sync on >/dev/null 2>&1" : "ember-sync off >/dev/null 2>&1") != 0) { /* shown below */ }
+        toast(on ? "Save sync on: pair it from your computer (address in About)" : "Save sync off");
+        break;
+    }
     case SET_RESCAN: rescan(); break;
     case SET_UPDATE: update_open(); break;
+    case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
     }
+}
+
+/* ---------- game switcher (SELECT): recent games with where you left off ----------
+   RetroArch saves a resume point when a game is closed (savestate_auto_save)
+   and, with savestate_thumbnail_enable, a picture of that moment beside it:
+   /roms/saves/<game's folder>/<game>.state.auto.png */
+static SDL_Texture *sw_tex;
+static int sw_tex_for = -1;
+
+static void switch_open(void) {
+    load_recent();
+    if (!G.nrecent) { toast("Play a game and it shows up here"); return; }
+    G.recent_sel = 0;
+    sw_tex_for = -1;
+    G.sw_ret = G.screen;
+    G.screen = SCR_SWITCH;
+}
+
+static SDL_Texture *switch_shot(int i) {
+    if (sw_tex_for == i) return sw_tex;
+    if (sw_tex) SDL_DestroyTexture(sw_tex);
+    sw_tex = NULL;
+    sw_tex_for = i;
+    const char *rom = G.recent[i].path;
+    char dir[PATH_LEN], base[512], p[PATH_LEN * 2];
+    snprintf(dir, sizeof dir, "%s", rom);
+    char *sl = strrchr(dir, '/');
+    snprintf(base, sizeof base, "%s", sl ? sl + 1 : rom);
+    if (sl) *sl = 0;
+    char *dot = strrchr(base, '.');
+    if (dot) *dot = 0;
+    const char *folder = strrchr(dir, '/');
+    folder = folder ? folder + 1 : dir;
+    snprintf(p, sizeof p, "%s/saves/%s/%s.state.auto.png", G.roms_dir, folder, base);
+    SDL_Surface *sf = file_exists(p) ? IMG_Load(p) : NULL;
+    if (sf) {
+        sw_tex = SDL_CreateTextureFromSurface(G.ren, sf);
+        SDL_FreeSurface(sf);
+        return sw_tex;
+    }
+    return NULL;
+}
+
+static void draw_switch(void) {
+    SDL_SetRenderDrawColor(G.ren, C_BG.r, C_BG.g, C_BG.b, 255);
+    SDL_RenderClear(G.ren);
+    draw_wallpaper();
+    int i = G.recent_sel;
+    Recent *r = &G.recent[i];
+    int si = find_system(r->sys);
+    SDL_Texture *t = switch_shot(i);
+    int x = 60, y = 40, w = SCREEN_W - 120, h = 330;
+    fill_round(x - 6, y - 6, w + 12, h + 12, 14, C_PANEL);
+    if (t) draw_art(t, x, y, w, h);
+    else {
+        SDL_Texture *art = art_for(si >= 0 ? G.systems[si].id : r->sys, r->path);
+        if (art) draw_art(art, x, y, w, h);
+        else draw_text(G.f_small, "No picture yet: it's saved the next time you close this game", SCREEN_W / 2, y + h / 2 - 10, C_DIM, 1, w - 20);
+    }
+    const char *b = strrchr(r->path, '/');
+    char label[256];
+    make_label(b ? b + 1 : r->path, label, sizeof label);
+    draw_text(G.f_med, label, SCREEN_W / 2, y + h + 18, C_TEXT, 1, SCREEN_W - 40);
+    char sub[96];
+    snprintf(sub, sizeof sub, "%s   %d / %d", si >= 0 ? G.systems[si].name : r->sys, i + 1, G.nrecent);
+    draw_text(G.f_small, sub, SCREEN_W / 2, y + h + 50, C_DIM, 1, 0);
+    if (i > 0) draw_text(G.f_big, "<", 22, y + h / 2 - 40, C_ACCENT, 1, 0);
+    if (i < G.nrecent - 1) draw_text(G.f_big, ">", SCREEN_W - 22, y + h / 2 - 40, C_ACCENT, 1, 0);
+    draw_footer("A  resume     LEFT/RIGHT  switch game     B  close");
+}
+
+static void switch_input(enum Action a) {
+    if (a == A_LEFT && G.recent_sel > 0) G.recent_sel--;
+    if (a == A_RIGHT && G.recent_sel < G.nrecent - 1) G.recent_sel++;
+    if (a == A_BACK || a == A_CANCEL) G.screen = G.sw_ret;
+    if (a == A_OK) {
+        Recent *r = &G.recent[G.recent_sel];
+        int si = find_system(r->sys);
+        char path[PATH_LEN];
+        snprintf(path, sizeof path, "%s", r->path);
+        G.screen = G.sw_ret;
+        if (si >= 0 && file_exists(path)) {
+            if (sw_tex) SDL_DestroyTexture(sw_tex);
+            sw_tex = NULL; sw_tex_for = -1;
+            launch(si, path);
+        }
+        else toast("That game isn't on the card any more");
+    }
+}
+
+/* ---------- game streaming (Moonlight; backend ember-stream) ----------
+   Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
+   PIN typed on the PC, then stream its desktop or Steam Big Picture. */
+static pid_t stream_pair_pid;
+static const char *STREAM_ITEMS[4] = {"PC address", "Pair with this PC", "Stream the desktop", "Stream Steam Big Picture"};
+
+static void stream_run(const char *app) {
+    char host[64];
+    pref_str("ember/stream_host", host, sizeof host);
+    if (!host[0]) { toast("Enter your PC's address first"); return; }
+    if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
+    splash("Streaming", host, "To stop: hold SELECT + START for 2 seconds", 1500);
+    music_stop();
+    video_down();
+    close_pads();
+    pid_t pid = fork();
+    if (pid == 0) {
+        execlp("ember-stream", "ember-stream", "stream", host, app, (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    if (pid > 0) waitpid(pid, &st, 0);
+    if (video_up() != 0) { G.running = 0; return; }
+    open_pads();
+    G.held = A_NONE;
+    if (pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 2) toast("Pair with the PC first");
+    else if (pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) != 0) toast("Couldn't reach the PC (is Sunshine running?)");
+}
+
+static void stream_pair(void) {
+    char host[64];
+    pref_str("ember/stream_host", host, sizeof host);
+    if (!host[0]) { toast("Enter your PC's address first"); return; }
+    if (stream_pair_pid > 0) return;
+    unlink("/tmp/ember-stream.status");
+    pid_t pid = fork();
+    if (pid == 0) {
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
+        execlp("ember-stream", "ember-stream", "pair", host, (char *)NULL);
+        _exit(127);
+    }
+    stream_pair_pid = pid;
+}
+
+static void draw_stream(void) {
+    if (stream_pair_pid > 0 && waitpid(stream_pair_pid, NULL, WNOHANG) == stream_pair_pid) stream_pair_pid = 0;
+    draw_header("Game streaming");
+    char host[64], v[96];
+    pref_str("ember/stream_host", host, sizeof host);
+    for (int i = 0; i < 4; i++) {
+        int y = 70 + i * 60, sel = i == G.stream_sel;
+        fill_round(20, y, SCREEN_W - 40, 50, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, STREAM_ITEMS[i], 40, y + 12, sel ? C_DARK : C_TEXT, 0, 0);
+        if (i == 0) {
+            snprintf(v, sizeof v, "%s", host[0] ? host : "not set");
+            draw_text(G.f_med, v, SCREEN_W - 40, y + 12, sel ? C_DARK : C_DIM, 2, 0);
+        }
+    }
+    char line[160] = "";
+    FILE *f = fopen("/tmp/ember-stream.status", "r");
+    if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+    line[strcspn(line, "\n")] = 0;
+    char msg[200];
+    if (!strncmp(line, "pin ", 4)) snprintf(msg, sizeof msg, "On your PC, enter PIN  %s  in Sunshine's web page (PIN tab)", line + 4);
+    else if (!strncmp(line, "paired", 6)) snprintf(msg, sizeof msg, "Paired. Choose what to stream.");
+    else if (!strncmp(line, "failed", 6)) snprintf(msg, sizeof msg, "Pairing failed: %s", line[6] ? line + 7 : "check the address");
+    else snprintf(msg, sizeof msg, "Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.");
+    draw_text(G.f_small, msg, SCREEN_W / 2, 330, C_TEXT, 1, SCREEN_W - 40);
+    draw_footer("A  choose     B  back");
+}
+
+static void stream_input(enum Action a) {
+    if (a == A_UP) G.stream_sel = (G.stream_sel + 3) % 4;
+    if (a == A_DOWN) G.stream_sel = (G.stream_sel + 1) % 4;
+    if (a == A_BACK) G.screen = SCR_SETTINGS;
+    if (a == A_OK) {
+        char host[64];
+        pref_str("ember/stream_host", host, sizeof host);
+        if (G.stream_sel == 0) kb_open("Game streaming", KB_STREAMIP, host);
+        else if (G.stream_sel == 1) stream_pair();
+        else stream_run(G.stream_sel == 2 ? "Desktop" : "Steam Big Picture");
+    }
+}
+
+/* ---------- music player: ROMS/music (and music/ on the second card),
+   played by ffmpeg straight to the sound card; keeps playing while you browse
+   and stops when a game starts ---------- */
+#define MAX_SONGS 1000
+static char (*songs)[PATH_LEN];
+static int nsongs, song_sel, song_top, song_cur = -1, song_paused;
+static pid_t song_pid;
+
+static int song_ext(const char *n) {
+    const char *d = strrchr(n, '.');
+    if (!d) return 0;
+    static const char *ok[] = {".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", NULL};
+    for (int i = 0; ok[i]; i++) if (!strcasecmp(d, ok[i])) return 1;
+    return 0;
+}
+
+static void songs_scan_dir(const char *dir, int depth) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) && nsongs < MAX_SONGS) {
+        if (e->d_name[0] == '.') continue;
+        char p[PATH_LEN];
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (stat(p, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode) && depth < 2) songs_scan_dir(p, depth + 1);
+        else if (S_ISREG(st.st_mode) && song_ext(e->d_name)) snprintf(songs[nsongs++], PATH_LEN, "%s", p);
+    }
+    closedir(d);
+}
+
+static int cmp_song(const void *a, const void *b) {
+    const char *x = strrchr((const char *)a, '/'), *y = strrchr((const char *)b, '/');
+    return strcasecmp(x ? x + 1 : a, y ? y + 1 : b);
+}
+
+static void songs_scan(void) {
+    if (!songs) songs = calloc(MAX_SONGS, PATH_LEN);
+    if (!songs) return;
+    nsongs = 0;
+    char d[PATH_LEN];
+    snprintf(d, sizeof d, "%s/music", G.roms_dir);
+    songs_scan_dir(d, 0);
+    for (int r = 0; r < G.nroots; r++) {
+        snprintf(d, sizeof d, "%s/music", G.roots[r]);
+        songs_scan_dir(d, 0);
+    }
+    qsort(songs, (size_t)nsongs, PATH_LEN, cmp_song);
+}
+
+static void music_stop(void) {
+    if (song_pid > 0) {
+        kill(song_pid, SIGCONT);
+        kill(song_pid, SIGTERM);
+        waitpid(song_pid, NULL, 0);
+    }
+    song_pid = 0;
+    song_paused = 0;
+}
+
+static void music_play(int i) {
+    music_stop();
+    if (i < 0 || i >= nsongs) { song_cur = -1; return; }
+    song_cur = i;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
+#ifdef __linux__
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+#endif
+        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn", "-f", "alsa", "default", (char *)NULL);
+        _exit(127);
+    }
+    song_pid = pid > 0 ? pid : 0;
+}
+
+/* next song when one ends (called every second) */
+static void music_tick(void) {
+    if (song_pid > 0 && waitpid(song_pid, NULL, WNOHANG) == song_pid) {
+        song_pid = 0;
+        if (song_cur >= 0 && nsongs) music_play((song_cur + 1) % nsongs);
+    }
+}
+
+static const char *song_name(int i, char *buf, size_t n) {
+    const char *b = strrchr(songs[i], '/');
+    snprintf(buf, n, "%s", b ? b + 1 : songs[i]);
+    char *dot = strrchr(buf, '.');
+    if (dot) *dot = 0;
+    return buf;
+}
+
+static void music_open(void) {
+    songs_scan();
+    song_sel = song_cur >= 0 && song_cur < nsongs ? song_cur : 0;
+    G.screen = SCR_MUSIC;
+}
+
+static void draw_music(void) {
+    char t[80], nm[256];
+    snprintf(t, sizeof t, "Music  (%d)", nsongs);
+    draw_header(t);
+    if (!nsongs) {
+        draw_text(G.f_small, "Put MP3, OGG or FLAC files in the music folder on your games card", SCREEN_W / 2, 200, C_DIM, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "(ROMS/music, or upload them in the companion app)", SCREEN_W / 2, 232, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("B  back");
+        return;
+    }
+    int rows = 7, y0 = 58, rh = 46;
+    if (song_sel < song_top) song_top = song_sel;
+    if (song_sel >= song_top + rows) song_top = song_sel - rows + 1;
+    for (int r = 0; r < rows && song_top + r < nsongs; r++) {
+        int i = song_top + r, y = y0 + r * rh, sel = i == song_sel;
+        if (sel) fill_round(16, y, SCREEN_W - 32, rh - 6, 10, C_ACCENT);
+        char line[300];
+        snprintf(line, sizeof line, "%s%s", i == song_cur ? (song_paused ? "|| " : "> ") : "", song_name(i, nm, sizeof nm));
+        draw_text(G.f_med, line, 32, y + 7, sel ? C_DARK : i == song_cur ? C_ACCENT2 : C_TEXT, 0, SCREEN_W - 64);
+    }
+    if (song_cur >= 0) {
+        char now[300];
+        snprintf(now, sizeof now, "%s %s", song_paused ? "Paused:" : "Playing:", song_name(song_cur, nm, sizeof nm));
+        draw_text(G.f_small, now, SCREEN_W / 2, y0 + rows * rh + 4, C_DIM, 1, SCREEN_W - 40);
+    }
+    draw_footer("A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)");
+}
+
+static void music_input(enum Action a) {
+    if (a == A_BACK) { G.screen = SCR_SETTINGS; return; }
+    if (!nsongs) return;
+    if (a == A_UP) song_sel = (song_sel + nsongs - 1) % nsongs;
+    if (a == A_DOWN) song_sel = (song_sel + 1) % nsongs;
+    if (a == A_OK) music_play(song_sel);
+    if (a == A_Y) { music_stop(); song_cur = -1; }
+    if (a == A_X && song_pid > 0) { song_paused = !song_paused; kill(song_pid, song_paused ? SIGSTOP : SIGCONT); }
+    if (a == A_PGUP && song_cur >= 0) music_play((song_cur + nsongs - 1) % nsongs);
+    if (a == A_PGDN && song_cur >= 0) music_play((song_cur + 1) % nsongs);
+}
+
+/* ---------- boot logo: DATA/bootlogo.raw, copied to the screen at boot
+   (S06bootlogo) as raw 720x480 32-bit pixels. "ember/bootlogo": 0 the theme's
+   (name on the theme colours), 1 your picture (ROMS/bootlogo.png or .jpg), 2 off ---------- */
+
+static void bootlogo_write(void) {
+    char out[PATH_LEN];
+    snprintf(out, sizeof out, "%s/bootlogo.raw", G.data_dir);
+    int mode = pref_int("ember/bootlogo", 0) % 3;
+    if (mode == 2) { unlink(out); return; }
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!sf) return;
+    SDL_FillRect(sf, NULL, SDL_MapRGB(sf->format, C_BG.r, C_BG.g, C_BG.b));
+    int have_pic = 0;
+    if (mode == 1) {
+        static const char *names[] = {"bootlogo.png", "bootlogo.jpg", "bootlogo.jpeg", NULL};
+        for (int i = 0; names[i] && !have_pic; i++) {
+            char p[PATH_LEN + 20];
+            snprintf(p, sizeof p, "%s/%s", G.roms_dir, names[i]);
+            SDL_Surface *pic = file_exists(p) ? IMG_Load(p) : NULL;
+            if (!pic) continue;
+            /* fit inside the screen, keep its shape */
+            double k = (double)SCREEN_W / pic->w < (double)SCREEN_H / pic->h ? (double)SCREEN_W / pic->w : (double)SCREEN_H / pic->h;
+            SDL_Rect r = {0, 0, (int)(pic->w * k), (int)(pic->h * k)};
+            r.x = (SCREEN_W - r.w) / 2; r.y = (SCREEN_H - r.h) / 2;
+            SDL_Surface *cv = SDL_ConvertSurface(pic, sf->format, 0);
+            if (cv) { SDL_BlitScaled(cv, NULL, sf, &r); SDL_FreeSurface(cv); have_pic = 1; }
+            SDL_FreeSurface(pic);
+        }
+    }
+    if (!have_pic) {
+        if (THEMES[theme_sel].wall[0]) {
+            SDL_Surface *wp = IMG_Load(THEMES[theme_sel].wall);
+            if (wp) {
+                SDL_Surface *cv = SDL_ConvertSurface(wp, sf->format, 0);
+                if (cv) { SDL_BlitScaled(cv, NULL, sf, NULL); SDL_FreeSurface(cv); }
+                SDL_FreeSurface(wp);
+            }
+        }
+        SDL_Color a = {C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 255}, d = {C_DIM.r, C_DIM.g, C_DIM.b, 255};
+        SDL_Surface *t1 = TTF_RenderUTF8_Blended(G.f_big, OS_NAME, a);
+        SDL_Surface *t2 = TTF_RenderUTF8_Blended(G.f_small, "Starting...", d);
+        if (t1) { SDL_Rect r = {(SCREEN_W - t1->w) / 2, SCREEN_H / 2 - t1->h, 0, 0}; SDL_BlitSurface(t1, NULL, sf, &r); SDL_FreeSurface(t1); }
+        if (t2) { SDL_Rect r = {(SCREEN_W - t2->w) / 2, SCREEN_H / 2 + 20, 0, 0}; SDL_BlitSurface(t2, NULL, sf, &r); SDL_FreeSurface(t2); }
+    }
+    char tmp[PATH_LEN + 8];
+    snprintf(tmp, sizeof tmp, "%s.tmp", out);
+    FILE *f = fopen(tmp, "wb");
+    if (f) {
+        SDL_LockSurface(sf);
+        for (int y = 0; y < SCREEN_H; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, SCREEN_W, f);
+        SDL_UnlockSurface(sf);
+        if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
+    }
+    SDL_FreeSurface(sf);
+}
+
+/* ---------- Support EmberOS: a QR code for the developer's Buy Me a Coffee page ---------- */
+static void draw_support(void) {
+    static SDL_Texture *qr;
+    static SDL_Renderer *qr_ren;
+    if (qr_ren != G.ren) {            /* textures die with the renderer (games restart it) */
+        qr = NULL;
+        qr_ren = G.ren;
+        char p[PATH_LEN + 32];
+        snprintf(p, sizeof p, "%s/support-qr.png", G.icon_dir);
+        SDL_Surface *sf = file_exists(p) ? IMG_Load(p) : NULL;
+        if (sf) {
+            qr = SDL_CreateTextureFromSurface(G.ren, sf);
+            if (qr) SDL_SetTextureScaleMode(qr, SDL_ScaleModeNearest);
+            SDL_FreeSurface(sf);
+        }
+    }
+    draw_header("Support EmberOS");
+    draw_text(G.f_med, "EmberOS is free. If you enjoy it, you can buy me a coffee.", SCREEN_W / 2, 64, C_TEXT, 1, SCREEN_W - 40);
+    int sz = 240, x = (SCREEN_W - sz) / 2, y = 108;
+    fill_round(x - 12, y - 12, sz + 24, sz + 24, 14, (Col){255, 255, 255, 255});
+    if (qr) { SDL_Rect r = {x, y, sz, sz}; SDL_RenderCopy(G.ren, qr, NULL, &r); }
+    draw_text(G.f_med, SUPPORT_URL, SCREEN_W / 2, y + sz + 26, C_ACCENT, 1, 0);
+    draw_text(G.f_small, "Scan it with your phone's camera. Thank you!", SCREEN_W / 2, y + sz + 60, C_DIM, 1, 0);
+    draw_footer("B  back");
+}
+
+/* ---------- video previews: after resting on a game for a moment, its
+   video (from Knulli/Batocera/ES-DE) plays silently where the box art is.
+   ffmpeg decodes it to small raw frames read through a pipe. ---------- */
+#define PV_W 252
+#define PV_H 189
+static struct {
+    char path[PATH_LEN];        /* game the preview belongs to */
+    Uint32 since;               /* when that game was selected */
+    pid_t pid;
+    int fd, w, h, eof;
+    unsigned char *buf;
+    size_t have, bufsz;
+    SDL_Texture *tex;
+    SDL_Renderer *ren;
+    int tw, th;                 /* texture size */
+    int frames;
+} pv = {.fd = -1};
+
+static void preview_stop(void) {
+    if (pv.pid > 0) { kill(pv.pid, SIGTERM); waitpid(pv.pid, NULL, 0); }
+    if (pv.fd >= 0) close(pv.fd);
+    pv.pid = 0; pv.fd = -1; pv.have = 0; pv.frames = 0; pv.eof = 0;
+}
+
+/* plays video scaled into w x h; loop = start again at the end */
+static void preview_start_sized(const char *video, int w, int h, int loop) {
+    int p[2];
+    if (pipe(p) != 0) return;
+    pid_t pid = fork();
+    if (pid == 0) {
+#ifdef __linux__
+        prctl(PR_SET_PDEATHSIG, SIGTERM);       /* never outlive the launcher */
+#endif
+        dup2(p[1], 1);
+        close(p[0]); close(p[1]);
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 0); dup2(nul, 2); }
+        char vf[200];
+        snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
+                 "pad=%d:%d:(ow-iw)/2:(oh-ih)/2,fps=%d", w, h, w, h, w > 400 ? 24 : 15);
+        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-re", "-stream_loop", loop ? "-1" : "0",
+               "-i", video, "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1", (char *)NULL);
+        _exit(127);
+    }
+    close(p[1]);
+    if (pid < 0) { close(p[0]); return; }
+    fcntl(p[0], F_SETFL, O_NONBLOCK);
+    pv.pid = pid; pv.fd = p[0]; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
+}
+
+static void preview_start(const char *video) { preview_start_sized(video, PV_W, PV_H, 1); }
+
+/* newest whole frame into the texture; NULL until there is one */
+static SDL_Texture *preview_pump(void) {
+    if (pv.pid <= 0) return NULL;
+    size_t fsz = (size_t)pv.w * pv.h * 3;
+    if (pv.bufsz < fsz) { free(pv.buf); pv.buf = malloc(fsz); pv.bufsz = pv.buf ? fsz : 0; }
+    if (pv.ren != G.ren || !pv.tex || pv.tw != pv.w || pv.th != pv.h) {
+        if (pv.tex && pv.ren == G.ren) SDL_DestroyTexture(pv.tex);
+        pv.tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pv.w, pv.h);
+        pv.ren = G.ren; pv.tw = pv.w; pv.th = pv.h;
+    }
+    if (!pv.buf || !pv.tex) return NULL;
+    for (;;) {
+        ssize_t r = read(pv.fd, pv.buf + pv.have, fsz - pv.have);
+        if (r == 0) { pv.eof = 1; break; }
+        if (r < 0) break;
+        pv.have += (size_t)r;
+        if (pv.have == fsz) { SDL_UpdateTexture(pv.tex, NULL, pv.buf, pv.w * 3); pv.have = 0; pv.frames++; }
+    }
+    return pv.frames ? pv.tex : NULL;
+}
+
+/* the preview texture for this game, or NULL (box art is shown instead) */
+static SDL_Texture *preview_for(int sys, const char *path) {
+    if (!pref_int("ember/previews", 1)) { preview_stop(); return NULL; }
+    if (strcmp(pv.path, path)) {
+        preview_stop();
+        snprintf(pv.path, sizeof pv.path, "%s", path);
+        pv.since = SDL_GetTicks();
+        return NULL;
+    }
+    if (pv.pid <= 0) {
+        if (pv.since == 0 || SDL_GetTicks() - pv.since < 1200) return NULL;
+        MEnt *m = media_get(sys, path);
+        if (!m || !m->f[MF_VIDEO] || !file_exists(m->f[MF_VIDEO])) { pv.since = 0; return NULL; }
+        preview_start(m->f[MF_VIDEO]);
+    }
+    return preview_pump();
+}
+
+/* ---------- screensaver: after a few idle minutes on the home screen or a
+   list, game footage (or box art when there are no videos) from your own
+   library plays full screen. A or START plays the game shown; any other button
+   goes back. "ember/saver": minutes idle, 0 = off (default 5). ---------- */
+
+/* slow on purpose: a video plays for about 90 s (looping if it is short); a
+   game with no video shows its picture for 20 s, slowly zooming, and fades
+   into the next one */
+#define SAVER_VIDEO_MS 90000
+#define SAVER_PIC_MS 20000
+#define SAVER_FADE_MS 2000
+static SDL_Texture *sv_pic, *sv_prev;     /* picture mode: current and fading-out picture */
+static SDL_Renderer *sv_ren;
+static Uint32 sv_shown;                    /* when the current game appeared */
+static int sv_video;                       /* current game is a video */
+
+static void saver_free_pics(void) {
+    if (sv_ren == G.ren) {
+        if (sv_pic) SDL_DestroyTexture(sv_pic);
+        if (sv_prev) SDL_DestroyTexture(sv_prev);
+    }
+    sv_pic = sv_prev = NULL;
+    sv_ren = G.ren;
+}
+
+static int saver_pick(int want_video) {
+    /* a random game from the visible systems' media index */
+    int total = 0;
+    for (int v = 0; v < G.nvis; v++) { media_load(G.vis[v]); total += mtab[G.vis[v]].n; }
+    if (!total) return 0;
+    for (int tries = 0; tries < 80; tries++) {
+        int k = rand() % total, sys = -1;
+        for (int v = 0; v < G.nvis; v++) {
+            int c = mtab[G.vis[v]].n;
+            if (k < c) { sys = G.vis[v]; break; }
+            k -= c;
+        }
+        if (sys < 0 || !strcmp(G.systems[sys].core, "port")) continue;
+        MEnt *m = &mtab[sys].e[k];
+        if (want_video ? !m->f[MF_VIDEO] : !m->f[MF_IMAGE]) continue;
+        if (!file_exists(m->path) || !strcmp(m->path, G.saver_path)) continue;
+        if (want_video && !file_exists(m->f[MF_VIDEO])) continue;
+        if (!want_video && !file_exists(m->f[MF_IMAGE])) continue;
+        G.saver_sys = sys;
+        snprintf(G.saver_path, sizeof G.saver_path, "%s", m->path);
+        preview_stop();
+        if (sv_ren != G.ren) { sv_pic = sv_prev = NULL; sv_ren = G.ren; }
+        if (sv_prev) SDL_DestroyTexture(sv_prev);
+        sv_prev = sv_pic;                      /* fades out under the new one */
+        sv_pic = NULL;
+        sv_video = want_video;
+        if (want_video) preview_start_sized(m->f[MF_VIDEO], SCREEN_W, SCREEN_H, 1);
+        else {
+            SDL_Surface *sf = IMG_Load(m->f[MF_IMAGE]);
+            if (sf) { sv_pic = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+        }
+        sv_shown = SDL_GetTicks();
+        G.saver_next = sv_shown + (want_video ? SAVER_VIDEO_MS : SAVER_PIC_MS);
+        return 1;
+    }
+    return 0;
+}
+
+static void saver_next_game(void) {
+    /* mostly videos; pictures when there are none (or now and then for variety) */
+    int vid = rand() % 5 != 0;
+    if (!saver_pick(vid) && !saver_pick(!vid)) G.saver_path[0] = 0;
+}
+
+static void saver_check(void) {
+    int mins = pref_int("ember/saver", 5);
+    if (mins <= 0 || G.screen == SCR_SAVER || G.chg_until) return;
+    if (G.screen != SCR_HOME && G.screen != SCR_GAMES && G.screen != SCR_RECENT && G.screen != SCR_INFO) return;
+    Uint32 wait = getenv("EMBER_SAVER_MS") ? (Uint32)atoi(getenv("EMBER_SAVER_MS")) : (Uint32)mins * 60000u;  /* dev aid */
+    if (SDL_GetTicks() - G.last_input < wait) return;
+    G.saver_ret = G.screen;
+    G.saver_path[0] = 0;
+    saver_free_pics();
+    saver_next_game();
+    if (!G.saver_path[0]) { G.last_input = SDL_GetTicks(); return; }   /* nothing to show */
+    G.screen = SCR_SAVER;
+}
+
+/* a picture filling the screen (cropped a little), zoomed by z */
+static void saver_draw_pic(SDL_Texture *t, double z, Uint8 alpha) {
+    int tw, th;
+    if (!t || SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0) return;
+    double sc = SDL_max((double)SCREEN_W / tw, (double)SCREEN_H / th) * 0.82 * z;
+    int w = (int)(tw * sc), h = (int)(th * sc);
+    SDL_Rect r = {(SCREEN_W - w) / 2, (SCREEN_H - 74 - h) / 2 + 10, w, h};
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureAlphaMod(t, alpha);
+    SDL_RenderCopy(G.ren, t, NULL, &r);
+    SDL_SetTextureAlphaMod(t, 255);
+}
+
+static void draw_saver(void) {
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 255);
+    SDL_RenderClear(G.ren);
+    Uint32 now = SDL_GetTicks(), age = now - sv_shown;
+    int fade = age < SAVER_FADE_MS ? (int)(age * 255 / SAVER_FADE_MS) : 255;
+    if (sv_video) {
+        SDL_Texture *v = preview_pump();
+        if (v) {
+            SDL_SetTextureBlendMode(v, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(v, (Uint8)fade);
+            SDL_RenderCopy(G.ren, v, NULL, NULL);
+            SDL_SetTextureAlphaMod(v, 255);
+        } else if (sv_prev) saver_draw_pic(sv_prev, 1.08, 255);
+        /* a video that won't play: show this game's picture instead */
+        if ((pv.pid > 0 && pv.eof && !pv.frames) || (!pv.frames && age > 5000)) {
+            MEnt *m = media_get(G.saver_sys, G.saver_path);
+            preview_stop();
+            sv_video = 0;
+            SDL_Surface *sf = m && m->f[MF_IMAGE] ? IMG_Load(m->f[MF_IMAGE]) : NULL;
+            if (sf) { sv_pic = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+            sv_shown = now;
+            G.saver_next = now + SAVER_PIC_MS;
+        }
+    } else {
+        double z = 1.0 + 0.08 * (double)age / SAVER_PIC_MS;     /* slow zoom in */
+        if (sv_prev && fade < 255) saver_draw_pic(sv_prev, 1.08, (Uint8)(255 - fade));
+        saver_draw_pic(sv_pic, z, (Uint8)fade);
+    }
+    if (now >= G.saver_next) saver_next_game();
+    /* name and how to play it, on a dark band */
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill(0, SCREEN_H - 74, SCREEN_W, 74, (Col){0, 0, 0, 160});
+    char lab[256];
+    MEnt *m = media_get(G.saver_sys, G.saver_path);
+    const char *b = strrchr(G.saver_path, '/');
+    make_label(b ? b + 1 : G.saver_path, lab, sizeof lab);
+    draw_text(G.f_med, m && m->f[MF_NAME] ? m->f[MF_NAME] : lab, 24, SCREEN_H - 66, (Col){255, 255, 255, 255}, 0, SCREEN_W - 48);
+    char sub[160];
+    snprintf(sub, sizeof sub, "%s     A / START  play this game     B  back", G.systems[G.saver_sys].name);
+    draw_text(G.f_small, sub, 24, SCREEN_H - 32, (Col){200, 200, 200, 255}, 0, SCREEN_W - 48);
+}
+
+static void saver_input(enum Action a) {
+    preview_stop();
+    saver_free_pics();
+    G.last_input = SDL_GetTicks();
+    if (a == A_OK || a == A_MENU) {
+        char path[PATH_LEN];
+        snprintf(path, sizeof path, "%s", G.saver_path);
+        int sys = G.saver_sys;
+        G.screen = G.saver_ret;
+        launch(sys, path);
+        return;
+    }
+    G.screen = G.saver_ret;
+}
+
+static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, int lh, int skip, int max, Col c);
+/* ---------- Controls page (X on a game > Controls) ---------- */
+typedef struct { char name[32]; int pad; } CtlRow;   /* console button, PADB index */
+static int ctl_rows(int sys, CtlRow *rows, int max) {
+    int c = ctrl_for(sys), n = 0;
+    if (c < 0) return 0;
+    char buf[300];
+    snprintf(buf, sizeof buf, "%s", CTRL[c].map);
+    for (char *save = NULL, *t = strtok_r(buf, " ", &save); t && n < max; t = strtok_r(NULL, " ", &save)) {
+        char *eq = strchr(t, '=');
+        if (!eq) continue;
+        *eq = 0;
+        int pi = padb_find(eq + 1);
+        if (pi < 0) continue;
+        snprintf(rows[n].name, sizeof rows[n].name, "%s", t);
+        for (char *q = rows[n].name; *q; q++) if (*q == '-') *q = ' ';
+        rows[n].pad = pi;
+        n++;
+    }
+    return n;
+}
+
+static void draw_controls(void) {
+    char t[96];
+    snprintf(t, sizeof t, "Controls  \xC2\xB7  %s", G.systems[G.gm_sys].name);
+    draw_header(t);
+    CtlRow rows[12];
+    int n = ctl_rows(G.gm_sys, rows, 12);
+    PadMap m;
+    int game_has = 0, sys_has = 0;
+    padmap_get(G.gm_sys, G.ctl_scope ? NULL : G.gm_path, &m, &game_has, &sys_has);
+    char scope[160];
+    snprintf(scope, sizeof scope, G.ctl_scope ? "Changes apply to every %s game" : "Changes apply to this game only", G.systems[G.gm_sys].name);
+    draw_text(G.f_small, scope, 20, 54, C_ACCENT2, 0, SCREEN_W - 40);
+    int rh = 30, y0 = 80;
+    for (int i = 0; i < n; i++) {
+        int y = y0 + i * rh, sel = i == G.ctl_sel;
+        if (sel) fill_round(12, y - 2, SCREEN_W - 24, rh - 2, 8, C_ACCENT);
+        draw_text(G.f_small, rows[i].name, 30, y + 3, sel ? C_DARK : C_TEXT, 0, 280);
+        int idx = m.idx[rows[i].pad];
+        const char *bn = "?";
+        for (int k = 0; k < NPADB; k++) if (PADB[k].idx == idx) bn = PADB[k].name;
+        char v[48];
+        snprintf(v, sizeof v, "%s%s", bn, idx != PADB[rows[i].pad].idx ? "  (changed)" : "");
+        draw_text(G.f_small, v, SCREEN_W - 30, y + 3, sel ? C_DARK : C_DIM, 2, 300);
+    }
+    int y = y0 + n * rh + 6;
+    int c = ctrl_for(G.gm_sys);
+    if (c >= 0 && CTRL[c].note) y += 24 * draw_wrapped(G.f_small, CTRL[c].note, 20, y, SCREEN_W - 40, 24, 0, 3, C_ACCENT2);
+    if (y < SCREEN_H - 90)
+        draw_wrapped(G.f_small, "Any game: SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.",
+                     20, y, SCREEN_W - 40, 22, 0, 2, C_DIM);
+    draw_footer("LEFT/RIGHT  change     Y  this game/all games     X  reset     B  back");
+}
+
+static void controls_input(enum Action a) {
+    CtlRow rows[12];
+    int n = ctl_rows(G.gm_sys, rows, 12);
+    if (a == A_UP && n) G.ctl_sel = (G.ctl_sel + n - 1) % n;
+    if (a == A_DOWN && n) G.ctl_sel = (G.ctl_sel + 1) % n;
+    if (a == A_Y) G.ctl_scope = !G.ctl_scope;
+    if (a == A_BACK) G.screen = SCR_GMENU;
+    const char *path = G.ctl_scope ? NULL : G.gm_path;
+    if (a == A_X) { padmap_put(G.gm_sys, path, NULL); toast(G.ctl_scope ? "Buttons reset for this console" : "Buttons reset for this game"); }
+    if ((a == A_LEFT || a == A_RIGHT || a == A_OK) && n) {
+        PadMap m;
+        padmap_get(G.gm_sys, path, &m, NULL, NULL);
+        int pi = rows[G.ctl_sel].pad, cur = 0;
+        for (int k = 0; k < NPADB; k++) if (PADB[k].idx == m.idx[pi]) cur = k;
+        cur = (cur + (a == A_LEFT ? NPADB - 1 : 1)) % NPADB;
+        m.idx[pi] = PADB[cur].idx;
+        padmap_put(G.gm_sys, path, &m);
+    }
+}
+
+/* ---------- About this game (from the media index) ---------- */
+/* draws text word-wrapped into width w from line `skip`, at most `max` lines;
+   returns how many lines the whole text has */
+static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, int lh, int skip, int max, Col c) {
+    int lines = 0;
+    char line[512] = "";
+    const char *p = text;
+    while (*p) {
+        /* next word (or a newline) */
+        if (*p == '\n') {
+            if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+            lines++; line[0] = 0; p++;
+            continue;
+        }
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\n') e++;
+        char word[256];
+        snprintf(word, sizeof word, "%.*s", (int)(e - p), p);
+        char test[768];
+        snprintf(test, sizeof test, "%s%s%s", line, line[0] ? " " : "", word);
+        int tw = 0;
+        TTF_SizeUTF8(font, test, &tw, NULL);
+        if (tw > w && line[0]) {
+            if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+            lines++;
+            snprintf(line, sizeof line, "%s", word);
+        } else snprintf(line, sizeof line, "%s", test);
+        p = *e == ' ' ? e + 1 : e;
+    }
+    if (line[0]) {
+        if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+        lines++;
+    }
+    return lines;
+}
+
+static int info_lines;
+
+static void draw_info(void) {
+    MEnt *m = media_get(G.gm_sys, G.gm_path);
+    draw_header(m && m->f[MF_NAME] ? m->f[MF_NAME] : G.gm_label);
+    SDL_Texture *art = art_for(G.systems[G.gm_sys].id, G.gm_path);
+    int tx = 20, tw = SCREEN_W - 40;
+    if (art) { fill_round(SCREEN_W - 214, 56, 196, 260, 12, C_PANEL); draw_art(art, SCREEN_W - 208, 62, 184, 248); tw = SCREEN_W - 260; }
+    char facts[400] = "";
+    if (m) {
+        const char *bits[] = {m->f[MF_YEAR], m->f[MF_GENRE], m->f[MF_DEV], m->f[MF_PUB] && (!m->f[MF_DEV] || strcmp(m->f[MF_PUB], m->f[MF_DEV])) ? m->f[MF_PUB] : NULL};
+        for (int i = 0; i < 4; i++)
+            if (bits[i]) snprintf(facts + strlen(facts), sizeof facts - strlen(facts), "%s%s", facts[0] ? "  ·  " : "", bits[i]);
+    }
+    int y = 58;
+    if (facts[0]) y += 24 * draw_wrapped(G.f_small, facts, tx, y, tw, 24, 0, 3, C_ACCENT2);
+    char line2[200] = "";
+    if (m && m->f[MF_PLAYERS]) snprintf(line2, sizeof line2, "%s player%s", m->f[MF_PLAYERS], strcmp(m->f[MF_PLAYERS], "1") ? "s" : "");
+    if (m && m->f[MF_RATING]) {
+        int stars = (int)(atof(m->f[MF_RATING]) * 5 + 0.5);
+        snprintf(line2 + strlen(line2), sizeof line2 - strlen(line2), "%sRating %d/5", line2[0] ? "  ·  " : "", stars);
+    }
+    if (m && m->f[MF_GAMETIME] && atol(m->f[MF_GAMETIME]) > 0) {
+        long sec = atol(m->f[MF_GAMETIME]);
+        snprintf(line2 + strlen(line2), sizeof line2 - strlen(line2), "%sPlayed %ldh %02ldm", line2[0] ? "  ·  " : "", sec / 3600, sec / 60 % 60);
+    }
+    if (line2[0]) { draw_text(G.f_small, line2, tx, y, C_DIM, 0, tw); y += 30; }
+    int lh = 24, max = (SCREEN_H - 40 - y) / lh;
+    if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
+    else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
+    draw_footer(info_lines > max ? "UP/DOWN  scroll     A  play     B  back" : "A  play     B  back");
+}
+
+static void info_input(enum Action a) {
+    if (a == A_UP && G.info_scroll > 0) G.info_scroll--;
+    if (a == A_DOWN && G.info_scroll < info_lines - 3) G.info_scroll++;
+    if (a == A_PGUP) G.info_scroll = G.info_scroll > 8 ? G.info_scroll - 8 : 0;
+    if (a == A_PGDN && G.info_scroll + 8 < info_lines) G.info_scroll += 8;
+    if (a == A_BACK) G.screen = SCR_GMENU;
+    if (a == A_OK) {
+        char path[PATH_LEN];
+        snprintf(path, sizeof path, "%s", G.gm_path);
+        G.screen = G.gm_ret;
+        launch(G.gm_sys, path);
+    }
+}
+
+/* ---------- charger popup ----------
+   "When plugged in" (DATA/charge_bypass): 0 ask (default), 1 always run from
+   the charger, 2 always charge. Asking shows a popup when a charger is
+   connected; doing nothing for 10 seconds charges the battery. The choice
+   lasts until the charger is unplugged (/run/ember-bypass, read by ember-hwd). */
+#define CHG_SECONDS 10
+
+static void chg_choose(int run_from_charger) {
+    FILE *f = fopen(env_or("EMBER_BYPASS_RUN", "/run/ember-bypass"), "w");
+    if (f) { fprintf(f, "%d\n", run_from_charger); fclose(f); }
+    G.chg_until = 0;
+    toast(run_from_charger ? "Running from the charger, battery resting" : "Charging the battery");
+    int chg, lvl = battery_percent(&chg);
+    if (run_from_charger && lvl >= 0 && lvl < 50) toast("Below 50%: charging to your limit first, then running from the charger");
+}
+
+static void chg_check(void) {
+    static int was = -1;
+    int now = battery_plugged();
+    if (was == 0 && now == 1 && pref_int("charge_bypass", 0) == 0) {
+        G.chg_until = SDL_GetTicks() + CHG_SECONDS * 1000;
+        G.chg_sel = 0;
+    }
+    if (!now) G.chg_until = 0;
+    was = now;
+    if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
+}
+
+static void draw_chg(void) {
+    if (!G.chg_until) return;
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 150);
+    SDL_RenderFillRect(G.ren, NULL);
+    int w = 480, h = 250, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2;
+    fill_round(x, y, w, h, 16, C_PANEL);
+    draw_text(G.f_med, "Charger connected", SCREEN_W / 2, y + 20, C_TEXT, 1, 0);
+    static const char *opt[2] = {"Charge the battery", "Run from the charger"};
+    for (int i = 0; i < 2; i++) {
+        int oy = y + 70 + i * 56;
+        if (i == G.chg_sel) fill_round(x + 24, oy, w - 48, 46, 10, C_ACCENT);
+        draw_text(G.f_med, opt[i], SCREEN_W / 2, oy + 10, i == G.chg_sel ? C_DARK : C_TEXT, 1, 0);
+    }
+    int left = (int)((G.chg_until - SDL_GetTicks() + 999) / 1000);
+    char t[96];
+    snprintf(t, sizeof t, "Charges the battery in %d s if you don't choose", left > 0 ? left : 0);
+    draw_text(G.f_small, t, SCREEN_W / 2, y + h - 34, C_DIM, 1, 0);
 }
 
 static void handle(enum Action a) {
     static enum Screen before_power = SCR_HOME;
     if (a == A_NONE) return;
     if (a == A_QUIT) { G.running = 0; return; }
+    G.last_input = SDL_GetTicks();
+    if (G.screen == SCR_SAVER) { saver_input(a); return; }
+    if (G.chg_until) {                       /* charger popup takes the buttons */
+        if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
+        else if (a == A_OK) chg_choose(G.chg_sel);
+        else if (a == A_BACK) chg_choose(0);
+        return;
+    }
 
+    if (G.screen == SCR_SWITCH) { switch_input(a); return; }
+    if (G.screen == SCR_STREAM) { stream_input(a); return; }
+    if (G.screen == SCR_MUSIC) { music_input(a); return; }
+    if (G.screen == SCR_INFO) { info_input(a); return; }
+    if (G.screen == SCR_CONTROLS) { controls_input(a); return; }
+    if (G.screen == SCR_SUPPORT) { if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS; return; }
+    if (a == A_CANCEL && (G.screen == SCR_HOME || G.screen == SCR_GAMES || G.screen == SCR_RECENT)) { switch_open(); return; }
     if (G.screen == SCR_KEYBOARD && a == A_MENU) { kb_done(); return; }
     if (G.screen != SCR_POWER && a == A_MENU) {
         before_power = G.screen;
@@ -3742,6 +5373,7 @@ static void handle(enum Action a) {
     }
 
     switch (G.screen) {
+    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: break;   /* handled above */
     case SCR_HOME: {
         int n = home_count();
         if (a == A_LEFT || a == A_PGUP) G.home_sel = (G.home_sel + n - 1) % n;
@@ -3751,7 +5383,7 @@ static void handle(enum Action a) {
             switch (t->kind) {
             case T_SYS: open_system(t->sys); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
-            case T_FAV: case T_MULTI: case T_PARTY: open_collection(t->kind); break;
+            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: open_collection(t->kind); break;
             default: G.set_sel = 0; G.screen = SCR_SETTINGS; G.wifi_poll_at = 0; break;
             }
         }
@@ -3803,8 +5435,8 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_HOMESET:
-        if (a == A_UP) G.homeset_sel = (G.homeset_sel + 3) % 4;
-        if (a == A_DOWN) G.homeset_sel = (G.homeset_sel + 1) % 4;
+        if (a == A_UP) G.homeset_sel = (G.homeset_sel + NHOME - 1) % NHOME;
+        if (a == A_DOWN) G.homeset_sel = (G.homeset_sel + 1) % NHOME;
         if (a == A_OK || a == A_LEFT || a == A_RIGHT) homeset_toggle(G.homeset_sel);
         if (a == A_BACK) G.screen = SCR_SETTINGS;
         break;
@@ -3957,20 +5589,29 @@ static void render(void) {
     SDL_RenderClear(G.ren);
     draw_wallpaper();
     enum Screen base = G.screen == SCR_POWER ? SCR_HOME : G.screen == SCR_GMENU ? G.gm_ret : G.screen;
+    if (base == SCR_SAVER) { draw_saver(); draw_toast(); goto shot; }
+    if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
+    if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
     switch (base) {
     case SCR_HOME: draw_home(); break;
     case SCR_GAMES: {
         char t[96];
         const char *tn = G.list_kind == T_SYS ? G.systems[G.cur_sys].name
-                       : HOME_NAME[G.list_kind == T_FAV ? 0 : G.list_kind == T_MULTI ? 2 : 3];
+                       : HOME_NAME[home_idx(G.list_kind)];
         snprintf(t, sizeof t, "%s  (%d)", tn, G.nroms);
         SDL_Texture *art = G.nroms ? art_for(G.systems[G.roms[G.game_sel].sys].id, G.roms[G.game_sel].path) : NULL;
-        list_w = art ? 430 : SCREEN_W;
+        SDL_Texture *vid = G.nroms ? preview_for(G.roms[G.game_sel].sys, G.roms[G.game_sel].path) : NULL;
+        list_w = art || vid ? 430 : SCREEN_W;
         draw_list(t, G.nroms, G.game_sel, &G.game_top, rom_label);
         list_w = SCREEN_W;
-        if (art) {
+        if (art || vid) {
             fill_round(436, 56, 272, 380, 14, C_PANEL);
-            draw_art(art, 446, 66, 252, 360);
+            if (vid) {
+                /* video on top, box art (smaller) underneath */
+                SDL_Rect r = {446, 66, PV_W, PV_H};
+                SDL_RenderCopy(G.ren, vid, NULL, &r);
+                if (art) draw_art(art, 446, 66 + PV_H + 8, 252, 360 - PV_H - 8);
+            } else draw_art(art, 446, 66, 252, 360);
         }
         if (!G.nroms && G.list_kind == T_FAV) draw_text(G.f_small, "Press Y on any game to add it here", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && (G.list_kind == T_MULTI || G.list_kind == T_PARTY))
@@ -3981,6 +5622,11 @@ static void render(void) {
     case SCR_JOIN: draw_join(); break;
     case SCR_HOMESET: draw_homeset(); break;
     case SCR_BATHIST: draw_bathist(); break;
+    case SCR_STREAM: draw_stream(); break;
+    case SCR_MUSIC: draw_music(); break;
+    case SCR_SUPPORT: draw_support(); break;
+    case SCR_INFO: draw_info(); break;
+    case SCR_CONTROLS: draw_controls(); break;
     case SCR_BT: draw_bt(); break;
     case SCR_ABOUT: draw_about(); break;
     case SCR_CHEEVOS: draw_cheevos(); break;
@@ -4006,8 +5652,10 @@ static void render(void) {
     if (G.screen == SCR_POWER) draw_power();
     if (G.screen == SCR_GMENU) draw_gmenu();
     draw_osd();
+    draw_chg();
     draw_toast();
-    if (G.shot && !G.shot_done) {
+shot:
+    if (G.shot && !G.shot_done && SDL_GetTicks() >= (Uint32)atoi(env_or("EMBER_SHOT_DELAY", "0"))) {
         int ow = SCREEN_W, oh = SCREEN_H;
         SDL_GetRendererOutputSize(G.ren, &ow, &oh);
         SDL_Surface *ss = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -4090,15 +5738,23 @@ int main(int argc, char **argv) {
     wifi_refresh(0);
     bt_refresh(0);
     theme_load_saved();
+    {
+        char lc[8];
+        pref_str("ember/language", lc, sizeof lc);
+        for (int i = 0; i < NLANGS; i++) if (!strcmp(lc, LANGS[i][0])) lang_load(i);
+    }
     if (video_up() != 0) return 1;
+    bootlogo_write();
     open_pads();
 
     /* dev aid: EMBER_SHOT=file.bmp renders a few frames, saves one and exits;
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
+    srand((unsigned)time(NULL));
+    G.last_input = SDL_GetTicks();
     for (const char *k = env_or("EMBER_KEYS", ""); *k; k++) {
-        const char *m = "UDLRABMXYlr";
-        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN};
+        const char *m = "UDLRABMXYlrS";
+        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL};
         const char *f = strchr(m, *k);
         if (f) handle(map[f - m]);
     }
@@ -4133,7 +5789,7 @@ int main(int argc, char **argv) {
         osd_poll();
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); saver_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

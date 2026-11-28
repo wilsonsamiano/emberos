@@ -1,0 +1,9 @@
+#!/bin/sh
+# Boot logo (Settings > Boot logo): the launcher keeps a ready-made picture on
+# the games card; show it as soon as the card is mounted.
+case "$1" in
+start)
+	L=/roms/.ember/bootlogo.raw
+	[ -s "$L" ] && [ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)" = "720,480" ] &&
+		cat "$L" > /dev/fb0 2>/dev/null ;;
+esac

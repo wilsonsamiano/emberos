@@ -5,6 +5,10 @@
 # ports (PortMaster games) are programs of their own, not RetroArch cores
 [ "$1" = port ] && exec /usr/bin/ember-port "$2" >> /tmp/ember-port.log 2>&1
 CORE="/usr/lib/libretro/${1}_libretro.so"
+# PPSSPP needs its fonts and shaders in the BIOS folder
+if [ "$1" = ppsspp ] && [ ! -f /roms/bios/PPSSPP/ppge_atlas.zim ] && [ -d /usr/share/ppsspp ]; then
+	mkdir -p /roms/bios/PPSSPP && cp -r /usr/share/ppsspp/. /roms/bios/PPSSPP/
+fi
 ROM="$2"
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }

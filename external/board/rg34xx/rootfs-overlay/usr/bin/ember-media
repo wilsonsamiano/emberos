@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""ember-media scan | export [SYSTEM...]
+
+Finds the pictures, videos and game info other frontends already downloaded,
+wherever they are on the cards, and indexes them for the launcher. Nothing is
+moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
+
+  scan    writes /roms/.ember/media/<system>.tsv from, in this order of trust:
+            gamelist.xml next to the games (Knulli, Batocera, ROCKNIX, ES)
+            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees}
+            muOS's MUOS/info/catalogue/<System>/{box,preview,text}
+            EmberOS's own downloaded box art (DATA/boxart/<system>)
+  export  the other way round: box art EmberOS downloaded is copied to
+          <system folder>/images/<game>-image.png and listed in gamelist.xml
+          (a backup gamelist.xml.ember-bak is kept), so another OS on the same
+          card sees it too.
+
+Index columns (tab-separated, one game per line, \\n and \\t escaped):
+  path name image thumbnail marquee video desc year genre developer publisher
+  players rating playcount gametime lastplayed favorite
+"""
+import os, sys, re, shutil, time
+import xml.etree.ElementTree as ET
+
+CFG = os.environ.get("EMBER_SYSTEMS", "/etc/ember/systems.cfg")
+DATA = os.environ.get("EMBER_DATA", "/roms/.ember")
+ROOTS = os.environ.get("EMBER_ROOTS", "/roms /sd2").split()
+OUT = os.path.join(DATA, "media")
+STATUS = "/tmp/ember-media.status"
+COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
+        "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite"]
+IMG = (".png", ".jpg", ".jpeg")
+
+
+def status(s):
+    try:
+        with open(STATUS + ".tmp", "w") as f:
+            f.write(s + "\n")
+        os.replace(STATUS + ".tmp", STATUS)
+    except OSError:
+        pass
+
+
+def systems():
+    out = []
+    for line in open(CFG, encoding="utf-8", errors="replace"):
+        if line.startswith("#") or "|" not in line:
+            continue
+        p = [x.strip() for x in line.split("|")]
+        if len(p) < 4 or not p[0]:
+            continue
+        names = p[0].split()
+        out.append({"id": names[0], "names": names, "name": p[1],
+                    "exts": set(p[2].lower().split()), "core": p[3],
+                    "repo": p[4] if len(p) > 4 else ""})
+    return out
+
+
+def ci_child(base, name):
+    """base/<name> in any letter case, or None"""
+    try:
+        for e in os.listdir(base):
+            if e.lower() == name.lower():
+                return os.path.join(base, e)
+    except OSError:
+        pass
+    return None
+
+
+def system_dirs(sysd):
+    """every folder of a system on every card (also under roms/)"""
+    dirs = []
+    for root in ROOTS:
+        if not os.path.isdir(root):
+            continue
+        bases = [root]
+        r = ci_child(root, "roms")
+        if r:
+            bases.append(r)
+        for b in bases:
+            for n in sysd["names"]:
+                d = ci_child(b, n)
+                if d and os.path.isdir(d) and d not in dirs:
+                    dirs.append(d)
+    return dirs
+
+
+def stem(p):
+    return os.path.splitext(os.path.basename(p))[0]
+
+
+def games_in(d, sysd):
+    """game files in d and one folder below (as the launcher scans)"""
+    out = []
+    try:
+        entries = os.listdir(d)
+    except OSError:
+        return out
+    for e in entries:
+        if e.startswith("."):
+            continue
+        p = os.path.join(d, e)
+        if os.path.isdir(p):
+            if "sh" in sysd["exts"] or e.lower() in ("images", "videos", "manuals", "media", "downloaded_images"):
+                continue
+            try:
+                for e2 in os.listdir(p):
+                    if os.path.splitext(e2)[1][1:].lower() in sysd["exts"]:
+                        out.append(os.path.join(p, e2))
+            except OSError:
+                pass
+        elif os.path.splitext(e)[1][1:].lower() in sysd["exts"]:
+            out.append(p)
+    return out
+
+
+def tidy(p):
+    return os.path.normpath(p)
+
+
+def read_gamelist(d):
+    """{absolute game path: {field: value}} from d/gamelist.xml"""
+    gl = os.path.join(d, "gamelist.xml")
+    res = {}
+    if not os.path.isfile(gl):
+        return res
+    try:
+        root = ET.parse(gl).getroot()
+    except ET.ParseError:
+        # some scrapers leave stray "&": try once more with those escaped
+        try:
+            txt = open(gl, encoding="utf-8", errors="replace").read()
+            txt = re.sub(r"&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", "&amp;", txt)
+            root = ET.fromstring(txt)
+        except ET.ParseError:
+            return res
+    for g in root.iter("game"):
+        path = (g.findtext("path") or "").strip()
+        if not path:
+            continue
+        ap = tidy(os.path.join(d, path))
+        info = {}
+        for k in ("name", "desc", "genre", "developer", "publisher", "players", "rating",
+                  "playcount", "gametime", "lastplayed", "favorite"):
+            v = (g.findtext(k) or "").strip()
+            if v:
+                info[k] = v
+        rd = (g.findtext("releasedate") or "").strip()
+        if len(rd) >= 4 and rd[:4].isdigit():
+            info["year"] = rd[:4]
+        for k in ("image", "thumbnail", "marquee", "video"):
+            v = (g.findtext(k) or "").strip()
+            if v:
+                mp = tidy(os.path.join(d, v))
+                if os.path.isfile(mp):
+                    info[k] = mp
+        res[ap] = info
+    return res
+
+
+def find_named(folder, name, exts):
+    if not folder or not os.path.isdir(folder):
+        return None
+    for e in exts:
+        p = os.path.join(folder, name + e)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def esde_dirs(sysd):
+    out = []
+    for root in ROOTS:
+        for top in ("ES-DE/downloaded_media", "downloaded_media", "roms/downloaded_media"):
+            for n in sysd["names"]:
+                d = os.path.join(root, top, n)
+                if os.path.isdir(d):
+                    out.append(d)
+    return out
+
+
+def muos_dirs(sysd):
+    out = []
+    for root in ROOTS:
+        cat = os.path.join(root, "MUOS", "info", "catalogue")
+        if not os.path.isdir(cat):
+            continue
+        for want in [sysd["name"], sysd["repo"]] + sysd["names"]:
+            d = ci_child(cat, want) if want else None
+            if d and d not in out:
+                out.append(d)
+    return out
+
+
+def esc(v):
+    return str(v).replace("\\", "\\\\").replace("\t", " ").replace("\r", "").replace("\n", "\\n")
+
+
+def scan():
+    os.makedirs(OUT, exist_ok=True)
+    allsys = systems()
+    found = total = 0
+    for i, sysd in enumerate(allsys):
+        status(f"running {i}/{len(allsys)} {found}")
+        dirs = system_dirs(sysd)
+        games, gl = [], {}
+        for d in dirs:
+            games += games_in(d, sysd)
+            gl.update(read_gamelist(d))
+        ed, md = esde_dirs(sysd), muos_dirs(sysd)
+        own = os.path.join(DATA, "boxart", sysd["id"])
+        rows = []
+        for g in games:
+            g = tidy(g)
+            info = dict(gl.get(g, {}))
+            n = stem(g)
+            folder = os.path.dirname(g)
+            # pictures/videos next to the game with Batocera's names, even without a gamelist
+            for sub in (folder, os.path.dirname(folder)):
+                for k, suf in (("image", "-image"), ("thumbnail", "-thumb"), ("marquee", "-marquee")):
+                    if k not in info:
+                        p = find_named(os.path.join(sub, "images"), n + suf, IMG)
+                        if p:
+                            info[k] = p
+                if "video" not in info:
+                    p = find_named(os.path.join(sub, "videos"), n + "-video", (".mp4", ".mkv", ".avi"))
+                    if p:
+                        info["video"] = p
+            def put(k, v):
+                if v and not info.get(k):
+                    info[k] = v
+            for e in ed:
+                put("image", find_named(os.path.join(e, "covers"), n, IMG) or find_named(os.path.join(e, "miximages"), n, IMG))
+                put("thumbnail", find_named(os.path.join(e, "screenshots"), n, IMG))
+                put("marquee", find_named(os.path.join(e, "marquees"), n, IMG))
+                put("video", find_named(os.path.join(e, "videos"), n, (".mp4", ".mkv")))
+            for m in md:
+                put("image", find_named(os.path.join(m, "box"), n, IMG))
+                put("thumbnail", find_named(os.path.join(m, "preview"), n, IMG))
+                if "desc" not in info:
+                    t = find_named(os.path.join(m, "text"), n, (".txt",))
+                    if t:
+                        try:
+                            put("desc", open(t, encoding="utf-8", errors="replace").read().strip())
+                        except OSError:
+                            pass
+            if not info.get("image"):
+                p = find_named(own, n, IMG)
+                if p:
+                    info["image"] = p
+            info = {k: v for k, v in info.items() if v}
+            total += 1
+            if any(k in info for k in ("image", "video", "desc")):
+                found += 1
+            rows.append(esc(g) + "\t" + "\t".join(esc(info.get(c, "")) for c in COLS))
+        out = os.path.join(OUT, sysd["id"] + ".tsv")
+        if rows:
+            with open(out + ".tmp", "w", encoding="utf-8") as f:
+                f.write("\n".join(sorted(rows)) + "\n")
+            os.replace(out + ".tmp", out)
+        elif os.path.exists(out):
+            os.remove(out)
+    open(os.path.join(OUT, ".updated"), "w").close()
+    status(f"done {total} {found}")
+    print(f"{found} of {total} games have pictures, videos or info")
+
+
+def export(only):
+    """copy EmberOS's own box art next to the games, Batocera/Knulli style"""
+    copied = 0
+    for sysd in systems():
+        if only and sysd["id"] not in only:
+            continue
+        own = os.path.join(DATA, "boxart", sysd["id"])
+        if not os.path.isdir(own):
+            continue
+        for d in system_dirs(sysd):
+            gl = read_gamelist(d)
+            adds = []
+            for g in games_in(d, sysd):
+                g = tidy(g)
+                if gl.get(g, {}).get("image"):
+                    continue                      # it has art already: leave it alone
+                src = find_named(own, stem(g), IMG)
+                if not src:
+                    continue
+                os.makedirs(os.path.join(d, "images"), exist_ok=True)
+                dst = os.path.join(d, "images", stem(g) + "-image" + os.path.splitext(src)[1])
+                if not os.path.exists(dst):
+                    shutil.copyfile(src, dst)
+                adds.append((g, dst))
+            if not adds:
+                continue
+            glp = os.path.join(d, "gamelist.xml")
+            if os.path.isfile(glp):
+                shutil.copyfile(glp, glp + ".ember-bak")
+                try:
+                    tree = ET.parse(glp)
+                    root = tree.getroot()
+                except ET.ParseError:
+                    continue                      # never rewrite a file we can't read
+            else:
+                root = ET.Element("gameList")
+                tree = ET.ElementTree(root)
+            byp = {tidy(os.path.join(d, (e.findtext("path") or ""))): e for e in root.iter("game")}
+            for g, img in adds:
+                e = byp.get(g)
+                if e is None:
+                    e = ET.SubElement(root, "game")
+                    ET.SubElement(e, "path").text = "./" + os.path.relpath(g, d)
+                    ET.SubElement(e, "name").text = stem(g)
+                if e.find("image") is None:
+                    ET.SubElement(e, "image").text = "./" + os.path.relpath(img, d)
+                copied += 1
+            if hasattr(ET, "indent"):
+                ET.indent(tree, space="\t")
+            tree.write(glp + ".tmp", encoding="utf-8", xml_declaration=True)
+            os.replace(glp + ".tmp", glp)
+    print(f"shared box art for {copied} games")
+    status(f"exported {copied}")
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "scan":
+        scan()
+    elif cmd == "export":
+        export(set(sys.argv[2:]))
+        scan()
+    else:
+        print(__doc__)
+        sys.exit(2)

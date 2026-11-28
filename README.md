@@ -10,32 +10,55 @@ built with Buildroot from open-source parts, with its own launcher.
 ## Features
 
 - **Launcher**: a quick home screen of your systems, plus Favorites (press Y on a game), Recent,
-  2 Players and 3-4 Players lists, each of which can be switched off. Box art is shown, and
-  can be downloaded on the device.
+  2 Players and 3-4 Players lists, each of which can be switched off. Box art is shown, and can
+  be downloaded on the device. **Game switcher**: press SELECT to flip through your recent games,
+  each showing where you left off.
+- **30+ systems**: Game Boy/Color/Advance, NES, SNES, Nintendo 64, Nintendo DS, Virtual Boy,
+  Mega Drive, Master System, Game Gear, SG-1000, Sega CD, 32X, Dreamcast, NAOMI/Atomiswave,
+  PlayStation, PSP, arcade (FBNeo and MAME 2003-Plus), Neo Geo, Neo Geo Pocket/Color, PC Engine/CD,
+  WonderSwan/Color, Atari 2600/7800/Lynx, MSX, and Ports.
 - **Your existing card works**: put a Knulli/Batocera/muOS card in the second slot and its
-  `roms`, box art, player counts and multi-disc `.m3u` games show up as they are.
-- **Themes**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own (a small text
-  file, optionally with a wallpaper, font and console pictures). RetroArch's in-game menu
-  can match the theme.
+  `roms` and multi-disc `.m3u` games show up as they are. So does everything those systems
+  downloaded: box art, video previews, descriptions, release year, genre, developer,
+  rating, player counts and play time. That comes from `gamelist.xml`, ES-DE's
+  `downloaded_media` and muOS's catalogue, wherever it is on either card. Nothing is
+  moved, so the card keeps working in the other OS. Pictures get small fast copies, and
+  EmberOS's own downloaded art can be written back in the same shared format.
+- **Discovery**: a Discover list picks well-rated games you haven't played, leaning toward
+  the genres you play most, and changes every day. Video previews play when you rest on a
+  game. An "About this game" page shows its details. After a few idle minutes a
+  screensaver plays game footage from your library; press A to play that game.
+- **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own (a small text file,
+  optionally with a wallpaper, font and console pictures). RetroArch's in-game menu can match
+  the theme. There's also a custom boot logo and 5 languages (English, Español, Português,
+  Français, Deutsch).
+- **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), whole-pixel
+  scaling, and borders in your theme's colours. Each game can have its own filter.
+- **In a game**: fast-forward, rewind, screenshots, a cheat database, and quick resume.
 - **Multiplayer**: Bluetooth and USB controllers as players 2-5. Multitap and 4-player
   adapters are switched on automatically. You can also play online through RetroArch's
   relay and lobby, or on your own Wi-Fi.
 - **Ports**: PortMaster runs here, with decomp and PC games such as Super Mario 64, Sonic,
   Doom and Cave Story (what runs depends on each port and this device's 1 GB of RAM).
   Download it from Settings › PortMaster.
+- **Game streaming** from your PC with Moonlight (Sunshine or GameStream on the PC).
+- **TV out** over HDMI (experimental). The picture moves to the TV when you plug it in; the
+  sound stays on the console.
 - **D-pad filter** for the RG34XX's false diagonals (Light, Strong, or 4-way only), set
   globally or per game.
-- **Battery care**: a charge limit (60-90%), a "run from the charger" mode for TV/dock
-  sessions, and a battery history chart.
-- **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files and themes;
-  download saves; change settings; install updates; and run diagnostics.
+- **Battery care**: a charge limit (60-90%). When you plug in, it asks whether to charge or
+  to run from the charger, and charges if you don't answer. While it runs from the charger, a battery
+  below 50% is first charged back to your limit (or 80%). There's a battery history chart,
+  performance modes (battery saver, balanced, maximum, also per game), and auto power-off
+  after a long sleep, with your game saved first.
+- **Save sync** with your computer or phone through Syncthing.
+- **Music player** for MP3/OGG/FLAC while you browse.
+- **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
+  download saves; change settings; see the battery chart; install updates; and run
+  diagnostics.
 - **Updates** over Wi-Fi from GitHub releases (Settings › Update). Installing always
   needs a press on the device itself.
-- RetroAchievements, sleep on the power button, quick resume, and per-game options (X on
-  a game).
-
-Systems so far: Game Boy, Game Boy Color, Game Boy Advance, NES/Famicom,
-Super Nintendo, Mega Drive/Genesis, Master System, Game Gear, PlayStation, Ports.
+- RetroAchievements, sleep on the power button, and per-game options (X on a game).
 
 ## Install
 
@@ -48,8 +71,10 @@ Super Nintendo, Mega Drive/Genesis, Master System, Game Gear, PlayStation, Ports
    rest of the card becomes the `ROMS` drive (exFAT), which you can open from any
    computer.
 
-Games go in `ROMS/<system>/` (`gb gbc gba nes snes md sms gg psx ports`), and BIOS
-files in `ROMS/bios/` (PlayStation needs e.g. `scph5501.bin`). A game can also sit in a
+Games go in `ROMS/<system>/` (folder names as on Knulli/Batocera: `gb gba nes snes n64 nds
+psx psp dreamcast fbneo mame neogeo pcengine megadrive ...`, see
+`external/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg`), and BIOS files in `ROMS/bios/`
+(PlayStation needs e.g. `scph5501.bin`, Neo Geo `neogeo.zip`, PC Engine CD `syscard3.pce`). A game can also sit in a
 folder of its own. Your second SD card is read too.
 
 Later updates: **Settings › Update EmberOS** on the device. Your games, saves and settings
@@ -59,9 +84,16 @@ are kept.
 
 | Where      | Button                                                                                      |
 |------------|---------------------------------------------------------------------------------------------|
-| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, L/R page, START or FN menu      |
-| In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state                           |
-| In a port  | the port's own quit, or hold SELECT+START for 2 seconds                                      |
+| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or FN menu |
+| In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot |
+| In a port or stream | the port's own quit, or hold SELECT+START for 2 seconds                               |
+
+Buttons follow positions: the button where the original console had its button
+does that job. Press X on any game > **Controls** to see each console's layout
+and remap buttons for that game or for every game on the console. The RG34XX has
+no analog sticks, so the d-pad also works as the stick for N64, PSP and Dreamcast
+(per-game option "D-pad acts as"). N64 C-buttons: hold R2 + A/B/X/Y. DS touch
+screen: hold L2, move the stylus with the d-pad, tap with A.
 
 ## Make your own theme
 
@@ -100,7 +132,7 @@ Needs about 30 GB free and these host tools (Arch:
 | Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and RG34XX device tree                  |
 | Graphics     | Mesa Panfrost (Mali-G31), KMS/DRM, GLES                                      |
 | Front end    | `launcher/`: Ember, our own C + SDL2 launcher, web companion and daemons     |
-| Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed |
+| Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed, Mupen64Plus-Next, DeSmuME 2015, PPSSPP, Flycast, FBNeo, MAME 2003-Plus, PicoDrive, Beetle PCE Fast/NeoPop/WonderSwan/VB, Stella 2014, ProSystem, Handy, blueMSX |
 
 SD card layout: U-Boot SPL at 8 KiB; p1 `BOOT` (FAT32: kernel, device tree,
 extlinux); p2 rootfs (ext4); p3 `ROMS` (exFAT, made on first boot). Systems are
@@ -109,6 +141,11 @@ defined in `external/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg`.
 Hacking: `make launcher` runs the launcher on your PC (arrows, Enter, Esc, Tab).
 Logs on the device are in `/tmp/ember.log`, `/tmp/retroarch.log` and
 `/tmp/ember-port.log`; serial console on the UART pads at 115200.
+
+## Support
+
+EmberOS is free. If you enjoy it, you can
+[buy me a coffee](https://buymeacoffee.com/wilsonsamiano). Thank you!
 
 ## License and credits
 
@@ -123,6 +160,9 @@ EmberOS's own code (launcher, scripts, build setup) is licensed under
 - RetroArch RGUI themes and wallpapers from
   [retroarch-assets](https://github.com/libretro/retroarch-assets) (CC BY 4.0), in
   `launcher/themes/retroarch/`.
+- [Syncthing](https://syncthing.net) (MPL-2.0), [Moonlight Embedded](https://github.com/moonlight-stream/moonlight-embedded)
+  (GPL-3.0), [FFmpeg](https://ffmpeg.org), libretro's [GLSL shaders](https://github.com/libretro/glsl-shaders)
+  and cheat database.
 - [PortMaster](https://portmaster.games) is downloaded on the device on request and is not
   part of EmberOS. Box art comes from
   [libretro-thumbnails](https://github.com/libretro-thumbnails); player counts come from
