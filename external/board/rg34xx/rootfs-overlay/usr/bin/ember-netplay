@@ -1,0 +1,31 @@
+#!/bin/sh
+# ember-netplay lobby OUT - lists the games people are hosting right now on
+# RetroArch's public lobby (lobby.libretro.com), one per line:
+#   core<TAB>crc<TAB>game<TAB>user<TAB>country<TAB>ip<TAB>port<TAB>mitm_ip<TAB>mitm_port<TAB>session<TAB>password<TAB>connectable
+# written atomically to OUT. Exit status 1 when the lobby can't be reached.
+LOBBY=${EMBER_LOBBY:-http://lobby.libretro.com/list/}
+
+case "$1" in
+lobby)
+	out=${2:-/tmp/ember-lobby.tsv}
+	curl -fsL --connect-timeout 8 --max-time 20 "$LOBBY" > "$out.json" || { rm -f "$out.json"; exit 1; }
+	awk '
+	function val(line) {
+		sub(/^[^:]*: */, "", line); sub(/,[ \t]*$/, "", line)
+		if (line ~ /^"/) { line = substr(line, 2, length(line) - 2); gsub(/\\"/, "\"", line) }
+		gsub(/\t/, " ", line)
+		return line
+	}
+	/"fields"/ { delete f; inside = 1; next }
+	inside && /^[ \t]*"[a-z_]+":/ { k = $0; sub(/^[ \t]*"/, "", k); sub(/".*/, "", k); f[k] = val($0); next }
+	inside && /^[ \t]*}/ {
+		inside = 0
+		if (f["is_retroarch"] == "false") next
+		printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f["core_name"], f["game_crc"], f["game_name"],
+			f["username"], f["country"], f["ip"], f["port"], f["mitm_ip"], f["mitm_port"], f["mitm_session"],
+			f["has_password"], f["connectable"]
+	}' "$out.json" > "$out.tmp" && mv "$out.tmp" "$out"
+	rm -f "$out.json" "$out.tmp" ;;
+*)
+	echo "usage: ember-netplay lobby OUT" >&2; exit 2 ;;
+esac

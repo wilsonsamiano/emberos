@@ -1,0 +1,8 @@
+config BR2_PACKAGE_EMBER_LAUNCHER
+	bool "ember-launcher"
+	depends on BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_SDL2_TTF
+	select BR2_PACKAGE_SDL2_IMAGE
+	select BR2_PACKAGE_LIBPNG
+	help
+	  The EmberOS front end: lists systems and games and starts RetroArch.

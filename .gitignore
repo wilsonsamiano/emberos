@@ -1,0 +1,9 @@
+/output/
+/third_party/
+/launcher/ember
+.dev/
+/launcher/ember-hwd
+/launcher/ember-web
+/launcher/ember-flash
+/launcher/ember-padd
+build.log

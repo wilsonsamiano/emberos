@@ -1,0 +1,12 @@
+#!/bin/sh
+# Brings the Bluetooth link up once Wi-Fi has loaded (they share one chip),
+# then applies the saved on/off choice.
+case "$1" in
+start)
+	(
+		ember-bt link
+		if [ "$(ember-bt enabled)" = 1 ]; then ember-bt on
+		else sleep 2; ember-bt off; echo 0 > /roms/.ember/bluetooth_enabled; fi
+	) >/dev/null 2>&1 & ;;
+stop) ember-bt save ;;
+esac

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Restores Wi-Fi if it was on at last shutdown (needs /roms, see S05roms).
+case "$1" in
+start) [ "$(ember-wifi enabled)" = 1 ] && ember-wifi on >/dev/null 2>&1 & ;;
+stop)  killall wpa_cli udhcpc wpa_supplicant 2>/dev/null ;;
+esac

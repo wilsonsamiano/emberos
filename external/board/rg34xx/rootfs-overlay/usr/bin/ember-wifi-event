@@ -1,0 +1,14 @@
+#!/bin/sh
+# wpa_cli action hook: $1 = interface, $2 = CONNECTED | DISCONNECTED
+case "$2" in
+CONNECTED)
+	killall udhcpc 2>/dev/null
+	udhcpc -i "$1" -b -q -t 6 -T 2 >/dev/null 2>&1
+	# set the clock once we're online (no RTC battery guarantee)
+	( sleep 2; ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 ) &
+	;;
+DISCONNECTED)
+	killall udhcpc 2>/dev/null
+	ip addr flush dev "$1" 2>/dev/null
+	;;
+esac

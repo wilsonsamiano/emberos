@@ -1,0 +1,36 @@
+#!/bin/sh
+# ember-portmaster install - downloads the latest PortMaster from its GitHub
+# releases into /roms/ports, where it shows up as "PortMaster" under Ports.
+# Progress goes to /tmp/ember-portmaster.status:
+#   "running <text>", "done <version>" or "failed <reason>"
+REL=https://github.com/PortsMaster/PortMaster-GUI/releases/latest/download
+PORTS=${EMBER_PORTS:-/roms/ports}
+ST=/tmp/ember-portmaster.status
+TMP=/roms/.ember/tmp
+CURL="curl -fsL --connect-timeout 10"
+status() { echo "$*" > "$ST.tmp" && mv "$ST.tmp" "$ST"; }
+fail() { status "failed $*"; rm -rf "$TMP/pm"; exit 1; }
+
+case "$1" in
+install)
+	status "running Downloading PortMaster..."
+	mkdir -p "$TMP/pm" "$PORTS" || fail "can't write to the games card"
+	$CURL --max-time 60 -o "$TMP/pm/version" "$REL/version" || fail "no internet connection"
+	$CURL --max-time 60 -o "$TMP/pm/PortMaster.zip.md5" "$REL/PortMaster.zip.md5" || fail "download failed"
+	$CURL --max-time 900 -o "$TMP/pm/PortMaster.zip" "$REL/PortMaster.zip" || fail "download failed"
+	want=$(cut -d' ' -f1 "$TMP/pm/PortMaster.zip.md5")
+	got=$(md5sum "$TMP/pm/PortMaster.zip" | cut -d' ' -f1)
+	[ -n "$want" ] && [ "$want" = "$got" ] || fail "download was damaged, try again"
+	status "running Installing PortMaster..."
+	unzip -oq "$TMP/pm/PortMaster.zip" -d "$PORTS" || fail "couldn't unpack it"
+	[ -f "$PORTS/PortMaster/control.txt" ] || fail "unexpected download"
+	cp "$PORTS/PortMaster/PortMaster.sh" "$PORTS/PortMaster.sh" 2>/dev/null
+	ver=$(tr -d '\r\n' < "$TMP/pm/version")
+	rm -rf "$TMP/pm"
+	sync
+	status "done $ver" ;;
+version)
+	cat "$PORTS/PortMaster/version" 2>/dev/null ;;
+*)
+	echo "usage: ember-portmaster install|version" >&2; exit 2 ;;
+esac

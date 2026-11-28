@@ -1,0 +1,28 @@
+#!/bin/sh
+# ember-diag - one text report for troubleshooting, served by ember-web at /diag
+sec() { echo; echo "===== $* ====="; }
+sec version; cat /etc/emberos-version; uname -a; uptime
+sec processes; ps -o pid,comm,args | grep -v '\[' 
+sec "input devices"; cat /proc/bus/input/devices
+sec "ember-hwd log"; tail -n 40 /tmp/ember-hwd.log 2>/dev/null
+sec "audio"; cat /proc/asound/cards; cat /etc/asound.conf 2>/dev/null; amixer scontents 2>&1 | head -n 80
+sec "volume state"; cat /roms/.ember/volume 2>/dev/null
+sec "power"; for f in /sys/class/power_supply/*/*; do [ -f "$f" ] && case "$f" in *uevent) ;; *) echo "$f: $(cat "$f" 2>/dev/null)" ;; esac; done
+cat /sys/power/state /sys/power/mem_sleep 2>/dev/null
+sec "backlight"; for f in /sys/class/backlight/*/*brightness /sys/class/backlight/*/bl_power; do echo "$f: $(cat $f 2>/dev/null)"; done
+sec bluetooth
+timeout 5 bluetoothctl list 2>&1 | head; timeout 5 bluetoothctl show 2>&1 | head -20
+echo "-- /sys/class/bluetooth:"; ls -l /sys/class/bluetooth 2>&1
+echo "-- serial bus devices:"; for d in /sys/bus/serial/devices/*; do [ -e "$d" ] && echo "$d driver=$(readlink $d/driver) $(cat $d/modalias 2>/dev/null)"; done
+echo "-- serial drivers:"; ls /sys/bus/serial/drivers 2>&1
+echo "-- deferred probes:"; mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null; cat /sys/kernel/debug/devices_deferred 2>&1
+echo "-- bt modules:"; lsmod 2>/dev/null | grep -iE "bt|hci|blue|hid" 
+echo "-- uart1:"; ls /sys/devices/platform/soc/*.serial/ 2>/dev/null | head; ls -d /sys/devices/platform/soc/*serial* 2>&1
+echo "-- kernel bluetooth lines:"; dmesg | grep -iE "blue|hci|rtl|serdev|ttyS|uart|h5" 
+echo "-- syslog bluetoothd:"; grep -iE "bluetooth" /var/log/messages 2>/dev/null | tail -20
+tail -n 30 /tmp/ember-bt-pair.log 2>/dev/null
+sec storage; df -h; cat /proc/mounts | grep -E 'mmc|sd2|roms'; tail /tmp/ember-sd2.log 2>/dev/null
+sec network; ip addr; cat /tmp/ember-web.log 2>/dev/null | tail -5
+sec "launcher log"; tail -n 40 /tmp/ember.log 2>/dev/null
+sec "retroarch log"; tail -n 60 /tmp/retroarch.log 2>/dev/null
+sec "kernel log"; dmesg | tail -n 150

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Thu, 26 Nov 2026 14:30:33 -0700
+Subject: [PATCH 11/34] 0111-rg35xx-2024-use-panel-mipi-dpi-spi-driver
+
+Rebased onto Linux 7.2 from ROCKNIX patch 0111-rg35xx-2024-use-panel-mipi-dpi-spi-driver.patch
+---
+ .../boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts     | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+index 58ace7d..545aecc 100644
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+@@ -220,7 +220,7 @@ spi_lcd: spi {
+ 		num-chipselects = <1>;
+ 
+ 		panel: panel@0 {
+-			compatible = "anbernic,rg35xx-plus-panel";
++			compatible = "anbernic,rg35xx-plus-panel", "panel-mipi-dpi-spi";
+ 
+ 			reg = <0>;
+ 

@@ -1,0 +1,16 @@
+# EmberOS inittab (BusyBox init)
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -o remount,rw /
+::sysinit:/bin/mkdir -p /dev/pts /dev/shm
+::sysinit:/bin/mount -a
+::sysinit:/bin/hostname -F /etc/hostname
+::sysinit:/etc/init.d/rcS
+
+# The launcher owns the screen; it is restarted if it ever exits.
+tty1::respawn:/usr/bin/ember-session
+
+# Serial console on the UART pads, for debugging.
+ttyS0::respawn:/sbin/getty -L ttyS0 115200 vt100
+
+::shutdown:/etc/init.d/rcK
+::shutdown:/bin/umount -a -r

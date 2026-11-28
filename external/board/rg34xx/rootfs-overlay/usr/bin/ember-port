@@ -1,0 +1,51 @@
+#!/bin/sh
+# ember-port SCRIPT - runs a port (a PortMaster game such as a decomp of
+# Super Mario 64 or Sonic, or PortMaster itself), started by ember-run.
+#
+# Ports expect to live in /roms/ports and PortMaster in one of a few fixed
+# places. Each port gets a private mount namespace in which
+#   /opt/tools/PortMaster  is our PortMaster (/roms/ports/PortMaster), or the
+#                          one a Knulli/Batocera card brought along
+#   /roms/ports            is the folder the script is in (so ports on the
+#                          second card find their files)
+# Holding SELECT + START for two seconds ends a port (ember-padd).
+S="$1"
+[ -f "$S" ] || { echo "ember-port: no such port $S" >&2; exit 127; }
+PDIR=$(cd "$(dirname "$S")" && pwd)
+NAME=$(basename "$S")
+
+PM=
+for c in /roms/ports/PortMaster "$PDIR/PortMaster" /sd2/system/.local/share/PortMaster \
+         /sd2/roms/ports/PortMaster; do
+	[ -f "$c/control.txt" ] && { PM=$c; break; }
+done
+
+export HOME=${HOME:-/roms/.ember}
+export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
+export SDL_VIDEODRIVER=kmsdrm TERM=linux
+mkdir -p "$XDG_DATA_HOME" /roms/ports 2>/dev/null
+
+# the built-in controls, for SDL games and PortMaster's key mapper (gptokeyb);
+# PortMaster's own list doesn't know this device yet
+PAD='190000004b480000df14000000010000,H700 Gamepad,a:b1,b:b0,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,platform:Linux,'
+for db in ${PM:+"$PM/gamecontrollerdb.txt"} "$XDG_CONFIG_HOME/SDL-GameControllerDB/gamecontrollerdb.txt"; do
+	mkdir -p "$(dirname "$db")"
+	grep -q '^190000004b480000df14' "$db" 2>/dev/null || echo "$PAD" >> "$db"
+done
+export SDL_GAMECONTROLLERCONFIG="$PAD"
+
+echo "=== $(date) $S (PortMaster: ${PM:-none})"
+setsid unshare -m --propagation private sh -c '
+	PM=$1 PDIR=$2 NAME=$3
+	[ -n "$PM" ] && mount --bind "$PM" /opt/tools/PortMaster
+	[ "$PDIR" = /roms/ports ] || mount --bind "$PDIR" /roms/ports
+	cd /roms/ports && exec bash "./$NAME"
+' sh "$PM" "$PDIR" "$NAME" &
+pid=$!
+echo $pid > /run/ember-port.pid
+wait $pid
+rc=$?
+rm -f /run/ember-port.pid
+# a port that crashed may leave its key mapper behind
+killall gptokeyb gptokeyb2 2>/dev/null
+exit $rc

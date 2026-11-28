@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Thu, 26 Nov 2026 14:30:46 -0700
+Subject: [PATCH 20/34] 0153-enable-rgb-leds
+
+Rebased onto Linux 7.2 from ROCKNIX patch 0153-enable-rgb-leds.patch
+---
+ .../dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts   | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+index e78bed3..7e00cbf 100644
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+@@ -22,6 +22,7 @@ aliases {
+ 		mmc1 = &mmc2;
+ 		mmc2 = &mmc1;
+ 		serial0 = &uart0;
++		serial1 = &uart5;
+ 	};
+ 
+ 	backlight: backlight {
+@@ -229,7 +230,7 @@ button-vol-down {
+ 		};
+ 	};
+ 
+-	leds {
++	leds: leds {
+ 		compatible = "gpio-leds";
+ 
+ 		led-0 {
+@@ -446,6 +447,12 @@ joy_mux_pin: joy-mux-pin {
+ 		pins = "PI0";
+ 		function = "gpio_out";
+ 	};
++
++	/omit-if-no-ref/
++	uart5_ph_pins: uart5-ph-pins {
++		pins = "PH2", "PH3";
++		function = "uart5";
++	};	
+ };
+ 
+ &gpadc {

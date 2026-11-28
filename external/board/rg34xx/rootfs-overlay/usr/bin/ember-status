@@ -1,0 +1,49 @@
+#!/bin/sh
+# ember-status - device health as JSON for the companion web app (ember-web).
+DATA=${EMBER_DATA:-/roms/.ember}
+BAT=/sys/class/power_supply/battery
+
+js() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037')"; }
+num() { case "$1" in ''|*[!0-9-]*) echo null ;; *) echo "$1" ;; esac; }
+rd() { cat "$1" 2>/dev/null | head -1; }
+
+# "ember-status history": the battery log ember-hwd keeps
+if [ "$1" = history ]; then cat "$DATA/battery-history.csv" 2>/dev/null; exit 0; fi
+
+store() {   # id label path
+	df -k "$3" 2>/dev/null | awk -v id="$1" -v l="$2" 'NR==2 {printf "{\"id\":\"%s\",\"label\":\"%s\",\"free\":%.0f,\"total\":%.0f}", id, l, $4*1024, $2*1024}'
+}
+
+printf '{"version":%s,"device":%s,' "$(js "$(rd /etc/emberos-version)")" "$(js "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)")"
+
+limit=$(rd $DATA/charge_limit); [ -n "$limit" ] || limit=100
+charger=$(cat /sys/class/power_supply/*usb*/online 2>/dev/null | head -1)
+bypass=$([ "$(rd $DATA/charge_bypass)" = 1 ] && echo true || echo false)
+printf '"battery":{"pct":%s,"status":%s,"uv":%s,"ua":%s,"health":%s,"limit":%s,"charger":%s,"bypass":%s},' \
+	"$(num "$(rd $BAT/capacity)")" "$(js "$(rd $BAT/status)")" "$(num "$(rd $BAT/voltage_now)")" \
+	"$(num "$(rd $BAT/current_now)")" "$(js "$(rd $BAT/health)")" "$(num "$limit")" "$(num "$charger")" "$bypass"
+
+S1=$(store internal 'Games card (ROMS)' /roms)
+S2=$(grep -q ' /sd2 ' /proc/mounts && store sd2 'Second SD card' /sd2)
+S3=$(store system 'System' /)
+printf '"storage":[%s],' "$(printf '%s\n' "$S1" "$S2" "$S3" | grep . | paste -sd, -)"
+
+W=$(ember-wifi status 2>/dev/null)
+ssid=$(echo "$W" | sed -n 's/^ssid=//p'); ip=$(echo "$W" | sed -n 's/^ip=//p')
+printf '"wifi":{"ssid":%s,"ip":%s},' "$(js "$ssid")" "$(js "$ip")"
+
+printf '"bluetooth":{"on":%s,"devices":[' "$(ember-bt status 2>/dev/null | grep -q state=ON && echo true || echo false)"
+first=1
+ember-bt list 2>/dev/null | while IFS='|' read -r p c kind mac name; do
+	[ "$p" = 1 ] || [ "$c" = 1 ] || continue
+	[ $first = 1 ] || printf ','
+	first=0
+	printf '{"name":%s,"mac":%s,"kind":%s,"paired":%s,"connected":%s}' "$(js "$name")" "$(js "$mac")" "$(js "$kind")" "$p" "$c"
+done
+printf ']},'
+
+t=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1)
+printf '"temp_mc":%s,"cpu_khz":%s,' "$(num "$t")" "$(num "$(rd /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq)")"
+printf '"uptime_s":%s,' "$(cut -d. -f1 /proc/uptime)"
+awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "\"mem_kb\":{\"total\":%.0f,\"free\":%.0f},", t, a}' /proc/meminfo
+printf '"kernel":%s}\n' "$(js "$(uname -r)")"

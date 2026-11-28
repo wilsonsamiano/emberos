@@ -1,0 +1,5 @@
+These themes and pictures come from RetroArch's assets
+(https://github.com/libretro/retroarch-assets, folder rgui/), by the RetroArch
+contributors, licensed under Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). EmberOS reads them unchanged
+apart from leaving out the 16:9 pictures.

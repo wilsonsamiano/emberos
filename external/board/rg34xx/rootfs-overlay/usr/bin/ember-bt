@@ -1,0 +1,130 @@
+#!/bin/sh
+# ember-bt - Bluetooth backend for the Ember launcher (BlueZ).
+#
+#   ember-bt enabled          1 or 0 (saved preference)
+#   ember-bt on | off         power the radio
+#   ember-bt status           state=ON|OFF|UNAVAILABLE, scanning=0|1
+#   ember-bt scan             discover for 20 s in the background
+#   ember-bt list             one device per line: paired|connected|kind|MAC|name
+#   ember-bt pair MAC         pair + trust + connect (pads reconnect by themselves later)
+#   ember-bt connect MAC | disconnect MAC | forget MAC
+#   ember-bt link             make sure the controller is up (boot helper)
+#   ember-bt save | restore   back up / restore pairings to ROMS
+#
+# Notes from the hardware:
+#  - the RTL8821CS is one chip for Wi-Fi and Bluetooth; loading the Wi-Fi
+#    driver resets the Bluetooth half, so the UART driver is re-bound after.
+#  - pairings live in /var/lib/bluetooth (ext4); exFAT can't store BlueZ's
+#    "AA:BB:..." file names, so ROMS only keeps a tar backup for updates.
+DIR=${EMBER_BT_DIR:-/roms/.ember}
+BACKUP=$DIR/bluetooth.tar
+SERDEV=serial0-0
+H5=/sys/bus/serial/drivers/hci_uart_h5
+
+# bluetoothctl prints nothing in argument mode without a terminal, so feed it
+# commands on stdin and clean up the prompt/colour noise.
+btc() {
+	{ for c in "$@"; do echo "$c"; done; sleep 0.3; echo quit; } | timeout 10 bluetoothctl 2>/dev/null |
+		sed 's/\x1b\[[0-9;]*m//g; s/\r/\n/g' | sed 's/^.*\[bluetoothctl\]> *//; s/^\[[A-Z]*\] //' | grep -v '^$'
+}
+
+valid_mac() { echo "$1" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'; }
+has_hci() { ls /sys/class/bluetooth 2>/dev/null | grep -q '^hci'; }
+running() { pidof bluetoothd >/dev/null; }
+
+link() {
+	has_hci && return 0
+	modprobe hci_uart 2>/dev/null
+	# wait for the Wi-Fi driver (it resets the BT core), then restart the BT link
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -d /sys/class/net/wlan0 ] && break; sleep 1; done
+	if [ -e "$H5/$SERDEV" ]; then
+		echo $SERDEV > $H5/unbind 2>/dev/null
+		sleep 0.5
+	fi
+	echo $SERDEV > $H5/bind 2>/dev/null
+	for i in 1 2 3 4 5 6 7 8 9 10; do has_hci && return 0; sleep 1; done
+	return 1
+}
+
+start_stack() {
+	modprobe hidp 2>/dev/null
+	modprobe uhid 2>/dev/null
+	link || return 1
+	pidof dbus-daemon >/dev/null || /etc/init.d/S30dbus-daemon start >/dev/null 2>&1
+	running || /etc/init.d/S40bluetoothd start >/dev/null 2>&1
+	for i in 1 2 3 4 5; do btc list | grep -q '^Controller' && return 0; sleep 1; done
+	return 1
+}
+
+save() { [ -d /var/lib/bluetooth ] && tar -cf "$BACKUP.tmp" -C /var/lib bluetooth 2>/dev/null && mv "$BACKUP.tmp" "$BACKUP"; }
+
+case "$1" in
+enabled) cat "$DIR/bluetooth_enabled" 2>/dev/null || echo 0 ;;
+on)
+	echo 1 > "$DIR/bluetooth_enabled"
+	rfkill unblock bluetooth 2>/dev/null
+	start_stack || { echo "no bluetooth controller" >&2; exit 1; }
+	btc "power on" "pairable on" >/dev/null ;;
+off)
+	echo 0 > "$DIR/bluetooth_enabled"
+	running && btc "power off" >/dev/null
+	save ;;
+status)
+	if ! running; then echo "state=OFF"; exit 0; fi
+	has_hci || { echo "state=UNAVAILABLE"; exit 0; }
+	SHOW=$(btc show)
+	echo "$SHOW" | grep -q '^Controller' || { echo "state=UNAVAILABLE"; exit 0; }
+	echo "$SHOW" | grep -q "Powered: yes" && echo "state=ON" || echo "state=OFF"
+	echo "$SHOW" | grep -q "Discovering: yes" && echo "scanning=1" || echo "scanning=0" ;;
+scan)
+	running || exit 1
+	pidof bluetoothctl >/dev/null && exit 0
+	( timeout 25 bluetoothctl --timeout 20 scan on >/dev/null 2>&1 & ) ;;
+list)
+	running || exit 0
+	ALL=$(btc devices | grep '^Device ')
+	[ -n "$ALL" ] || exit 0
+	PAIRED=$(btc "devices Paired" | awk '/^Device /{print $2}')
+	CONN=$(btc "devices Connected" | awk '/^Device /{print $2}')
+	# one session for every device's icon
+	set --
+	for m in $(echo "$ALL" | awk '{print $2}'); do set -- "$@" "info $m"; done
+	ICONS=$(btc "$@" | awk '/^Device /{m=$2} /^[[:space:]]*Icon:/{print m, $2}')
+	echo "$ALL" | while read -r tag mac name; do
+		case "$name" in ''|??-??-??-??-??-??) continue ;; esac
+		p=0; c=0
+		echo "$PAIRED" | grep -qx "$mac" && p=1
+		echo "$CONN" | grep -qx "$mac" && c=1
+		icon=$(echo "$ICONS" | awk -v m="$mac" '$1 == m {print $2; exit}')
+		case "$icon" in
+		input-gaming) kind=pad ;; input-keyboard) kind=keyboard ;; input-mouse) kind=mouse ;;
+		audio-*) kind=audio ;; phone) kind=phone ;; computer) kind=computer ;; *) kind=other ;;
+		esac
+		echo "$p|$c|$kind|$mac|$name"
+	done | awk -F'|' '{ r = ($2 ? 0 : $1 ? 1 : $3 == "pad" ? 2 : 3); print r "|" $0 }' | sort -t'|' -k1,1n | cut -d'|' -f2- ;;
+pair)
+	valid_mac "$2" || exit 2
+	running || exit 1
+	killall -q bluetoothctl 2>/dev/null
+	# one session with a no-input agent, so "just works" pads pair silently
+	{
+		echo "agent NoInputNoOutput"; echo "default-agent"
+		echo "pair $2"; sleep 12
+		echo "trust $2"; sleep 1
+		echo "connect $2"; sleep 6
+		echo "quit"
+	} | timeout 40 bluetoothctl >/tmp/ember-bt-pair.log 2>&1
+	save
+	btc "info $2" | grep -q "Paired: yes" ;;
+connect)    valid_mac "$2" && btc "connect $2" | grep -q "successful" ;;
+disconnect) valid_mac "$2" && btc "disconnect $2" >/dev/null ;;
+forget)     valid_mac "$2" && btc "remove $2" >/dev/null; save ;;
+link) link ;;
+save) save ;;
+restore)
+	# after an update the system partition is fresh: bring pairings back
+	if [ -f "$BACKUP" ] && [ -z "$(ls -A /var/lib/bluetooth 2>/dev/null)" ]; then
+		mkdir -p /var/lib && tar -xf "$BACKUP" -C /var/lib
+	fi ;;
+*) echo "usage: ember-bt enabled|on|off|status|scan|list|pair|connect|disconnect|forget MAC|link|save|restore" >&2; exit 2 ;;
+esac

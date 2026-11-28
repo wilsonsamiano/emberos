@@ -1,0 +1,54 @@
+#!/bin/sh
+# Mounts the ROMS partition at /roms. On first boot, creates it from the
+# free space after the rootfs and formats it exFAT so a PC can read it.
+DISK=/dev/mmcblk0
+PART=${DISK}p3
+
+first_boot() {
+	echo "EmberOS: creating ROMS partition..." > /dev/tty1
+	echo ",,7" | sfdisk --append --no-reread "$DISK" >/dev/null 2>&1
+	partx -a "$DISK" 2>/dev/null || partx -u "$DISK" 2>/dev/null
+	for i in 1 2 3 4 5; do [ -b "$PART" ] && break; sleep 1; done
+	mkfs.exfat -L ROMS "$PART" >/dev/null
+}
+
+case "$1" in
+start)
+	[ -b "$PART" ] || first_boot
+	mkdir -p /roms
+	mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
+	for d in $(grep -v '^#' /etc/ember/systems.cfg | cut -d'|' -f1 | awk 'NF {print $1}'); do
+		mkdir -p "/roms/$d"
+	done
+	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch
+	RA=/roms/.ember/retroarch/retroarch.cfg
+	# one-time: move to the Knulli-style save layout (only paths/sorting keys)
+	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-saves-v2 ]; then
+		for k in savestate_directory sort_savefiles_enable sort_savestates_enable \
+		         sort_savefiles_by_content_enable sort_savestates_by_content_enable \
+		         savestate_auto_save savestate_auto_load; do
+			grep -v "^$k = " $RA > $RA.tmp && mv $RA.tmp $RA
+		done
+		: > /roms/.ember/.cfg-saves-v2
+	fi
+	if [ -f $RA ]; then
+		# add settings that newer EmberOS versions introduced, keep the user's values
+		grep -E '^[a-z_0-9]+ = ' /etc/ember/retroarch.cfg | while read -r k rest; do
+			grep -q "^$k = " $RA || echo "$k $rest" >> $RA
+		done
+	else
+		cp /etc/ember/retroarch.cfg $RA
+	fi
+	# Bluetooth pairings: restored from the ROMS backup after an update
+	[ -L /var/lib/bluetooth ] && rm -f /var/lib/bluetooth
+	mkdir -p /var/lib/bluetooth
+	ember-bt restore
+	mkdir -p /sd2
+	# an update that just got installed leaves its images behind
+	[ -f /roms/.ember/update/rootfs.ext4 ] && ember-update cleanup
+	;;
+stop)
+	sync
+	umount /roms 2>/dev/null
+	;;
+esac

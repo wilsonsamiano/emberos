@@ -1,0 +1,126 @@
+#!/bin/sh
+# ember-scrape - downloads box art for every game from the libretro-thumbnails
+# project (github.com/libretro-thumbnails, community-made, freely shared).
+#
+# Art is saved as  $ART/<system>/<rom name without extension>.png  which is
+# where the launcher looks. Exact No-Intro/Redump names are fetched directly;
+# other names are matched against the system's full list of box arts by title
+# (ignoring "(USA)"-style tags, case and punctuation), preferring USA/World/
+# Europe releases. Progress goes to $STATUS for the launcher to show.
+CFG=${EMBER_SYSTEMS:-/etc/ember/systems.cfg}
+ART=${EMBER_ART:-/roms/.ember/boxart}
+STATUS=${EMBER_SCRAPE_STATUS:-/tmp/ember-scrape.status}
+ROOTS=${EMBER_ROOTS:-"/roms /sd2"}
+RAW=https://raw.githubusercontent.com/libretro-thumbnails
+API=https://api.github.com/repos/libretro-thumbnails
+CURL="curl -fsL --connect-timeout 8 --max-time 60"
+
+status() { echo "$*" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
+
+# percent-encode a path component (UTF-8 safe)
+urlenc() {
+	printf '%s' "$1" | od -An -tx1 -v | tr -s ' \n' '  ' | awk '{
+		for (i = 1; i <= NF; i++) {
+			c = sprintf("%c", 0); h = $i; d = 0
+			for (j = 1; j <= 2; j++) d = d * 16 + index("0123456789abcdef", substr(h, j, 1)) - 1
+			if ((d >= 48 && d <= 57) || (d >= 65 && d <= 90) || (d >= 97 && d <= 122) || d == 45 || d == 46 || d == 95 || d == 126)
+				printf "%c", d
+			else printf "%%%s", toupper(h)
+		}
+	}'
+}
+
+# libretro replaces these characters in thumbnail names
+thumbname() { printf '%s' "$1" | sed 's/[&*\/:`<>?\\|"]/_/g'; }
+
+# full list of box art names for a repo (cached for a week)
+index_for() {
+	idx="$ART/$1/.index"
+	if [ ! -s "$idx" ] || [ -n "$(find "$idx" -mtime +7 2>/dev/null)" ]; then
+		sha=$($CURL "$API/$2/git/trees/master" | grep -A3 '"path": "Named_Boxarts"' | sed -n 's/.*"sha": "\([0-9a-f]*\)".*/\1/p' | head -1)
+		[ -n "$sha" ] && $CURL "$API/$2/git/trees/$sha" | sed -n 's/^ *"path": "\(.*\)\.png",*$/\1/p' > "$idx.tmp" && \
+			[ -s "$idx.tmp" ] && mv "$idx.tmp" "$idx"
+		rm -f "$idx.tmp"
+	fi
+	[ -s "$idx" ] && echo "$idx"
+}
+
+# best index entry for a rom name, by title
+fuzzy() {
+	awk -v want="$1" '
+	function norm(s) { sub(/[[(].*/, "", s); s = tolower(s); gsub(/^the |, the$/, "", s); gsub(/[^a-z0-9]/, "", s); return s }
+	function rank(s) { return s ~ /\(USA/ ? 1 : s ~ /\(World/ ? 2 : s ~ /\(Europe/ ? 3 : s ~ /\(Japan/ ? 5 : 4 }
+	BEGIN { w = norm(want); best = ""; br = 99 }
+	{ gsub(/\\"/, "\""); gsub(/\\\\/, "\\") }
+	{
+		n = norm($0); r = -1
+		if (n == w) r = rank($0)
+		# "pokemon emerald" -> "Pokemon - Emerald Version": a prefix match, closest length wins
+		else if (length(w) >= 6 && index(n, w) == 1) r = 20 + (length(n) - length(w)) + rank($0) / 10
+		if (r < 0) next
+		if ($0 ~ /\((Beta|Proto|Demo|Sample|Kiosk)/) r += 10
+		if (r < br) { br = r; best = $0 }
+	}
+	END { if (best != "") print best }' "$2"
+}
+
+total=0; found=0; done_n=0
+LIST=$(mktemp)
+grep -v '^#' "$CFG" | while IFS='|' read -r names name exts core repo; do
+	id=$(echo $names | awk '{print $1}'); repo=$(echo "$repo" | sed 's/^ *//; s/ *$//')
+	[ -n "$id" ] && [ -n "$repo" ] || continue
+	for root in $ROOTS; do
+		[ -d "$root" ] || continue
+		# a card laid out like Knulli/Batocera keeps games under roms/
+		for base in "$root" "$root/$(ls -1 "$root" 2>/dev/null | grep -ix roms | head -1)"; do
+			[ -d "$base" ] || continue
+			for n in $names; do
+				d=$(ls -1 "$base" 2>/dev/null | grep -ix "$n" | head -1)
+				[ -n "$d" ] || continue
+				# games may sit in a folder of their own (PlayStation discs)
+				for f in "$base/$d"/* "$base/$d"/*/*; do
+					[ -f "$f" ] || continue
+					b=$(basename "$f"); e=$(echo "${b##*.}" | tr 'A-Z' 'a-z')
+					case " $exts " in *" $e "*) ;; *) continue ;; esac
+					case "$f" in */images/*|*/videos/*|*/manuals/*|*/media/*) continue ;; esac
+					# art another frontend already scraped (Knulli, Batocera, ES)
+					[ -f "$base/$d/images/${b%.*}-image.png" ] || [ -f "$base/$d/images/${b%.*}-thumb.png" ] && continue
+					printf '%s\t%s\t%s\n' "$id" "$repo" "${b%.*}"
+				done
+			done
+		done
+	done
+done | sort -u > "$LIST"
+total=$(wc -l < "$LIST")
+status "running 0/$total 0"
+
+while IFS="$(printf '\t')" read -r id repo label; do
+	done_n=$((done_n + 1))
+	out="$ART/$id/$label.png"
+	mkdir -p "$ART/$id"
+	if [ -s "$out" ]; then found=$((found + 1))
+	elif [ ! -e "$ART/$id/.miss-$label" ]; then
+		repo_path=$(echo "$repo" | tr ' ' '_')
+		name=$(thumbname "$label")
+		if $CURL -o "$out.part" "$RAW/$repo_path/master/Named_Boxarts/$(urlenc "$name").png"; then
+			mv "$out.part" "$out"; found=$((found + 1))
+		else
+			rm -f "$out.part"
+			idx=$(index_for "$id" "$repo_path")
+			alt=""
+			[ -n "$idx" ] && alt=$(fuzzy "$label" "$idx")
+			if [ -n "$alt" ] && $CURL -o "$out.part" "$RAW/$repo_path/master/Named_Boxarts/$(urlenc "$alt").png"; then
+				mv "$out.part" "$out"; found=$((found + 1))
+			else
+				rm -f "$out.part"
+				# remember misses for a while (only if the network worked)
+				[ -n "$idx" ] && : > "$ART/$id/.miss-$label"
+			fi
+		fi
+	fi
+	status "running $done_n/$total $found"
+done < "$LIST"
+rm -f "$LIST"
+# while online anyway: how many players each game supports (2 / 3-4 Players lists)
+ember-players --online >/dev/null 2>&1
+status "done $total/$total $found"

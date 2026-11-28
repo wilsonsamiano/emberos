@@ -1,0 +1,12 @@
+#!/bin/sh
+# Developer SSH (dropbear): key login only, and only in developer builds that
+# carry /root/.ssh/authorized_keys. Public builds have no key, so it never runs.
+KEY=/roms/.ember/ssh/dropbear_ed25519_host_key
+case "$1" in
+start)
+	[ -s /root/.ssh/authorized_keys ] || exit 0
+	mkdir -p /roms/.ember/ssh
+	[ -s $KEY ] || dropbearkey -t ed25519 -f $KEY >/dev/null 2>&1
+	dropbear -s -g -r $KEY ;;
+stop) killall dropbear 2>/dev/null ;;
+esac

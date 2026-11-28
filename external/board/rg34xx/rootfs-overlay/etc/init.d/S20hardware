@@ -1,0 +1,19 @@
+#!/bin/sh
+# Gamepad driver, sane audio and backlight defaults.
+case "$1" in
+start)
+	modprobe rocknix-singleadc-joypad 2>/dev/null
+	modprobe rtw88_8821cs 2>/dev/null
+	ember-volume init
+	[ -f /roms/.ember/brightness ] && for b in /sys/class/backlight/*; do
+		cat /roms/.ember/brightness > "$b/brightness"
+	done
+	# performance governor while plugged in is overkill; schedutil is a good default
+	for c in /sys/devices/system/cpu/cpufreq/policy*; do
+		echo schedutil > "$c/scaling_governor" 2>/dev/null
+	done
+	;;
+stop)
+	for b in /sys/class/backlight/*; do cat "$b/brightness" > /roms/.ember/brightness; break; done
+	;;
+esac

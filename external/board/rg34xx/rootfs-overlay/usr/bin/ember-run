@@ -1,0 +1,12 @@
+#!/bin/sh
+# ember-run <core> <rom> [system] [retroarch options...]  - started by the
+# launcher for each game. Extra options carry netplay (--host, --connect ...)
+# and --appendconfig with per-game settings (multitap, player 1 controls).
+# ports (PortMaster games) are programs of their own, not RetroArch cores
+[ "$1" = port ] && exec /usr/bin/ember-port "$2" >> /tmp/ember-port.log 2>&1
+CORE="/usr/lib/libretro/${1}_libretro.so"
+ROM="$2"
+CFG=/roms/.ember/retroarch/retroarch.cfg
+[ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }
+if [ $# -ge 3 ]; then shift 3; else shift $#; fi
+exec /usr/bin/retroarch --config "$CFG" "$@" -L "$CORE" "$ROM" >> /tmp/retroarch.log 2>&1

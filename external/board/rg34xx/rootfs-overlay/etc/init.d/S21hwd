@@ -1,0 +1,6 @@
+#!/bin/sh
+# Volume rocker, power button (sleep) and charge limit: see ember-hwd.
+case "$1" in
+start) pidof ember-hwd >/dev/null || setsid /usr/bin/ember-hwd /roms/.ember >>/tmp/ember-hwd.log 2>&1 </dev/null & ;;
+stop)  killall ember-hwd 2>/dev/null ;;
+esac

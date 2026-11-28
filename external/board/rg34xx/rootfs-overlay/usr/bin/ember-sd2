@@ -1,0 +1,40 @@
+#!/bin/sh
+# ember-sd2 add|remove DEVNAME - called by udev for the second SD card slot.
+# Mounts the card at /sd2 (exFAT, FAT32, ext4 or NTFS) and adds the system
+# folders, so games there show up next to the ones on the main card.
+MNT=/sd2
+DEV=/dev/$2
+log() { echo "ember-sd2: $*" >> /tmp/ember-sd2.log; }
+changed() { date +%s > /tmp/ember-media; }
+
+case "$1" in
+add)
+	# a whole-card device is only used when it has no partitions
+	case "$2" in mmcblk1) [ -e /dev/mmcblk1p1 ] && exit 0 ;; esac
+	grep -q " $MNT " /proc/mounts && exit 0
+	TYPE=$(blkid -o value -s TYPE "$DEV" 2>/dev/null)
+	mkdir -p $MNT
+	case "$TYPE" in
+	exfat) mount -t exfat -o noatime,iocharset=utf8 "$DEV" $MNT ;;
+	vfat)  mount -t vfat -o noatime,utf8,shortname=mixed "$DEV" $MNT ;;
+	ext4|ext3|ext2) mount -t "$TYPE" -o noatime "$DEV" $MNT ;;
+	ntfs)  mount -t ntfs3 -o noatime "$DEV" $MNT ;;
+	*) log "$2: unsupported filesystem '$TYPE'"; exit 0 ;;
+	esac || { log "$2: mount failed"; exit 0; }
+	log "$2 ($TYPE) mounted"
+	# a card from Knulli/Batocera keeps its games in roms/: leave it as it is
+	if ! ls -1 $MNT 2>/dev/null | grep -qix roms; then
+		# system folders (an existing folder under any of its names/cases is reused)
+		grep -v '^#' /etc/ember/systems.cfg | cut -d'|' -f1 | while read -r names; do
+			[ -n "$names" ] || continue
+			found=0
+			for n in $names; do ls -1 $MNT 2>/dev/null | grep -qix "$n" && found=1; done
+			[ $found = 1 ] || mkdir -p "$MNT/${names%% *}"
+		done
+	fi
+	changed ;;
+remove)
+	grep -q "^$DEV $MNT " /proc/mounts || exit 0
+	umount -l $MNT && log "$2 removed"
+	changed ;;
+esac

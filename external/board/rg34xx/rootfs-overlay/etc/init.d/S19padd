@@ -1,0 +1,15 @@
+#!/bin/sh
+# D-pad filter for the built-in controls: see ember-padd. Restarted if it exits.
+case "$1" in
+start)
+	pidof ember-padd >/dev/null && exit 0
+	setsid sh -c 'echo $$ > /run/ember-padd.loop; while :; do /usr/bin/ember-padd /roms/.ember; sleep 2; done' >>/tmp/ember-padd.log 2>&1 </dev/null &
+	# give the virtual pad a moment to appear before the launcher starts
+	for i in 1 2 3 4 5; do
+		[ "$(grep -c 'Name="H700 Gamepad"' /proc/bus/input/devices)" -ge 2 ] && break
+		sleep 1
+	done ;;
+stop)
+	[ -f /run/ember-padd.loop ] && kill "$(cat /run/ember-padd.loop)" 2>/dev/null
+	killall ember-padd 2>/dev/null ;;
+esac

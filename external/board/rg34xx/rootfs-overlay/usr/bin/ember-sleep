@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ask ember-hwd to put the device to sleep (same as a short power-button press).
+kill -USR1 "$(cat /run/ember-hwd.pid 2>/dev/null)" 2>/dev/null

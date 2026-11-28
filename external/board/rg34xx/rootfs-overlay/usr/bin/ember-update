@@ -1,0 +1,106 @@
+#!/bin/sh
+# ember-update - over-Wi-Fi system updates, driven by Settings > Update.
+#
+#   ember-update listen     accept an update pushed by `make push` on a PC
+#   ember-update unlisten   stop accepting
+#   ember-update prepare    unpack + verify a received update (status file)
+#   ember-update install    write it to the card and reboot (ROMS is untouched)
+#
+#   ember-update status     state as JSON (for the companion app)
+#   ember-update check      ask GitHub for the newest release (JSON)
+#   ember-update fetch      download that release, then prepare it
+#
+# Received files: $DIR/{manifest,boot.vfat.gz,rootfs.ext4.gz}
+# Online updates come from GitHub releases of $UPDATE_REPO (/etc/ember/update.conf),
+# assets named <device>.manifest, <device>.boot.vfat.gz, <device>.rootfs.ext4.gz.
+DIR=${EMBER_UPDATE_DIR:-/roms/.ember/update}
+STATUS=${EMBER_UPDATE_STATUS:-/tmp/ember-update.status}
+DISK=/dev/mmcblk0
+
+status() { echo "$*" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
+UPDATE_REPO=""
+DEVICE=$(cat /etc/ember/device 2>/dev/null || echo rg34xx)
+[ -f /etc/ember/update.conf ] && . /etc/ember/update.conf
+ONLINE=/tmp/ember-update.online
+js() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037')"; }
+fail() { status "error $*"; exit 1; }
+mval() { sed -n "s/^$1=//p" "$DIR/manifest" | head -1; }
+
+case "$1" in
+listen)
+	mkdir -p "$DIR"
+	rm -f /tmp/ember-update.received "$STATUS"
+	: > /tmp/ember-update.allow
+	if ! pidof ember-web >/dev/null; then
+		: > /tmp/ember-update.tempweb
+		setsid /usr/bin/ember-web internal=/roms sd2=/sd2 >>/tmp/ember-web.log 2>&1 </dev/null &
+	fi ;;
+unlisten)
+	rm -f /tmp/ember-update.allow
+	if [ -f /tmp/ember-update.tempweb ]; then
+		rm -f /tmp/ember-update.tempweb
+		[ "$(ember-webshare enabled)" = 1 ] || killall ember-web 2>/dev/null
+	fi ;;
+prepare)
+	[ -f "$DIR/manifest" ] || fail "no update received"
+	for f in boot.vfat.gz rootfs.ext4.gz; do [ -f "$DIR/$f" ] || fail "missing $f"; done
+	need=$(( ($(mval boot_size) + $(mval rootfs_size)) / 1024 + 10240 ))
+	have=$(df -k "$DIR" | awk 'NR==2 {print $4}')
+	[ "$have" -ge "$need" ] || fail "not enough space on ROMS (need $((need / 1024)) MB free)"
+	status "unpack 1"
+	gunzip -c "$DIR/boot.vfat.gz" > "$DIR/boot.vfat" || fail "update file is damaged"
+	status "unpack 2"
+	gunzip -c "$DIR/rootfs.ext4.gz" > "$DIR/rootfs.ext4" || fail "update file is damaged"
+	rm -f "$DIR/boot.vfat.gz" "$DIR/rootfs.ext4.gz"
+	status "check"
+	[ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] || fail "boot image checksum mismatch"
+	[ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ] || fail "system image checksum mismatch"
+	[ "$(stat -c %s "$DIR/rootfs.ext4")" -le "$(blockdev --getsize64 ${DISK}p2 2>/dev/null || echo 999999999999)" ] || \
+		fail "update is larger than the system partition"
+	status "ready $(mval version)" ;;
+install)
+	grep -q "^ready" "$STATUS" 2>/dev/null || fail "update not verified"
+	cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
+	online=$(cat /sys/class/power_supply/*usb*/online 2>/dev/null | head -1)
+	[ "$cap" -ge 25 ] || [ "$online" = 1 ] || fail "battery below 25% - plug in the charger"
+	cp /usr/bin/ember-flash /tmp/ember-flash || fail "cannot stage installer"
+	sync
+	exec /tmp/ember-flash "$DIR/boot.vfat" ${DISK}p1 "$DIR/rootfs.ext4" ${DISK}p2 ;;
+status)
+	st=$(cat "$STATUS" 2>/dev/null)
+	[ -n "$st" ] || { [ -f /tmp/ember-update.received ] && st=received || st=idle; }
+	printf '{"installed":%s,"state":%s,"repo":%s,' "$(js "$(cat /etc/emberos-version 2>/dev/null)")" "$(js "$st")" "$(js "$UPDATE_REPO")"
+	if [ -f $ONLINE ]; then printf '"online":%s}\n' "$(cat $ONLINE)"; else printf '"online":null}\n'; fi ;;
+check)
+	[ -n "$UPDATE_REPO" ] || { echo '{"error":"Online updates are not set up in this build"}'; exit 0; }
+	J=$(curl -fsL --connect-timeout 8 --max-time 20 -H 'Accept: application/vnd.github+json' \
+		"https://api.github.com/repos/$UPDATE_REPO/releases?per_page=1") || { echo '{"error":"Could not reach GitHub - is Wi-Fi connected?"}'; exit 0; }
+	# the newest release, alpha/beta pre-releases included (releases/latest skips those)
+	tag=$(echo "$J" | sed -n 's/^ *"tag_name": "\(.*\)",$/\1/p' | head -1)
+	name=$(echo "$J" | sed -n 's/^    "name": "\(.*\)",$/\1/p' | head -1)
+	murl=$(echo "$J" | grep -o "\"browser_download_url\": \"[^\"]*/$DEVICE.manifest\"" | sed 's/.*: "//; s/"$//')
+	[ -n "$murl" ] || { echo '{"error":"The latest release has no build for this device"}'; exit 0; }
+	ver=$(curl -fsL --connect-timeout 8 --max-time 20 "$murl" | sed -n 's/^version=//p' | head -1)
+	mine=$(cat /etc/emberos-version 2>/dev/null)
+	newer=false; [ -n "$ver" ] && [ "$ver" != "$mine" ] && newer=true
+	O=$(printf '{"tag":%s,"name":%s,"version":%s,"newer":%s,"base":%s}' "$(js "$tag")" "$(js "$name")" "$(js "$ver")" "$newer" "$(js "${murl%/*}")")
+	echo "$O" > $ONLINE
+	echo "$O" ;;
+fetch)
+	[ -f $ONLINE ] || fail "check for updates first"
+	base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' $ONLINE)
+	[ -n "$base" ] || fail "no update found"
+	mkdir -p "$DIR"
+	rm -f /tmp/ember-update.received
+	for f in manifest boot.vfat.gz rootfs.ext4.gz; do
+		status "download $f"
+		curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/$f.part" "$base/$DEVICE.$f" || fail "download of $f failed"
+		mv "$DIR/$f.part" "$DIR/$f"
+	done
+	: > /tmp/ember-update.received
+	exec "$0" prepare ;;
+cleanup)
+	# after a successful boot: drop the used images
+	rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/.upload-* 2>/dev/null ;;
+*) echo "usage: ember-update listen|unlisten|prepare|install|status|check|fetch|cleanup" >&2; exit 2 ;;
+esac

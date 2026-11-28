@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>EmberOS Companion</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><div><b>EmberOS</b><span id="devname">Companion</span></div></div>
+  <nav id="tabs" role="tablist">
+    <button data-tab="overview" class="on">Overview</button>
+    <button data-tab="files">Games &amp; files</button>
+    <button data-tab="update">Update<i id="upd-dot" hidden></i></button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="help">Help</button>
+  </nav>
+</header>
+
+<main>
+  <!-- Overview -->
+  <section id="overview" class="tab on">
+    <div class="grid">
+      <article class="card" id="c-battery"><h3>Battery</h3><div class="big" id="bat-pct">–</div><p id="bat-detail" class="dim"></p><div class="meter"><i id="bat-bar"></i></div></article>
+      <article class="card" id="c-storage"><h3>Storage</h3><div id="storage-list"></div></article>
+      <article class="card"><h3>Connections</h3><dl id="conn" class="kv"></dl></article>
+      <article class="card"><h3>System</h3><dl id="sys" class="kv"></dl></article>
+    </div>
+    <article class="card" id="c-hist">
+      <div class="row between">
+        <div><h3>Battery level</h3><p id="hist-sum" class="dim small"></p></div>
+        <div class="seg" role="group" aria-label="Time range">
+          <button data-range="86400" class="on">24 hours</button><button data-range="604800">7 days</button><button data-range="2592000">30 days</button>
+        </div>
+      </div>
+      <div id="hist-wrap"><svg id="hist" role="img" aria-label="Battery level over time"></svg><div id="hist-tip" hidden></div></div>
+      <p class="dim small hist-key"><i class="key-plug"></i> Plugged in &nbsp; Gaps are times the device was off or asleep.</p>
+      <details><summary class="small">Show as table</summary><table id="hist-table" class="small"></table></details>
+    </article>
+    <p class="dim small">This page is served by your device. Keep <b>Settings › Companion app</b> on while you use it.</p>
+  </section>
+
+  <!-- Files -->
+  <section id="files" class="tab">
+    <div class="files">
+      <aside>
+        <label class="field">Card <select id="st"></select></label>
+        <h4>Games</h4><div id="nav-sys" class="nav"></div>
+        <h4>Other</h4><div id="nav-other" class="nav"></div>
+      </aside>
+      <div class="panel">
+        <div class="row between">
+          <div><h2 id="f-title">–</h2><p id="f-hint" class="dim small"></p></div>
+          <input id="f-search" type="search" placeholder="Search files" aria-label="Search files">
+        </div>
+        <label id="drop" class="drop" tabindex="0">
+          <input id="pick" type="file" multiple hidden>
+          <b>Drop files here</b> or click to choose
+          <span class="dim small">They go straight onto the device</span>
+        </label>
+        <div id="queue"></div>
+        <div id="f-summary" class="dim small"></div>
+        <table id="f-table"><tbody></tbody></table>
+        <div class="boxart row between">
+          <div><b>Box art</b> <span id="art-status" class="dim small">Downloads cover pictures for every game (needs internet on the device).</span></div>
+          <button id="art-go" class="btn">Download missing box art</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Update -->
+  <section id="update" class="tab">
+    <div class="narrow">
+      <article class="card">
+        <h3>Installed</h3><div class="big" id="u-installed">–</div>
+        <div id="u-state" class="state"></div>
+      </article>
+      <article class="card" id="u-online">
+        <h3>Online update</h3>
+        <p id="u-online-text" class="dim">Checks GitHub for a newer EmberOS release.</p>
+        <div class="row"><button id="u-check" class="btn">Check for updates</button><button id="u-fetch" class="btn primary" hidden>Download update</button></div>
+      </article>
+      <article class="card">
+        <h3>Install from files</h3>
+        <p class="dim">Downloaded an update on this computer? Choose its three files: <code>manifest</code>, <code>boot.vfat.gz</code> and <code>rootfs.ext4.gz</code> (names may start with the device, e.g. <code>rg34xx.manifest</code>).</p>
+        <label class="btn"><input id="u-files" type="file" multiple hidden>Choose update files…</label>
+        <div id="u-queue"></div>
+      </article>
+      <p class="dim small">Installing always needs a press on the device itself (Settings › Update EmberOS › A), so nobody else on your Wi-Fi can change its system. Games, saves and settings are kept.</p>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="settings" class="tab">
+    <div class="narrow">
+      <article class="card">
+        <h3>Look</h3>
+        <div id="themes" role="radiogroup" aria-label="Theme"></div>
+        <p class="dim small">Make your own: put a theme file in <i>Games &amp; files › Other › Themes</i> (see Help). RetroArch RGUI themes (.cfg) work as they are.</p>
+        <label class="field">In-game menu <select id="s-gmenu">
+          <option value="0">Matches theme (classic RetroArch menu)</option>
+          <option value="1">Ozone dark</option><option value="2">Ozone light</option><option value="3">Nord</option>
+          <option value="4">Gruvbox</option><option value="5">Boysenberry</option><option value="6">Hacking the Kernel</option>
+          <option value="7">Twilight Zone</option><option value="8">Dracula</option><option value="9">Solarized</option>
+          <option value="10">Purple Rain</option><option value="11">Selenium</option>
+        </select></label>
+        <label class="field">Time zone <select id="s-tz"></select></label>
+      </article>
+      <article class="card">
+        <h3>Home screen</h3>
+        <p class="dim small">Lists shown next to your game systems. Mark favorites with Y on any game.</p>
+        <label class="check"><input type="checkbox" data-home="home_fav"> Favorites</label>
+        <label class="check"><input type="checkbox" data-home="home_recent"> Recent</label>
+        <label class="check"><input type="checkbox" data-home="home_multi"> 2 Players (games two or more can play)</label>
+        <label class="check"><input type="checkbox" data-home="home_party"> 3-4 Players</label>
+      </article>
+      <article class="card">
+        <h3>Controls &amp; multiplayer</h3>
+        <label class="field">D-pad filter <select id="s-dpad">
+          <option value="0">Off</option>
+          <option value="1">Light – ignores brief false diagonals</option>
+          <option value="2">Strong – diagonals must be held a moment</option>
+          <option value="3">4-way – no diagonals at all</option>
+        </select></label>
+        <p class="dim small">Helps when the d-pad registers a diagonal you didn't mean. Each game can override it (X on a game › D-pad filter).</p>
+        <label class="field">Netplay name <input id="s-nick" maxlength="32" placeholder="shown to other players online"></label>
+      </article>
+      <article class="card">
+        <h3>Sound &amp; screen</h3>
+        <label class="field">Volume <span class="val" id="v-vol"></span><input id="s-vol" type="range" min="0" max="100"></label>
+        <label class="field">Brightness <span class="val" id="v-br"></span><input id="s-br" type="range" min="1" max="100"></label>
+      </article>
+      <article class="card">
+        <h3>Battery</h3>
+        <label class="field">Charge limit <select id="s-limit">
+          <option value="100">Off – charge to 100%</option><option value="90">Stop at 90%</option>
+          <option value="80">Stop at 80% (best for battery life)</option><option value="70">Stop at 70%</option><option value="60">Stop at 60%</option>
+        </select></label>
+        <label class="check"><input id="s-bypass" type="checkbox"> Run from the charger when plugged in</label>
+        <p class="dim small">For long sessions on a dock or TV: the console runs straight off USB power and the battery rests where it is instead of topping up. Below 20% it still charges to 25%.</p>
+      </article>
+      <article class="card">
+        <h3>RetroAchievements</h3>
+        <p class="dim small">Free account at <a href="https://retroachievements.org" target="_blank" rel="noopener">retroachievements.org</a>. You're signed in the next time a game starts.</p>
+        <label class="check"><input id="s-ra" type="checkbox"> Achievements on</label>
+        <label class="field">Username <input id="s-ra-user" autocomplete="username"></label>
+        <label class="field">Password <input id="s-ra-pass" type="password" autocomplete="current-password" placeholder="unchanged"></label>
+        <label class="check"><input id="s-ra-hc" type="checkbox"> Hardcore mode (no save states or rewind)</label>
+        <div class="row"><button id="s-ra-save" class="btn primary">Save login</button><span id="s-ra-status" class="dim small"></span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Help -->
+  <section id="help" class="tab">
+    <div class="narrow">
+      <article class="card">
+        <h3>Where things go</h3>
+        <ul class="tips">
+          <li><b>Games</b> go in their system's folder. Zip files work for cartridge systems; PlayStation needs <code>.cue</code>/<code>.chd</code>/<code>.pbp</code>.</li>
+          <li><b>BIOS files</b> go in <i>Other › BIOS files</i>. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
+          <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
+          <li><b>In a game:</b> SELECT + START quits, F opens the RetroArch menu, SELECT + R1/L1 save/load a state.</li>
+          <li><b>Your own theme:</b> a text file such as <code>Midnight.ini</code> in <i>Other › Themes</i>:
+            <pre>name = Midnight
+background = #101018
+panel = #1c1c2a
+text = #f0f0f0
+dim = #8a8aa0
+accent = #ff5ca8
+accent2 = #ffd166
+# optional: picture (720×480), how much it's dimmed (0–100),
+# font, and a folder of console pictures (psx.png, snes.png…)
+wallpaper = midnight.png
+wallpaper_dim = 40
+font = midnight.ttf
+icons = midnight-icons</pre>
+            Upload the pictures and font next to it. A folder <code>Name/theme.ini</code> on the card works too, and RetroArch RGUI theme files (<code>.cfg</code>) can be dropped in unchanged.</li>
+          <li><b>Playing together:</b> pair Bluetooth controllers (or plug in USB ones); they become players 2, 3 and 4 while the built-in controls stay player 1. 3-4 player games switch on the right multitap by themselves.</li>
+          <li><b>Online:</b> press X on a game › <i>Host online game</i>, and friends join from their own EmberOS or RetroArch with the same game file. On the same Wi-Fi, they choose <i>Join a game › Enter an address</i>.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="row between"><h3>Diagnostics</h3>
+          <div class="row"><button id="d-run" class="btn">Run diagnostics</button><button id="d-copy" class="btn" disabled>Copy</button><button id="d-save" class="btn" disabled>Download</button></div></div>
+        <p class="dim small">A report of the device's hardware, logs and settings, for troubleshooting or when asking for help. It contains your network name and device addresses — check it before posting publicly.</p>
+        <pre id="d-out" hidden></pre>
+      </article>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

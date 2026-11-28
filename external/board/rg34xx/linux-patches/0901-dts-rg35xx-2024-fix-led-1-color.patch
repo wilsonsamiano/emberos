@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Thu, 26 Nov 2026 14:31:07 -0700
+Subject: [PATCH 34/34] 0901-dts-rg35xx-2024-fix-led-1-color
+
+Rebased onto Linux 7.2 from ROCKNIX patch 0901-dts-rg35xx-2024-fix-led-1-color.patch
+---
+ .../boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts     | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+index cf0fe2a..f4584ef 100644
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+@@ -243,7 +243,7 @@ led-0 {
+ 
+ 		led-1 {
+ 			function = LED_FUNCTION_STATUS;
+-			color = <LED_COLOR_ID_GREEN>;
++			color = <LED_COLOR_ID_RED>;
+ 			gpios = <&pio 8 11 GPIO_ACTIVE_HIGH>; /* PI11 */
+ 		};
+ 	};

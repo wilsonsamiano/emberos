@@ -1,0 +1,81 @@
+# EmberOS for Anbernic RG34XX
+#   make            build the SD card image (first run: 1-3 hours)
+#   make menuconfig change Buildroot options (packages, cores...)
+#   make linux-rebuild / ember-launcher-rebuild / ... any Buildroot target
+#   make launcher   build + run the launcher on this PC in a window
+#   make flash DEV=/dev/sdX   write the image to an SD card (erases it)
+#   make update DEV=/dev/sdX  update an EmberOS card in a card reader (keeps games)
+#   make push [IP=x.x.x.x]    update over Wi-Fi (device: Settings > Update)
+#   make release              public build (no developer key) packed for GitHub in output/release
+BUILDROOT_VERSION := 2026.08.2
+BR      := $(CURDIR)/third_party/buildroot
+OUT     := $(CURDIR)/output
+EXT     := $(CURDIR)/external
+IMAGE   := $(OUT)/images/emberos-rg34xx.img
+BRMAKE  := $(MAKE) -C $(BR) O=$(OUT) BR2_EXTERNAL=$(EXT)
+
+all: $(OUT)/.config
+	$(BRMAKE)
+	@echo; echo "Image ready: $(IMAGE)"
+
+$(BR)/Makefile:
+	git clone --depth 1 -b $(BUILDROOT_VERSION) https://gitlab.com/buildroot.org/buildroot.git $(BR)
+
+$(OUT)/.config: $(BR)/Makefile $(EXT)/configs/emberos_rg34xx_defconfig
+	$(BRMAKE) emberos_rg34xx_defconfig
+
+defconfig: $(BR)/Makefile
+	$(BRMAKE) emberos_rg34xx_defconfig
+
+savedefconfig:
+	$(BRMAKE) savedefconfig BR2_DEFCONFIG=$(EXT)/configs/emberos_rg34xx_defconfig
+
+launcher:
+	$(MAKE) -C launcher
+	mkdir -p $(OUT)/desktop/roms/gba $(OUT)/desktop/data
+	EMBER_WINDOWED=1 EMBER_RUN=true EMBER_ROMS=$(OUT)/desktop/roms EMBER_DATA=$(OUT)/desktop/data \
+		EMBER_SYSTEMS=$(EXT)/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg ./launcher/ember
+
+flash: $(IMAGE)
+	@test -n "$(DEV)" || { echo "usage: make flash DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
+	@lsblk -no NAME,SIZE,MODEL,TRAN $(DEV)
+	@read -p "Erase everything on $(DEV)? Type yes: " a && [ "$$a" = yes ]
+	sudo dd if=$(IMAGE) of=$(DEV) bs=4M conv=fsync status=progress
+
+# Update an EmberOS card in place: rewrites only BOOT (p1) and rootfs (p2),
+# keeping the ROMS partition (games, saves, Wi-Fi networks) untouched.
+update:
+	@test -n "$(DEV)" || { echo "usage: make update DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
+	@test -f $(OUT)/images/rootfs.ext4 || { echo "build first: make"; exit 1; }
+	@case "$(DEV)" in *mmcblk*|*nvme*|*loop*) P=p;; *) P=;; esac; \
+	 lsblk -no NAME,SIZE,LABEL $(DEV); \
+	 test "$$(lsblk -no LABEL $(DEV)$${P}1)" = BOOT || { echo "$(DEV) doesn't look like an EmberOS card"; exit 1; }; \
+	 read -p "Update EmberOS on $(DEV) (ROMS is kept)? Type yes: " a && [ "$$a" = yes ] || exit 1; \
+	 for n in 1 2 3; do udisksctl unmount -b $(DEV)$${P}$$n >/dev/null 2>&1; done; \
+	 sudo dd if=$(OUT)/images/boot.vfat of=$(DEV)$${P}1 bs=4M conv=fsync status=progress && \
+	 sudo dd if=$(OUT)/images/rootfs.ext4 of=$(DEV)$${P}2 bs=4M conv=fsync status=progress && sync && echo "Updated."
+
+# Developer shell on the device (developer builds only)
+#   make ssh [IP=x.x.x.x]   (default: the address make push last found)
+ssh:
+	@ssh -i .dev/emberos_ed25519 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=.dev/known_hosts root@$(or $(IP),$(shell cat .dev/last_ip 2>/dev/null))
+
+# Over-Wi-Fi update: the device must have Settings > Update open.
+push:
+	@python3 tools/ember-push.py $(IP)
+
+# source files, not Buildroot targets
+$(EXT)/configs/emberos_rg34xx_defconfig: ;
+
+%: $(OUT)/.config
+	$(BRMAKE) $@
+
+# Public build: leaves the developer SSH key out, then packs the files a GitHub
+# release needs. Rebuilds the root filesystem so no key from a developer build
+# is left behind.
+release:
+	rm -rf $(OUT)/target/root/.ssh
+	EMBER_RELEASE=1 $(MAKE) all
+	python3 tools/ember-release.py
+
+.PHONY: all defconfig savedefconfig launcher flash update push ssh release

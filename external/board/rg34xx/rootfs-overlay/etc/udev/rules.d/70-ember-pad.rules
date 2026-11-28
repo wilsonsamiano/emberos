@@ -1,0 +1,4 @@
+# The built-in gamepad is read by ember-padd (d-pad filter), which re-creates
+# it as a virtual device with the same name. Hide the real one from RetroArch
+# and other joystick users so it isn't seen twice.
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{phys}=="rocknix-singleadc-joypad*", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_KEY}="", ENV{ID_INPUT}=""

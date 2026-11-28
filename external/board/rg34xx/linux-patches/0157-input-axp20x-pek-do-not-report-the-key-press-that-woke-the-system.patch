@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Thu, 26 Nov 2026 14:30:52 -0700
+Subject: [PATCH 24/34] 
+ 0157-input-axp20x-pek-do-not-report-the-key-press-that-woke-the-system
+
+Rebased onto Linux 7.2 from ROCKNIX patch 0157-input-axp20x-pek-do-not-report-the-key-press-that-woke-the-system.patch
+---
+ drivers/input/misc/axp20x-pek.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/input/misc/axp20x-pek.c b/drivers/input/misc/axp20x-pek.c
+index 24f9e9d..c361bd1 100644
+--- a/drivers/input/misc/axp20x-pek.c
++++ b/drivers/input/misc/axp20x-pek.c
+@@ -26,6 +26,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
++#include <linux/suspend.h>
+ 
+ #define AXP20X_PEK_STARTUP_MASK		(0xc0)
+ #define AXP20X_PEK_SHUTDOWN_MASK	(0x03)
+@@ -204,10 +205,15 @@ static irqreturn_t axp20x_pek_irq(int irq, void *pwr)
+ 	 * The power-button is connected to ground so a falling edge (dbf)
+ 	 * means it is pressed.
+ 	 */
+-	if (irq == axp20x_pek->irq_dbf)
++	if (irq == axp20x_pek->irq_dbf) {
++		/* Reporting a press that woke the system would suspend again at once. */
++		if (pm_suspend_in_progress())
++			return IRQ_HANDLED;
++
+ 		input_report_key(idev, KEY_POWER, true);
+-	else if (irq == axp20x_pek->irq_dbr)
++	} else if (irq == axp20x_pek->irq_dbr) {
+ 		input_report_key(idev, KEY_POWER, false);
++	}
+ 
+ 	input_sync(idev);
+ 

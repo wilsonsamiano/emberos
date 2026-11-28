@@ -1,0 +1,30 @@
+EMBER_LAUNCHER_VERSION = 1.0
+EMBER_LAUNCHER_SITE = $(BR2_EXTERNAL_EMBEROS_PATH)/../launcher
+EMBER_LAUNCHER_SITE_METHOD = local
+EMBER_LAUNCHER_LICENSE = GPL-2.0+
+EMBER_LAUNCHER_DEPENDENCIES = sdl2 sdl2_ttf sdl2_image host-pkgconf
+
+EMBER_LAUNCHER_PROGRAMS = ember ember-hwd ember-web ember-flash ember-padd
+
+define EMBER_LAUNCHER_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \
+		CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
+		PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" -B $(EMBER_LAUNCHER_PROGRAMS)
+endef
+
+define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
+	for p in $(EMBER_LAUNCHER_PROGRAMS); do \
+		$(INSTALL) -D -m 0755 $(@D)/$$p $(TARGET_DIR)/usr/bin/$$p || exit 1; \
+	done
+	rm -rf $(TARGET_DIR)/usr/share/ember/web
+	mkdir -p $(TARGET_DIR)/usr/share/ember/web
+	$(INSTALL) -m 0644 $(@D)/web/* $(TARGET_DIR)/usr/share/ember/web/
+	rm -rf $(TARGET_DIR)/usr/share/ember/icons
+	mkdir -p $(TARGET_DIR)/usr/share/ember/icons
+	$(INSTALL) -m 0644 $(@D)/icons/png/*.png $(TARGET_DIR)/usr/share/ember/icons/
+	rm -rf $(TARGET_DIR)/usr/share/ember/themes
+	mkdir -p $(TARGET_DIR)/usr/share/ember/themes
+	cp -r $(@D)/themes/. $(TARGET_DIR)/usr/share/ember/themes/
+endef
+
+$(eval $(generic-package))

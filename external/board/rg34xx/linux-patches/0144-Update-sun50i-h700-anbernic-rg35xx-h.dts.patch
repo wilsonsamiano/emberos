@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Thu, 26 Nov 2026 14:30:41 -0700
+Subject: [PATCH 16/34] 0144-Update-sun50i-h700-anbernic-rg35xx-h.dts
+
+Rebased onto Linux 7.2 from ROCKNIX patch 0144-Update-sun50i-h700-anbernic-rg35xx-h.dts.patch
+---
+ .../boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-h.dts      | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-h.dts b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-h.dts
+index 6df77e9..2b14697 100644
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-h.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-h.dts
+@@ -49,6 +49,10 @@ reg_usb1_vbus: regulator-usb1-vbus {
+ 	};
+ };
+ 
++&joypad {
++	amux-count = <4>;
++};
++
+ &ehci1 {
+ 	status = "okay";
+ };

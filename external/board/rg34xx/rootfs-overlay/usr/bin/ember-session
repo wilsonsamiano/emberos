@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the launcher on tty1 with the EmberOS environment.
+export HOME=/roms/.ember
+export EMBER_ROMS=/roms
+export EMBER_DATA=/roms/.ember
+export SDL_VIDEODRIVER=kmsdrm
+export SDL_AUDIODRIVER=alsa
+exec /usr/bin/ember >> /tmp/ember.log 2>&1

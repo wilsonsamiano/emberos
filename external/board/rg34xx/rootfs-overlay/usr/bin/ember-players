@@ -1,0 +1,66 @@
+#!/bin/sh
+# ember-players [--online] - how many people can play each game, for the
+# launcher's "2 Players" and "3-4 Players" lists and the multiplayer adapters.
+#
+# Sources, per system:
+#   <system>.db.tsv  libretro-database's "maxusers" lists (downloaded with
+#                    --online, kept until the next --online run)
+#   <system>.gl.tsv  gamelist.xml written by Knulli/Batocera/EmulationStation
+#                    scrapers next to the games (always re-read)
+# Lines are "key<TAB>players". The key is the title in lower case without
+# "(USA)"-style tags, extension or punctuation; the launcher builds the same
+# key from each file name. Later sources win.
+CFG=${EMBER_SYSTEMS:-/etc/ember/systems.cfg}
+OUT=${EMBER_PLAYERS:-/roms/.ember/players}
+ROOTS=${EMBER_ROOTS:-"/roms /sd2"}
+DB=https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/maxusers
+CURL="curl -fsL --connect-timeout 8 --max-time 90"
+ONLINE=; [ "$1" = --online ] && ONLINE=1
+mkdir -p "$OUT"
+TAB=$(printf '\t')
+
+# title -> key (same rules as the launcher's players_key)
+KEYAWK='function key(s) { sub(/[[(].*/, "", s); s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }'
+
+grep -v '^#' "$CFG" | while IFS='|' read -r names name exts core repo; do
+	id=$(echo $names | awk '{print $1}'); repo=$(echo "$repo" | sed 's/^ *//; s/ *$//')
+	[ -n "$id" ] || continue
+
+	if [ -n "$ONLINE" ] && [ -n "$repo" ]; then
+		url="$DB/$(echo "$repo" | sed 's/ /%20/g').dat"
+		if $CURL -o "$OUT/$id.dat.part" "$url"; then
+			awk "$KEYAWK"'
+				/^[ \t]*comment "/ { s = $0; sub(/^[ \t]*comment "/, "", s); sub(/"[ \t]*$/, "", s); t = key(s) }
+				/^[ \t]*users [0-9]/ { if (t != "") { if (!(t in u) || $2 > u[t]) u[t] = $2 }; t = "" }
+				END { for (k in u) if (k != "") printf "%s\t%d\n", k, u[k] }' "$OUT/$id.dat.part" > "$OUT/$id.db.tsv.tmp" &&
+				mv "$OUT/$id.db.tsv.tmp" "$OUT/$id.db.tsv"
+		fi
+		rm -f "$OUT/$id.dat.part" "$OUT/$id.db.tsv.tmp"
+	fi
+
+	# gamelist.xml in any of the system's folders, on every card
+	: > "$OUT/$id.gl.tsv.tmp"
+	for root in $ROOTS; do
+		[ -d "$root" ] || continue
+		for base in "$root" "$root/$(ls -1 "$root" 2>/dev/null | grep -ix roms | head -1)"; do
+			[ -d "$base" ] || continue
+			for n in $names; do
+				d=$(ls -1 "$base" 2>/dev/null | grep -ix "$n" | head -1)
+				[ -n "$d" ] && [ -f "$base/$d/gamelist.xml" ] || continue
+				tr -d '\r\n' < "$base/$d/gamelist.xml" | sed 's#</game>#\n#g' |
+					sed -n "s#.*<path>\\([^<]*\\)</path>.*<players>\\([^<]*\\)</players>.*#\\1$TAB\\2#p;
+					        s#.*<players>\\([^<]*\\)</players>.*<path>\\([^<]*\\)</path>.*#\\2$TAB\\1#p" |
+					awk -F '\t' "$KEYAWK"'{
+						p = $1; sub(/.*\//, "", p); sub(/\.[^.]*$/, "", p)
+						n = $2; gsub(/&amp;/, "\\&", p); m = 0
+						# "1-4", "2", "1+" -> the biggest number in it
+						while (match(n, /[0-9]+/)) { v = substr(n, RSTART, RLENGTH) + 0; if (v > m) m = v; n = substr(n, RSTART + RLENGTH) }
+						if (m > 0 && key(p) != "") printf "%s\t%d\n", key(p), m
+					}' >> "$OUT/$id.gl.tsv.tmp"
+			done
+		done
+	done
+	if [ -s "$OUT/$id.gl.tsv.tmp" ]; then mv "$OUT/$id.gl.tsv.tmp" "$OUT/$id.gl.tsv"
+	else rm -f "$OUT/$id.gl.tsv.tmp" "$OUT/$id.gl.tsv"; fi
+done
+: > "$OUT/.updated"

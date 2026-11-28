@@ -1,0 +1,114 @@
+#!/bin/sh
+# ember-wifi - Wi-Fi backend for the Ember launcher (wpa_supplicant + udhcpc).
+#
+#   ember-wifi enabled            prints 1 or 0 (saved on/off preference)
+#   ember-wifi on | off           turn the radio on/off and remember it
+#   ember-wifi status             key=value lines: state, ssid, ip
+#   ember-wifi scan               start a scan (returns immediately)
+#   ember-wifi list               one network per line: signal|secure|saved|ssid
+#   ember-wifi connect SSID [PSK] join (and save) a network
+#   ember-wifi forget SSID        remove a saved network
+IFACE=wlan0
+DIR=${EMBER_WIFI_DIR:-/roms/.ember/wifi}
+CONF=$DIR/wpa_supplicant.conf
+CTRL=${EMBER_WIFI_CTRL:-/var/run/wpa_supplicant}
+WPA="wpa_cli -p $CTRL -i $IFACE"
+
+ensure_conf() {
+	mkdir -p "$DIR"
+	[ -f "$CONF" ] || printf 'ctrl_interface=%s\nupdate_config=1\n' "$CTRL" > "$CONF"
+}
+
+running() { [ -S "$CTRL/$IFACE" ]; }
+
+# hex-encode an SSID so names with quotes/spaces/unicode are safe
+hexssid() { printf '%s' "$1" | od -An -tx1 -v | tr -d ' \n'; }
+
+# network id of a saved SSID, empty if none
+net_id() {
+	$WPA list_networks 2>/dev/null | tail -n +2 | while IFS="$(printf '\t')" read -r id ssid rest; do
+		[ "$ssid" = "$1" ] && { echo "$id"; break; }
+	done
+}
+
+do_on() {
+	ensure_conf
+	echo 1 > "$DIR/enabled"
+	modprobe rtw88_8821cs 2>/dev/null
+	for i in 1 2 3 4 5; do [ -d /sys/class/net/$IFACE ] && break; sleep 1; done
+	[ -d /sys/class/net/$IFACE ] || { echo "no wifi interface" >&2; exit 1; }
+	rfkill unblock wifi 2>/dev/null
+	ip link set $IFACE up
+	running || wpa_supplicant -B -i $IFACE -c "$CONF" -D nl80211 >/dev/null 2>&1
+	for i in 1 2 3 4 5; do running && break; sleep 1; done
+	pidof wpa_cli >/dev/null || wpa_cli -p $CTRL -i $IFACE -B -a /usr/bin/ember-wifi-event
+	$WPA scan >/dev/null 2>&1
+}
+
+do_off() {
+	mkdir -p "$DIR"
+	echo 0 > "$DIR/enabled"
+	killall wpa_cli udhcpc 2>/dev/null
+	running && $WPA terminate >/dev/null 2>&1
+	ip addr flush dev $IFACE 2>/dev/null
+	ip link set $IFACE down 2>/dev/null
+}
+
+case "$1" in
+enabled)
+	cat "$DIR/enabled" 2>/dev/null || echo 0 ;;
+on)  do_on ;;
+off) do_off ;;
+status)
+	if ! running; then echo "state=OFF"; exit 0; fi
+	$WPA status 2>/dev/null | while IFS='=' read -r k v; do
+		case "$k" in
+		wpa_state) echo "state=$v" ;;
+		ssid) echo "ssid=$v" ;;
+		ip_address) echo "ip=$v" ;;
+		esac
+	done ;;
+scan)
+	running && $WPA scan >/dev/null 2>&1 ;;
+list)
+	running || exit 0
+	SAVED=$($WPA list_networks 2>/dev/null | tail -n +2 | cut -f2)
+	# bssid freq signal flags ssid  ->  best signal per SSID
+	$WPA scan_results 2>/dev/null | tail -n +2 | \
+	awk -F'\t' -v saved="$SAVED" '
+		BEGIN { n = split(saved, s, "\n"); for (i = 1; i <= n; i++) isSaved[s[i]] = 1 }
+		$5 != "" && $5 !~ /^\\x00/ {
+			if (!($5 in best) || $3 > best[$5]) {
+				best[$5] = $3
+				sec[$5] = ($4 ~ /WPA|RSN|WEP|SAE/) ? 1 : 0
+			}
+		}
+		END { for (k in best) printf "%d|%d|%d|%s\n", best[k], sec[k], (k in isSaved) ? 1 : 0, k }' | \
+	sort -t'|' -k1,1nr ;;
+connect)
+	SSID="$2"; PSK="$3"
+	[ -n "$SSID" ] || exit 2
+	running || do_on
+	ID=$(net_id "$SSID")
+	if [ -z "$ID" ] || [ -n "$PSK" ]; then
+		[ -n "$ID" ] && $WPA remove_network "$ID" >/dev/null
+		ID=$($WPA add_network | tail -1)
+		$WPA set_network "$ID" ssid "$(hexssid "$SSID")" >/dev/null
+		$WPA set_network "$ID" scan_ssid 1 >/dev/null
+		if [ -n "$PSK" ]; then
+			$WPA set_network "$ID" psk "\"$PSK\"" | grep -q OK || { $WPA remove_network "$ID" >/dev/null; exit 3; }
+		else
+			$WPA set_network "$ID" key_mgmt NONE >/dev/null
+		fi
+	fi
+	$WPA select_network "$ID" >/dev/null
+	$WPA enable_network all >/dev/null
+	$WPA save_config >/dev/null ;;
+forget)
+	ID=$(net_id "$2")
+	[ -n "$ID" ] && $WPA remove_network "$ID" >/dev/null && $WPA save_config >/dev/null
+	$WPA enable_network all >/dev/null 2>&1 ;;
+*)
+	echo "usage: ember-wifi enabled|on|off|status|scan|list|connect SSID [PSK]|forget SSID" >&2
+	exit 2 ;;
+esac

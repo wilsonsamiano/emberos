@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_SNES9X2010
+	bool "libretro-snes9x2010"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  The snes9x2010 libretro core (installs snes9x2010_libretro.so).
+
+	  https://github.com/libretro/snes9x2010

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_ROCKNIX_JOYPAD
+	bool "rocknix-joypad"
+	depends on BR2_LINUX_KERNEL
+	help
+	  ROCKNIX's ADC/GPIO joypad driver; exposes the RG34XX
+	  controls as the "H700 Gamepad" input device.
+
+	  https://github.com/ROCKNIX/rocknix-joypad

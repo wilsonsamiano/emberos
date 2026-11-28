@@ -1,0 +1,14 @@
+config BR2_PACKAGE_RETROARCH
+	bool "retroarch"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_PACKAGE_MESA3D_OPENGL_EGL && BR2_PACKAGE_MESA3D_OPENGL_ES
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_FREETYPE
+	help
+	  Libretro frontend, run in KMS/EGL/GLES mode with ALSA audio
+	  and udev input.
+
+	  https://www.retroarch.com

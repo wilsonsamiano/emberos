@@ -1,0 +1,15 @@
+#!/bin/sh
+# ember-webshare enabled | on | off | status   (the ember-web upload server)
+F=/roms/.ember/webshare
+case "$1" in
+enabled) cat "$F" 2>/dev/null || echo 0 ;;
+on)
+	echo 1 > "$F"
+	pidof ember-web >/dev/null || \
+		setsid /usr/bin/ember-web internal=/roms sd2=/sd2 >>/tmp/ember-web.log 2>&1 </dev/null & ;;
+off)
+	echo 0 > "$F"
+	killall ember-web 2>/dev/null ;;
+status) pidof ember-web >/dev/null && echo on || echo off ;;
+*) echo "usage: ember-webshare enabled|on|off|status" >&2; exit 2 ;;
+esac

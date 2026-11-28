@@ -1,0 +1,71 @@
+#!/bin/sh
+# ember-volume get | set <0-100> | up [n] | down [n] | init
+#
+# Volume goes through an ALSA "softvol" control (101 even steps, dB-scaled so
+# each step sounds alike); the codec's own control stays at full. If softvol
+# can't be set up, the codec control is used with amixer's mapped (-M) scale.
+# The level is stored as a number so 1% steps never get "stuck" on rounding.
+STATE=/roms/.ember/volume
+SOFT=Master
+
+hwctl() {
+	for c in "Line Out" "DAC" "Speaker" "Headphone" "Master"; do
+		[ "$c" = "$SOFT" ] && [ -f /etc/asound.conf ] && continue
+		amixer -q sget "$c" >/dev/null 2>&1 && { echo "$c"; return; }
+	done
+}
+has_soft() { [ -f /etc/asound.conf ] && amixer -q sget "$SOFT" >/dev/null 2>&1; }
+get() { v=$(cat "$STATE" 2>/dev/null); case "$v" in ''|*[!0-9]*) echo 60 ;; *) echo "$v" ;; esac; }
+
+apply() {
+	v=$1; H="$(hwctl)"
+	if has_soft; then
+		amixer -q sset "$SOFT" "$v%"
+		[ -n "$H" ] && { [ "$v" -eq 0 ] && amixer -q sset "$H" mute || amixer -q sset "$H" unmute; }
+	elif [ -n "$H" ]; then
+		if [ "$v" -eq 0 ]; then amixer -q sset "$H" mute; else amixer -q -M sset "$H" "$v%" unmute; fi
+	fi
+}
+
+set_vol() {
+	v=$1
+	[ "$v" -lt 0 ] && v=0
+	[ "$v" -gt 100 ] && v=100
+	echo "$v" > "$STATE.tmp" 2>/dev/null && mv "$STATE.tmp" "$STATE"
+	apply "$v"
+}
+
+case "$1" in
+get) get ;;
+set) set_vol "${2:-60}" ;;
+up)   set_vol $(( $(get) + ${2:-1} )) ;;
+down) set_vol $(( $(get) - ${2:-1} )) ;;
+init)
+	# find the built-in codec (not HDMI) and put softvol in front of it
+	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
+	[ -n "$CARD" ] || CARD=0
+	cat > /etc/asound.conf <<EOC
+# written by ember-volume at boot
+pcm.!default { type plug; slave.pcm "ember_vol" }
+pcm.ember_vol {
+	type softvol
+	slave.pcm "hw:$CARD,0"
+	control { name "$SOFT"; card $CARD }
+	min_dB -45.0
+	max_dB 0.0
+	resolution 101
+}
+ctl.!default { type hw; card $CARD }
+EOC
+	# the softvol control only appears once the device has been opened
+	timeout 3 aplay -q -D default -c 2 -r 48000 -f S16_LE -d 1 /dev/zero 2>/dev/null
+	if has_soft; then
+		H="$(hwctl)"
+		for s in "Line Out" "DAC" "Speaker" "Headphone"; do amixer -q sset "$s" 100% unmute 2>/dev/null; done
+	else
+		rm -f /etc/asound.conf
+		for s in "Line Out" "DAC" "Speaker" "Headphone"; do amixer -q sset "$s" unmute 2>/dev/null; done
+	fi
+	apply "$(get)" ;;
+*) echo "usage: ember-volume get|set N|up [n]|down [n]|init" >&2; exit 2 ;;
+esac

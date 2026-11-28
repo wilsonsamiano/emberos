@@ -1,0 +1,104 @@
+#!/bin/sh
+# ember-settings get | set KEY VALUE - settings for the companion web app.
+# Writes the same files the launcher uses, then pokes /tmp/ember-settings so
+# a running launcher reloads them.
+DATA=${EMBER_DATA:-/roms/.ember}
+RA=$DATA/retroarch/retroarch.cfg
+THEMES="Ember Ocean Forest Grape Rose Gold Mono Light"
+
+js() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037')"; }
+rd() { cat "$1" 2>/dev/null | head -1; }
+ra_get() { sed -n "s/^$1 *= *\"\(.*\)\"/\1/p" "$RA" 2>/dev/null | tail -1; }
+ra_set() {
+	[ -f "$RA" ] || return 1
+	grep -v "^$1 *=" "$RA" > "$RA.tmp"
+	# escape for the sed-free append: the value is written literally
+	printf '%s = "%s"\n' "$1" "$2" >> "$RA.tmp" && mv "$RA.tmp" "$RA"
+}
+changed() { date +%s > /tmp/ember-settings; }
+NL='
+'
+CR=$(printf '\r')
+
+case "$1" in
+get)
+	theme=$(rd $DATA/ember/theme); [ -n "$theme" ] || theme=0
+	tz=$(rd $DATA/ember/timezone); [ -n "$tz" ] || tz=Etc/UTC
+	lim=$(rd $DATA/charge_limit); [ -n "$lim" ] || lim=100
+	vol=$(ember-volume get 2>/dev/null); [ -n "$vol" ] || vol=60
+	br=$(rd $DATA/brightness_pct); [ -n "$br" ] || br=60
+	# themes the launcher found (built-in, RetroArch ones and theme files)
+	tname=$(rd $DATA/ember/theme_name)
+	if [ -z "$tname" ]; then n=0; for t in $THEMES; do [ $n = "$theme" ] && tname=$t; n=$((n + 1)); done; fi
+	printf '{"theme":%s,"themes":[' "$(js "$tname")"
+	if [ -s /tmp/ember-themes.tsv ]; then
+		n=0
+		while IFS="$(printf '\t')" read -r tn ta tb tf; do
+			[ $n = 0 ] || printf ','; n=1
+			printf '{"name":%s,"accent":%s,"bg":%s,"from":%s}' "$(js "$tn")" "$(js "$ta")" "$(js "$tb")" "$(js "$tf")"
+		done < /tmp/ember-themes.tsv
+	else
+		n=0; for t in $THEMES; do [ $n = 0 ] || printf ','; printf '{"name":"%s"}' "$t"; n=1; done
+	fi
+	gm=$(rd $DATA/ember/game_menu); case "$gm" in [0-9]|1[01]) ;; *) gm=0 ;; esac
+	printf '],"game_menu":%s' "$gm"
+	byp=$([ "$(rd $DATA/charge_bypass)" = 1 ] && echo true || echo false)
+	printf ',"timezone":%s,"charge_limit":%s,"charge_bypass":%s,"volume":%s,"brightness":%s,' "$(js "$tz")" "$lim" "$byp" "$vol" "$br"
+	dpad=$(rd $DATA/dpad_filter); case "$dpad" in [0-3]) ;; *) dpad=0 ;; esac
+	printf '"dpad_filter":%s,"netplay_name":%s,' "$dpad" "$(js "$(rd $DATA/ember/netplay_name)")"
+	for h in fav recent multi party; do
+		printf '"home_%s":%s,' $h "$([ "$(rd $DATA/ember/home_$h)" = 0 ] && echo false || echo true)"
+	done
+	printf '"ra_enabled":%s,"ra_hardcore":%s,"ra_user":%s,"ra_signed_in":%s,"webshare":%s}\n' \
+		"$([ "$(ra_get cheevos_enable)" = true ] && echo true || echo false)" \
+		"$([ "$(ra_get cheevos_hardcore_mode_enable)" = true ] && echo true || echo false)" \
+		"$(js "$(ra_get cheevos_username)")" \
+		"$([ -n "$(ra_get cheevos_token)" ] && echo true || echo false)" \
+		"$([ "$(rd $DATA/webshare)" = 1 ] && echo true || echo false)" ;;
+set)
+	k=$2; v=$3
+	case "$k" in
+	theme)
+		# by name, as listed by "get"; a number picks a built-in theme
+		mkdir -p $DATA/ember
+		case "$v" in
+		[0-7]) echo "$v" > $DATA/ember/theme; rm -f $DATA/ember/theme_name ;;
+		*)	cut -f1 /tmp/ember-themes.tsv 2>/dev/null | grep -qxF -- "$v" || exit 2
+			printf '%s\n' "$v" > $DATA/ember/theme_name ;;
+		esac ;;
+	game_menu) case "$v" in [0-9]|1[01]) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/game_menu ;; *) exit 2 ;; esac ;;
+	timezone)
+		[ -f "/usr/share/zoneinfo/$v" ] && ! echo "$v" | grep -q '\.\.' || exit 2
+		mkdir -p $DATA/ember; echo "$v" > $DATA/ember/timezone ;;
+	charge_limit) case "$v" in 60|70|80|90|100) echo "$v" > $DATA/charge_limit ;; *) exit 2 ;; esac ;;
+	charge_bypass) case "$v" in 0|1) echo "$v" > $DATA/charge_bypass ;; *) exit 2 ;; esac ;;
+	volume) case "$v" in ''|*[!0-9]*) exit 2 ;; esac; ember-volume set "$v" ;;
+	brightness)
+		case "$v" in ''|*[!0-9]*) exit 2 ;; esac
+		[ "$v" -ge 1 ] && [ "$v" -le 100 ] || exit 2
+		echo "$v" > $DATA/brightness_pct
+		for b in /sys/class/backlight/*; do
+			max=$(cat $b/max_brightness); raw=$(( max * v * v / 10000 )); [ $raw -ge 1 ] || raw=1
+			echo $raw > $b/brightness; echo $raw > $DATA/brightness; break
+		done ;;
+	dpad_filter) case "$v" in [0-3]) echo "$v" > $DATA/dpad_filter ;; *) exit 2 ;; esac ;;
+	home_fav|home_recent|home_multi|home_party)
+		case "$v" in true|1) v=1 ;; false|0) v=0 ;; *) exit 2 ;; esac
+		mkdir -p $DATA/ember; echo "$v" > "$DATA/ember/$k" ;;
+	netplay_name)
+		case "$v" in *'"'*|*'\'*|*"$NL"*|*"$CR"*) exit 2 ;; esac
+		[ ${#v} -le 32 ] || exit 2
+		mkdir -p $DATA/ember; printf '%s\n' "$v" > $DATA/ember/netplay_name ;;
+	ra_enabled)  ra_set cheevos_enable "$( [ "$v" = true ] && echo true || echo false)" ;;
+	ra_hardcore) ra_set cheevos_hardcore_mode_enable "$( [ "$v" = true ] && echo true || echo false)" ;;
+	ra_user)
+		case "$v" in ''|*'"'*|*"$NL"*|*"$CR"*) exit 2 ;; esac
+		ra_set cheevos_username "$v" && ra_set cheevos_token "" ;;
+	ra_pass)
+		case "$v" in ''|*'"'*|*"$NL"*|*"$CR"*) exit 2 ;; esac
+		ra_set cheevos_password "$v" && ra_set cheevos_token "" ;;
+	*) exit 2 ;;
+	esac
+	changed ;;
+*) echo "usage: ember-settings get | set KEY VALUE" >&2; exit 2 ;;
+esac
