@@ -1,0 +1,8 @@
+config BR2_PACKAGE_EMBER_GAMES
+	bool "ember-games"
+	depends on BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_SDL2_TTF
+	select BR2_PACKAGE_SDL2_IMAGE
+	help
+	  Ember OS's built-in games: Tic Tac Toe, Felt Solitaire,
+	  Aetherwake and Honey Ace. They show under Ports.

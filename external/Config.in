@@ -1,5 +1,6 @@
 menu "EmberOS"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/ember-launcher/Config.in"
+source "$BR2_EXTERNAL_EMBEROS_PATH/package/ember-games/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/rocknix-joypad/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/retroarch/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/retroarch-joypad-autoconfig/Config.in"

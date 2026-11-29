@@ -564,6 +564,8 @@ static int scan_system(const System *s, Rom *out, int max) {
         if (r >= 0 && !root_mounted(root)) continue;
         for (int w = 0; system_dir_n(root, s, w, dir, sizeof dir); w++) n = scan_dir(s, dir, 0, out, n, max);
     }
+    /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
+    if (strstr(s->exts, " sh ")) n = scan_dir(s, env_or("EMBER_BUILTIN_PORTS", "/usr/share/ember/ports"), 0, out, n, max);
     n = fold_discs(out, n);
     /* ports: the same script on both cards (PortMaster on this card and on a
        Knulli card) shows once, the games card's copy first */

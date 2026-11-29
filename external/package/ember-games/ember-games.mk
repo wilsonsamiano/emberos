@@ -1,0 +1,18 @@
+EMBER_GAMES_VERSION = 1.0
+EMBER_GAMES_SITE = $(BR2_EXTERNAL_EMBEROS_PATH)/../games
+EMBER_GAMES_SITE_METHOD = local
+EMBER_GAMES_LICENSE = MIT
+EMBER_GAMES_DEPENDENCIES = sdl2 sdl2_ttf sdl2_image host-pkgconf
+
+define EMBER_GAMES_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \
+		CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
+		PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" -B all
+endef
+
+define EMBER_GAMES_INSTALL_TARGET_CMDS
+	rm -rf $(TARGET_DIR)/usr/share/ember/ports $(TARGET_DIR)/usr/share/ember/games
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR=$(TARGET_DIR) PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" install
+endef
+
+$(eval $(generic-package))

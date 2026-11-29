@@ -1,0 +1,35 @@
+# Ember OS's built-in games (they show under Ports).
+#   make            build them (CC and PKG_CONFIG for a cross build)
+#   make install DESTDIR=...
+CC      ?= gcc
+PKG_CONFIG ?= pkg-config
+CFLAGS  ?= -O2
+WARN     = -std=gnu11 -Wall -Wextra -Wno-format-truncation
+SDLFLAGS = $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
+SDLLIBS  = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
+GAMES    = tictactoe solitaire aetherwake honeyace
+
+all: $(addprefix ember-,$(GAMES))
+
+ember-%: %/main.c common/eg.h
+	$(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
+
+# the Ports list: one launch script and one cover per game
+TITLE_tictactoe = Tic Tac Toe
+TITLE_solitaire = Felt Solitaire
+TITLE_aetherwake = Aetherwake
+TITLE_honeyace = Honey Ace
+
+install: all
+	install -d $(DESTDIR)/usr/bin $(DESTDIR)/usr/share/ember/ports/images
+	for g in $(GAMES); do install -m 0755 ember-$$g $(DESTDIR)/usr/bin/ember-$$g; done
+	for g in aetherwake honeyace; do install -d $(DESTDIR)/usr/share/ember/games/$$g; \
+		install -m 0644 $$g/assets/* $(DESTDIR)/usr/share/ember/games/$$g/; done
+	$(foreach g,$(GAMES),printf '#!/bin/sh\n# Built into Ember OS: $(TITLE_$(g))\nexec /usr/bin/ember-$(g)\n' > "$(DESTDIR)/usr/share/ember/ports/$(TITLE_$(g)).sh"; \
+		chmod 0755 "$(DESTDIR)/usr/share/ember/ports/$(TITLE_$(g)).sh"; \
+		install -m 0644 $(g)/cover.png "$(DESTDIR)/usr/share/ember/ports/images/$(TITLE_$(g))-image.png";)
+
+clean:
+	rm -f $(addprefix ember-,$(GAMES))
+
+.PHONY: all install clean
