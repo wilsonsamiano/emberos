@@ -5985,7 +5985,7 @@ static void draw_support(void) {
         }
     }
     draw_header("Support Ember OS");
-    draw_text(G.f_med, "Ember OS is free. If you enjoy it, you can buy me a coffee.", SCREEN_W / 2, 64, C_TEXT, 1, SCREEN_W - 40);
+    draw_text(G.f_small, "Ember OS is free. If you enjoy it, you can buy me a coffee.", SCREEN_W / 2, 66, C_TEXT, 1, SCREEN_W - 40);   /* small: the whole sentence fits, translations too */
     int sz = 240, x = (SCREEN_W - sz) / 2, y = 108;
     fill_round(x - 12, y - 12, sz + 24, sz + 24, 14, (Col){255, 255, 255, 255});
     if (qr) { SDL_Rect r = {x, y, sz, sz}; SDL_RenderCopy(G.ren, qr, NULL, &r); }
