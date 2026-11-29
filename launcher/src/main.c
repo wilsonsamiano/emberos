@@ -5259,7 +5259,8 @@ static void music_play(int i) {
 #ifdef __linux__
         prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
-        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn", "-f", "alsa", "default", (char *)NULL);
+        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn",
+               "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", "alsa", "default", (char *)NULL);
         _exit(127);
     }
     song_pid = pid > 0 ? pid : 0;
@@ -5470,7 +5471,9 @@ static void preview_start_sized(const char *video, int w, int h, int loop, int s
                               "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"};
         for (size_t i = 0; i < sizeof head / sizeof *head; i++) argv[a++] = (char *)head[i];
         if (sound) {                             /* second output: the sound card */
-            const char *tail[] = {"-map", "0:a:0?", "-f", "alsa", "default"};
+            /* 48 kHz stereo, like the games: scraped videos come at 96 or 24 kHz,
+               and the TV's sound card turned those into distorted sound */
+            const char *tail[] = {"-map", "0:a:0?", "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", "alsa", "default"};
             for (size_t i = 0; i < sizeof tail / sizeof *tail; i++) argv[a++] = (char *)tail[i];
         }
         argv[a] = NULL;
