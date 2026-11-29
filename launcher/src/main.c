@@ -158,7 +158,7 @@ static struct {
     int nroms;
     enum TileKind list_kind;    /* what SCR_GAMES shows: T_SYS (cur_sys) or a collection */
 
-    Tile tiles[MAX_SYSTEMS + 8];
+    Tile tiles[MAX_SYSTEMS + T_SETTINGS + 1];   /* every console, every list tile, Settings */
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
@@ -229,8 +229,11 @@ static struct {
     char art_for[PATH_LEN];
     char art_dir[PATH_LEN];
     char icon_dir[PATH_LEN];
-    SDL_Texture *icon[MAX_SYSTEMS + 8];  /* per system, then one per TileKind */
-    signed char icon_state[MAX_SYSTEMS + 8]; /* 0 not tried, 1 tinted, 2 custom colours, -1 none */
+    /* per system, then one per TileKind (sized from the enum: when Genres was
+       added a fixed size let the Settings tile write past the end, onto the
+       wallpaper, and the launcher crashed when Settings came on screen) */
+    SDL_Texture *icon[MAX_SYSTEMS + T_SETTINGS + 1];
+    signed char icon_state[MAX_SYSTEMS + T_SETTINGS + 1]; /* 0 not tried, 1 tinted, 2 custom colours, -1 none */
 
     /* theme extras */
     SDL_Texture *wall;
@@ -2085,7 +2088,7 @@ static TTF_Font *open_font(int size);
 static void tcache_clear(void);
 
 static void icons_clear(void) {
-    for (int i = 0; i < MAX_SYSTEMS + 8; i++) {
+    for (int i = 0; i < (int)(sizeof G.icon / sizeof G.icon[0]); i++) {
         if (G.icon[i]) SDL_DestroyTexture(G.icon[i]);
         G.icon[i] = NULL;
         G.icon_state[i] = 0;
@@ -5804,17 +5807,17 @@ static void draw_welcome(void) {
         break;
     }
     case 1:
-        draw_text(G.f_big, "Language", cx, 54, C_ACCENT2, 1, 0);
+        draw_text(G.f_big, "Language", cx, 34, C_ACCENT2, 1, 0);
         for (int i = 0; i < NLANGS; i++) {
-            int y = 120 + i * 50, sel = i == G.wel_lang;
-            fill_round(cx - 180, y, 360, 42, 12, sel ? C_ACCENT : C_PANEL);
-            draw_text(G.f_med, LANGS[i][1], cx, y + 7, sel ? C_DARK : C_TEXT, 1, 0);
+            int y = 128 + i * 46, sel = i == G.wel_lang;
+            fill_round(cx - 180, y, 360, 40, 12, sel ? C_ACCENT : C_PANEL);
+            draw_text(G.f_med, LANGS[i][1], cx, y + 6, sel ? C_DARK : C_TEXT, 1, 0);
         }
         foot = "UP/DOWN  choose     A  next     B  back";
         break;
     case 2: {
         int on = !strcmp(G.wstate, "COMPLETED") && G.wssid[0];
-        draw_text(G.f_big, "Wi-Fi", cx, 54, C_ACCENT2, 1, 0);
+        draw_text(G.f_big, "Wi-Fi", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, on ? "You're connected." : "Connect to Wi-Fi for updates, box art,", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         if (on) draw_text(G.f_med, G.wssid, cx, 190, C_ACCENT2, 1, SCREEN_W - 60);
         else draw_text(G.f_med, "the companion app and online play.", cx, 186, C_TEXT, 1, SCREEN_W - 60);
@@ -5823,20 +5826,20 @@ static void draw_welcome(void) {
         break;
     }
     case 3:
-        draw_text(G.f_big, "Controllers", cx, 54, C_ACCENT2, 1, 0);
+        draw_text(G.f_big, "Controllers", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, "Got a Bluetooth controller? Xbox, PlayStation", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_med, "and Switch pads play as player 1, on a TV too.", cx, 186, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_small, "Later: Settings > Network > Bluetooth", cx, 260, C_DIM, 1, 0);
         foot = "A  pair a controller     Y  skip     B  back";
         break;
     case 4: {
-        draw_text(G.f_big, "Buttons", cx, 50, C_ACCENT2, 1, 0);
+        draw_text(G.f_big, "Buttons", cx, 34, C_ACCENT2, 1, 0);
         static const char *rows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: sleep, power off"}, {"R2", "search"},
             {"SELECT + START", "in a game: back to Ember OS"}, {"FN", "in a game: RetroArch menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
         for (int i = 0; i < 10; i++) {
-            int y = 98 + i * 33;
+            int y = 122 + i * 31;
             char k[32];
             snprintf(k, sizeof k, "%s", rows[i][0]);
             draw_text(G.f_small, swap_ab_hint(k), cx - 40, y, C_ACCENT2, 2, 0);
