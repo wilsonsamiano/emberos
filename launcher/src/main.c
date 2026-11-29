@@ -4945,12 +4945,93 @@ static int del_listed(const char *list, int depth) {
     return n;
 }
 
+/* is this media file used by another game too? (multi-disc games often share one) */
+static int media_shared(const char *file, const char *rom) {
+    for (int v = 0; v < G.nvis; v++) {
+        int sy = G.vis[v];
+        media_load(sy);
+        for (int i = 0; i < mtab[sy].n; i++) {
+            MEnt *m = &mtab[sy].e[i];
+            if (!strcmp(m->path, rom)) continue;
+            for (int k = MF_IMAGE; k <= MF_VIDEO; k++) if (m->f[k] && !strcmp(m->f[k], file)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* a picture, and the small copy the launcher keeps of it */
+static int del_media_file(const char *file, const char *rom) {
+    if (!file || !file[0] || media_shared(file, rom)) return 0;
+    struct stat st;
+    if (stat(file, &st) == 0) {             /* the cached copy is named after path, time and size */
+        unsigned long h = 2166136261u;
+        for (const char *c = file; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+        h ^= (unsigned long)st.st_mtime * 31 + (unsigned long)st.st_size;
+        char cp[PATH_LEN + 64];
+        snprintf(cp, sizeof cp, "%s/cache/art/%08lx.png", G.data_dir, h & 0xffffffffu);
+        unlink(cp);
+    }
+    return del_file(file);
+}
+
+/* the game's box art, video, marquee and the rest: from the media index (what
+   Knulli/Batocera/ES-DE scraped), Ember OS's own box art, and the
+   Batocera-named files in images/, videos/ and manuals/ beside the game */
+static int delete_media(int sys, const char *rom) {
+    int n = 0;
+    art_clear();
+    G.art_for[0] = 0;
+    preview_stop();                        /* it may be playing this game's video */
+    MEnt *m = media_get(sys, rom);
+    if (m) {
+        for (int k = MF_IMAGE; k <= MF_VIDEO; k++) {
+            char f[PATH_LEN];
+            if (!m->f[k]) continue;
+            snprintf(f, sizeof f, "%s", m->f[k]);
+            if (del_media_file(f, rom)) { n++; m->f[k] = NULL; }
+        }
+    }
+    const char *base = strrchr(rom, '/');
+    base = base ? base + 1 : rom;
+    char name[512], p[PATH_LEN + 600], dir[PATH_LEN];
+    snprintf(name, sizeof name, "%s", base);
+    char *dot = strrchr(name, '.');
+    if (dot) *dot = 0;
+    if (sys >= 0 && sys < G.nsys) {
+        snprintf(p, sizeof p, "%s/%s/%s.png", G.art_dir, G.systems[sys].id, name);
+        n += del_media_file(p, rom);
+    }
+    static const char *beside[] = {"images/%s-image.png", "images/%s-thumb.png", "images/%s-boxart.png", "images/%s-marquee.png",
+                                   "images/%s.png", "images/%s-image.jpg", "images/%s-thumb.jpg", "images/%s-marquee.jpg",
+                                   "videos/%s-video.mp4", "videos/%s.mp4", "manuals/%s-manual.pdf"};
+    snprintf(dir, sizeof dir, "%.*s", (int)(base - rom), rom);       /* with the trailing / */
+    for (int up = 0; up < 2; up++) {                                   /* beside it, or one folder up */
+        if (up) {
+            size_t l = strlen(dir);
+            if (l < 2) break;
+            dir[l - 1] = 0;
+            char *sl = strrchr(dir, '/');
+            if (!sl) break;
+            sl[1] = 0;
+        }
+        for (size_t i = 0; i < sizeof beside / sizeof *beside; i++) {
+            char rel[700];
+            snprintf(rel, sizeof rel, beside[i], name);
+            snprintf(p, sizeof p, "%s%s", dir, rel);
+            n += del_media_file(p, rom);
+        }
+    }
+    return n;
+}
+
 static int delete_game(int sys, const char *path) {
     size_t l = strlen(path);
     int n = 0;
     if (l > 4 && (!strcasecmp(path + l - 4, ".cue") || !strcasecmp(path + l - 4, ".m3u"))) n += del_listed(path, 0);
     n += del_file(path);
     if (!n) return 0;
+    int media = delete_media(sys, path);
+    if (media) fprintf(stderr, "ember: deleted %d picture/video file(s) of %s\n", media, path);
     /* the folder the game had to itself (not the console's own folder) */
     char dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s", path);
@@ -5009,7 +5090,7 @@ static void gm_select(void) {
     case GM_DELETE:
         if (!G.gm_del_armed) {
             G.gm_del_armed = 1;
-            toast("This deletes the game's files from the card and can't be undone. Saves are kept.");
+            toast("This deletes the game, its box art and video from the card. It can't be undone. Saves are kept.");
             break;
         }
         G.gm_del_armed = 0;
