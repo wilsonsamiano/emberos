@@ -29,7 +29,8 @@ mval() { sed -n "s/^$1=//p" "$DIR/manifest" | head -1; }
 case "$1" in
 listen)
 	mkdir -p "$DIR"
-	rm -f /tmp/ember-update.received "$STATUS"
+	# an update that already arrived and was checked stays ready to install
+	grep -q "^ready" "$STATUS" 2>/dev/null || rm -f /tmp/ember-update.received "$STATUS"
 	: > /tmp/ember-update.allow
 	if ! pidof ember-web >/dev/null; then
 		: > /tmp/ember-update.tempweb
@@ -82,7 +83,10 @@ check)
 	[ -n "$murl" ] || { echo '{"error":"The latest release has no build for this device"}'; exit 0; }
 	ver=$(curl -fsL --connect-timeout 8 --max-time 20 "$murl" | sed -n 's/^version=//p' | head -1)
 	mine=$(cat /etc/emberos-version 2>/dev/null)
-	newer=false; [ -n "$ver" ] && [ "$ver" != "$mine" ] && newer=true
+	# versions are dates (2026.11.28-1821): only a later one is newer
+	newer=false
+	[ -n "$ver" ] && [ "${ver%% *}" != "${mine%% *}" ] && \
+		[ "$(printf '%s\n%s\n' "${ver%% *}" "${mine%% *}" | sort | tail -1)" = "${ver%% *}" ] && newer=true
 	O=$(printf '{"tag":%s,"name":%s,"version":%s,"newer":%s,"base":%s}' "$(js "$tag")" "$(js "$name")" "$(js "$ver")" "$newer" "$(js "${murl%/*}")")
 	echo "$O" > $ONLINE
 	echo "$O" ;;
