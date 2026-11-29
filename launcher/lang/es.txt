@@ -106,6 +106,10 @@ Enter password	Introduce la contraseña
 Enter username	Introduce el usuario
 Enter your PC's address first	Introduce primero la dirección del PC
 Failed	Error
+Fast-forward is silent	Al avanzar rápido no hay sonido
+Fast-forward keeps the music at its normal pitch (with small skips)	Al avanzar rápido la música mantiene su tono normal (con pequeños saltos)
+Fast-forward plays the sound faster and higher	Al avanzar rápido el sonido va más rápido y agudo
+Fast-forward sound	Sonido al avanzar rápido
 Favorites	Favoritos
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Full-charge voltage	Voltaje de carga completa

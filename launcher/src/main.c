@@ -3666,7 +3666,7 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
-enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
+enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_COUNT };
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
@@ -3680,7 +3680,7 @@ static void slider(int x, int y, int w, int pct, int sel) {
 static void draw_settings(void) {
     draw_header("Settings");
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
+                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update EmberOS", "Support EmberOS", "About"};
     int rows = 7, row_h = 54, y0 = 58;
@@ -3734,6 +3734,11 @@ static void draw_settings(void) {
         case SET_DPAD: snprintf(val, sizeof val, "< %s >", DPAD_NAMES[pref_int("dpad_filter", 0) & 3]); break;
         case SET_GMENU: snprintf(val, sizeof val, "< %s >", GAME_MENUS[game_menu()].name); break;
         case SET_PREVIEWS: snprintf(val, sizeof val, "< %s >", pref_int("ember/previews", 1) ? "On" : "Off"); break;
+        case SET_FFSOUND: {
+            static const char *n3[3] = {"< Normal pitch >", "< Sped up >", "< Muted >"};
+            snprintf(val, sizeof val, "%s", n3[pref_int("ember/ff_sound", 0) % 3]);
+            break;
+        }
         case SET_SAVERSOUND: snprintf(val, sizeof val, "< %s >", pref_int("ember/saver_sound", 1) ? "On" : "Off"); break;
         case SET_SAVER: {
             int m = pref_int("ember/saver", 5);
@@ -3780,7 +3785,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_SAVERSOUND) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -4074,8 +4079,11 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         fprintf(f, "video_shader_enable = \"true\"\nvideo_shader = \"/usr/share/retroarch/shaders/%s\"\n", FILTERS[flt].shader);
     else fprintf(f, "video_shader_enable = \"false\"\n");
     fprintf(f, "rewind_enable = \"%s\"\n", pref_int("ember/rewind", 1) && rewind_ok(sy) ? "true" : "false");
-    /* fast-forward: 3x, with the sound sped up instead of crackling */
-    fprintf(f, "fastforward_ratio = \"3.000000\"\naudio_fastforward_speedup = \"true\"\naudio_fastforward_mute = \"false\"\n");
+    /* fast-forward at 2x; its sound (Settings > Fast-forward sound): 0 normal pitch
+       (RetroArch skips bits to keep up), 1 sped up (higher and faster), 2 muted */
+    int ffs = pref_int("ember/ff_sound", 0) % 3;
+    fprintf(f, "fastforward_ratio = \"2.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
+            ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
     if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
@@ -4682,6 +4690,14 @@ static void settings_change(int d) {
         pref_set_int("ember/saver", SAVER_MIN[(k + NSAVER + d) % NSAVER]);
         break;
     }
+    case SET_FFSOUND: {
+        int m = (pref_int("ember/ff_sound", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/ff_sound", m);
+        static const char *what[3] = {"Fast-forward keeps the music at its normal pitch (with small skips)",
+                                      "Fast-forward plays the sound faster and higher", "Fast-forward is silent"};
+        toast(what[m]);
+        break;
+    }
     case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
     case SET_PREVIEWS: pref_set_int("ember/previews", !pref_int("ember/previews", 1)); break;
     case SET_FILTER: pref_set_int("ember/filter", (pref_int("ember/filter", 0) % NFILTERS + NFILTERS + d) % NFILTERS); break;
@@ -4767,7 +4783,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_SAVERSOUND: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_SAVERSOUND: case SET_FFSOUND: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }

@@ -106,6 +106,10 @@ Enter password	Passwort eingeben
 Enter username	Benutzernamen eingeben
 Enter your PC's address first	Zuerst die PC-Adresse eingeben
 Failed	Fehlgeschlagen
+Fast-forward is silent	Vorspulen ohne Ton
+Fast-forward keeps the music at its normal pitch (with small skips)	Beim Vorspulen behält die Musik ihre normale Tonhöhe (mit kleinen Sprüngen)
+Fast-forward plays the sound faster and higher	Beim Vorspulen ist der Ton schneller und höher
+Fast-forward sound	Ton beim Vorspulen
 Favorites	Favoriten
 Free account at retroachievements.org. Needs Wi-Fi.	Kostenloses Konto auf retroachievements.org. Braucht WLAN.
 Full-charge voltage	Ladeschlussspannung

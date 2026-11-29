@@ -106,6 +106,10 @@ Enter password	Digite a senha
 Enter username	Digite o usuário
 Enter your PC's address first	Digite primeiro o endereço do PC
 Failed	Falhou
+Fast-forward is silent	Ao acelerar, sem som
+Fast-forward keeps the music at its normal pitch (with small skips)	Ao acelerar, a música mantém o tom normal (com pequenos saltos)
+Fast-forward plays the sound faster and higher	Ao acelerar, o som fica mais rápido e agudo
+Fast-forward sound	Som ao acelerar
 Favorites	Favoritos
 Free account at retroachievements.org. Needs Wi-Fi.	Conta gratuita em retroachievements.org. Precisa de Wi-Fi.
 Full-charge voltage	Tensão de carga completa

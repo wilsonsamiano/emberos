@@ -106,6 +106,10 @@ Enter password	Saisir le mot de passe
 Enter username	Saisir l'identifiant
 Enter your PC's address first	Saisissez d'abord l'adresse du PC
 Failed	Échec
+Fast-forward is silent	Accéléré sans son
+Fast-forward keeps the music at its normal pitch (with small skips)	En accéléré, la musique garde sa hauteur normale (avec de petits sauts)
+Fast-forward plays the sound faster and higher	En accéléré, le son est plus rapide et plus aigu
+Fast-forward sound	Son en accéléré
 Favorites	Favoris
 Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachievements.org. Wi-Fi requis.
 Full-charge voltage	Tension de charge complète
