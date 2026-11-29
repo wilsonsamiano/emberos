@@ -1780,6 +1780,84 @@ static void tz_label(char *buf, size_t n) {
 }
 
 /* ---------- drawing ---------- */
+static Col col_mix(Col a, Col b, int pct);
+/* ---------- status icons in the header: Wi-Fi and Bluetooth ----------
+   Read from the system twice every few seconds: cheap file reads, no commands. */
+static struct { Uint32 next; int wifi, bt; } stat_icons;    /* wifi: -1 off, 0..3 bars; bt: -1 off, 0 on, 1 connected */
+static void status_poll(void) {
+    if (SDL_GetTicks() < stat_icons.next) return;
+    stat_icons.next = SDL_GetTicks() + 3000;
+    char b[256] = "";
+    stat_icons.wifi = -1;
+    FILE *f = fopen("/sys/class/net/wlan0/operstate", "r");
+    if (f) {
+        if (fgets(b, sizeof b, f) && !strncmp(b, "up", 2)) {
+            stat_icons.wifi = 1;
+            FILE *w = fopen("/proc/net/wireless", "r");      /* link quality out of 70 */
+            while (w && fgets(b, sizeof b, w)) {
+                char *q = strstr(b, "wlan0:");
+                if (!q) continue;
+                int st = 0; float link = 0;
+                if (sscanf(q + 6, "%x %f", &st, &link) == 2) stat_icons.wifi = link >= 50 ? 3 : link >= 30 ? 2 : 1;
+            }
+            if (w) fclose(w);
+        } else stat_icons.wifi = 0;              /* on, not connected */
+        fclose(f);
+    }
+    stat_icons.bt = -1;
+    if (access("/sys/class/bluetooth/hci0", F_OK) == 0 && G.bt_on) {
+        stat_icons.bt = 0;
+        /* a Bluetooth controller: an input device whose "phys" is the adapter's address */
+        glob_t g;
+        if (glob("/sys/class/input/input*/phys", 0, NULL, &g) == 0) {
+            for (size_t i = 0; i < g.gl_pathc && stat_icons.bt < 1; i++) {
+                FILE *ph = fopen(g.gl_pathv[i], "r");
+                if (!ph) continue;
+                if (fgets(b, sizeof b, ph) && strlen(b) >= 17 && b[2] == ':' && b[5] == ':' && b[14] == ':') stat_icons.bt = 1;
+                fclose(ph);
+            }
+            globfree(&g);
+        }
+    }
+}
+
+static void thick_line(int x1, int y1, int x2, int y2) {
+    SDL_RenderDrawLine(G.ren, x1, y1, x2, y2);
+    SDL_RenderDrawLine(G.ren, x1 + 1, y1, x2 + 1, y2);
+    SDL_RenderDrawLine(G.ren, x1, y1 + 1, x2, y2 + 1);
+}
+
+/* Wi-Fi fan, 24 x 20, bottom centre at (cx, by); bars lit 0..3 */
+static void icon_wifi(int cx, int by, int bars, Col on, Col off) {
+    for (int k = 0; k < 3; k++) {
+        int r = 7 + k * 6;
+        Col c = k < bars ? on : off;
+        SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
+        for (int a = 0; a <= 90; a += 2) {           /* 45..135 degrees, 3 px thick */
+            double rad = (45 + a) * M_PI / 180.0;
+            for (int t = 0; t < 3; t++) {
+                int x = cx + (int)lround(cos(rad) * (r - t)), y = by - (int)lround(sin(rad) * (r - t));
+                SDL_RenderDrawPoint(G.ren, x, y);
+            }
+        }
+    }
+    Col c = bars > 0 ? on : off;
+    SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
+    SDL_Rect dot = {cx - 2, by - 3, 4, 4};
+    SDL_RenderFillRect(G.ren, &dot);
+}
+
+/* Bluetooth rune, 12 x 20, top-left at (x, y) */
+static void icon_bt(int x, int y, Col c) {
+    SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
+    int mx = x + 5;
+    thick_line(mx, y, mx, y + 19);                   /* the stem */
+    thick_line(mx, y, mx + 6, y + 5);                /* upper arrow */
+    thick_line(mx + 6, y + 5, x, y + 14);
+    thick_line(mx, y + 19, mx + 6, y + 14);          /* lower arrow */
+    thick_line(mx + 6, y + 14, x, y + 5);
+}
+
 static void draw_header(const char *title) {
     fill(0, 0, SCREEN_W, 44, C_PANEL);
     fill(0, 44, SCREEN_W, 2, C_ACCENT);
@@ -1798,7 +1876,18 @@ static void draw_header(const char *title) {
     if (pct >= 0) {
         snprintf(buf, sizeof buf, "%s%d%%", charging ? "+" : "", pct);
         Col bc = pct <= 15 && !charging ? (Col){255, 80, 80, 255} : C_DIM;
-        draw_text(G.f_med, buf, x, 9, bc, 2, 0);
+        x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 16;
+    }
+    /* Bluetooth (lit when a controller is connected) and Wi-Fi */
+    status_poll();
+    Col faint = col_mix(C_PANEL, C_DIM, 55);
+    if (stat_icons.bt >= 0) {
+        icon_bt(x - 12, 12, stat_icons.bt ? C_ACCENT : C_DIM);
+        x -= 12 + 16;
+    }
+    if (stat_icons.wifi >= 0) {
+        icon_wifi(x - 12, 32, stat_icons.wifi, stat_icons.wifi ? C_TEXT : C_DIM, faint);
+        x -= 26 + 12;
     }
 }
 
