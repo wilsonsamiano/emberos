@@ -26,6 +26,19 @@
  * L2 rewinds, through RetroArch's command pipe (/run/ember-ra.cmd); the game
  * doesn't see L2/R2 then.
  *
+ * Other controllers (Bluetooth/USB): every gamepad that is connected is also
+ * read and fed into the same virtual pad, so it plays as player 1 with the
+ * built-in controls (hotkeys, button layout and the rest work the same). It is
+ * grabbed, so RetroArch and the launcher see it only through the virtual pad.
+ * Buttons go by their label, so "A confirms" holds on every pad: an Xbox pad's
+ * A (bottom) and a PlayStation pad's Cross act as the built-in A (right), B and
+ * Circle as B; the top and left buttons stay where they are. The stick and the
+ * hat move the d-pad, analog triggers press L2/R2. With /run/ember-pad-separate
+ * present (the launcher, for multiplayer games) they are let go instead and
+ * RetroArch gives them players 2, 3, ... The kind of pad pressed last
+ * (builtin, xbox, playstation, nintendo, generic) is written to
+ * /run/ember-pad-kind for the launcher's on-screen button names.
+ *
  * usage: ember-padd [DATA] [device name]
  */
 #define _GNU_SOURCE
@@ -36,6 +49,7 @@
 #include <linux/uinput.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/inotify.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +75,30 @@ static int ffrw_mode, ff_on, rw_held;   /* R2 = fast-forward, L2 = rewind */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
 static double combo_since;        /* SELECT + START both held since, 0 = not */
+static int dirty;                 /* something was sent since the last SYN */
+static unsigned long has_key[KEY_MAX / (8 * sizeof(unsigned long)) + 1];   /* keys the built-in pad has */
+static unsigned char held[KEY_MAX + 1];   /* per key: bit 0 built-in, bit 1+i external pad i */
+static unsigned char extdir[NDIR];        /* d-pad directions held on external pads (same bits) */
+static int sent_dir[NDIR];                /* what the virtual pad last reported */
+
+enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC };
+static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic"};
+static int last_kind = -1;
+
+#define MAXEXT 4
+typedef struct {
+    int fd, kind;
+    char path[64];
+    int grabbed;
+    int hat[2], stick[2];             /* -1/0/1 on x and y */
+    int smin[2], smax[2];             /* left stick ranges, max <= min: none */
+    int trig[2], tmin[2], tmax[2];    /* analog L2/R2 axes, -1 = none */
+    int trig_on[2];
+    int dbtn[NDIR];                   /* d-pad buttons */
+    int dir[NDIR];                    /* combined direction state sent */
+} Ext;
+static Ext ext[MAXEXT];
+static int separate;                 /* /run/ember-pad-separate: externals are players 2+ */
 
 static double now(void) {
     struct timespec t;
@@ -76,6 +114,7 @@ static int dir_of(int code) {
 static int perpendicular(int a, int b) { return (a < 2) != (b < 2); }
 
 static void emit(int type, int code, int value) {
+    if (type == EV_KEY) dirty = 1;
     struct input_event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = type;
@@ -84,10 +123,32 @@ static void emit(int type, int code, int value) {
     if (write(out_fd, &ev, sizeof ev) < 0) { /* nothing useful to do */ }
 }
 
+/* a direction as the virtual pad reports it: the (filtered) built-in d-pad
+   or any external pad */
+static void dir_flush(int d) {
+    int v = out[d] || extdir[d];
+    if (v == sent_dir[d]) return;
+    sent_dir[d] = v;
+    emit(EV_KEY, DIR_CODE[d], v);
+}
+
 static void set_out(int d, int v) {
     if (out[d] == v) return;
     out[d] = v;
-    emit(EV_KEY, DIR_CODE[d], v);
+    dir_flush(d);
+}
+
+static int has(const unsigned long *bits, int k) {
+    return (bits[k / (8 * sizeof(unsigned long))] >> (k % (8 * sizeof(unsigned long)))) & 1;
+}
+
+/* a button from one source (bit): sent when the first source presses it and
+   when the last one lets go */
+static void press(int code, int bit, int v) {
+    if (code < 0 || code > KEY_MAX || !has(has_key, code)) return;
+    int was = held[code] != 0;
+    if (v) held[code] |= bit; else held[code] &= ~bit;
+    if ((held[code] != 0) != was) emit(EV_KEY, code, held[code] != 0);
 }
 
 static int read_mode(void) {
@@ -228,6 +289,7 @@ static int make_uinput(int src) {
     unsigned long keys[KEY_MAX / (8 * sizeof(unsigned long)) + 1];
     memset(keys, 0, sizeof keys);
     ioctl(src, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+    memcpy(has_key, keys, sizeof has_key);
     ioctl(fd, UI_SET_EVBIT, EV_KEY);
     for (int i = 0; i < 5; i++) ioctl(fd, UI_SET_KEYBIT, TOUCH_KEY[i]);   /* DS stylus (after every real button) */
     for (int k = 0; k <= KEY_MAX; k++)
@@ -245,10 +307,240 @@ static int make_uinput(int src) {
     return fd;
 }
 
+/* one key press or release, in the built-in pad's codes, from a source
+   (bit 1 = built-in, 2/4/8/16 = external pads) */
+static void key_in(int bit, int code, int v) {
+    int d = dir_of(code);
+    if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
+        if (code == BTN_TR2 && v != ff_on) { ff_on = v; ra_cmd("FAST_FORWARD"); }
+        if (code == BTN_TL2) { rw_held = v; next_rw = 0; }
+        return;                                  /* the game doesn't use them */
+    }
+    if (code == BTN_TL2) {
+        l2_down = v;
+        if (touch_mode) {
+            if (!l2_down) for (int i = 0; i < 5; i++) emit(EV_KEY, TOUCH_KEY[i], 0);
+            return;                              /* L2 = "touch", not the DS lid */
+        }
+    }
+    if (touch_mode && l2_down && (d >= 0 || code == BTN_EAST)) {
+        /* d-pad up/down/left/right -> HAPPY1-4, A -> HAPPY5 (tap) */
+        int k = d == UP ? 0 : d == DOWN ? 1 : d == LEFT ? 2 : d == RIGHT ? 3 : 4;
+        emit(EV_KEY, TOUCH_KEY[k], v);
+        if (d >= 0 && bit == 1) phys[d] = v;
+        return;
+    }
+    if (d >= 0) {
+        if (bit == 1) dpad(d, v);
+        else {
+            if (v) extdir[d] |= bit; else extdir[d] &= ~bit;
+            dir_flush(d);
+        }
+        return;
+    }
+    if (code == BTN_SELECT) sel_down = v;
+    if (code == BTN_START) start_down = v;
+    press(code, bit, v);
+}
+
+static void note_kind(int kind) {
+    if (kind == last_kind) return;
+    last_kind = kind;
+    FILE *f = fopen("/run/ember-pad-kind.tmp", "w");
+    if (!f) return;
+    fprintf(f, "%s\n", KIND_NAME[kind]);
+    fclose(f);
+    rename("/run/ember-pad-kind.tmp", "/run/ember-pad-kind");
+}
+
+/* ---------- external controllers ---------- */
+
+static int pad_kind(int fd) {
+    struct input_id id;
+    char name[128] = {0};
+    memset(&id, 0, sizeof id);
+    ioctl(fd, EVIOCGID, &id);
+    ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+    for (char *c = name; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+    if (id.vendor == 0x045e || strstr(name, "xbox") || strstr(name, "x-box") || strstr(name, "xinput")) return K_XBOX;
+    if (id.vendor == 0x054c || strstr(name, "dualsense") || strstr(name, "dualshock") || strstr(name, "playstation") ||
+        !strcmp(name, "wireless controller")) return K_PS;
+    if (id.vendor == 0x057e || strstr(name, "pro controller") || strstr(name, "joy-con") || strstr(name, "nintendo")) return K_NINTENDO;
+    return K_GENERIC;
+}
+
+/* an external pad's button in the built-in pad's codes (-1: not used) */
+static int map_key(int kind, int code) {
+    int swap_ab = kind == K_XBOX || kind == K_PS;   /* A/Cross is at the bottom */
+    switch (code) {
+    case BTN_SOUTH: return swap_ab ? BTN_EAST : BTN_SOUTH;
+    case BTN_EAST: return swap_ab ? BTN_SOUTH : BTN_EAST;
+    /* Xbox drivers report X (left) as BTN_X = BTN_NORTH and Y (top) as BTN_WEST */
+    case BTN_NORTH: return kind == K_XBOX ? BTN_WEST : BTN_NORTH;
+    case BTN_WEST: return kind == K_XBOX ? BTN_NORTH : BTN_WEST;
+    case BTN_TL: case BTN_TR: case BTN_TL2: case BTN_TR2: case BTN_SELECT: case BTN_START:
+    case BTN_MODE: case BTN_THUMBL: case BTN_THUMBR:
+    case BTN_DPAD_UP: case BTN_DPAD_DOWN: case BTN_DPAD_LEFT: case BTN_DPAD_RIGHT:
+        return code;
+    case KEY_BACK: return BTN_SELECT;               /* some Xbox firmware: View */
+    case KEY_HOMEPAGE: return BTN_MODE;             /* and the Xbox button */
+    /* generic USB/Bluetooth joysticks number their buttons instead */
+    case BTN_TRIGGER: return BTN_WEST;
+    case BTN_THUMB: return BTN_EAST;
+    case BTN_THUMB2: return BTN_SOUTH;
+    case BTN_TOP: return BTN_NORTH;
+    case BTN_TOP2: return BTN_TL;
+    case BTN_PINKIE: return BTN_TR;
+    case BTN_BASE: return BTN_TL2;
+    case BTN_BASE2: return BTN_TR2;
+    case BTN_BASE3: return BTN_SELECT;
+    case BTN_BASE4: return BTN_START;
+    case BTN_BASE5: return BTN_THUMBL;
+    case BTN_BASE6: return BTN_THUMBR;
+    default: return -1;
+    }
+}
+
+static void ext_dirs(int i) {
+    Ext *e = &ext[i];
+    int want[NDIR];
+    want[UP] = e->dbtn[UP] || e->hat[1] < 0 || e->stick[1] < 0;
+    want[DOWN] = e->dbtn[DOWN] || e->hat[1] > 0 || e->stick[1] > 0;
+    want[LEFT] = e->dbtn[LEFT] || e->hat[0] < 0 || e->stick[0] < 0;
+    want[RIGHT] = e->dbtn[RIGHT] || e->hat[0] > 0 || e->stick[0] > 0;
+    for (int d = 0; d < NDIR; d++)
+        if (want[d] != e->dir[d]) { e->dir[d] = want[d]; key_in(2 << i, DIR_CODE[d], want[d]); }
+}
+
+/* let go of everything an external pad holds */
+static void ext_release(int i) {
+    Ext *e = &ext[i];
+    int bit = 2 << i;
+    for (int k = 0; k <= KEY_MAX; k++) if (held[k] & bit) key_in(bit, k, 0);
+    memset(e->hat, 0, sizeof e->hat);
+    memset(e->stick, 0, sizeof e->stick);
+    memset(e->dbtn, 0, sizeof e->dbtn);
+    memset(e->trig_on, 0, sizeof e->trig_on);
+    ext_dirs(i);
+}
+
+static void ext_close(int i) {
+    ext_release(i);
+    if (last_kind == ext[i].kind) note_kind(K_BUILTIN);
+    fprintf(stderr, "padd: %s gone\n", ext[i].path);
+    close(ext[i].fd);
+    ext[i].fd = -1;
+}
+
+static void ext_grab(int i, int on) {
+    Ext *e = &ext[i];
+    if (e->grabbed == on) return;
+    if (!on) ext_release(i);
+    if (ioctl(e->fd, EVIOCGRAB, on ? 1 : 0) == 0 || !on) e->grabbed = on;
+}
+
+static int abs_range(int fd, int code, int *mn, int *mx) {
+    struct input_absinfo ai;
+    if (ioctl(fd, EVIOCGABS(code), &ai) < 0) return 0;
+    *mn = ai.minimum;
+    *mx = ai.maximum;
+    return ai.maximum > ai.minimum;
+}
+
+static void ext_open(const char *path) {
+    int slot = -1;
+    for (int i = 0; i < MAXEXT; i++) {
+        if (ext[i].fd >= 0 && !strcmp(ext[i].path, path)) return;
+        if (ext[i].fd < 0 && slot < 0) slot = i;
+    }
+    if (slot < 0) return;
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return;
+    char name[128] = {0}, ph[128] = {0};
+    ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+    ioctl(fd, EVIOCGPHYS(sizeof ph - 1), ph);
+    unsigned long keys[KEY_MAX / (8 * sizeof(unsigned long)) + 1], abs[ABS_MAX / (8 * sizeof(unsigned long)) + 1];
+    memset(keys, 0, sizeof keys);
+    memset(abs, 0, sizeof abs);
+    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+    ioctl(fd, EVIOCGBIT(EV_ABS, sizeof abs), abs);
+    /* gamepads and joysticks with a real connection (virtual devices, such as
+       ours or PortMaster's, have no phys); not the built-in pad */
+    int pad = has(keys, BTN_SOUTH) || has(keys, BTN_TRIGGER) || has(keys, BTN_THUMB);
+    if (!pad || !ph[0] || !strcmp(name, NAME) || has(keys, KEY_A)) { close(fd); return; }
+    Ext *e = &ext[slot];
+    memset(e, 0, sizeof *e);
+    e->fd = fd;
+    snprintf(e->path, sizeof e->path, "%s", path);
+    e->kind = pad_kind(fd);
+    for (int a = 0; a < 2; a++)
+        if (!has(abs, a ? ABS_Y : ABS_X) || !abs_range(fd, a ? ABS_Y : ABS_X, &e->smin[a], &e->smax[a])) e->smin[a] = e->smax[a] = 0;
+    e->trig[0] = e->trig[1] = -1;
+    if (!has(keys, BTN_TL2)) {                   /* analog-only triggers */
+        int l = -1, r = -1;
+        if (has(abs, ABS_BRAKE) && has(abs, ABS_GAS)) { l = ABS_BRAKE; r = ABS_GAS; }
+        else if (has(abs, ABS_Z) && has(abs, ABS_RZ) && has(abs, ABS_RX)) { l = ABS_Z; r = ABS_RZ; }
+        if (l >= 0 && abs_range(fd, l, &e->tmin[0], &e->tmax[0]) && abs_range(fd, r, &e->tmin[1], &e->tmax[1])) {
+            e->trig[0] = l;
+            e->trig[1] = r;
+        }
+    }
+    fprintf(stderr, "padd: %s \"%s\" (%s) joins player 1\n", path, name, KIND_NAME[e->kind]);
+    if (!separate) ext_grab(slot, 1);
+}
+
+static void ext_scan(void) {
+    glob_t g;
+    if (glob("/dev/input/event*", 0, NULL, &g) != 0) return;
+    for (size_t i = 0; i < g.gl_pathc; i++) ext_open(g.gl_pathv[i]);
+    globfree(&g);
+}
+
+static void ext_event(int i, const struct input_event *ev) {
+    Ext *e = &ext[i];
+    int bit = 2 << i;
+    if (!e->grabbed) return;                     /* players 2+: RetroArch reads it */
+    if (ev->type == EV_KEY) {
+        if (ev->value == 2) return;
+        int code = map_key(e->kind, ev->code), v = ev->value != 0;
+        if (code < 0) return;
+        if (v) note_kind(e->kind);
+        int d = dir_of(code);
+        if (d >= 0) { e->dbtn[d] = v; ext_dirs(i); return; }
+        key_in(bit, code, v);
+    } else if (ev->type == EV_ABS) {
+        if (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y) {
+            int a = ev->code == ABS_HAT0Y;
+            int v = ev->value < 0 ? -1 : ev->value > 0;
+            if (v && !e->hat[a]) note_kind(e->kind);
+            e->hat[a] = v;
+            ext_dirs(i);
+        } else if ((ev->code == ABS_X || ev->code == ABS_Y) && e->smax[ev->code == ABS_Y] > e->smin[ev->code == ABS_Y]) {
+            int a = ev->code == ABS_Y;
+            int c = (e->smin[a] + e->smax[a]) / 2, half = (e->smax[a] - e->smin[a]) / 2;
+            int v = ev->value < c - half / 2 ? -1 : ev->value > c + half / 2 ? 1 : 0;
+            if (v == e->stick[a]) return;
+            if (v) note_kind(e->kind);
+            e->stick[a] = v;
+            ext_dirs(i);
+        } else {
+            for (int t = 0; t < 2; t++) {
+                if (ev->code != e->trig[t]) continue;
+                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                if (on == e->trig_on[t]) return;
+                e->trig_on[t] = on;
+                if (on) note_kind(e->kind);
+                key_in(bit, t ? BTN_TR2 : BTN_TL2, on);
+            }
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) DATA = argv[1];
     if (argc > 2) NAME = argv[2];
     setvbuf(stderr, NULL, _IOLBF, 0);
+    for (int i = 0; i < MAXEXT; i++) ext[i].fd = -1;
 
     for (int tries = 0; (in_fd = find_device()) < 0; tries++) {
         if (tries >= 30) { fprintf(stderr, "padd: no \"%s\" found\n", NAME); return 1; }
@@ -257,65 +549,69 @@ int main(int argc, char **argv) {
     if ((out_fd = make_uinput(in_fd)) < 0) return 1;
     if (ioctl(in_fd, EVIOCGRAB, 1) < 0) { perror("padd: grab"); return 1; }
     mode = read_mode();
+    separate = access("/run/ember-pad-separate", F_OK) == 0;
     fprintf(stderr, "padd: filtering \"%s\", mode %d\n", NAME, mode);
+    /* new controllers show up as new /dev/input/event* files */
+    int ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (ino >= 0 && inotify_add_watch(ino, "/dev/input", IN_CREATE | IN_ATTRIB) < 0) { close(ino); ino = -1; }
+    usleep(300 * 1000);                          /* our own virtual pad settles first */
+    ext_scan();
 
-    double next_mode = now() + 0.5;
+    double next_mode = now() + 0.5, next_scan = now() + 10, scan_at = 0;
     for (;;) {
-        struct pollfd p = {in_fd, POLLIN, 0};
-        int r = poll(&p, 1, next_timeout_ms());
+        struct pollfd p[2 + MAXEXT];
+        int np = 0, map[2 + MAXEXT];
+        p[np].fd = in_fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -1;
+        if (ino >= 0) { p[np].fd = ino; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -2; }
+        for (int i = 0; i < MAXEXT; i++)
+            if (ext[i].fd >= 0) { p[np].fd = ext[i].fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = i; }
+        int to = next_timeout_ms();
+        if (scan_at && to > 100) to = 100;
+        int r = poll(p, (nfds_t)np, to);
         if (r < 0 && errno != EINTR) break;
-        int sent = tick();
-        if (r > 0) {
-            if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+        tick();
+        int lost = 0;
+        for (int k = 0; r > 0 && k < np; k++) {
+            if (!p[k].revents) continue;
             struct input_event ev;
             ssize_t n;
-            while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) {
-                int d = ev.type == EV_KEY ? dir_of(ev.code) : -1;
-                if (ffrw_mode && ev.type == EV_KEY && (ev.code == BTN_TR2 || ev.code == BTN_TL2)) {
-                    if (ev.value != 2) {
-                        if (ev.code == BTN_TR2 && (ev.value != 0) != ff_on) { ff_on = ev.value != 0; ra_cmd("FAST_FORWARD"); }
-                        if (ev.code == BTN_TL2) { rw_held = ev.value != 0; next_rw = 0; }
-                    }
-                    continue;                       /* the game doesn't use them */
-                }
-                if (ev.type == EV_KEY && ev.code == BTN_TL2 && ev.value != 2) {
-                    l2_down = ev.value != 0;
-                    if (touch_mode) {
-                        if (!l2_down) for (int i = 0; i < 5; i++) emit(EV_KEY, TOUCH_KEY[i], 0);
-                        sent = 1;
-                        continue;                   /* L2 = "touch", not the DS lid */
-                    }
-                }
-                if (touch_mode && l2_down && ev.type == EV_KEY && ev.value != 2 && (d >= 0 || ev.code == BTN_EAST)) {
-                    /* d-pad up/down/left/right -> HAPPY1-4, A -> HAPPY5 (tap) */
-                    int k = d == UP ? 0 : d == DOWN ? 1 : d == LEFT ? 2 : d == RIGHT ? 3 : 4;
-                    emit(EV_KEY, TOUCH_KEY[k], ev.value != 0);
-                    if (d >= 0) phys[d] = ev.value != 0;
-                    sent = 1;
-                    continue;
-                }
-                if (d >= 0) {
-                    if (ev.value != 2) { dpad(d, ev.value != 0); sent = 1; }
-                } else if (ev.type == EV_SYN) {
-                    emit(EV_SYN, ev.code, ev.value);
-                    sent = 0;
-                } else {
-                    if (ev.type == EV_KEY && ev.code == BTN_SELECT && ev.value != 2) sel_down = ev.value != 0;
-                    if (ev.type == EV_KEY && ev.code == BTN_START && ev.value != 2) start_down = ev.value != 0;
-                    emit(ev.type, ev.code, ev.value);
-                    sent = 1;
-                }
+            if (map[k] == -2) {
+                char buf[4096];
+                while (read(ino, buf, sizeof buf) > 0) { }
+                scan_at = now() + 0.5;           /* once udev has set it up */
+                continue;
             }
-            if (n < 0 && errno != EAGAIN && errno != EINTR) break;
+            if (map[k] == -1) {
+                if (p[k].revents & (POLLERR | POLLHUP | POLLNVAL)) { lost = 1; break; }
+                while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev)
+                    if (ev.type == EV_KEY && ev.value != 2) {
+                        if (ev.value) note_kind(K_BUILTIN);
+                        key_in(1, ev.code, ev.value != 0);
+                    }
+                if (n < 0 && errno != EAGAIN && errno != EINTR) { lost = 1; break; }
+                continue;
+            }
+            int i = map[k];
+            if (p[k].revents & (POLLERR | POLLHUP | POLLNVAL)) { ext_close(i); continue; }
+            while ((n = read(ext[i].fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) ext_event(i, &ev);
+            if (n < 0 && errno != EAGAIN && errno != EINTR) ext_close(i);
         }
-        if (sent) emit(EV_SYN, SYN_REPORT, 0);
+        if (lost) break;
+        if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         port_combo();
         if (rw_held && now() >= next_rw) { ra_cmd("REWIND"); next_rw = now() + 0.008; }   /* rewinds while held */
+        if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); scan_at = 0; next_scan = now() + 10; }
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
             int f = access("/run/ember-ffrw", F_OK) == 0;
             if (!f && ffrw_mode) { if (ff_on) ra_cmd("FAST_FORWARD"); ff_on = 0; rw_held = 0; }
             ffrw_mode = f;
+            int sep = access("/run/ember-pad-separate", F_OK) == 0;
+            if (sep != separate) {
+                separate = sep;
+                fprintf(stderr, "padd: other controllers are %s\n", sep ? "players 2+" : "player 1");
+                for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0) ext_grab(i, !sep);
+            }
             next_touch_check = now() + 0.5;
         }
         if (now() >= next_mode) {
@@ -323,6 +619,7 @@ int main(int argc, char **argv) {
             if (m != mode) { mode = m; reset_filter(); fprintf(stderr, "padd: mode %d\n", mode); }
             next_mode = now() + 0.5;
         }
+        if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
     }
     fprintf(stderr, "padd: device lost\n");
     ioctl(out_fd, UI_DEV_DESTROY);

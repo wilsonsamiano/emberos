@@ -8,8 +8,14 @@
 4-way: no diagonals at all	4 direcciones: sin diagonales
 7 days	7 días
 8-63 characters	8-63 caracteres
+< Always player 1 >	< Siempre jugador 1 >
+< Auto >	< Automático >
 < Never >	< Nunca >
 < Off >	< No >
+< Original shape >	< Forma original >
+< Player 2 and up >	< Jugador 2 en adelante >
+< Stretch to fill >	< Estirar a pantalla completa >
+< Whole pixels >	< Píxeles enteros >
 A  Install now	A  Instalar ahora
 A  choose     B  back	A  elegir     B  volver
 A  connect     X  forget     Y  rescan     B  back	A  conectar     X  olvidar     Y  buscar     B  volver
@@ -62,6 +68,9 @@ Below 50%: charging to your limit first, then running from the charger	Por debaj
 Bluetooth is busy, one moment	Bluetooth ocupado, un momento
 Bluetooth not available	Bluetooth no disponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Los mandos Bluetooth o USB son los jugadores 2, 3 y 4.
+Bluetooth/USB controllers always play as player 1, with the built-in controls	Los mandos Bluetooth/USB siempre son el jugador 1, junto con los controles integrados
+Bluetooth/USB controllers are always player 2 and up	Los mandos Bluetooth/USB siempre son del jugador 2 en adelante
+Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Los mandos Bluetooth/USB son el jugador 1, o del jugador 2 en adelante en juegos multijugador
 Boot logo	Logo de arranque
 Borders	Bordes
 Box art & players	Carátulas y jugadores
@@ -115,7 +124,10 @@ Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachi
 Full-charge voltage	Voltaje de carga completa
 Game Boy green	Verde Game Boy
 Game streaming	Streaming de juegos
+Games are scaled by whole pixels: sharpest, with a border	Los juegos se escalan por píxeles enteros: más nítidos, con borde
 Games card (ROMS)	Tarjeta de juegos (ROMS)
+Games fill the whole screen (slightly stretched)	Los juegos llenan toda la pantalla (un poco estirados)
+Games keep their own shape, as large as the screen allows	Los juegos mantienen su forma, tan grandes como permite la pantalla
 Games rescanned	Juegos actualizados
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Se conservan juegos, partidas, ajustes y emparejamientos.
 Get it	Obtener
@@ -176,6 +188,7 @@ On (SELECT+L2)	Sí (SELECT+L2)
 On (needs Wi-Fi)	Sí (necesita Wi-Fi)
 On (no save states)	Sí (sin estados guardados)
 Open	Abrir
+Other controllers	Otros mandos
 Ozone dark	Ozone oscuro
 Ozone light	Ozone claro
 PC address	Dirección del PC
@@ -190,6 +203,7 @@ Password	Contraseña
 Password must be 8-63 characters	La contraseña debe tener 8-63 caracteres
 Paused:	En pausa:
 Performance	Rendimiento
+Picture size	Tamaño de imagen
 Play	Jugar
 Play a game and it shows up here	Juega a algo y aparecerá aquí
 Players	Jugadores

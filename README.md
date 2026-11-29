@@ -34,10 +34,16 @@ built with Buildroot from open-source parts, with its own launcher.
   optionally with a wallpaper, font and console pictures). RetroArch's in-game menu can match
   the theme. There's also a custom boot logo and 5 languages (English, Español, Português,
   Français, Deutsch).
-- **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), whole-pixel
-  scaling, and borders in your theme's colours. Each game can have its own filter.
+- **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), a picture
+  size (original shape, whole pixels, or stretched to fill the screen), and borders in your
+  theme's colours. Each game can have its own filter.
 - **In a game**: fast-forward, rewind, screenshots, a cheat database, and quick resume.
-- **Multiplayer**: Bluetooth and USB controllers as players 2-5. Multitap and 4-player
+- **Controllers**: a Bluetooth or USB controller plays as player 1 alongside the built-in
+  controls, so you can carry on a single-player game with it. Xbox and PlayStation pads
+  work by their labels (A or Cross confirms), and the on-screen hints use that pad's
+  button names.
+- **Multiplayer**: in multiplayer games, Bluetooth and USB controllers are players 2-5
+  (Settings › Other controllers). Multitap and 4-player
   adapters are switched on automatically. You can also play online through RetroArch's
   relay and lobby, or on your own Wi-Fi.
 - **Ports**: PortMaster runs here, with decomp and PC games such as Super Mario 64, Sonic,

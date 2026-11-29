@@ -8,8 +8,14 @@
 4-way: no diagonals at all	4 directions : aucune diagonale
 7 days	7 jours
 8-63 characters	8-63 caractères
+< Always player 1 >	< Toujours joueur 1 >
+< Auto >	< Auto >
 < Never >	< Jamais >
 < Off >	< Non >
+< Original shape >	< Format d'origine >
+< Player 2 and up >	< Joueur 2 et suivants >
+< Stretch to fill >	< Étirer en plein écran >
+< Whole pixels >	< Pixels entiers >
 A  Install now	A  Installer
 A  choose     B  back	A  choisir     B  retour
 A  connect     X  forget     Y  rescan     B  back	A  connecter     X  oublier     Y  rechercher     B  retour
@@ -62,6 +68,9 @@ Below 50%: charging to your limit first, then running from the charger	Sous 50 %
 Bluetooth is busy, one moment	Bluetooth occupé, un instant
 Bluetooth not available	Bluetooth indisponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Les manettes Bluetooth ou USB deviennent les joueurs 2, 3 et 4.
+Bluetooth/USB controllers always play as player 1, with the built-in controls	Les manettes Bluetooth/USB sont toujours le joueur 1, avec les commandes intégrées
+Bluetooth/USB controllers are always player 2 and up	Les manettes Bluetooth/USB sont toujours les joueurs 2 et suivants
+Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Les manettes Bluetooth/USB sont le joueur 1, ou les joueurs 2 et suivants dans les jeux multijoueurs
 Boot logo	Logo de démarrage
 Borders	Bordures
 Box art & players	Jaquettes et joueurs
@@ -115,7 +124,10 @@ Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachi
 Full-charge voltage	Tension de charge complète
 Game Boy green	Vert Game Boy
 Game streaming	Streaming de jeux
+Games are scaled by whole pixels: sharpest, with a border	Les jeux sont agrandis en pixels entiers : plus nets, avec une bordure
 Games card (ROMS)	Carte de jeux (ROMS)
+Games fill the whole screen (slightly stretched)	Les jeux remplissent tout l'écran (légèrement étirés)
+Games keep their own shape, as large as the screen allows	Les jeux gardent leur format, aussi grands que l'écran le permet
 Games rescanned	Jeux réanalysés
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Jeux, sauvegardes, réglages et appairages sont conservés.
 Get it	Installer
@@ -176,6 +188,7 @@ On (SELECT+L2)	Oui (SELECT+L2)
 On (needs Wi-Fi)	Oui (Wi-Fi requis)
 On (no save states)	Oui (sans sauvegardes instantanées)
 Open	Ouvrir
+Other controllers	Autres manettes
 Ozone dark	Ozone sombre
 Ozone light	Ozone clair
 PC address	Adresse du PC
@@ -190,6 +203,7 @@ Password	Mot de passe
 Password must be 8-63 characters	Le mot de passe doit faire 8 à 63 caractères
 Paused:	En pause :
 Performance	Performances
+Picture size	Taille de l'image
 Play	Jouer
 Play a game and it shows up here	Jouez à un jeu et il apparaîtra ici
 Players	Joueurs

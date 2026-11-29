@@ -8,8 +8,14 @@
 4-way: no diagonals at all	4-Wege: keine Diagonalen
 7 days	7 Tage
 8-63 characters	8-63 Zeichen
+< Always player 1 >	< Immer Spieler 1 >
+< Auto >	< Automatisch >
 < Never >	< Nie >
 < Off >	< Aus >
+< Original shape >	< Originalformat >
+< Player 2 and up >	< Ab Spieler 2 >
+< Stretch to fill >	< Auf Vollbild strecken >
+< Whole pixels >	< Ganze Pixel >
 A  Install now	A  Jetzt installieren
 A  choose     B  back	A  wählen     B  zurück
 A  connect     X  forget     Y  rescan     B  back	A  verbinden     X  vergessen     Y  suchen     B  zurück
@@ -62,6 +68,9 @@ Below 50%: charging to your limit first, then running from the charger	Unter 50 
 Bluetooth is busy, one moment	Bluetooth beschäftigt, einen Moment
 Bluetooth not available	Bluetooth nicht verfügbar
 Bluetooth or USB controllers become players 2, 3 and 4.	Bluetooth- oder USB-Controller werden Spieler 2, 3 und 4.
+Bluetooth/USB controllers always play as player 1, with the built-in controls	Bluetooth/USB-Controller sind immer Spieler 1, zusammen mit den eingebauten Tasten
+Bluetooth/USB controllers are always player 2 and up	Bluetooth/USB-Controller sind immer ab Spieler 2
+Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Bluetooth/USB-Controller sind Spieler 1, in Mehrspieler-Spielen ab Spieler 2
 Boot logo	Startlogo
 Borders	Rahmen
 Box art & players	Cover & Spielerzahl
@@ -115,7 +124,10 @@ Free account at retroachievements.org. Needs Wi-Fi.	Kostenloses Konto auf retroa
 Full-charge voltage	Ladeschlussspannung
 Game Boy green	Game-Boy-Grün
 Game streaming	Spiele-Streaming
+Games are scaled by whole pixels: sharpest, with a border	Spiele werden in ganzen Pixeln skaliert: am schärfsten, mit Rand
 Games card (ROMS)	Spielekarte (ROMS)
+Games fill the whole screen (slightly stretched)	Spiele füllen den ganzen Bildschirm (leicht gestreckt)
+Games keep their own shape, as large as the screen allows	Spiele behalten ihr Format, so groß wie der Bildschirm erlaubt
 Games rescanned	Spiele neu eingelesen
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Spiele, Spielstände, Einstellungen und Kopplungen bleiben erhalten.
 Get it	Holen
@@ -176,6 +188,7 @@ On (SELECT+L2)	An (SELECT+L2)
 On (needs Wi-Fi)	An (braucht WLAN)
 On (no save states)	An (ohne Speicherstände)
 Open	Öffnen
+Other controllers	Weitere Controller
 Ozone dark	Ozone dunkel
 Ozone light	Ozone hell
 PC address	PC-Adresse
@@ -190,6 +203,7 @@ Password	Passwort
 Password must be 8-63 characters	Passwort muss 8-63 Zeichen haben
 Paused:	Pausiert:
 Performance	Leistung
+Picture size	Bildgröße
 Play	Spielen
 Play a game and it shows up here	Spiel etwas, dann erscheint es hier
 Players	Spieler

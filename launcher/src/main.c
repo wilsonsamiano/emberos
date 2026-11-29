@@ -1619,13 +1619,53 @@ static void draw_header(const char *title) {
 }
 
 /* with B as the confirm button the hints say so: "A  play" <-> "B  play" */
+/* the kind of controller pressed last (ember-padd): 0 built-in, 1 Xbox,
+   2 PlayStation, 3 Nintendo, 4 other; re-read twice a second */
+static int pad_kind_now(void) {
+    static int kind;
+    static Uint32 next;
+    if (SDL_GetTicks() < next) return kind;
+    next = SDL_GetTicks() + 500;
+    char b[32] = "";
+    FILE *f = fopen("/run/ember-pad-kind", "r");
+    if (f) { if (!fgets(b, sizeof b, f)) b[0] = 0; fclose(f); }
+    kind = !strncmp(b, "xbox", 4) ? 1 : !strncmp(b, "playstation", 11) ? 2 : !strncmp(b, "nintendo", 8) ? 3 : !strncmp(b, "generic", 7) ? 4 : 0;
+    return kind;
+}
+
+/* the name printed on a controller for one of the built-in buttons (A right,
+   B bottom, X top, Y left): ember-padd gives an Xbox pad's A and a PlayStation
+   pad's Cross the built-in A's job, and keeps top and left where they are */
+static const char *pad_label(char b) {
+    static const char *nin[4] = {"A", "B", "X", "Y"};
+    static const char *xbox[4] = {"A", "B", "Y", "X"};
+    static const char *ps[4] = {"\xE2\x9C\x95", "\xE2\x97\x8B", "\xE2\x96\xB3", "\xE2\x96\xA1"};   /* cross circle triangle square */
+    static const char *ps_words[4] = {"Cross", "Circle", "Triangle", "Square"};
+    int k = b == 'A' ? 0 : b == 'B' ? 1 : b == 'X' ? 2 : 3;
+    switch (pad_kind_now()) {
+    case 1: return xbox[k];
+    case 2: return G.f_small && TTF_GlyphIsProvided(G.f_small, 0x2715) && TTF_GlyphIsProvided(G.f_small, 0x25B3) ? ps[k] : ps_words[k];
+    default: return nin[k];
+    }
+}
+
+/* button names in a hint line: with B as the confirm button the hints say so
+   ("A  play" <-> "B  play"), and they use the names on the controller in use */
 static const char *swap_ab_hint(const char *h) {
     static char out[512];
-    snprintf(out, sizeof out, "%s", h);
-    if (!confirm_b) return out;
-    for (char *c = out; *c; c++)
-        if ((*c == 'A' || *c == 'B') && (c == out || c[-1] == ' ') && (c[1] == ' ' || c[1] == 0) && (c[1] == 0 || c[2] == ' ' || c[2] == '/'))
-            *c = *c == 'A' ? 'B' : 'A';
+    size_t o = 0;
+    for (const char *c = h; *c && o + 12 < sizeof out; c++) {
+        if ((*c == 'A' || *c == 'B' || *c == 'X' || *c == 'Y') && (c == h || c[-1] == ' ') && (c[1] == ' ' || c[1] == 0) &&
+            (c[1] == 0 || c[2] == ' ' || c[2] == '/')) {
+            char b = *c;
+            if (confirm_b && (b == 'A' || b == 'B')) b = b == 'A' ? 'B' : 'A';
+            const char *l = pad_label(b);
+            size_t n = strlen(l);
+            memcpy(out + o, l, n);
+            o += n;
+        } else out[o++] = *c;
+    }
+    out[o] = 0;
     return out;
 }
 
@@ -3588,6 +3628,13 @@ static int game_menu(void) {
     return v >= 0 && v < NGAME_MENUS ? v : 0;
 }
 
+/* Settings > Picture size: 0 the game's own shape, 1 whole pixels, 2 stretched
+   to fill the screen (was "Whole-pixel scaling" on/off) */
+static int picture_fit(void) {
+    int v = pref_int("ember/fit", pref_int("ember/intscale", 0) ? 1 : 0);
+    return v >= 0 && v < 3 ? v : 0;
+}
+
 /* ---------- battery history (ember-hwd writes DATA/battery-history.csv) ---------- */
 static int bathist_days = 1;
 
@@ -3666,10 +3713,12 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
-enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
+enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_COUNT };
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
+static const char *FIT_NAMES[3] = {"< Original shape >", "< Whole pixels >", "< Stretch to fill >"};
+static const char *PADS_NAMES[3] = {"< Auto >", "< Always player 1 >", "< Player 2 and up >"};
 #define NCHARGE 5
 
 static void slider(int x, int y, int w, int pct, int sel) {
@@ -3679,8 +3728,8 @@ static void slider(int x, int y, int w, int pct, int sel) {
 
 static void draw_settings(void) {
     draw_header("Settings");
-    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
+    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
+                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update EmberOS", "Support EmberOS", "About"};
     int rows = 7, row_h = 54, y0 = 58;
@@ -3746,7 +3795,8 @@ static void draw_settings(void) {
             break;
         }
         case SET_FILTER: snprintf(val, sizeof val, "< %s >", FILTERS[pref_int("ember/filter", 0) % NFILTERS].name); break;
-        case SET_INTSCALE: snprintf(val, sizeof val, "< %s >", pref_int("ember/intscale", 0) ? "On" : "Off"); break;
+        case SET_INTSCALE: snprintf(val, sizeof val, "%s", FIT_NAMES[picture_fit()]); break;
+        case SET_PADS: snprintf(val, sizeof val, "%s", PADS_NAMES[pref_int("ember/pads", 0) % 3]); break;
         case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On (hold L2)" : "Off"); break;
         case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
@@ -3785,7 +3835,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -4086,7 +4136,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
             ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
-    if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
+    int fit = picture_fit();
+    if (fit == 2) {
+        fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"24\"\n");
+    } else if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
         fprintf(f, "video_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
                    "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n"
                    "input_overlay_enable = \"true\"\ninput_overlay = \"%s\"\ninput_overlay_opacity = \"1.000000\"\n"
@@ -4094,7 +4147,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
                 vx, vy, vw, vh, ovl);
     } else {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_aspect_ratio_auto = \"true\"\naspect_ratio_index = \"22\"\nvideo_scale_integer = \"%s\"\n",
-                pref_int("ember/intscale", 0) ? "true" : "false");
+                fit == 1 ? "true" : "false");
     }
     fclose(f);
 }
@@ -4135,6 +4188,12 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", "/run/ember-ffrw");
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
+    /* Bluetooth/USB controllers (ember-padd): player 1 with the built-in
+       controls, or players 2+ (Settings > Other controllers; Auto: 2+ in games
+       for two or more players, not in netplay, where the others are online) */
+    const char *sep_run = env_or("EMBER_PADSEP_RUN", "/run/ember-pad-separate");
+    int padm = pref_int("ember/pads", 0) % 3;
+    if (padm == 2 || (padm == 0 && !net && game_players(sys_idx, rom) >= 2)) write_int_file(sep_run, 1); else unlink(sep_run);
 
     if (net && net->mode == NET_HOST_INTERNET) {
         char nick[64], l1[160];
@@ -4186,6 +4245,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     unlink(perf_run);
     unlink(touch_run);
     unlink(ffrw_run);
+    unlink(sep_run);
 
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();
@@ -4701,7 +4761,24 @@ static void settings_change(int d) {
     case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
     case SET_PREVIEWS: pref_set_int("ember/previews", !pref_int("ember/previews", 1)); break;
     case SET_FILTER: pref_set_int("ember/filter", (pref_int("ember/filter", 0) % NFILTERS + NFILTERS + d) % NFILTERS); break;
-    case SET_INTSCALE: pref_set_int("ember/intscale", !pref_int("ember/intscale", 0)); break;
+    case SET_INTSCALE: {
+        int m = (picture_fit() + 3 + d) % 3;
+        pref_set_int("ember/fit", m);
+        static const char *what[3] = {"Games keep their own shape, as large as the screen allows",
+                                      "Games are scaled by whole pixels: sharpest, with a border",
+                                      "Games fill the whole screen (slightly stretched)"};
+        toast(what[m]);
+        break;
+    }
+    case SET_PADS: {
+        int m = (pref_int("ember/pads", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/pads", m);
+        static const char *what[3] = {"Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games",
+                                      "Bluetooth/USB controllers always play as player 1, with the built-in controls",
+                                      "Bluetooth/USB controllers are always player 2 and up"};
+        toast(what[m]);
+        break;
+    }
     case SET_BORDER:
         pref_set_int("ember/border", !pref_int("ember/border", 0));
         if (pref_int("ember/border", 0)) toast("Handheld games get a border in the theme's colours");
@@ -4783,7 +4860,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_SAVERSOUND: case SET_FFSOUND: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -5249,6 +5326,13 @@ static int music_playing(void);
 static void preview_start_sized(const char *video, int w, int h, int loop, int sound) {
     int p[2];
     if (pipe(p) != 0) return;
+#ifdef F_SETPIPE_SZ
+    /* room for two whole frames: a 640x480 frame is 450 KB and a pipe holds
+       only 64 KB by default, so ffmpeg stalled on every frame (slow motion,
+       and its sound output ran dry and crackled) */
+    size_t want = (size_t)w * h * 3 / 2 * 2;
+    if (want > 65536 && fcntl(p[1], F_SETPIPE_SZ, (int)want) < 0) fcntl(p[1], F_SETPIPE_SZ, 1 << 20);
+#endif
     pid_t pid = fork();
     if (pid == 0) {
 #ifdef __linux__

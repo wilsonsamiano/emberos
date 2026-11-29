@@ -307,6 +307,20 @@ T = {
 "Your name in netplay": ("Tu nombre en línea", "Seu nome no netplay", "Votre nom en ligne", "Dein Name im Netplay"),
 "Your picture": ("Tu imagen", "Sua imagem", "Votre image", "Dein Bild"),
 "not set": ("sin configurar", "não definido", "non défini", "nicht gesetzt"),
+"Other controllers": ("Otros mandos", "Outros controles", "Autres manettes", "Weitere Controller"),
+"Picture size": ("Tamaño de imagen", "Tamanho da imagem", "Taille de l'image", "Bildgröße"),
+"< Original shape >": ("< Forma original >", "< Formato original >", "< Format d'origine >", "< Originalformat >"),
+"< Whole pixels >": ("< Píxeles enteros >", "< Pixels inteiros >", "< Pixels entiers >", "< Ganze Pixel >"),
+"< Stretch to fill >": ("< Estirar a pantalla completa >", "< Esticar para preencher >", "< Étirer en plein écran >", "< Auf Vollbild strecken >"),
+"< Auto >": ("< Automático >", "< Automático >", "< Auto >", "< Automatisch >"),
+"< Always player 1 >": ("< Siempre jugador 1 >", "< Sempre jogador 1 >", "< Toujours joueur 1 >", "< Immer Spieler 1 >"),
+"< Player 2 and up >": ("< Jugador 2 en adelante >", "< Jogador 2 em diante >", "< Joueur 2 et suivants >", "< Ab Spieler 2 >"),
+"Games keep their own shape, as large as the screen allows": ("Los juegos mantienen su forma, tan grandes como permite la pantalla", "Os jogos mantêm o formato, do maior tamanho que a tela permite", "Les jeux gardent leur format, aussi grands que l'écran le permet", "Spiele behalten ihr Format, so groß wie der Bildschirm erlaubt"),
+"Games are scaled by whole pixels: sharpest, with a border": ("Los juegos se escalan por píxeles enteros: más nítidos, con borde", "Os jogos são escalados por pixels inteiros: mais nítidos, com borda", "Les jeux sont agrandis en pixels entiers : plus nets, avec une bordure", "Spiele werden in ganzen Pixeln skaliert: am schärfsten, mit Rand"),
+"Games fill the whole screen (slightly stretched)": ("Los juegos llenan toda la pantalla (un poco estirados)", "Os jogos preenchem a tela toda (um pouco esticados)", "Les jeux remplissent tout l'écran (légèrement étirés)", "Spiele füllen den ganzen Bildschirm (leicht gestreckt)"),
+"Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games": ("Los mandos Bluetooth/USB son el jugador 1, o del jugador 2 en adelante en juegos multijugador", "Controles Bluetooth/USB são o jogador 1, ou do jogador 2 em diante em jogos multijogador", "Les manettes Bluetooth/USB sont le joueur 1, ou les joueurs 2 et suivants dans les jeux multijoueurs", "Bluetooth/USB-Controller sind Spieler 1, in Mehrspieler-Spielen ab Spieler 2"),
+"Bluetooth/USB controllers always play as player 1, with the built-in controls": ("Los mandos Bluetooth/USB siempre son el jugador 1, junto con los controles integrados", "Controles Bluetooth/USB são sempre o jogador 1, junto com os controles do aparelho", "Les manettes Bluetooth/USB sont toujours le joueur 1, avec les commandes intégrées", "Bluetooth/USB-Controller sind immer Spieler 1, zusammen mit den eingebauten Tasten"),
+"Bluetooth/USB controllers are always player 2 and up": ("Los mandos Bluetooth/USB siempre son del jugador 2 en adelante", "Controles Bluetooth/USB são sempre do jogador 2 em diante", "Les manettes Bluetooth/USB sont toujours les joueurs 2 et suivants", "Bluetooth/USB-Controller sind immer ab Spieler 2"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):
