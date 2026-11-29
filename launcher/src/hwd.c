@@ -425,6 +425,13 @@ static void hdmi_check(void) {
     if (glob("/sys/class/backlight/*/bl_power", 0, NULL, &g) == 0 && g.gl_pathc) write_str(g.gl_pathv[0], on ? "4" : "0");
     globfree(&g);
     if ((f = fopen("/run/ember-hdmi", "w"))) { fprintf(f, "%d\n", on); fclose(f); }
+    /* sound follows the picture (HDMI sound card), for programs started from now on */
+    pid_t p1 = fork();
+    if (p1 == 0) {
+        if (fork() == 0) { execlp("ember-volume", "ember-volume", "route", on ? "tv" : "speaker", (char *)NULL); _exit(127); }
+        _exit(0);
+    }
+    if (p1 > 0) waitpid(p1, NULL, 0);
     fprintf(stderr, "hwd: TV %s\n", on ? "connected: picture on the TV" : "off: picture on the built-in screen");
 }
 

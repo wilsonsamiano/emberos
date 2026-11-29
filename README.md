@@ -42,7 +42,7 @@ built with Buildroot from open-source parts, with its own launcher.
   controls, so you can carry on a single-player game with it. Xbox and PlayStation pads
   work by their labels (A or Cross confirms), and the on-screen hints use that pad's
   button names.
-- **Multiplayer**: in multiplayer games, Bluetooth and USB controllers are players 2-5
+- **Multiplayer**: in multiplayer games on the built-in screen, Bluetooth and USB controllers are players 2-5
   (Settings › Other controllers). Multitap and 4-player
   adapters are switched on automatically. You can also play online through RetroArch's
   relay and lobby, or on your own Wi-Fi.

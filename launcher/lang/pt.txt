@@ -70,7 +70,7 @@ Bluetooth not available	Bluetooth indisponível
 Bluetooth or USB controllers become players 2, 3 and 4.	Controles Bluetooth ou USB viram os jogadores 2, 3 e 4.
 Bluetooth/USB controllers always play as player 1, with the built-in controls	Controles Bluetooth/USB são sempre o jogador 1, junto com os controles do aparelho
 Bluetooth/USB controllers are always player 2 and up	Controles Bluetooth/USB são sempre do jogador 2 em diante
-Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Controles Bluetooth/USB são o jogador 1, ou do jogador 2 em diante em jogos multijogador
+Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)	Controles Bluetooth/USB são o jogador 1 (do jogador 2 em diante em jogos multijogador na tela do aparelho)
 Boot logo	Logo de inicialização
 Borders	Bordas
 Box art & players	Capas e jogadores

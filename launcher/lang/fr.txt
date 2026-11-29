@@ -70,7 +70,7 @@ Bluetooth not available	Bluetooth indisponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Les manettes Bluetooth ou USB deviennent les joueurs 2, 3 et 4.
 Bluetooth/USB controllers always play as player 1, with the built-in controls	Les manettes Bluetooth/USB sont toujours le joueur 1, avec les commandes intégrées
 Bluetooth/USB controllers are always player 2 and up	Les manettes Bluetooth/USB sont toujours les joueurs 2 et suivants
-Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Les manettes Bluetooth/USB sont le joueur 1, ou les joueurs 2 et suivants dans les jeux multijoueurs
+Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)	Les manettes Bluetooth/USB sont le joueur 1 (joueurs 2 et suivants dans les jeux multijoueurs sur l'écran de la console)
 Boot logo	Logo de démarrage
 Borders	Bordures
 Box art & players	Jaquettes et joueurs

@@ -70,7 +70,7 @@ Bluetooth not available	Bluetooth no disponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Los mandos Bluetooth o USB son los jugadores 2, 3 y 4.
 Bluetooth/USB controllers always play as player 1, with the built-in controls	Los mandos Bluetooth/USB siempre son el jugador 1, junto con los controles integrados
 Bluetooth/USB controllers are always player 2 and up	Los mandos Bluetooth/USB siempre son del jugador 2 en adelante
-Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games	Los mandos Bluetooth/USB son el jugador 1, o del jugador 2 en adelante en juegos multijugador
+Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)	Los mandos Bluetooth/USB son el jugador 1 (del jugador 2 en adelante en juegos multijugador en la pantalla de la consola)
 Boot logo	Logo de arranque
 Borders	Bordes
 Box art & players	Carátulas y jugadores

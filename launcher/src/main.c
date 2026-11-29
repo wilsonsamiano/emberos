@@ -4306,10 +4306,12 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
     /* Bluetooth/USB controllers (ember-padd): player 1 with the built-in
        controls, or players 2+ (Settings > Other controllers; Auto: 2+ in games
-       for two or more players, not in netplay, where the others are online) */
+       for two or more players on the built-in screen. Not on a TV, where the
+       one holding the controller is usually playing alone, and not in netplay,
+       where the others are online) */
     const char *sep_run = env_or("EMBER_PADSEP_RUN", "/run/ember-pad-separate");
     int padm = pref_int("ember/pads", 0) % 3;
-    if (padm == 2 || (padm == 0 && !net && game_players(sys_idx, rom) >= 2)) write_int_file(sep_run, 1); else unlink(sep_run);
+    if (padm == 2 || (padm == 0 && !net && !hdmi_active() && game_players(sys_idx, rom) >= 2)) write_int_file(sep_run, 1); else unlink(sep_run);
 
     if (net && net->mode == NET_HOST_INTERNET) {
         char nick[64], l1[160];
@@ -4889,7 +4891,7 @@ static void settings_change(int d) {
     case SET_PADS: {
         int m = (pref_int("ember/pads", 0) % 3 + 3 + d) % 3;
         pref_set_int("ember/pads", m);
-        static const char *what[3] = {"Bluetooth/USB controllers play as player 1, or as player 2 and up in multiplayer games",
+        static const char *what[3] = {"Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)",
                                       "Bluetooth/USB controllers always play as player 1, with the built-in controls",
                                       "Bluetooth/USB controllers are always player 2 and up"};
         toast(what[m]);
