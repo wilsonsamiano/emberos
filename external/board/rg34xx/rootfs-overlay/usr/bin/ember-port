@@ -35,7 +35,7 @@ mkdir -p "$XDG_DATA_HOME" /roms/ports 2>/dev/null
 
 # the built-in controls, for SDL games and PortMaster's key mapper (gptokeyb);
 # PortMaster's own list doesn't know this device yet
-PAD='190000004b480000df14000000010000,H700 Gamepad,a:b1,b:b0,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,platform:Linux,'
+PAD='190000004b480000df14000000010000,H700 Gamepad,a:b1,b:b0,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,'
 for db in ${PM:+"$PM/gamecontrollerdb.txt"} "$XDG_CONFIG_HOME/SDL-GameControllerDB/gamecontrollerdb.txt"; do
 	mkdir -p "$(dirname "$db")"
 	grep -q '^190000004b480000df14' "$db" 2>/dev/null || echo "$PAD" >> "$db"

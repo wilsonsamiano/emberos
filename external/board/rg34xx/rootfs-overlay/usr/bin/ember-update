@@ -12,14 +12,16 @@
 #
 # Received files: $DIR/{manifest,boot.vfat.gz,rootfs.ext4.gz}
 # Online updates come from GitHub releases of $UPDATE_REPO (/etc/ember/update.conf),
-# assets named <device>.manifest, <device>.boot.vfat.gz, <device>.rootfs.ext4.gz.
+# assets named <device>.manifest and <device>.boot.vfat.gz, and the system
+# image the manifest names (rootfs_file=; every device shares one), else
+# <device>.rootfs.ext4.gz. <device> is what ember-device prints (rg34xx, ...).
 DIR=${EMBER_UPDATE_DIR:-/roms/.ember/update}
 STATUS=${EMBER_UPDATE_STATUS:-/tmp/ember-update.status}
 DISK=/dev/mmcblk0
 
 status() { echo "$*" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
 UPDATE_REPO=""
-DEVICE=$(cat /etc/ember/device 2>/dev/null || echo rg34xx)
+DEVICE=$(ember-device 2>/dev/null || cat /etc/ember/device 2>/dev/null || echo rg34xx)
 [ -f /etc/ember/update.conf ] && . /etc/ember/update.conf
 ONLINE=/tmp/ember-update.online
 js() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037')"; }
@@ -45,6 +47,9 @@ unlisten)
 prepare)
 	[ -f "$DIR/manifest" ] || fail "no update received"
 	for f in boot.vfat.gz rootfs.ext4.gz; do [ -f "$DIR/$f" ] || fail "missing $f"; done
+	# each handheld has its own boot files: never install another one's
+	for_dev=$(mval device)
+	[ -z "$for_dev" ] || [ "$for_dev" = "$DEVICE" ] || fail "this update is for the $for_dev, not this $DEVICE"
 	need=$(( ($(mval boot_size) + $(mval rootfs_size)) / 1024 + 10240 ))
 	have=$(df -k "$DIR" | awk 'NR==2 {print $4}')
 	[ "$have" -ge "$need" ] || fail "not enough space on ROMS (need $((need / 1024)) MB free)"
@@ -96,9 +101,14 @@ fetch)
 	[ -n "$base" ] || fail "no update found"
 	mkdir -p "$DIR"
 	rm -f /tmp/ember-update.received
-	for f in manifest boot.vfat.gz rootfs.ext4.gz; do
+	status "download manifest"
+	curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/manifest.part" "$base/$DEVICE.manifest" || fail "download of manifest failed"
+	mv "$DIR/manifest.part" "$DIR/manifest"
+	rf=$(mval rootfs_file); [ -n "$rf" ] || rf="$DEVICE.rootfs.ext4.gz"
+	for f in boot.vfat.gz rootfs.ext4.gz; do
 		status "download $f"
-		curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/$f.part" "$base/$DEVICE.$f" || fail "download of $f failed"
+		src="$DEVICE.$f"; [ "$f" = rootfs.ext4.gz ] && src="$rf"
+		curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/$f.part" "$base/$src" || fail "download of $f failed"
 		mv "$DIR/$f.part" "$DIR/$f"
 	done
 	: > /tmp/ember-update.received

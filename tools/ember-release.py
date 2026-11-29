@@ -30,6 +30,23 @@ def sha256(p):
     return push.sha256(p)
 
 
+def devices():
+    """(id, name, status) from external/board/rg34xx/devices.txt"""
+    out = []
+    with open(os.path.join(HERE, "..", "external", "board", "rg34xx", "devices.txt")) as f:
+        for line in f:
+            if line.startswith("#") or "|" not in line:
+                continue
+            out.append(tuple(x.strip() for x in line.split("|")))
+    return out
+
+
+def gz(src, dst):
+    import gzip
+    with open(src, "rb") as fi, gzip.open(dst, "wb", compresslevel=6) as fo:
+        shutil.copyfileobj(fi, fo, 1 << 20)
+
+
 def main():
     if os.path.exists(os.path.join(TARGET, "root", ".ssh", "authorized_keys")):
         sys.exit("This build has the developer SSH key in it. Build with `make release` first.")
@@ -37,18 +54,30 @@ def main():
     push.build_bundle()
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
-    for name in ("manifest", "boot.vfat.gz", "rootfs.ext4.gz"):
-        shutil.copy(os.path.join(push.CACHE, name), os.path.join(OUT, f"{DEVICE}.{name}"))
     short = version.split(" ")[0]
-    img = os.path.join(OUT, f"emberos-{DEVICE}-{short}.img.xz")
-    print("Compressing the card image...")
-    with open(img, "wb") as fo:
-        subprocess.run(["xz", "-T0", "-6", "-c", os.path.join(IMAGES, "emberos-rg34xx.img")], stdout=fo, check=True)
+    root = os.path.realpath(os.path.join(IMAGES, "rootfs.ext4"))
+    root_size, root_sha = os.path.getsize(root), sha256(root)
+    # the system image is the same for every device: published once
+    shutil.copy(os.path.join(push.CACHE, "rootfs.ext4.gz"), os.path.join(OUT, f"{DEVICE}.rootfs.ext4.gz"))
+    for dev, name, status in devices():
+        boot = os.path.join(IMAGES, "boot.vfat" if dev == DEVICE else f"boot-{dev}.vfat")
+        img_src = os.path.join(IMAGES, f"emberos-{dev}.img")
+        if not (os.path.exists(boot) and os.path.exists(img_src)):
+            print(f"  (no build for {dev}, skipped)")
+            continue
+        print(f"Packing {name} ({status})...")
+        gz(boot, os.path.join(OUT, f"{dev}.boot.vfat.gz"))
+        with open(os.path.join(OUT, f"{dev}.manifest"), "w") as m:
+            m.write(f"version={version}\ndevice={dev}\n")
+            m.write(f"boot_size={os.path.getsize(boot)}\nboot_sha256={sha256(boot)}\n")
+            m.write(f"rootfs_size={root_size}\nrootfs_sha256={root_sha}\nrootfs_file={DEVICE}.rootfs.ext4.gz\n")
+        with open(os.path.join(OUT, f"emberos-{dev}-{short}.img.xz"), "wb") as fo:
+            subprocess.run(["xz", "-T0", "-6", "-c", img_src], stdout=fo, check=True)
     files = sorted(os.listdir(OUT))
     with open(os.path.join(OUT, "SHA256SUMS"), "w") as f:
         for n in files:
             f.write(f"{sha256(os.path.join(OUT, n))}  {n}\n")
-    print(f"EmberOS {version} packed in {os.path.realpath(OUT)}")
+    print(f"Ember OS {version} packed in {os.path.realpath(OUT)}")
     for n in sorted(os.listdir(OUT)):
         print(f"  {n}  {os.path.getsize(os.path.join(OUT, n)) // 1024} KB")
 

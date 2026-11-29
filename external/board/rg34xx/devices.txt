@@ -1,0 +1,10 @@
+# Devices Ember OS builds a card image for: id | name | status
+# id is the device tree name without "sun50i-h700-anbernic-" (and what the
+# device finds in /proc/device-tree/rocknix-dt-id at run time).
+rg34xx             | Anbernic RG34XX                  | supported
+rg34xx-sp          | Anbernic RG34XX-SP               | experimental
+rg34xx-sp-v2-panel | Anbernic RG34XX-SP (2nd screen)  | experimental
+rg35xx-plus        | Anbernic RG35XX Plus             | experimental
+rg35xx-h           | Anbernic RG35XX H                | experimental
+rg35xx-sp          | Anbernic RG35XX SP               | experimental
+rg35xx-2024        | Anbernic RG35XX 2024             | experimental

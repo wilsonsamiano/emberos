@@ -114,7 +114,7 @@ static int dir_of(int code) {
 static int perpendicular(int a, int b) { return (a < 2) != (b < 2); }
 
 static void emit(int type, int code, int value) {
-    if (type == EV_KEY) dirty = 1;
+    if (type == EV_KEY || type == EV_ABS) dirty = 1;
     struct input_event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = type;
@@ -291,6 +291,21 @@ static int make_uinput(int src) {
     ioctl(src, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     memcpy(has_key, keys, sizeof has_key);
     ioctl(fd, UI_SET_EVBIT, EV_KEY);
+    /* analog sticks (RG35XX H, RG34XX-SP...): the same axes, ranges and all */
+    unsigned long absb[ABS_MAX / (8 * sizeof(unsigned long)) + 1];
+    memset(absb, 0, sizeof absb);
+    ioctl(src, EVIOCGBIT(EV_ABS, sizeof absb), absb);
+    int any_abs = 0;
+    for (int a = 0; a <= ABS_MAX; a++) {
+        if (!(absb[a / (8 * sizeof(unsigned long))] >> (a % (8 * sizeof(unsigned long))) & 1)) continue;
+        struct uinput_abs_setup as;
+        memset(&as, 0, sizeof as);
+        as.code = (unsigned short)a;
+        if (ioctl(src, EVIOCGABS(a), &as.absinfo) < 0) continue;
+        if (!any_abs) { ioctl(fd, UI_SET_EVBIT, EV_ABS); any_abs = 1; }
+        ioctl(fd, UI_SET_ABSBIT, a);
+        ioctl(fd, UI_ABS_SETUP, &as);
+    }
     for (int i = 0; i < 5; i++) ioctl(fd, UI_SET_KEYBIT, TOUCH_KEY[i]);   /* DS stylus (after every real button) */
     for (int k = 0; k <= KEY_MAX; k++)
         if (keys[k / (8 * sizeof(unsigned long))] & (1UL << (k % (8 * sizeof(unsigned long)))))
@@ -587,7 +602,7 @@ int main(int argc, char **argv) {
                     if (ev.type == EV_KEY && ev.value != 2) {
                         if (ev.value) note_kind(K_BUILTIN);
                         key_in(1, ev.code, ev.value != 0);
-                    }
+                    } else if (ev.type == EV_ABS) emit(EV_ABS, ev.code, ev.value);   /* sticks pass through */
                 if (n < 0 && errno != EAGAIN && errno != EINTR) { lost = 1; break; }
                 continue;
             }

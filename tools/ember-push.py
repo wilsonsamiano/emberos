@@ -75,7 +75,7 @@ def build_bundle():
     tree = os.path.join(IMAGES, "..", "target", "etc", "emberos-version")
     version = open(tree).read().strip() if os.path.exists(tree) else time.strftime("%Y.%m.%d-%H%M")
     with open(manifest + ".tmp", "w") as m:
-        m.write(f"version={version}\n")
+        m.write(f"version={version}\ndevice=rg34xx\n")
         m.write(f"boot_size={os.path.getsize(boot)}\nboot_sha256={sha256(boot)}\n")
         m.write(f"rootfs_size={os.path.getsize(root)}\nrootfs_sha256={sha256(root)}\n")
     os.replace(manifest + ".tmp", manifest)

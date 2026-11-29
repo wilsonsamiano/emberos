@@ -4,6 +4,9 @@
 case "$1" in
 start)
 	L=/roms/.ember/bootlogo.raw
-	[ -s "$L" ] && [ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)" = "720,480" ] &&
+	# only when the picture is the screen's size (720x480 or 640x480, 4 bytes a pixel)
+	vs=$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)
+	[ -s "$L" ] && [ -c /dev/fb0 ] && [ -n "$vs" ] &&
+		[ "$(stat -c %s "$L")" = "$(( ${vs%,*} * ${vs#*,} * 4 ))" ] &&
 		cat "$L" > /dev/fb0 2>/dev/null ;;
 esac

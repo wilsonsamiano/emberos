@@ -3,7 +3,8 @@
  *
  *  - volume rocker (gpio-keys KEY_VOLUMEUP/DOWN): 1% per click, the kernel's
  *    autorepeat makes a held key sweep quickly. Works in games too.
- *  - power button short press (axp20x-pek KEY_POWER): sleep / wake.
+ *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
+ *    clamshell models closing the lid sleeps and opening it wakes.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
  *  - charge limit: stops charging at DATA/charge_limit percent (60-100) and
  *    resumes 5% below it, by toggling the AXP717 charger via sysfs.
@@ -70,10 +71,12 @@ static void open_devices(void) {
     for (size_t i = 0; i < g.gl_pathc && ndevs < MAXDEV; i++) {
         int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) continue;
-        unsigned long keys[KEY_MAX / BITS_LONG + 1] = {0};
+        unsigned long keys[KEY_MAX / BITS_LONG + 1] = {0}, sw[SW_MAX / BITS_LONG + 1] = {0};
         ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
-        /* the built-in rocker and power key only: never a gamepad */
-        if ((HAS(keys, KEY_VOLUMEUP) || HAS(keys, KEY_POWER)) && !HAS(keys, BTN_SOUTH) && !HAS(keys, BTN_GAMEPAD))
+        ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
+        /* the built-in rocker and power key, and the lid of the clamshell
+           models (SP): never a gamepad */
+        if (((HAS(keys, KEY_VOLUMEUP) || HAS(keys, KEY_POWER)) && !HAS(keys, BTN_SOUTH) && !HAS(keys, BTN_GAMEPAD)) || HAS(sw, SW_LID))
             devs[ndevs++] = fd;
         else
             close(fd);
@@ -266,7 +269,8 @@ static void go_to_sleep(void) {
             int wake = 0;
             for (int i = 0; i < ndevs; i++)
                 while (read(devs[i], &ev, sizeof ev) == (ssize_t)sizeof ev)
-                    if (ev.type == EV_KEY && ev.code == KEY_POWER && ev.value == 1) wake = 1;
+                    if ((ev.type == EV_KEY && ev.code == KEY_POWER && ev.value == 1) ||
+                        (ev.type == EV_SW && ev.code == SW_LID && ev.value == 0)) wake = 1;    /* or the lid opens */
             if (wake) break;
         }
         signal_procs("ember", SIGCONT);
@@ -492,6 +496,8 @@ int main(int argc, char **argv) {
             struct input_event ev;
             ssize_t r;
             while ((r = read(devs[i], &ev, sizeof ev)) == (ssize_t)sizeof ev) {
+                /* closing the lid (SP models) sleeps, like the power button */
+                if (ev.type == EV_SW && ev.code == SW_LID && ev.value == 1 && now() - resumed_at > 1.5) { want_sleep = 1; continue; }
                 if (ev.type != EV_KEY) continue;
                 if (ev.code == KEY_VOLUMEUP && ev.value) volume_step(+1);
                 else if (ev.code == KEY_VOLUMEDOWN && ev.value) volume_step(-1);

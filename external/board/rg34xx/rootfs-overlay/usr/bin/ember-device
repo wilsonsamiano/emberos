@@ -1,0 +1,13 @@
+#!/bin/sh
+# ember-device [name] - which handheld this is: the id Ember OS builds an image
+# for (rg34xx, rg35xx-h, ...), from the device tree it booted with. "name"
+# prints the full name instead (Anbernic RG35XX H).
+id=$(tr -d '\0' < /proc/device-tree/rocknix-dt-id 2>/dev/null)
+id=${id#sun50i-h700-anbernic-}
+[ -n "$id" ] || id=$(cat /etc/ember/device 2>/dev/null || echo rg34xx)
+if [ "$1" = name ]; then
+	m=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)
+	echo "${m:-Anbernic RG34XX}"
+else
+	echo "$id"
+fi

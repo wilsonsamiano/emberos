@@ -39,10 +39,12 @@
 #endif
 
 #define OS_NAME "Ember OS"
-/* the built-in screen is 720x480; on a widescreen TV the launcher is laid out
+/* the built-in screen: 720x480 on the RG34XX, 640x480 on the RG35XX family
+   (read from the panel at start); on a widescreen TV the launcher is laid out
    wider (854x480, 16:9) */
-#define LCD_W 720
-static int screen_w = LCD_W;
+static int lcd_w = 720;
+#define LCD_W lcd_w
+static int screen_w = 720;
 #define SCREEN_W screen_w
 #define SCREEN_H 480
 #define MAX_SYSTEMS 64
@@ -2446,7 +2448,7 @@ static void draw_home(void) {
     draw_footer("A  open     L/R  page     START  menu");
 }
 
-static int list_w = LCD_W;   /* narrower when box art is shown beside the list */
+static int list_w = 720;   /* narrower when box art is shown beside the list */
 
 static void draw_list(const char *title, int count, int sel, int *top,
                       const char *(*label_at)(int, char *, size_t)) {
@@ -3343,6 +3345,11 @@ static void draw_about(void) {
 #define ROW(key, ...) do { snprintf(k[n], sizeof k[n], "%s", key); snprintf(v[n], sizeof v[n], __VA_ARGS__); n++; } while (0)
     char ver[64], buf[128], buf2[128];
     os_version(ver, sizeof ver);
+    {
+        char model[96] = "";
+        read_line("/proc/device-tree/model", model, sizeof model);
+        ROW("Device", "%s", model[0] ? model : "Anbernic RG34XX");
+    }
     ROW("System", "Ember OS %s", ver);
 
     const char *bat = "/sys/class/power_supply/battery";
@@ -4212,7 +4219,7 @@ static void draw_settings(void) {
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
-            else snprintf(val, sizeof val, OS_NAME " for RG34XX");
+            else snprintf(val, sizeof val, OS_NAME);
             break;
         }
         }
@@ -4297,6 +4304,23 @@ static int video_up(void) {
         G.win = SDL_CreateWindow(OS_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
     if (!G.win) { fprintf(stderr, "ember: window: %s\n", SDL_GetError()); return -1; }
+    /* the built-in panel's width (640 or 720; all of them are 480 tall): from
+       the panel's own mode list, else the screen SDL got */
+    if (!G.windowed) {
+        glob_t gp;
+        if (glob("/sys/class/drm/card*-DSI-*/modes", 0, NULL, &gp) == 0) {
+            FILE *mf = fopen(gp.gl_pathv[0], "r");
+            int pw = 0, ph = 0;
+            if (mf) { if (fscanf(mf, "%dx%d", &pw, &ph) != 2) pw = 0; fclose(mf); }
+            if (ph == SCREEN_H && pw >= 480 && pw <= 1024) lcd_w = pw;
+            globfree(&gp);
+        }
+    }
+    if (!tw && !G.windowed) {
+        SDL_DisplayMode dm;
+        if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h == SCREEN_H && dm.w >= 480 && dm.w <= 1024 && !hdmi_active())
+            lcd_w = dm.w;
+    }
     /* widescreen TV: a wider layout, same height */
     screen_w = tw && th ? (SCREEN_H * tw / th + 1) & ~1 : LCD_W;
     if (tw) {
