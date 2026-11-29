@@ -290,7 +290,7 @@ static struct {
     int shot_done;
     char shot_req[256];         /* /run/ember-shot asked for a screenshot to this .png */
     char toast[256];
-    Uint32 toast_until;
+    Uint32 toast_until, toast_t0;
     int running;
 } G;
 
@@ -316,6 +316,19 @@ static void toast(const char *msg) {
     snprintf(G.toast, sizeof G.toast, "%s", msg);
     /* longer messages stay up longer */
     G.toast_until = SDL_GetTicks() + 2000 + 35 * (Uint32)strlen(msg);
+    G.toast_t0 = SDL_GetTicks();
+}
+
+/* ---------- menu animation: values glide toward their target ----------
+   Frame-rate independent: about 90% of the way in 130 ms. */
+static float glide(float cur, float target, Uint32 *last) {
+    Uint32 now = SDL_GetTicks();
+    float dt = *last ? (now - *last) / 1000.0f : 1.0f;
+    *last = now;
+    if (dt > 0.25f) dt = 0.25f;
+    float k = 1.0f - expf(-dt * 18.0f);
+    float v = cur + (target - cur) * k;
+    return fabsf(target - v) < 0.002f ? target : v;
 }
 
 /* Strip extension and "(USA)" style tags for a friendlier label. */
@@ -1994,6 +2007,8 @@ static void draw_toast(void) {
     if (w > maxw) w = maxw;
     w += 40;
     int h = n * lh + 18, y = SCREEN_H - 34 - h - 14;
+    Uint32 age = SDL_GetTicks() - G.toast_t0;
+    if (age < 180) y += (int)((180 - age) * 24 / 180);    /* slides up as it appears */
     fill_round((SCREEN_W - w) / 2, y, w, h, 12, C_ACCENT2);
     for (int i = 0; i < n; i++) draw_text(G.f_med, lines[i], SCREEN_W / 2, y + 9 + i * lh, C_DARK, 1, maxw);
 }
@@ -2348,13 +2363,19 @@ static void draw_home(void) {
     int n = home_count();
     int tile_w = 260, tile_h = 220, gap = 24;
     int cx = SCREEN_W / 2, cy = 80;
+    /* the row glides to the selected tile; wrapping round the ends snaps */
+    static float pos;
+    static Uint32 last;
+    if (fabsf(pos - G.home_sel) > 1.5f || n <= 1) { pos = (float)G.home_sel; last = 0; }
+    pos = glide(pos, (float)G.home_sel, &last);
     for (int i = 0; i < n; i++) {
-        int off = i - G.home_sel;
-        if (off < -2 || off > 2) continue;
-        int x = cx - tile_w / 2 + off * (tile_w + gap);
-        int sel = off == 0;
-        int y = cy + (sel ? 0 : 16);
-        int h = tile_h - (sel ? 0 : 32);
+        float off = i - pos;
+        if (off < -2.6f || off > 2.6f) continue;
+        int x = cx - tile_w / 2 + (int)lroundf(off * (tile_w + gap));
+        int sel = i == G.home_sel;
+        float e = 1.0f - fminf(fabsf(off), 1.0f);       /* 1 at the centre */
+        int y = cy + (int)lroundf(16 * (1 - e));
+        int h = tile_h - (int)lroundf(32 * (1 - e));
         fill_round(x, y, tile_w, h, 22, sel ? C_ACCENT : C_PANEL);
         const char *title;
         char sub[64];
@@ -2404,12 +2425,19 @@ static void draw_list(const char *title, int count, int sel, int *top,
     if (sel >= *top + rows) *top = sel - rows + 1;
     if (*top < 0) *top = 0;
     char buf[300];
+    /* the highlight glides to the selected row (a different list, or a jump of
+       a page, snaps) */
+    static struct { const void *key; int count; float y; Uint32 last; } hl;
+    float ty = (float)(y0 + (sel - *top) * row_h);
+    if (hl.key != (const void *)label_at || hl.count != count || fabsf(hl.y - ty) > row_h * 3) { hl.y = ty; hl.last = 0; }
+    hl.key = (const void *)label_at; hl.count = count;
+    hl.y = glide(hl.y, ty, &hl.last);
+    if (count > 0) fill_round(12, (int)lroundf(hl.y), list_w - 24, row_h - 4, 10, C_ACCENT);
     for (int r = 0; r < rows && *top + r < count; r++) {
         int i = *top + r;
         int y = y0 + r * row_h;
         const char *lab = label_at(i, buf, sizeof buf);
         int tx = 28;
-        if (i == sel) fill_round(12, y, list_w - 24, row_h - 4, 10, C_ACCENT);
         if (lab[0] == '\x01') {            /* favourite: star picture */
             lab++;
             int custom = 0;
@@ -7035,6 +7063,24 @@ static void render(void) {
     }
     if (G.screen == SCR_POWER) draw_power();
     if (G.screen == SCR_GMENU) draw_gmenu();
+    /* a quick fade when the screen changes (not for menus drawn over it) */
+    {
+        static enum Screen last = SCR_HOME;
+        static Uint32 t0;
+        enum Screen cur = G.screen;
+        if (cur != last) {
+            int overlay = cur == SCR_GMENU || cur == SCR_POWER || last == SCR_GMENU || last == SCR_POWER ||
+                          cur == SCR_KEYBOARD || last == SCR_KEYBOARD || last == SCR_INTRO || last == SCR_SAVER;
+            if (!overlay) t0 = SDL_GetTicks();
+            last = cur;
+        }
+        Uint32 age = SDL_GetTicks() - t0;
+        if (t0 && age < 150) {
+            SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+            fill(0, 46, SCREEN_W, SCREEN_H - 46, (Col){C_BG.r, C_BG.g, C_BG.b, (Uint8)((150 - age) * 170 / 150)});
+            SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+        }
+    }
     draw_osd();
     draw_chg();
     draw_toast();
