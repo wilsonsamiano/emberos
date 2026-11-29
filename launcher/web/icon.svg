@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1e1b22"/><path d="M32 10c3 9 14 14 14 27a14 14 0 0 1-28 0c0-6 3-10 6-13 0 5 2 8 5 9-2-8 1-16 3-23z" fill="#ff7a30"/><path d="M32 30c2 5 7 7 7 13a7 7 0 0 1-14 0c0-3 2-5 3-6 0 2 1 4 3 4-1-4 0-8 1-11z" fill="#ffba49"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<rect width="512" height="512" rx="112" fill="#1e1b22"/>
+<defs>
+  <linearGradient id="ico" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="ici" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M256.00 70.00 C283.00 139.00 364.00 184.00 364.00 286.00 C364.00 358.00 316.00 406.00 256.00 406.00 C196.00 406.00 148.00 358.00 148.00 289.00 C148.00 241.00 172.00 208.00 199.00 181.00 C199.00 220.00 214.00 244.00 238.00 253.00 C223.00 193.00 235.00 127.00 256.00 70.00 Z" fill="url(#ico)"/>
+<path d="M265.00 208.00 C277.00 247.00 316.00 268.00 316.00 325.00 C316.00 361.00 289.00 385.00 256.00 385.00 C223.00 385.00 196.00 361.00 196.00 331.00 C196.00 310.00 208.00 295.00 220.00 286.00 C220.00 307.00 229.00 319.00 244.00 322.00 C238.00 286.00 247.00 244.00 265.00 208.00 Z" fill="url(#ici)"/>
+<ellipse cx="256.00" cy="349.00" rx="21.00" ry="25.50" fill="#fff4dc"/>
+</svg>

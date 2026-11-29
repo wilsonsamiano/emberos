@@ -1,9 +1,9 @@
-# EmberOS
+# Ember OS
 
 A small, fast retro-gaming OS for the **Anbernic RG34XX** (Allwinner H700),
 built with Buildroot from open-source parts, with its own launcher.
 
-> **Alpha.** EmberOS works day to day on the developer's own RG34XX, but expect
+> **Alpha.** Ember OS works day to day on the developer's own RG34XX, but expect
 > rough edges. Keep a copy of your saves. The RG34XX-SP and other H700 devices
 > are not supported yet.
 
@@ -23,7 +23,7 @@ built with Buildroot from open-source parts, with its own launcher.
   rating, player counts and play time. That comes from `gamelist.xml`, ES-DE's
   `downloaded_media` and muOS's catalogue, wherever it is on either card. Nothing is
   moved, so the card keeps working in the other OS. Pictures get small fast copies, and
-  EmberOS's own downloaded art can be written back in the same shared format.
+  Ember OS's own downloaded art can be written back in the same shared format.
 - **Search**: the Search tile (or R2 on the home screen) looks through every console;
   R2 in a console's list searches just that console.
 - **Discovery**: a Discover list picks well-rated games you haven't played, leaning toward
@@ -86,7 +86,7 @@ psx psp dreamcast fbneo mame neogeo pcengine megadrive ...`, see
 (PlayStation needs e.g. `scph5501.bin`, Neo Geo `neogeo.zip`, PC Engine CD `syscard3.pce`). A game can also sit in a
 folder of its own. Your second SD card is read too.
 
-Later updates: **Settings › Update EmberOS** on the device. Your games, saves and settings
+Later updates: **Settings › Update Ember OS** on the device. Your games, saves and settings
 are kept.
 
 ## Controls
@@ -155,12 +155,12 @@ Logs on the device are in `/tmp/ember.log`, `ROMS/.ember/logs/retroarch.log` (th
 
 ## Support
 
-EmberOS is free. If you enjoy it, you can
+Ember OS is free. If you enjoy it, you can
 [buy me a coffee](https://buymeacoffee.com/wilsonsamiano). Thank you!
 
 ## License and credits
 
-EmberOS's own code (launcher, scripts, build setup) is licensed under
+Ember OS's own code (launcher, scripts, build setup) is licensed under
 [GPL-3.0](LICENSE). It builds on:
 
 - [ROCKNIX](https://github.com/ROCKNIX/distribution) (GPL-2.0): kernel patches, device
@@ -175,8 +175,8 @@ EmberOS's own code (launcher, scripts, build setup) is licensed under
   (GPL-3.0), [FFmpeg](https://ffmpeg.org), libretro's [GLSL shaders](https://github.com/libretro/glsl-shaders)
   and cheat database.
 - [PortMaster](https://portmaster.games) is downloaded on the device on request and is not
-  part of EmberOS. Box art comes from
+  part of Ember OS. Box art comes from
   [libretro-thumbnails](https://github.com/libretro-thumbnails); player counts come from
   [libretro-database](https://github.com/libretro/libretro-database).
 
-EmberOS ships no games or BIOS files. Use your own legally made copies.
+Ember OS ships no games or BIOS files. Use your own legally made copies.

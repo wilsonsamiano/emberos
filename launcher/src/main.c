@@ -38,7 +38,7 @@
 #include <linux/input.h>
 #endif
 
-#define OS_NAME "EmberOS"
+#define OS_NAME "Ember OS"
 /* the built-in screen is 720x480; on a widescreen TV the launcher is laid out
    wider (854x480, 16:9) */
 #define LCD_W 720
@@ -278,6 +278,7 @@ static struct {
 
     const char *shot;           /* dev aid: EMBER_SHOT */
     int shot_done;
+    char shot_req[256];         /* /run/ember-shot asked for a screenshot to this .png */
     char toast[256];
     Uint32 toast_until;
     int running;
@@ -1428,7 +1429,20 @@ static enum Action poll_pads(void) {
 #ifdef __linux__
     struct input_event ev;
     for (int i = 0; i < G.npads; i++) {
-        while (read(G.pads[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
+        ssize_t n;
+        if ((n = read(G.pads[i], &ev, 0)) < 0 && errno == ENODEV) {
+            /* unplugged: drop it now, so a pad that reconnects under the same
+               /dev/input/event number is opened afresh */
+            close(G.pads[i]);
+            int last = --G.npads;
+            G.pads[i] = G.pads[last]; G.pad_dev[i] = G.pad_dev[last];
+            G.absx[i] = G.absx[last]; G.absy[i] = G.absy[last];
+            G.stick_x[i] = G.stick_x[last]; G.stick_y[i] = G.stick_y[last];
+            G.held = A_NONE;
+            i--;
+            continue;
+        }
+        while ((n = read(G.pads[i], &ev, sizeof ev)) == (ssize_t)sizeof ev) {
             if (ev.type == EV_ABS && (ev.code == ABS_HAT0X || ev.code == ABS_HAT0Y)) {
                 enum Action a = A_NONE;
                 if (ev.code == ABS_HAT0Y) a = ev.value < 0 ? A_UP : ev.value > 0 ? A_DOWN : A_NONE;
@@ -2534,7 +2548,7 @@ static void update_notice(void) {
     if (!strcmp(line, last)) return;
     snprintf(last, sizeof last, "%s", line);
     if (!strncmp(line, "ready", 5) && G.screen != SCR_UPDATE) {
-        toast("Update ready: Settings > Update EmberOS");
+        toast("Update ready: Settings > Update Ember OS");
         G.toast_until = SDL_GetTicks() + 6000;
     }
 }
@@ -2989,11 +3003,11 @@ static void update_close(void) {
 }
 
 static void draw_update(void) {
-    draw_header("Update EmberOS");
+    draw_header("Update Ember OS");
     char ver[64];
     os_version(ver, sizeof ver);
     char line[160];
-    snprintf(line, sizeof line, "Installed: EmberOS %s", ver);
+    snprintf(line, sizeof line, "Installed: Ember OS %s", ver);
     draw_text(G.f_med, line, 30, 66, C_TEXT, 0, SCREEN_W - 60);
     fill_round(12, 108, SCREEN_W - 24, 260, 14, C_PANEL);
     const char *st = G.upd_state;
@@ -3022,7 +3036,7 @@ static void draw_update(void) {
         if (bx + bw > 42 + w) bw = 42 + w - bx;
         if (bw > 0) fill_round(bx, y + 80, bw, 10, 5, C_ACCENT);
     } else if (!strncmp(st, "ready", 5)) {
-        snprintf(line, sizeof line, "EmberOS %s is ready to install", st + 6);
+        snprintf(line, sizeof line, "Ember OS %s is ready to install", st + 6);
         draw_text(G.f_med, line, 30, y, C_ACCENT2, 0, SCREEN_W - 60);
         draw_text(G.f_small, "Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.", 30, y + 40, C_DIM, 0, SCREEN_W - 60);
         draw_text(G.f_small, "Takes about a minute and restarts. Don't turn the device off.", 30, y + 66, C_DIM, 0, SCREEN_W - 60);
@@ -3073,7 +3087,7 @@ static void draw_about(void) {
 #define ROW(key, ...) do { snprintf(k[n], sizeof k[n], "%s", key); snprintf(v[n], sizeof v[n], __VA_ARGS__); n++; } while (0)
     char ver[64], buf[128], buf2[128];
     os_version(ver, sizeof ver);
-    ROW("System", "EmberOS %s", ver);
+    ROW("System", "Ember OS %s", ver);
 
     const char *bat = "/sys/class/power_supply/battery";
     char p[256];
@@ -3101,7 +3115,7 @@ static void draw_about(void) {
     } else ROW("Battery", "not found");
     ROW("Charge limit", "%s", pref_int("charge_limit", 100) < 100 ? "On" : "Off");
     ROW("When plugged in", "%s", PLUGGED_NAMES[pref_int("charge_bypass", 0) % 3]);
-    ROW("Support EmberOS", "%s", SUPPORT_URL);
+    ROW("Support Ember OS", "%s", SUPPORT_URL);
     if (pref_int("save_sync", 0)) {
         char st[160] = "";
         FILE *pp = popen("ember-sync status 2>/dev/null", "r");
@@ -3189,7 +3203,7 @@ static void pref_set_str(const char *name, const char *v) {
 
 static void netplay_name(char *out, size_t n) {
     pref_str("ember/netplay_name", out, n);
-    if (!out[0]) snprintf(out, n, "%s", G.ra_user[0] ? G.ra_user : "EmberOS player");
+    if (!out[0]) snprintf(out, n, "%s", G.ra_user[0] ? G.ra_user : "Ember OS player");
 }
 
 enum { KB_LAYER, KB_SPACE, KB_DEL, KB_SHOW, KB_DONE, KB_NSPECIAL };
@@ -3811,7 +3825,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update EmberOS", "Support EmberOS", "About"};
+                                    "Update Ember OS", "Support Ember OS", "About"};
     int rows = 7, row_h = 54, y0 = 58;
     if (G.set_sel < G.set_top) G.set_top = G.set_sel;
     if (G.set_sel >= G.set_top + rows) G.set_top = G.set_sel - rows + 1;
@@ -5400,8 +5414,8 @@ static void draw_support(void) {
             SDL_FreeSurface(sf);
         }
     }
-    draw_header("Support EmberOS");
-    draw_text(G.f_med, "EmberOS is free. If you enjoy it, you can buy me a coffee.", SCREEN_W / 2, 64, C_TEXT, 1, SCREEN_W - 40);
+    draw_header("Support Ember OS");
+    draw_text(G.f_med, "Ember OS is free. If you enjoy it, you can buy me a coffee.", SCREEN_W / 2, 64, C_TEXT, 1, SCREEN_W - 40);
     int sz = 240, x = (SCREEN_W - sz) / 2, y = 108;
     fill_round(x - 12, y - 12, sz + 24, sz + 24, 14, (Col){255, 255, 255, 255});
     if (qr) { SDL_Rect r = {x, y, sz, sz}; SDL_RenderCopy(G.ren, qr, NULL, &r); }
@@ -6229,7 +6243,32 @@ shot:
         SDL_FreeSurface(ss);
         G.shot_done = 1;
     }
+    if (G.shot_req[0]) {
+        /* screenshot on request (website, media kit): the frame as shown, as PNG */
+        int ow = SCREEN_W, oh = SCREEN_H;
+        SDL_GetRendererOutputSize(G.ren, &ow, &oh);
+        SDL_Surface *ss = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (ss) {
+            SDL_RenderReadPixels(G.ren, NULL, SDL_PIXELFORMAT_ARGB8888, ss->pixels, ss->pitch);
+            IMG_SavePNG(ss, G.shot_req);
+            SDL_FreeSurface(ss);
+        }
+        G.shot_req[0] = 0;
+    }
     SDL_RenderPresent(G.ren);
+}
+
+/* /run/ember-shot holds a file name: the next frame is saved there (then the
+   request file is removed). For screenshots of the launcher itself. */
+static void shot_check(void) {
+    FILE *f = fopen("/run/ember-shot", "r");
+    if (!f) return;
+    char p[256] = "";
+    if (!fgets(p, sizeof p, f)) p[0] = 0;
+    fclose(f);
+    unlink("/run/ember-shot");
+    p[strcspn(p, "\r\n")] = 0;
+    if (p[0]) snprintf(G.shot_req, sizeof G.shot_req, "%s", p);
 }
 
 /* ---------- main ---------- */
@@ -6356,7 +6395,7 @@ int main(int argc, char **argv) {
         osd_poll();
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); saver_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); saver_check(); shot_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

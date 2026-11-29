@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500">
+<rect width="1500" height="500" fill="#121014"/>
+<radialGradient id="glow" cx="0.264" cy=".55" r=".45"><stop offset="0" stop-color="#ff7a30" stop-opacity=".22"/><stop offset="1" stop-color="#ff7a30" stop-opacity="0"/></radialGradient><rect width="1500" height="500" fill="url(#glow)"/>
+<defs>
+  <linearGradient id="bxo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="bxi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M396.40 160.40 C410.80 197.20 454.00 221.20 454.00 275.60 C454.00 314.00 428.40 339.60 396.40 339.60 C364.40 339.60 338.80 314.00 338.80 277.20 C338.80 251.60 351.60 234.00 366.00 219.60 C366.00 240.40 374.00 253.20 386.80 258.00 C378.80 226.00 385.20 190.80 396.40 160.40 Z" fill="url(#bxo)"/>
+<path d="M401.20 234.00 C407.60 254.80 428.40 266.00 428.40 296.40 C428.40 315.60 414.00 328.40 396.40 328.40 C378.80 328.40 364.40 315.60 364.40 299.60 C364.40 288.40 370.80 280.40 377.20 275.60 C377.20 286.80 382.00 293.20 390.00 294.80 C386.80 275.60 391.60 253.20 401.20 234.00 Z" fill="url(#bxi)"/>
+<ellipse cx="396.40" cy="309.20" rx="11.20" ry="13.60" fill="#fff4dc"/>
+<path d="M30 45 H5 V95 H30 M5 70 H26" transform="translate(505.20 154.00) scale(1.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95" transform="translate(582.00 154.00) scale(1.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 38 V95 M5 74 A21 21 0 1 1 47 74 A21 21 0 1 1 5 74" transform="translate(689.20 154.00) scale(1.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 74 H47 A21 21 0 1 0 41.5 89" transform="translate(793.20 154.00) scale(1.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V67 A14 14 0 0 1 19 53 H27" transform="translate(897.20 154.00) scale(1.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 70 A25 25 0 1 1 55 70 A25 25 0 1 1 5 70" transform="translate(1002.80 154.00) scale(1.6)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 51.25 A15 12.5 0 1 0 20 70 A15 12.5 0 1 1 7 88.75" transform="translate(1119.60 154.00) scale(1.6)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

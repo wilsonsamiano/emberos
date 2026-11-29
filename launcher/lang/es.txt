@@ -108,7 +108,7 @@ Don't turn the device off. It restarts by itself.	No apagues el dispositivo. Se 
 Download	Descargar
 Downloading PortMaster	Descargando PortMaster
 Downloading box art	Descargando carátulas
-EmberOS is free. If you enjoy it, you can buy me a coffee.	EmberOS es gratis. Si te gusta, puedes invitarme a un café.
+Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS es gratis. Si te gusta, puedes invitarme a un café.
 Emulator exited with an error	El emulador se cerró con un error
 Enter an address...	Introducir una dirección...
 Enter password	Introduce la contraseña
@@ -275,7 +275,7 @@ Stream the desktop	Transmitir el escritorio
 Streaming	Transmitiendo
 Strong	Fuerte
 Strong: diagonals must be held a moment	Fuerte: las diagonales deben mantenerse un momento
-Support EmberOS	Apoyar EmberOS
+Support Ember OS	Apoyar Ember OS
 System	Sistema
 System partition	Partición del sistema
 Takes about a minute and restarts. Don't turn the device off.	Tarda un minuto y se reinicia. No apagues el dispositivo.
@@ -299,8 +299,8 @@ Type an address like 192.168.1.20	Escribe una dirección como 192.168.1.20
 Type something first	Escribe algo primero
 UP/DOWN  scroll     A  play     B  back	ARRIBA/ABAJO  desplazar     A  jugar     B  volver
 UP/DOWN  scroll     B  back	ARRIBA/ABAJO  desplazar     B  volver
-Update EmberOS	Actualizar EmberOS
-Update ready: Settings > Update EmberOS	Actualización lista: Ajustes > Actualizar EmberOS
+Update Ember OS	Actualizar Ember OS
+Update ready: Settings > Update Ember OS	Actualización lista: Ajustes > Actualizar Ember OS
 Update received - checking it...	Actualización recibida, comprobando...
 Username	Usuario
 Using the default name	Usando el nombre predeterminado

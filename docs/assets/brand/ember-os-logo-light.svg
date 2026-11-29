@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 120" width="550" height="120">
+<defs>
+  <linearGradient id="lighto" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="lighti" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M50.00 4.00 C59.00 27.00 86.00 42.00 86.00 76.00 C86.00 100.00 70.00 116.00 50.00 116.00 C30.00 116.00 14.00 100.00 14.00 77.00 C14.00 61.00 22.00 50.00 31.00 41.00 C31.00 54.00 36.00 62.00 44.00 65.00 C39.00 45.00 43.00 23.00 50.00 4.00 Z" fill="url(#lighto)"/>
+<path d="M53.00 50.00 C57.00 63.00 70.00 70.00 70.00 89.00 C70.00 101.00 61.00 109.00 50.00 109.00 C39.00 109.00 30.00 101.00 30.00 91.00 C30.00 84.00 34.00 79.00 38.00 76.00 C38.00 83.00 41.00 87.00 46.00 88.00 C44.00 76.00 47.00 62.00 53.00 50.00 Z" fill="url(#lighti)"/>
+<ellipse cx="50.00" cy="97.00" rx="7.00" ry="8.50" fill="#fff4dc"/>
+<path d="M30 45 H5 V95 H30 M5 70 H26" transform="translate(118.00 0.00) scale(1)" fill="none" stroke="#1e1b22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95" transform="translate(166.00 0.00) scale(1)" fill="none" stroke="#1e1b22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 38 V95 M5 74 A21 21 0 1 1 47 74 A21 21 0 1 1 5 74" transform="translate(233.00 0.00) scale(1)" fill="none" stroke="#1e1b22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 74 H47 A21 21 0 1 0 41.5 89" transform="translate(298.00 0.00) scale(1)" fill="none" stroke="#1e1b22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V67 A14 14 0 0 1 19 53 H27" transform="translate(363.00 0.00) scale(1)" fill="none" stroke="#1e1b22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 70 A25 25 0 1 1 55 70 A25 25 0 1 1 5 70" transform="translate(429.00 0.00) scale(1)" fill="none" stroke="#e0611c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 51.25 A15 12.5 0 1 0 20 70 A15 12.5 0 1 1 7 88.75" transform="translate(502.00 0.00) scale(1)" fill="none" stroke="#e0611c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

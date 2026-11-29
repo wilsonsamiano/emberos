@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440" width="2560" height="1440">
+<rect width="2560" height="1440" fill="#121014"/>
+<radialGradient id="glow" cx="0.293" cy=".55" r=".45"><stop offset="0" stop-color="#ff7a30" stop-opacity=".22"/><stop offset="1" stop-color="#ff7a30" stop-opacity="0"/></radialGradient><rect width="2560" height="1440" fill="url(#glow)"/>
+<defs>
+  <linearGradient id="byo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="byi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M749.60 585.60 C771.20 640.80 836.00 676.80 836.00 758.40 C836.00 816.00 797.60 854.40 749.60 854.40 C701.60 854.40 663.20 816.00 663.20 760.80 C663.20 722.40 682.40 696.00 704.00 674.40 C704.00 705.60 716.00 724.80 735.20 732.00 C723.20 684.00 732.80 631.20 749.60 585.60 Z" fill="url(#byo)"/>
+<path d="M756.80 696.00 C766.40 727.20 797.60 744.00 797.60 789.60 C797.60 818.40 776.00 837.60 749.60 837.60 C723.20 837.60 701.60 818.40 701.60 794.40 C701.60 777.60 711.20 765.60 720.80 758.40 C720.80 775.20 728.00 784.80 740.00 787.20 C735.20 758.40 742.40 724.80 756.80 696.00 Z" fill="url(#byi)"/>
+<ellipse cx="749.60" cy="808.80" rx="16.80" ry="20.40" fill="#fff4dc"/>
+<path d="M30 45 H5 V95 H30 M5 70 H26" transform="translate(912.80 576.00) scale(2.4)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95" transform="translate(1028.00 576.00) scale(2.4)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 38 V95 M5 74 A21 21 0 1 1 47 74 A21 21 0 1 1 5 74" transform="translate(1188.80 576.00) scale(2.4)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 74 H47 A21 21 0 1 0 41.5 89" transform="translate(1344.80 576.00) scale(2.4)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V67 A14 14 0 0 1 19 53 H27" transform="translate(1500.80 576.00) scale(2.4)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 70 A25 25 0 1 1 55 70 A25 25 0 1 1 5 70" transform="translate(1659.20 576.00) scale(2.4)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 51.25 A15 12.5 0 1 0 20 70 A15 12.5 0 1 1 7 88.75" transform="translate(1834.40 576.00) scale(2.4)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

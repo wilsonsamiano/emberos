@@ -7,11 +7,11 @@ mkdir -p "$TARGET_DIR/roms" "$TARGET_DIR/sd2"
 VER="$(date +%Y.%m.%d-%H%M)"
 REV="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || true)"
 echo "$VER${REV:+ ($REV)}" > "$TARGET_DIR/etc/emberos-version"
-echo "EmberOS $VER for Anbernic RG34XX" > "$TARGET_DIR/etc/emberos-release"
+echo "Ember OS $VER for Anbernic RG34XX" > "$TARGET_DIR/etc/emberos-release"
 
 # who we are, for programs that ask (PortMaster's ports read NAME)
 rm -f "$TARGET_DIR/etc/os-release"
-printf 'NAME=EmberOS\nID=emberos\nVERSION="%s"\nVERSION_ID=%s\nPRETTY_NAME="EmberOS %s"\n' \
+printf 'NAME=EmberOS\nID=emberos\nVERSION="%s"\nVERSION_ID=%s\nPRETTY_NAME="Ember OS %s"\n' \
 	"$VER" "$VER" "$VER" > "$TARGET_DIR/usr/lib/os-release"
 ln -sf ../usr/lib/os-release "$TARGET_DIR/etc/os-release"
 

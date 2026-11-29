@@ -91,7 +91,7 @@ function renderNav() {
     : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
     : dir === 'music' ? 'MP3, OGG or FLAC files for Settings › Music on the device.'
-    : dir === 'themes' ? 'Theme files: an EmberOS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';
+    : dir === 'themes' ? 'Theme files: an Ember OS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';
 }
 ['nav-sys', 'nav-other'].forEach(id => $(id).addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -212,7 +212,7 @@ async function loadUpdate() {
   el.className = 'state';
   if (s.startsWith('ready')) {
     el.classList.add('ready');
-    el.innerHTML = `<b>EmberOS ${esc(s.slice(6))} is ready to install.</b><br>On the device: <b>Settings › Update EmberOS</b>, then press <b>A</b>. It restarts by itself in about a minute; your games and saves are kept.`;
+    el.innerHTML = `<b>Ember OS ${esc(s.slice(6))} is ready to install.</b><br>On the device: <b>Settings › Update EmberOS</b>, then press <b>A</b>. It restarts by itself in about a minute; your games and saves are kept.`;
   } else if (s.startsWith('error')) {
     el.classList.add('error');
     el.textContent = 'The update could not be used: ' + s.slice(6);
@@ -232,7 +232,7 @@ async function loadUpdate() {
 }
 function showOnline(o) {
   if (o.error) { $('u-online-text').textContent = o.error; $('u-fetch').hidden = true; return; }
-  $('u-online-text').textContent = o.newer ? `EmberOS ${o.version} is available (${o.name || o.tag}).` : `You're up to date (latest: ${o.version}).`;
+  $('u-online-text').textContent = o.newer ? `Ember OS ${o.version} is available (${o.name || o.tag}).` : `You're up to date (latest: ${o.version}).`;
   $('u-fetch').hidden = !o.newer;
 }
 $('u-check').addEventListener('click', async () => {

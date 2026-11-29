@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<rect width="600" height="600" fill="#121014"/>
+<defs>
+  <linearGradient id="sto" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="sti" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M300.00 68.40 C318.90 116.70 375.60 148.20 375.60 219.60 C375.60 270.00 342.00 303.60 300.00 303.60 C258.00 303.60 224.40 270.00 224.40 221.70 C224.40 188.10 241.20 165.00 260.10 146.10 C260.10 173.40 270.60 190.20 287.40 196.50 C276.90 154.50 285.30 108.30 300.00 68.40 Z" fill="url(#sto)"/>
+<path d="M306.30 165.00 C314.70 192.30 342.00 207.00 342.00 246.90 C342.00 272.10 323.10 288.90 300.00 288.90 C276.90 288.90 258.00 272.10 258.00 251.10 C258.00 236.40 266.40 225.90 274.80 219.60 C274.80 234.30 281.10 242.70 291.60 244.80 C287.40 219.60 293.70 190.20 306.30 165.00 Z" fill="url(#sti)"/>
+<ellipse cx="300.00" cy="263.70" rx="14.70" ry="17.85" fill="#fff4dc"/>
+<path d="M30 45 H5 V95 H30 M5 70 H26" transform="translate(109.20 330.00) scale(0.9)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95" transform="translate(152.40 330.00) scale(0.9)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 38 V95 M5 74 A21 21 0 1 1 47 74 A21 21 0 1 1 5 74" transform="translate(212.70 330.00) scale(0.9)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 74 H47 A21 21 0 1 0 41.5 89" transform="translate(271.20 330.00) scale(0.9)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V67 A14 14 0 0 1 19 53 H27" transform="translate(329.70 330.00) scale(0.9)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 70 A25 25 0 1 1 55 70 A25 25 0 1 1 5 70" transform="translate(389.10 330.00) scale(0.9)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 51.25 A15 12.5 0 1 0 20 70 A15 12.5 0 1 1 7 88.75" transform="translate(454.80 330.00) scale(0.9)" fill="none" stroke="#ff7a30" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
