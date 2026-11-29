@@ -93,6 +93,10 @@ def main():
     banner("ember-os-banner-x.svg", 1500, 500, 1.6, "bx")
     banner("ember-os-banner-youtube.svg", 2560, 1440, 2.4, "by")
 
+    # lettering alone (the launcher's start-up animation draws the mark itself)
+    lw, _ = wordmark(0, 0, 1, CREAM, ORANGE)
+    write("ember-os-wordmark-dark.svg", svg(int(ww + 2), 120, lw))
+
     png = os.path.join(HERE, "png")
     os.makedirs(png, exist_ok=True)
     jobs = [("ember-os-mark.svg", 512, "ember-os-mark-512.png"), ("ember-os-icon.svg", 512, "ember-os-icon-512.png"),
@@ -101,6 +105,10 @@ def main():
             ("ember-os-banner-x.svg", 1500, "ember-os-banner-x.png"), ("ember-os-banner-youtube.svg", 2560, "ember-os-banner-youtube.png")]
     for src, w, dst in jobs:
         subprocess.run(["rsvg-convert", "-w", str(w), os.path.join(HERE, src), "-o", os.path.join(png, dst)], check=True)
+    # for the launcher (boot logo and start-up animation)
+    icons = os.path.join(HERE, "..", "launcher", "icons", "png")
+    subprocess.run(["rsvg-convert", "-h", "240", os.path.join(HERE, "ember-os-mark.svg"), "-o", os.path.join(icons, "brand-mark.png")], check=True)
+    subprocess.run(["rsvg-convert", "-w", "640", os.path.join(HERE, "ember-os-wordmark-dark.svg"), "-o", os.path.join(icons, "brand-wordmark.png")], check=True)
     print("logo files written")
 
 if __name__ == "__main__":

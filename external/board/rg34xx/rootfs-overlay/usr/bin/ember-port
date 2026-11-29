@@ -23,6 +23,14 @@ done
 export HOME=${HOME:-/roms/.ember}
 export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
 export SDL_VIDEODRIVER=kmsdrm TERM=linux
+# PortMaster shows a splash with one program and then starts the next at
+# once; SDL's check that it can take the screen ("DRM master") could run while
+# the splash still had it, and PortMaster then failed with "kmsdrm not
+# available". The screen is free a moment later, when the window opens.
+export SDL_KMSDRM_REQUIRE_DRM_MASTER=0
+# Some ports bring their own, older libdrm for other systems (Music Player
+# Daemon from a Knulli card does); this system's graphics driver needs ours.
+[ -f /usr/lib/libdrm.so.2 ] && export LD_PRELOAD="/usr/lib/libdrm.so.2${LD_PRELOAD:+:$LD_PRELOAD}"
 mkdir -p "$XDG_DATA_HOME" /roms/ports 2>/dev/null
 
 # the built-in controls, for SDL games and PortMaster's key mapper (gptokeyb);

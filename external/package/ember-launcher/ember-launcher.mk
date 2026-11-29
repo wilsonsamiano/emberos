@@ -25,6 +25,9 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/themes
 	mkdir -p $(TARGET_DIR)/usr/share/ember/themes
 	cp -r $(@D)/themes/. $(TARGET_DIR)/usr/share/ember/themes/
+	rm -rf $(TARGET_DIR)/usr/share/ember/sounds
+	mkdir -p $(TARGET_DIR)/usr/share/ember/sounds
+	$(INSTALL) -m 0644 $(@D)/sounds/*.wav $(TARGET_DIR)/usr/share/ember/sounds/
 	mkdir -p $(TARGET_DIR)/usr/share/ember/lang
 	$(INSTALL) -m 0644 $(@D)/lang/*.txt $(TARGET_DIR)/usr/share/ember/lang/
 endef

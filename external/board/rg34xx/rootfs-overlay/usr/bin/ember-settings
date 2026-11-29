@@ -55,6 +55,8 @@ get)
 	for h in fav recent multi party; do
 		printf '"home_%s":%s,' $h "$([ "$(rd $DATA/ember/home_$h)" = 0 ] && echo false || echo true)"
 	done
+	# Genres is hidden unless switched on
+	printf '"home_genres":%s,' "$([ "$(rd $DATA/ember/home_genres)" = 1 ] && echo true || echo false)"
 	printf '"ra_enabled":%s,"ra_hardcore":%s,"ra_user":%s,"ra_signed_in":%s,"webshare":%s}\n' \
 		"$([ "$(ra_get cheevos_enable)" = true ] && echo true || echo false)" \
 		"$([ "$(ra_get cheevos_hardcore_mode_enable)" = true ] && echo true || echo false)" \
@@ -93,7 +95,7 @@ set)
 			echo $raw > $b/brightness; echo $raw > $DATA/brightness; break
 		done ;;
 	dpad_filter) case "$v" in [0-3]) echo "$v" > $DATA/dpad_filter ;; *) exit 2 ;; esac ;;
-	home_fav|home_recent|home_multi|home_party)
+	home_fav|home_recent|home_multi|home_party|home_genres)
 		case "$v" in true|1) v=1 ;; false|0) v=0 ;; *) exit 2 ;; esac
 		mkdir -p $DATA/ember; echo "$v" > "$DATA/ember/$k" ;;
 	netplay_name)

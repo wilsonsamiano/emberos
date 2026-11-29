@@ -144,6 +144,10 @@ I["discover"] = icon(circ(50, 50, 46), circ(50, 50, 38) + '</g><g fill="#fff">'
 # Search: magnifying glass
 I["search"] = icon(circ(42, 42, 32) + rect(58, 66, 34, 14, 7, 'transform="rotate(45 62 70)"'), circ(42, 42, 22))
 
+# Genres: four different shapes in a grid (kinds of games)
+I["genres"] = icon(rect(6, 6, 40, 40, 9) + circ(74, 26, 21) + '<path d="M26,54l22,40h-44z"/>'
+    + '<path d="M74,52l22,22l-22,22l-22-22z"/>', "")
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 for k, v in I.items():
