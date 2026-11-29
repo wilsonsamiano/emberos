@@ -1691,6 +1691,14 @@ static int draw_text(TTF_Font *font, const char *s, int x, int y, Col c, int ali
     return w;
 }
 
+/* medium text, or small when it would not fit in maxw (long values on the right) */
+static int draw_text_fit(const char *s, int x, int y, Col c, int align, int maxw) {
+    int w = 0;
+    TTF_SizeUTF8(G.f_med, tr(s), &w, NULL);
+    if (w <= maxw) return draw_text(G.f_med, s, x, y, c, align, maxw);
+    return draw_text(G.f_small, s, x, y + 4, c, align, maxw);
+}
+
 static void fill(int x, int y, int w, int h, Col c) {
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     SDL_Rect r = {x, y, w, h};
@@ -2949,7 +2957,7 @@ static void draw_cheevos(void) {
         if (i == RA_USER) snprintf(val, sizeof val, "%s", G.ra_user[0] ? G.ra_user : "Not set");
         if (i == RA_PASS) snprintf(val, sizeof val, "%s", G.ra_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : ra_logged_in() ? "Saved login" : "Not set");
         if (i == RA_HARDCORE) snprintf(val, sizeof val, "%s", G.ra_hardcore ? "On (no save states)" : "Off");
-        draw_text(G.f_med, val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 380);
+        draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 380);
     }
     int y = 62 + RA_COUNT * 54 + 10;
     draw_text(G.f_small, "Free account at retroachievements.org. Needs Wi-Fi.", 30, y, C_DIM, 0, SCREEN_W - 60);
@@ -3352,7 +3360,9 @@ static void draw_about(void) {
         int j = G.about_scroll + i, y = y0 + i * rh;
         if (i % 2 == 0) fill_round(12, y, SCREEN_W - 24, rh - 2, 8, C_PANEL);
         draw_text(G.f_small, k[j], 28, y + 10, C_DIM, 0, 230);
-        draw_text(G.f_med, v[j], SCREEN_W - 28, y + 6, C_TEXT, 2, 420);
+        /* a value too long for the space beside its name (the version, the
+           support link) is drawn smaller instead of being cut off */
+        draw_text_fit(v[j], SCREEN_W - 28, y + 6, C_TEXT, 2, SCREEN_W - 28 - 270);
     }
     draw_footer(n > rows ? "UP/DOWN  scroll     B  back" : "B  back");
 }
@@ -4136,7 +4146,7 @@ static void draw_settings(void) {
             break;
         }
         }
-        draw_text(G.f_med, val, SCREEN_W - 34, y + 9, tc, 2, 400);
+        draw_text_fit(val, SCREEN_W - 34, y + 9, tc, 2, 400);
     }
     /* scrollbar, when a section is longer than the screen */
     if (cn > rows) {
