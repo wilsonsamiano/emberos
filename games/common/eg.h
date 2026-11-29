@@ -46,7 +46,7 @@ typedef struct {
     int w, h;
     SDL_Window *win;
     SDL_Renderer *ren;
-    TTF_Font *f_big, *f_med, *f_small, *f_huge;
+    TTF_Font *f_big, *f_med, *f_small, *f_huge, *f_tiny;
     char name[32];
     int running;
     unsigned frame;
@@ -54,7 +54,8 @@ typedef struct {
     /* input */
     int down[EB_N], was[EB_N], rep[EB_N];
     Uint32 rep_at[EB_N];
-    float ax, ay;                   /* left stick, -1..1 */
+    float ax, ay;                   /* left stick (and d-pad), -1..1 */
+    float rx, ry;                   /* right stick, -1..1 (0 on models without one) */
     int confirm_b;                  /* Settings: B (the bottom button) confirms */
     int pad_kind;                   /* 0 built-in/other, 1 Xbox, 2 PlayStation */
     Uint32 quit_hold;
@@ -255,7 +256,7 @@ int eg_init(const char *name, const char *title) {
     if (!eg.ren) return 0;
     SDL_RenderSetLogicalSize(eg.ren, eg.w, eg.h);
     SDL_ShowCursor(SDL_DISABLE);
-    eg.f_huge = eg_font(64); eg.f_big = eg_font(40); eg.f_med = eg_font(24); eg.f_small = eg_font(17);
+    eg.f_huge = eg_font(64); eg.f_big = eg_font(40); eg.f_med = eg_font(24); eg.f_small = eg_font(17); eg.f_tiny = eg_font(12);
     if (!eg.f_med) { fprintf(stderr, "%s: no font\n", name); return 0; }
     /* settings the launcher keeps */
     const char *home = eg_env("HOME", "/roms/.ember");
@@ -356,7 +357,7 @@ int eg_frame(void) {
         SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START};
     /* by label: the built-in pad's mapping (EG_H700_MAP) names its A, B, X, Y
        as printed, and ember-padd hands Bluetooth pads over the same way */
-    float ax = 0, ay = 0;
+    float ax = 0, ay = 0, rx = 0, ry = 0;
     for (int b = 0; b < EB_N; b++) eg.down[b] = kb[b] || tapped[b] || (eg.script_hold >> b & 1);
     for (int p = 0; p < 8; p++) {
         SDL_GameController *c = eg.pads[p];
@@ -368,8 +369,13 @@ int eg_frame(void) {
         float x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f, y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;
         if (fabsf(x) > fabsf(ax)) ax = x;
         if (fabsf(y) > fabsf(ay)) ay = y;
+        float x2 = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f, y2 = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f;
+        if (fabsf(x2) > fabsf(rx)) rx = x2;
+        if (fabsf(y2) > fabsf(ry)) ry = y2;
     }
     /* stick dead zone; it also moves the d-pad */
+    eg.rx = sqrtf(rx * rx + ry * ry) < 0.3f ? 0 : rx;
+    eg.ry = sqrtf(rx * rx + ry * ry) < 0.3f ? 0 : ry;
     eg.ax = fabsf(ax) < 0.2f ? 0 : ax;
     eg.ay = fabsf(ay) < 0.2f ? 0 : ay;
     if (eg.ax < -0.5f) eg.down[EB_LEFT] = 1;
