@@ -8,12 +8,20 @@
 4-way: no diagonals at all	4-Wege: keine Diagonalen
 7 days	7 Tage
 8-63 characters	8-63 Zeichen
+< A confirms, B cancels >	< A bestätigt, B bricht ab >
 < Always player 1 >	< Immer Spieler 1 >
+< Any game >	< Beliebiges Spiel >
 < Auto >	< Automatisch >
+< B confirms, A cancels >	< B bestätigt, A bricht ab >
+< Muted >	< Stumm >
 < Never >	< Nie >
+< New to you >	< Neu für dich >
+< Normal pitch >	< Normale Tonhöhe >
 < Off >	< Aus >
 < Original shape >	< Originalformat >
+< Picked for you >	< Für dich ausgewählt >
 < Player 2 and up >	< Ab Spieler 2 >
+< Sped up >	< Beschleunigt >
 < Stretch to fill >	< Auf Vollbild strecken >
 < Whole pixels >	< Ganze Pixel >
 A  Install now	A  Jetzt installieren
@@ -23,8 +31,12 @@ A  connect     Y  rescan     B  back	A  verbinden     Y  suchen     B  zurück
 A  connect/disconnect     X  forget     Y  search     B  back	A  verbinden/trennen     X  vergessen     Y  suchen     B  zurück
 A  install     B  back	A  installieren     B  zurück
 A  join     Y  refresh     B  back	A  beitreten     Y  aktualisieren     B  zurück
+A  next     B  back	A  weiter     B  zurück
+A  open     B  back	A  öffnen     B  zurück
+A  open     L/R  page     B  back	A  öffnen     L/R  Seite     B  zurück
 A  open     L/R  page     START  menu	A  öffnen     L/R  Seite     START  Menü
 A  pair     Y  search     B  back	A  koppeln     Y  suchen     B  zurück
+A  pair a controller     Y  skip     B  back	A  Controller koppeln     Y  überspringen     B  zurück
 A  play     B  back	A  spielen     B  zurück
 A  play     X  options     Y  favorite     B  back	A  spielen     X  Optionen     Y  Favorit     B  zurück
 A  play     X  options     Y  favorite     B  back     L/R  page	A  spielen     X  Optionen     Y  Favorit     B  zurück     L/R  Seite
@@ -33,7 +45,10 @@ A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playi
 A  resume     LEFT/RIGHT  switch game     B  close	A  fortsetzen     LINKS/RECHTS  Spiel wechseln     B  schließen
 A  select     B  back	A  auswählen     B  zurück
 A  select     B  close	A  auswählen     B  schließen
+A  set up Wi-Fi     Y  skip     B  back	A  WLAN einrichten     Y  überspringen     B  zurück
 A  show/hide     B  back	A  zeigen/verbergen     B  zurück
+A  start     B  skip	A  los geht's     B  überspringen
+A  start playing     B  back	A  spielen     B  zurück
 A  turn on/off     B  back	A  an/aus     B  zurück
 A  turn on/off     Y  rescan     B  back	A  an/aus     Y  suchen     B  zurück
 A  turn on/off     Y  search     B  back	A  an/aus     Y  suchen     B  zurück
@@ -59,6 +74,7 @@ B now confirms and A cancels, in menus and games	B bestätigt jetzt und A bricht
 Balanced	Ausgewogen
 Balanced: full speed when a game needs it	Ausgewogen: volle Leistung, wenn ein Spiel sie braucht
 Battery	Akku
+Battery & power	Akku & Energie
 Battery health	Akkuzustand
 Battery history	Akkuverlauf
 Battery power	Akkuleistung
@@ -76,6 +92,8 @@ Borders	Rahmen
 Box art & players	Cover & Spielerzahl
 Box art updated	Cover aktualisiert
 Brightness	Helligkeit
+Brightness, theme, picture size, filters	Helligkeit, Design, Bildgröße, Filter
+Buttons	Tasten
 Buttons reset for this console	Tasten für diese Konsole zurückgesetzt
 Buttons reset for this game	Tasten für dieses Spiel zurückgesetzt
 C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.	C-Tasten: R2 halten und A, B, X oder Y drücken. Der Steuerstick ist das Steuerkreuz.
@@ -85,14 +103,19 @@ Charge battery	Akku laden
 Charge limit	Ladegrenze
 Charge the battery	Akku laden
 Charger connected	Ladegerät angeschlossen
+Charging	Lädt
 Charging the battery	Akku wird geladen
 Companion app	Begleit-App
 Confirm button	Bestätigungstaste
+Confirm button, controllers, d-pad, rewind	Bestätigungstaste, Controller, Steuerkreuz, Zurückspulen
 Connect	Verbinden
 Connect to Wi-Fi first	Zuerst mit WLAN verbinden
+Connect to Wi-Fi for updates, box art,	Verbinde dich mit dem WLAN für Updates, Cover,
 Connected	Verbunden
 Connecting...	Verbinde...
+Controllers	Controller
 Controls	Steuerung
+Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not start the emulator	Emulator konnte nicht starten
 Couldn't reach the PC (is Sunshine running?)	PC nicht erreichbar (läuft Sunshine?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Online-Lobby nicht erreichbar. WLAN prüfen, dann Y drücken.
@@ -101,9 +124,11 @@ D-pad acts as	Steuerkreuz als
 D-pad filter	Steuerkreuz-Filter
 D-pad filter off	Steuerkreuz-Filter aus
 D-pad only	Nur Steuerkreuz
+Delete game	Spiel löschen
 Device forgotten	Gerät vergessen
 Discover	Entdecken
 Discover suggests well-rated games you haven't played, like the ones you play most.	Entdecken schlägt gut bewertete, noch nicht gespielte Spiele vor, ähnlich deinen Lieblingen.
+Display	Anzeige
 Don't turn the device off. It restarts by itself.	Gerät nicht ausschalten. Es startet von selbst neu.
 Download	Laden
 Downloading PortMaster	PortMaster wird geladen
@@ -114,6 +139,9 @@ Enter an address...	Adresse eingeben...
 Enter password	Passwort eingeben
 Enter username	Benutzernamen eingeben
 Enter your PC's address first	Zuerst die PC-Adresse eingeben
+Every console's games grouped by kind: platform, RPG, racing...	Die Spiele aller Konsolen nach Art: Jump'n'Run, RPG, Rennen...
+Every game three or four people can play together.	Alle Spiele für drei oder vier Personen zusammen.
+Every game two or more people can play together.	Alle Spiele für zwei oder mehr Personen zusammen.
 Failed	Fehlgeschlagen
 Fast-forward is silent	Vorspulen ohne Ton
 Fast-forward keeps the music at its normal pitch (with small skips)	Beim Vorspulen behält die Musik ihre normale Tonhöhe (mit kleinen Sprüngen)
@@ -129,16 +157,21 @@ Games card (ROMS)	Spielekarte (ROMS)
 Games fill the whole screen (slightly stretched)	Spiele füllen den ganzen Bildschirm (leicht gestreckt)
 Games keep their own shape, as large as the screen allows	Spiele behalten ihr Format, so groß wie der Bildschirm erlaubt
 Games rescanned	Spiele neu eingelesen
+Games you marked with Y.	Die Spiele, die du mit Y markiert hast.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Spiele, Spielstände, Einstellungen und Kopplungen bleiben erhalten.
+Genres	Genres
 Get it	Holen
+Got a Bluetooth controller? Xbox, PlayStation	Ein Bluetooth-Controller? Xbox-, PlayStation-
 Handheld games get a border in the theme's colours	Handheld-Spiele bekommen einen Rahmen in den Theme-Farben
 Hardcore mode	Hardcore-Modus
+Have fun!	Viel Spaß!
 Hidden	Versteckt
 Hide	Verbergen
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, F Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	SELECT + L2 im Spiel halten zum Zurückspulen (8/16-Bit)
 Home screen	Startbildschirm
+Home screen, previews, box art, ports, achievements	Startbildschirm, Vorschauen, Cover, Ports, Erfolge
 Host on this Wi-Fi	In diesem WLAN hosten
 Host online game	Online-Spiel hosten
 Host's address, e.g. 192.168.1.20	Adresse des Hosts, z. B. 192.168.1.20
@@ -149,6 +182,7 @@ IP address	IP-Adresse
 In-game menu	Menü im Spiel
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: SELECT + START halten.
 Installing update...	Update wird installiert...
+It takes a minute. You can change all of this later in Settings.	Dauert nur eine Minute. Alles lässt sich später in den Einstellungen ändern.
 Join a game	Spiel beitreten
 Join by address	Per Adresse beitreten
 Joining...	Trete bei...
@@ -159,8 +193,13 @@ LEFT/RIGHT  change     B  back	LINKS/RECHTS  ändern     B  zurück
 LEFT/RIGHT  change     B  close	LINKS/RECHTS  ändern     B  schließen
 LEFT/RIGHT  change     Y  this game/all games     X  reset     B  back	LINKS/RECHTS  ändern     Y  dieses Spiel/alle     X  zurücksetzen     B  zurück
 Language	Sprache
+Language, time zone, updates, about	Sprache, Zeitzone, Updates, Info
+Later: Settings > Network > Bluetooth	Später: Einstellungen > Netzwerk > Bluetooth
+Later: Settings > Network > Wi-Fi	Später: Einstellungen > Netzwerk > WLAN
+Library	Bibliothek
 Light	Leicht
 Light: ignores brief false diagonals	Leicht: ignoriert kurze falsche Diagonalen
+Look through every console by name.	Auf allen Konsolen nach Namen suchen.
 Looking for people hosting this game...	Suche Hosts für dieses Spiel...
 Matches theme	Wie das Theme
 Maximum	Maximal
@@ -170,6 +209,7 @@ Menu	Menü
 Music	Musik
 Muted	Stumm
 Netplay name	Netplay-Name
+Network	Netzwerk
 Network forgotten	Netzwerk vergessen
 No description for this game	Keine Beschreibung für dieses Spiel
 No games found. Press R2 to search again.	Keine Spiele gefunden. R2 drücken, um erneut zu suchen.
@@ -203,6 +243,7 @@ Password	Passwort
 Password must be 8-63 characters	Passwort muss 8-63 Zeichen haben
 Paused:	Pausiert:
 Performance	Leistung
+Performance, charge limit, battery history	Leistung, Ladegrenze, Akkuverlauf
 Picture size	Bildgröße
 Play	Spielen
 Play a game and it shows up here	Spiel etwas, dann erscheint es hier
@@ -215,10 +256,12 @@ PortMaster download failed	PortMaster-Download fehlgeschlagen
 PortMaster is ready under Ports	PortMaster ist unter Ports bereit
 Power off	Ausschalten
 Power off when asleep	Nach Standby ausschalten
+Press A again to delete	Zum Löschen erneut A drücken
 Press Y on any game to add it here	Y bei einem Spiel drücken, um es hier hinzuzufügen
 Press Y to search	Y zum Suchen drücken
 Put MP3, OGG or FLAC files in the music folder on your games card	MP3-, OGG- oder FLAC-Dateien in den Ordner music der Spielekarte legen
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	bootlogo.png oder bootlogo.jpg auf die Spielekarte (ROMS) legen
+Put games in ROMS/<console>/ on the card,	Lege Spiele in ROMS/<Konsole>/ auf der Karte ab,
 Put your controller in pairing mode	Controller in den Kopplungsmodus setzen
 Ready to receive an update	Bereit für ein Update
 Reboot	Neu starten
@@ -249,14 +292,17 @@ Scanlines	Scanlines
 Scanning	Suche
 Screen filter	Bildfilter
 Screensaver	Bildschirmschoner
+Screensaver picks	Bildschirmschoner-Auswahl
 Screensaver sound	Bildschirmschoner-Ton
 Search	Suchen
 Search every console	In allen Konsolen suchen
+Searching for 20 seconds	Suche 20 Sekunden lang
 Searching for networks...	Suche Netzwerke...
 Searching...	Suche...
 Second SD card	Zweite SD-Karte
 Secured	Gesichert
 Settings	Einstellungen
+Settings > Box art & players finds out each game's genre	Einstellungen > Cover & Spieler ermittelt das Genre jedes Spiels
 Settings > Box art & players finds out which games are multiplayer	Einstellungen > Cover & Spielerzahl findet Mehrspieler-Spiele
 Share art with other systems	Cover mit anderen Systemen teilen
 Sharing box art with other systems on this card	Cover werden mit anderen Systemen auf der Karte geteilt
@@ -267,7 +313,9 @@ Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
 Signed in: achievements pop up while you play.	Angemeldet: Erfolge erscheinen beim Spielen.
 Sleep	Standby
+Sound	Ton
 Space	Leertaste
+Start-up sound	Startton
 Starting	Startet
 Starting...	Startet...
 Stream Steam Big Picture	Steam Big Picture streamen
@@ -285,18 +333,26 @@ That game isn't on the card any more	Das Spiel ist nicht mehr auf der Karte
 That game needs a password	Das Spiel braucht ein Passwort
 That host can't be reached from the internet	Dieser Host ist aus dem Internet nicht erreichbar
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
+The games you played last.	Die zuletzt gespielten Spiele.
+The screensaver leans toward the kinds of games you play	Der Bildschirmschoner bevorzugt die Spielarten, die du spielst
+The screensaver shows any game in your library	Der Bildschirmschoner zeigt beliebige Spiele deiner Bibliothek
+The screensaver shows games you haven't played yet	Der Bildschirmschoner zeigt Spiele, die du noch nicht gespielt hast
 The update couldn't be used	Das Update konnte nicht verwendet werden
 Theme	Theme
+This deletes the game, its saves, box art and video from the card. It can't be undone.	Das löscht das Spiel, seine Spielstände, Cover und Video von der Karte. Das lässt sich nicht rückgängig machen.
 Time zone	Zeitzone
 To stop: hold SELECT + START for 2 seconds	Beenden: SELECT + START 2 Sekunden halten
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Touchscreen: L2 halten, Stift mit dem Steuerkreuz bewegen, mit A tippen.
 Turn Bluetooth on to add a controller	Bluetooth einschalten, um einen Controller hinzuzufügen
 Turn Wi-Fi on to see networks	WLAN einschalten, um Netzwerke zu sehen
 Turn on Wi-Fi to use the companion app	WLAN einschalten, um die Begleit-App zu nutzen
+Turning Wi-Fi on	WLAN wird eingeschaltet
 Turning off...	Schaltet aus...
+Turning on	Wird eingeschaltet
 Turning on...	Schaltet ein...
 Type an address like 192.168.1.20	Adresse wie 192.168.1.20 eingeben
 Type something first	Zuerst etwas eingeben
+UP/DOWN  choose     A  next     B  back	HOCH/RUNTER  wählen     A  weiter     B  zurück
 UP/DOWN  scroll     A  play     B  back	HOCH/RUNTER  blättern     A  spielen     B  zurück
 UP/DOWN  scroll     B  back	HOCH/RUNTER  blättern     B  zurück
 Update Ember OS	Ember OS aktualisieren
@@ -306,14 +362,42 @@ Username	Benutzername
 Using the default name	Standardname wird verwendet
 Video previews	Video-Vorschau
 Volume	Lautstärke
+Volume, music, fast-forward and screensaver sound	Lautstärke, Musik, Ton bei Vorspulen und Bildschirmschoner
+Welcome! Let's get you set up.	Willkommen! Richten wir alles ein.
+Well-rated games you haven't played, like the ones you play most.	Gut bewertete, ungespielte Spiele, ähnlich wie deine liebsten.
 When plugged in	Wenn angesteckt
 Whole-pixel scaling	Ganzzahlige Skalierung
 Wi-Fi off	WLAN aus
+Wi-Fi, Bluetooth, companion app, save sync	WLAN, Bluetooth, Begleit-App, Spielstand-Sync
 Working...	Arbeite...
 You'll be signed in when you start your next game.	Du wirst beim nächsten Spielstart angemeldet.
+You're all set	Alles bereit
+You're connected.	Du bist verbunden.
 Your PC's address, e.g. 192.168.1.20	Adresse deines PCs, z. B. 192.168.1.20
 Your name in netplay	Dein Name im Netplay
 Your picture	Dein Bild
+and Switch pads play as player 1, on a TV too.	und Switch-Controller sind Spieler 1, auch am Fernseher.
+back	zurück
+brightness, volume, power	Helligkeit, Lautstärke, Energie
 every console	alle Konsolen
+favorite	Favorit
+game options: controls, delete...	Spieloptionen: Steuerung, löschen...
+in a game: RetroArch menu	im Spiel: RetroArch-Menü
+in a game: back to Ember OS	im Spiel: zurück zu Ember OS
+in a game: fast-forward / rewind	im Spiel: Vorspulen / Zurückspulen
+menu: sleep, power off	Menü: Ruhezustand, ausschalten
+none found yet	noch keine
+none inserted	keine eingelegt
+not found	nicht gefunden
 not set	nicht gesetzt
+on battery	im Akkubetrieb
+open, play	öffnen, spielen
+or use your Knulli, Batocera or muOS card in slot 2.	oder nutze deine Knulli-, Batocera- oder muOS-Karte in Steckplatz 2.
 picked for you today	heute für dich ausgewählt
+platform, RPG, racing...	Jump'n'Run, RPG, Rennen...
+plugged in	angesteckt
+press Y on a game	drücke Y bei einem Spiel
+search	suchen
+starting...	startet...
+switch between recent games	zwischen letzten Spielen wechseln
+the companion app and online play.	die Begleit-App und Online-Spiele.
