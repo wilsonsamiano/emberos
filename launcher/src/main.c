@@ -39,7 +39,11 @@
 #endif
 
 #define OS_NAME "EmberOS"
-#define SCREEN_W 720
+/* the built-in screen is 720x480; on a widescreen TV the launcher is laid out
+   wider (854x480, 16:9) */
+#define LCD_W 720
+static int screen_w = LCD_W;
+#define SCREEN_W screen_w
 #define SCREEN_H 480
 #define MAX_SYSTEMS 64
 #define MAX_ROMS 4096
@@ -193,6 +197,7 @@ static struct {
     int power_sel;
 
     int pads[MAX_PADS];
+    dev_t pad_dev[MAX_PADS];    /* which /dev/input/event* each one is */
     int npads;
     struct { int min, max; } absx[MAX_PADS], absy[MAX_PADS];
     int stick_x[MAX_PADS], stick_y[MAX_PADS];
@@ -1148,6 +1153,28 @@ static int hdmi_active(void) {
     return v == 1;
 }
 
+/* the picture size for the TV: 1280x720, else 1920x1080, else 0x0 (leave the
+   TV's mode as it is). The screen used to stay at the built-in screen's
+   720x480, a 4:3 TV signal that widescreen TVs stretch out. */
+static void tv_mode(int *w, int *h) {
+    *w = *h = 0;
+    glob_t g;
+    if (glob("/sys/class/drm/card*-HDMI-A-*/modes", 0, NULL, &g) != 0) return;
+    int has720 = 0, has1080 = 0;
+    for (size_t i = 0; i < g.gl_pathc; i++) {
+        FILE *f = fopen(g.gl_pathv[i], "r");
+        char l[64];
+        while (f && fgets(l, sizeof l, f)) {
+            if (!strncmp(l, "1280x720", 8) && (l[8] == '\n' || l[8] == 0)) has720 = 1;
+            if (!strncmp(l, "1920x1080", 9) && (l[9] == '\n' || l[9] == 0)) has1080 = 1;
+        }
+        if (f) fclose(f);
+    }
+    globfree(&g);
+    if (has720) { *w = 1280; *h = 720; }
+    else if (has1080) { *w = 1920; *h = 1080; }
+}
+
 /* a charger is connected (also true while charging is paused) */
 static int battery_plugged(void) {
     return read_int_file(env_or("EMBER_USB_ONLINE", "/sys/class/power_supply/axp20x-usb/online"), 0) == 1;
@@ -1242,13 +1269,39 @@ static void volume_reap(void) {
 }
 
 /* ---------- input ---------- */
+/* Opens the gamepads that aren't open yet and closes the ones that are gone.
+   Pads that stay connected are kept open: closing and reopening them (it used
+   to happen every 5 seconds) lost a release that came in between, and the
+   launcher then kept scrolling as if the direction were still held. */
 static void open_pads(void) {
 #ifdef __linux__
-    for (int i = 0; i < G.npads; i++) close(G.pads[i]);
-    G.npads = 0;
     glob_t g;
-    if (glob("/dev/input/event*", 0, NULL, &g) != 0) return;
+    if (glob("/dev/input/event*", 0, NULL, &g) != 0) g.gl_pathc = 0;
+    dev_t now[64];
+    int nnow = 0;
+    for (size_t i = 0; i < g.gl_pathc && nnow < 64; i++) {
+        struct stat st;
+        if (stat(g.gl_pathv[i], &st) == 0) now[nnow++] = st.st_rdev;
+    }
+    /* drop the pads that went away */
+    for (int i = 0; i < G.npads;) {
+        int there = 0;
+        for (int k = 0; k < nnow; k++) if (now[k] == G.pad_dev[i]) there = 1;
+        struct stat st;
+        if (there && fstat(G.pads[i], &st) == 0 && st.st_rdev == G.pad_dev[i]) { i++; continue; }
+        close(G.pads[i]);
+        int last = --G.npads;
+        G.pads[i] = G.pads[last]; G.pad_dev[i] = G.pad_dev[last];
+        G.absx[i] = G.absx[last]; G.absy[i] = G.absy[last];
+        G.stick_x[i] = G.stick_x[last]; G.stick_y[i] = G.stick_y[last];
+        G.held = A_NONE;                     /* whatever it held is let go */
+    }
     for (size_t i = 0; i < g.gl_pathc && G.npads < MAX_PADS; i++) {
+        struct stat st;
+        if (stat(g.gl_pathv[i], &st) != 0) continue;
+        int open_already = 0;
+        for (int k = 0; k < G.npads; k++) if (G.pad_dev[k] == st.st_rdev) open_already = 1;
+        if (open_already) continue;
         int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) continue;
         unsigned long keys[(KEY_MAX + 1) / (8 * sizeof(unsigned long)) + 1];
@@ -1260,6 +1313,7 @@ static void open_pads(void) {
         if (HAS(BTN_SOUTH) || HAS(BTN_GAMEPAD) || HAS(BTN_JOYSTICK) || HAS(BTN_TRIGGER)) {
             int k = G.npads++;
             G.pads[k] = fd;
+            G.pad_dev[k] = st.st_rdev;
             struct input_absinfo ai;
             G.absx[k].min = G.absx[k].max = G.absy[k].min = G.absy[k].max = 0;
             if (ioctl(fd, EVIOCGABS(ABS_X), &ai) == 0) { G.absx[k].min = ai.minimum; G.absx[k].max = ai.maximum; }
@@ -1271,6 +1325,31 @@ static void open_pads(void) {
 #undef HAS
     }
     globfree(&g);
+#endif
+}
+
+/* is a direction really still held on some pad? (asks the devices, so a
+   missed release can't keep a list scrolling) */
+static int dir_still_held(int a) {
+#ifdef __linux__
+    static const int code[4] = {BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT};
+    int d = a - A_UP;                       /* A_UP, A_DOWN, A_LEFT, A_RIGHT in order */
+    if (d < 0 || d > 3) return 0;
+    for (int i = 0; i < G.npads; i++) {
+        unsigned long keys[(KEY_MAX + 1) / (8 * sizeof(unsigned long)) + 1];
+        memset(keys, 0, sizeof keys);
+        if (ioctl(G.pads[i], EVIOCGKEY(sizeof keys), keys) >= 0 &&
+            (keys[code[d] / (8 * sizeof(unsigned long))] >> (code[d] % (8 * sizeof(unsigned long))) & 1)) return 1;
+        struct input_absinfo ai;
+        int axis = d < 2 ? ABS_HAT0Y : ABS_HAT0X, want = d == 0 || d == 2 ? -1 : 1;
+        if (ioctl(G.pads[i], EVIOCGABS(axis), &ai) == 0 && ai.maximum > ai.minimum && (ai.value < 0 ? -1 : ai.value > 0) == want) return 1;
+        int *cur = d < 2 ? &G.stick_y[i] : &G.stick_x[i];
+        if (*cur == want) return 1;
+    }
+    return 0;
+#else
+    (void)a;
+    return 1;
 #endif
 }
 
@@ -1386,6 +1465,7 @@ static enum Action poll_pads(void) {
         }
     }
 #endif
+    if (G.held && SDL_GetTicks() >= G.repeat_at && is_dir(G.held) && !dir_still_held(G.held)) G.held = A_NONE;
     if (G.held && SDL_GetTicks() >= G.repeat_at) {
         Uint32 t = SDL_GetTicks() - G.held_since;
         G.repeat_at = SDL_GetTicks() + (t > 2000 ? 20 : t > 1000 ? 40 : 80);
@@ -2103,7 +2183,7 @@ static void draw_home(void) {
     draw_footer("A  open     L/R  page     START  menu");
 }
 
-static int list_w = SCREEN_W;   /* narrower when box art is shown beside the list */
+static int list_w = LCD_W;   /* narrower when box art is shown beside the list */
 
 static void draw_list(const char *title, int count, int sel, int *top,
                       const char *(*label_at)(int, char *, size_t)) {
@@ -3891,13 +3971,28 @@ static int video_up(void) {
         return -1;
     }
     Uint32 flags = G.windowed ? SDL_WINDOW_SHOWN : SDL_WINDOW_FULLSCREEN_DESKTOP;
+    int tw = 0, th = 0;
+    if (!G.windowed && hdmi_active()) tv_mode(&tw, &th);
+    if (tw) flags = SDL_WINDOW_FULLSCREEN;          /* a real mode change, to a widescreen mode */
     G.win = SDL_CreateWindow(OS_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                             SCREEN_W, SCREEN_H, flags);
+                             tw ? tw : SCREEN_W, th ? th : SCREEN_H, flags);
+    if (!G.win && tw) {                              /* the TV refused: as before */
+        fprintf(stderr, "ember: %dx%d on the TV: %s\n", tw, th, SDL_GetError());
+        tw = th = 0;
+        G.win = SDL_CreateWindow(OS_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
     if (!G.win) { fprintf(stderr, "ember: window: %s\n", SDL_GetError()); return -1; }
+    /* widescreen TV: a wider layout, same height */
+    screen_w = tw && th ? (SCREEN_H * tw / th + 1) & ~1 : LCD_W;
+    if (tw) {
+        SDL_DisplayMode want = {0, tw, th, 60, NULL}, got;
+        if (SDL_GetClosestDisplayMode(0, &want, &got)) SDL_SetWindowDisplayMode(G.win, &got);
+    }
     G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!G.ren) G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_SOFTWARE);
     if (!G.ren) { fprintf(stderr, "ember: renderer: %s\n", SDL_GetError()); return -1; }
     SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
+    list_w = SCREEN_W;
     SDL_ShowCursor(SDL_DISABLE);
     theme_apply(theme_sel);              /* wallpaper and pictures belong to the renderer */
     return 0;
@@ -4023,13 +4118,13 @@ static int border_overlay(const System *s, char *ovl, size_t n, int *vx, int *vy
     native_size(s->id, &w, &h, &tv);
     if (tv) { *vh = SCREEN_H; *vw = SCREEN_H * 4 / 3; }
     else {
-        int k = SCREEN_W / w < SCREEN_H / h ? SCREEN_W / w : SCREEN_H / h;
+        int k = LCD_W / w < SCREEN_H / h ? LCD_W / w : SCREEN_H / h;
         if (k < 1) k = 1;
         *vw = w * k; *vh = h * k;
-        if (*vw == SCREEN_W && *vh == SCREEN_H) return 0;   /* fills the screen: nothing to frame */
+        if (*vw == LCD_W && *vh == SCREEN_H) return 0;   /* fills the screen: nothing to frame */
     }
-    *vx = (SCREEN_W - *vw) / 2; *vy = (SCREEN_H - *vh) / 2;
-    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_RGBA32);
+    *vx = (LCD_W - *vw) / 2; *vy = (SCREEN_H - *vh) / 2;
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, LCD_W, SCREEN_H, 32, SDL_PIXELFORMAT_RGBA32);
     if (!sf) return 0;
     const Theme *t = &THEMES[theme_sel];
     SDL_FillRect(sf, NULL, SDL_MapRGBA(sf->format, t->bg.r, t->bg.g, t->bg.b, 255));
@@ -4091,6 +4186,23 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 1);
         opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 1);
     }
+    /* widescreen on a widescreen TV: N64 and Dreamcast draw a wider picture
+       (their widescreen hacks); PSP games are wide already */
+    {
+        int tw = 0, th = 0;
+        if (hdmi_active()) tv_mode(&tw, &th);
+        int wide = tw > 0;
+        const char *core = G.systems[sys].core;
+        char opt[PATH_LEN + 64];
+        if (!strcmp(core, "mupen64plus_next")) {
+            snprintf(opt, sizeof opt, "%s/Mupen64Plus-Next/Mupen64Plus-Next.opt", G.ra_config_dir);
+            opt_file_set(opt, "mupen64plus-aspect", wide ? "16:9 adjusted" : "4:3", 1);
+        }
+        if (!strcmp(core, "flycast")) {
+            snprintf(opt, sizeof opt, "%s/Flycast/Flycast.opt", G.ra_config_dir);
+            opt_file_set(opt, "reicast_widescreen_hack", wide ? "enabled" : "disabled", 1);
+        }
+    }
     char nick[64];
     netplay_name(nick, sizeof nick);
     for (char *c = nick; *c; c++) if (*c == '"' || *c == '\\') *c = '_';
@@ -4136,8 +4248,12 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
             ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
-    int fit = picture_fit();
-    if (fit == 2) {
+    int fit = picture_fit(), tvw = 0, tvh = 0;
+    if (hdmi_active()) tv_mode(&tvw, &tvh);
+    /* on the TV the game goes in a widescreen mode, with its own shape
+       (0 = the screen's current mode) */
+    fprintf(f, "video_fullscreen_x = \"%d\"\nvideo_fullscreen_y = \"%d\"\n", tvw, tvh);
+    if (fit == 2 && !hdmi_active()) {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"24\"\n");
     } else if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
         fprintf(f, "video_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
@@ -5218,7 +5334,7 @@ static void bootlogo_write(void) {
     snprintf(out, sizeof out, "%s/bootlogo.raw", G.data_dir);
     int mode = pref_int("ember/bootlogo", 0) % 3;
     if (mode == 2) { unlink(out); return; }
-    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, LCD_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!sf) return;
     SDL_FillRect(sf, NULL, SDL_MapRGB(sf->format, C_BG.r, C_BG.g, C_BG.b));
     int have_pic = 0;
@@ -5230,9 +5346,9 @@ static void bootlogo_write(void) {
             SDL_Surface *pic = file_exists(p) ? IMG_Load(p) : NULL;
             if (!pic) continue;
             /* fit inside the screen, keep its shape */
-            double k = (double)SCREEN_W / pic->w < (double)SCREEN_H / pic->h ? (double)SCREEN_W / pic->w : (double)SCREEN_H / pic->h;
+            double k = (double)LCD_W / pic->w < (double)SCREEN_H / pic->h ? (double)LCD_W / pic->w : (double)SCREEN_H / pic->h;
             SDL_Rect r = {0, 0, (int)(pic->w * k), (int)(pic->h * k)};
-            r.x = (SCREEN_W - r.w) / 2; r.y = (SCREEN_H - r.h) / 2;
+            r.x = (LCD_W - r.w) / 2; r.y = (SCREEN_H - r.h) / 2;
             SDL_Surface *cv = SDL_ConvertSurface(pic, sf->format, 0);
             if (cv) { SDL_BlitScaled(cv, NULL, sf, &r); SDL_FreeSurface(cv); have_pic = 1; }
             SDL_FreeSurface(pic);
@@ -5250,15 +5366,15 @@ static void bootlogo_write(void) {
         SDL_Color a = {C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 255}, d = {C_DIM.r, C_DIM.g, C_DIM.b, 255};
         SDL_Surface *t1 = TTF_RenderUTF8_Blended(G.f_big, OS_NAME, a);
         SDL_Surface *t2 = TTF_RenderUTF8_Blended(G.f_small, "Starting...", d);
-        if (t1) { SDL_Rect r = {(SCREEN_W - t1->w) / 2, SCREEN_H / 2 - t1->h, 0, 0}; SDL_BlitSurface(t1, NULL, sf, &r); SDL_FreeSurface(t1); }
-        if (t2) { SDL_Rect r = {(SCREEN_W - t2->w) / 2, SCREEN_H / 2 + 20, 0, 0}; SDL_BlitSurface(t2, NULL, sf, &r); SDL_FreeSurface(t2); }
+        if (t1) { SDL_Rect r = {(LCD_W - t1->w) / 2, SCREEN_H / 2 - t1->h, 0, 0}; SDL_BlitSurface(t1, NULL, sf, &r); SDL_FreeSurface(t1); }
+        if (t2) { SDL_Rect r = {(LCD_W - t2->w) / 2, SCREEN_H / 2 + 20, 0, 0}; SDL_BlitSurface(t2, NULL, sf, &r); SDL_FreeSurface(t2); }
     }
     char tmp[PATH_LEN + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", out);
     FILE *f = fopen(tmp, "wb");
     if (f) {
         SDL_LockSurface(sf);
-        for (int y = 0; y < SCREEN_H; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, SCREEN_W, f);
+        for (int y = 0; y < SCREEN_H; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, LCD_W, f);
         SDL_UnlockSurface(sf);
         if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
     }
@@ -6043,17 +6159,18 @@ static void render(void) {
         else snprintf(t, sizeof t, "%s  (%d)", tn, G.nroms);
         SDL_Texture *art = G.nroms ? art_for(G.systems[G.roms[G.game_sel].sys].id, G.roms[G.game_sel].path) : NULL;
         SDL_Texture *vid = G.nroms ? preview_for(G.roms[G.game_sel].sys, G.roms[G.game_sel].path) : NULL;
-        list_w = art || vid ? 430 : SCREEN_W;
+        list_w = art || vid ? SCREEN_W - 290 : SCREEN_W;
         draw_list(t, G.nroms, G.game_sel, &G.game_top, rom_label);
         list_w = SCREEN_W;
         if (art || vid) {
-            fill_round(436, 56, 272, 380, 14, C_PANEL);
+            int px = SCREEN_W - 284;            /* the picture panel, on the right */
+            fill_round(px, 56, 272, 380, 14, C_PANEL);
             if (vid) {
                 /* video on top, box art (smaller) underneath */
-                SDL_Rect r = {446, 66, PV_W, PV_H};
+                SDL_Rect r = {px + 10, 66, PV_W, PV_H};
                 SDL_RenderCopy(G.ren, vid, NULL, &r);
-                if (art) draw_art(art, 446, 66 + PV_H + 8, 252, 360 - PV_H - 8);
-            } else draw_art(art, 446, 66, 252, 360);
+                if (art) draw_art(art, px + 10, 66 + PV_H + 8, 252, 360 - PV_H - 8);
+            } else draw_art(art, px + 10, 66, 252, 360);
         }
         if (!G.nroms && G.list_kind == T_FAV) draw_text(G.f_small, "Press Y on any game to add it here", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && G.list_kind == T_SEARCH) draw_text(G.f_small, "No games found. Press R2 to search again.", SCREEN_W / 2, 240, C_DIM, 1, 0);
@@ -6077,12 +6194,12 @@ static void render(void) {
     case SCR_RECENT: {
         static int top = 0;
         SDL_Texture *art = G.nrecent ? art_for(G.recent[G.recent_sel].sys, G.recent[G.recent_sel].path) : NULL;
-        list_w = art ? 430 : SCREEN_W;
+        list_w = art ? SCREEN_W - 290 : SCREEN_W;
         draw_list("Recent", G.nrecent, G.recent_sel, &top, recent_label);
         list_w = SCREEN_W;
         if (art) {
-            fill_round(436, 56, 272, 380, 14, C_PANEL);
-            draw_art(art, 446, 66, 252, 360);
+            fill_round(SCREEN_W - 284, 56, 272, 380, 14, C_PANEL);
+            draw_art(art, SCREEN_W - 274, 66, 252, 360);
         }
         draw_footer("A  play     X  options     Y  favorite     B  back");
         break;

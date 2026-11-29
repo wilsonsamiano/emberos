@@ -1,0 +1,18 @@
+From: EmberOS <emberos@localhost>
+Subject: [PATCH] drm/fb-helper: no fb_restore without funcs
+
+The fbdev restore that runs when a program closes the DRM device can find
+fb_helper->funcs NULL on the RG34XX after a TV mode change, and crashed
+(NULL pointer dereference) instead of skipping the callback.
+---
+--- a/drivers/gpu/drm/drm_fb_helper.c	2026-11-28 22:06:46.690460584 -0700
++++ b/drivers/gpu/drm/drm_fb_helper.c	2026-11-28 22:06:46.706393669 -0700
+@@ -146,7 +146,7 @@
+ 	if (do_delayed)
+ 		drm_fb_helper_hotplug_event(fb_helper);
+ 
+-	if (fb_helper->funcs->fb_restore)
++	if (fb_helper->funcs && fb_helper->funcs->fb_restore)
+ 		fb_helper->funcs->fb_restore(fb_helper);
+ 
+ 	return ret;
