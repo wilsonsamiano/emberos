@@ -932,9 +932,8 @@ static int is_recent(const char *path) {
     return 0;
 }
 
-static int discover_build(Rom *out, int max) {
-    /* genres you like */
-    char liked[8][48];
+/* the genres of your favorites and recent games (up to 8) */
+static int liked_genres(char liked[8][48]) {
     int nliked = 0;
     for (int pass = 0; pass < 2; pass++) {
         int cnt = pass == 0 ? G.ngopts : G.nrecent;
@@ -949,6 +948,12 @@ static int discover_build(Rom *out, int max) {
             if (!dup) snprintf(liked[nliked++], sizeof liked[0], "%s", m->f[MF_GENRE]);
         }
     }
+    return nliked;
+}
+
+static int discover_build(Rom *out, int max) {
+    char liked[8][48];
+    int nliked = liked_genres(liked);
     int day = (int)(time(NULL) / 86400), cap = 0, n = 0;
     Pick *pk = NULL;
     for (int v = 0; v < G.nvis; v++) {
@@ -4003,7 +4008,8 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_COUNT };
+static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS[] = {
     {"Network", "Wi-Fi, Bluetooth, companion app, save sync", "wifi",
@@ -4015,7 +4021,7 @@ static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS
     {"Controls", "Confirm button, controllers, d-pad, rewind", "controls",
      {SET_CONFIRM, SET_PADS, SET_DPAD, SET_REWIND, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_PREVIEWS, SET_SAVER, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Battery & power", "Performance, charge limit, battery history", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF, -1}},
     {"System", "Language, time zone, updates, about", "system",
@@ -4053,7 +4059,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -4112,6 +4118,11 @@ static void draw_settings(void) {
         }
         case SET_SAVERSOUND: snprintf(val, sizeof val, "< %s >", pref_int("ember/saver_sound", 1) ? "On" : "Off"); break;
         case SET_STARTSND: snprintf(val, sizeof val, "< %s >", pref_int("ember/startup_sound", 1) ? "On" : "Off"); break;
+        case SET_SAVERPICK: {
+            static const char *n3[3] = {"< Any game >", "< Picked for you >", "< New to you >"};
+            snprintf(val, sizeof val, "%s", n3[pref_int("ember/saver_pick", 0) % 3]);
+            break;
+        }
         case SET_SAVER: {
             int m = pref_int("ember/saver", 5);
             if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< After %d min >", m);
@@ -4160,7 +4171,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -5237,6 +5248,16 @@ static void settings_change(int d) {
     }
     case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
     case SET_STARTSND: pref_set_int("ember/startup_sound", !pref_int("ember/startup_sound", 1)); break;
+    case SET_SAVERPICK: {
+        int m = (pref_int("ember/saver_pick", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/saver_pick", m);
+        saver_nseen = 0;
+        static const char *what[3] = {"The screensaver shows any game in your library",
+                                      "The screensaver leans toward the kinds of games you play",
+                                      "The screensaver shows games you haven't played yet"};
+        toast(what[m]);
+        break;
+    }
     case SET_PREVIEWS: pref_set_int("ember/previews", !pref_int("ember/previews", 1)); break;
     case SET_FILTER: pref_set_int("ember/filter", (pref_int("ember/filter", 0) % NFILTERS + NFILTERS + d) % NFILTERS); break;
     case SET_INTSCALE: {
@@ -5338,7 +5359,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -6133,7 +6154,7 @@ static SDL_Texture *preview_for(int sys, const char *path) {
 /* slow on purpose: a video plays for about 90 s (looping if it is short); a
    game with no video shows its picture for 20 s, slowly zooming, and fades
    into the next one */
-#define SAVER_VIDEO_MS 90000
+#define SAVER_VIDEO_MS 180000           /* at most: a video plays once, then the next one */
 #define SAVER_PIC_MS 20000
 #define SAVER_FADE_MS 2000
 static SDL_Texture *sv_pic, *sv_prev;     /* picture mode: current and fading-out picture */
@@ -6150,24 +6171,71 @@ static void saver_free_pics(void) {
     sv_ren = G.ren;
 }
 
+/* Settings > Library > Screensaver picks: 0 any game, 1 picked for you (the
+   genres you play, well-rated games), 2 new to you (games never played).
+   The last 50 shown don't come back until others have had a turn. */
+static unsigned saver_seen[50];
+static int saver_nseen;
+static unsigned path_hash(const char *p) {
+    unsigned h = 2166136261u;
+    for (; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    return h;
+}
+static int saver_was_seen(unsigned h) {
+    int n = saver_nseen < 50 ? saver_nseen : 50;
+    for (int i = 0; i < n; i++) if (saver_seen[i] == h) return 1;
+    return 0;
+}
+
 static int saver_pick(int want_video) {
-    /* a random game from the visible systems' media index */
-    int total = 0;
-    for (int v = 0; v < G.nvis; v++) { media_load(G.vis[v]); total += mtab[G.vis[v]].n; }
-    if (!total) return 0;
-    for (int tries = 0; tries < 80; tries++) {
-        int k = rand() % total, sys = -1;
-        for (int v = 0; v < G.nvis; v++) {
-            int c = mtab[G.vis[v]].n;
-            if (k < c) { sys = G.vis[v]; break; }
-            k -= c;
+    int mode = pref_int("ember/saver_pick", 0) % 3;
+    char liked[8][48];
+    int nliked = mode == 1 ? liked_genres(liked) : 0;
+    /* every game that has the picture or video wanted, with a weight */
+    typedef struct { int sys, idx, w; } Cand;
+    Cand *c = NULL;
+    int n = 0, cap = 0, unseen = 0;
+    long total = 0;
+    for (int v = 0; v < G.nvis; v++) {
+        int sys = G.vis[v];
+        if (!strcmp(G.systems[sys].core, "port")) continue;
+        media_load(sys);
+        for (int i = 0; i < mtab[sys].n; i++) {
+            MEnt *m = &mtab[sys].e[i];
+            if (want_video ? !m->f[MF_VIDEO] : !m->f[MF_IMAGE]) continue;
+            int played = (m->f[MF_PLAYCOUNT] && atoi(m->f[MF_PLAYCOUNT]) > 0) || is_recent(m->path) || is_fav(m->path);
+            if (mode == 2 && played) continue;
+            int w = 10;
+            if (mode == 1) {
+                w = m->f[MF_RATING] ? 5 + (int)(atof(m->f[MF_RATING]) * 20) : 10;
+                for (int k = 0; k < nliked; k++) if (m->f[MF_GENRE] && !strcmp(liked[k], m->f[MF_GENRE])) w += 40;
+            }
+            if (saver_was_seen(path_hash(m->path)) || !strcmp(m->path, G.saver_path)) w = 0;
+            else unseen++;
+            if (n == cap) { cap = cap ? cap * 2 : 1024; c = realloc(c, (size_t)cap * sizeof *c); }
+            c[n++] = (Cand){sys, i, w};
+            total += w;
         }
-        if (sys < 0 || !strcmp(G.systems[sys].core, "port")) continue;
-        MEnt *m = &mtab[sys].e[k];
-        if (want_video ? !m->f[MF_VIDEO] : !m->f[MF_IMAGE]) continue;
+    }
+    if (!unseen && n) {                      /* everything shown lately: start over */
+        saver_nseen = 0;
+        total = 0;
+        for (int i = 0; i < n; i++) { c[i].w = 10; total += 10; }
+    }
+    for (int tries = 0; tries < 60 && total > 0; tries++) {
+        long r = ((long)rand() << 15 ^ rand()) % total;
+        int k = 0;
+        while (k < n - 1 && r >= c[k].w) { r -= c[k].w; k++; }
+        int sys = c[k].sys;
+        MEnt *m = &mtab[sys].e[c[k].idx];
+        total -= c[k].w;
+        c[k].w = 0;                           /* not again on the next try */
         if (!file_exists(m->path) || !strcmp(m->path, G.saver_path)) continue;
         if (want_video && !file_exists(m->f[MF_VIDEO])) continue;
         if (!want_video && !file_exists(m->f[MF_IMAGE])) continue;
+        saver_seen[saver_nseen++ % 50] = path_hash(m->path);
+        free(c);
+        c = NULL;
         G.saver_sys = sys;
         snprintf(G.saver_path, sizeof G.saver_path, "%s", m->path);
         preview_stop();
@@ -6177,7 +6245,7 @@ static int saver_pick(int want_video) {
         sv_pic = NULL;
         sv_video = want_video;
         /* 640x480 (the size of most scraped videos) shown as is, centred: no scaling */
-        if (want_video) preview_start_sized(m->f[MF_VIDEO], 640, 480, 1, pref_int("ember/saver_sound", 1) && !music_playing());
+        if (want_video) preview_start_sized(m->f[MF_VIDEO], 640, 480, 0, pref_int("ember/saver_sound", 1) && !music_playing());
         else {
             SDL_Surface *sf = IMG_Load(m->f[MF_IMAGE]);
             if (sf) { sv_pic = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
@@ -6186,6 +6254,7 @@ static int saver_pick(int want_video) {
         G.saver_next = sv_shown + (want_video ? SAVER_VIDEO_MS : SAVER_PIC_MS);
         return 1;
     }
+    free(c);
     return 0;
 }
 
@@ -6251,7 +6320,8 @@ static void draw_saver(void) {
         if (sv_prev && fade < 255) saver_draw_pic(sv_prev, 1.08, (Uint8)(255 - fade));
         saver_draw_pic(sv_pic, z, (Uint8)fade);
     }
-    if (now >= G.saver_next) saver_next_game();
+    if (sv_video && pv.eof && pv.frames && pv.have == 0) saver_next_game();     /* the video ended */
+    else if (now >= G.saver_next) saver_next_game();
     /* name and how to play it, on a dark band */
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     fill(0, SCREEN_H - 74, SCREEN_W, 74, (Col){0, 0, 0, 160});
