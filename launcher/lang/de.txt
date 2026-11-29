@@ -22,6 +22,7 @@ A  pair     Y  search     B  back	A  koppeln     Y  suchen     B  zurück
 A  play     B  back	A  spielen     B  zurück
 A  play     X  options     Y  favorite     B  back	A  spielen     X  Optionen     Y  Favorit     B  zurück
 A  play     X  options     Y  favorite     B  back     L/R  page	A  spielen     X  Optionen     Y  Favorit     B  zurück     L/R  Seite
+A  play     X  options     Y  favorite     B  back     R2  search	A  spielen     X  Optionen     Y  Favorit     B  zurück     R2  suchen
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  abspielen     X  Pause     Y  Stopp     L/R  zurück/weiter     B  zurück (spielt weiter)
 A  resume     LEFT/RIGHT  switch game     B  close	A  fortsetzen     LINKS/RECHTS  Spiel wechseln     B  schließen
 A  select     B  back	A  auswählen     B  zurück
@@ -30,11 +31,13 @@ A  show/hide     B  back	A  zeigen/verbergen     B  zurück
 A  turn on/off     B  back	A  an/aus     B  zurück
 A  turn on/off     Y  rescan     B  back	A  an/aus     Y  suchen     B  zurück
 A  turn on/off     Y  search     B  back	A  an/aus     Y  suchen     B  zurück
+A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  tippen   B  löschen   X  Umschalt   Y  Leertaste   START  suchen   SELECT  abbrechen
 A button is	Taste A ist
 A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A bestätigt, B bricht ab (Kreuz oder Kreis je nach Spiel). Das Steuerkreuz dient auch als Analogstick.
 A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A bestätigt, B bricht ab: A ist Kreuz, bei Square- und japanischen Spielen Kreis (X bei einem Spiel > Taste A ist).
 A is Cross (confirm) and B is Circle, as Western games expect.	A ist Kreuz (bestätigen) und B ist Kreis, wie westliche Spiele es erwarten.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A ist Kreuz (bestätigen), B ist Kreis. Das Steuerkreuz dient auch als Analogstick.
+A now confirms and B cancels, in menus and games	A bestätigt jetzt und B bricht ab, in Menüs und Spielen
 About	Info
 About this device	Über dieses Gerät
 About this game	Über dieses Spiel
@@ -46,6 +49,7 @@ Auto	Automatisch
 Auto (max when plugged in)	Automatisch (max. am Netzteil)
 Auto: Maximum while plugged in, Balanced on battery	Automatisch: maximal am Netzteil, ausgewogen im Akkubetrieb
 B  back	B  zurück
+B now confirms and A cancels, in menus and games	B bestätigt jetzt und A bricht ab, in Menüs und Spielen
 Balanced	Ausgewogen
 Balanced: full speed when a game needs it	Ausgewogen: volle Leistung, wenn ein Spiel sie braucht
 Battery	Akku
@@ -74,6 +78,7 @@ Charge the battery	Akku laden
 Charger connected	Ladegerät angeschlossen
 Charging the battery	Akku wird geladen
 Companion app	Begleit-App
+Confirm button	Bestätigungstaste
 Connect	Verbinden
 Connect to Wi-Fi first	Zuerst mit WLAN verbinden
 Connected	Verbunden
@@ -149,6 +154,7 @@ Muted	Stumm
 Netplay name	Netplay-Name
 Network forgotten	Netzwerk vergessen
 No description for this game	Keine Beschreibung für dieses Spiel
+No games found. Press R2 to search again.	Keine Spiele gefunden. R2 drücken, um erneut zu suchen.
 No history yet: the battery is noted every 5 minutes while the device is on.	Noch kein Verlauf: der Akku wird alle 5 Minuten notiert, solange das Gerät an ist.
 No one is hosting this game online right now. Press Y to look again.	Gerade hostet niemand dieses Spiel. Y drücken zum erneuten Suchen.
 No picture yet: it's saved the next time you close this game	Noch kein Bild: wird beim nächsten Beenden gespeichert
@@ -173,6 +179,7 @@ Paired	Gekoppelt
 Paired. Choose what to stream.	Gekoppelt. Wähle, was gestreamt wird.
 Pairing	Kopplung
 Pairing failed - put the pad in pairing mode	Kopplung fehlgeschlagen: Controller in den Kopplungsmodus setzen
+Part of a game's name	Teil des Spielnamens
 Password	Passwort
 Password must be 8-63 characters	Passwort muss 8-63 Zeichen haben
 Paused:	Pausiert:
@@ -222,6 +229,8 @@ Scanlines	Scanlines
 Scanning	Suche
 Screen filter	Bildfilter
 Screensaver	Bildschirmschoner
+Search	Suchen
+Search every console	In allen Konsolen suchen
 Searching for networks...	Suche Netzwerke...
 Searching...	Suche...
 Second SD card	Zweite SD-Karte
@@ -284,5 +293,6 @@ You'll be signed in when you start your next game.	Du wirst beim nächsten Spiel
 Your PC's address, e.g. 192.168.1.20	Adresse deines PCs, z. B. 192.168.1.20
 Your name in netplay	Dein Name im Netplay
 Your picture	Dein Bild
+every console	alle Konsolen
 not set	nicht gesetzt
 picked for you today	heute für dich ausgewählt

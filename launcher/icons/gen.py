@@ -141,6 +141,9 @@ I["music"] = icon('<path d="M38,14l50-10v60a12,12 0 1 1-8-11v-33l-34,7v47a12,12 
 I["discover"] = icon(circ(50, 50, 46), circ(50, 50, 38) + '</g><g fill="#fff">'
     + '<path d="M66,34l-10,24l-24,10l10-24z"/>' + '</g><g fill="#000">' + circ(50, 50, 4.5))
 
+# Search: magnifying glass
+I["search"] = icon(circ(42, 42, 32) + rect(58, 66, 34, 14, 7, 'transform="rotate(45 62 70)"'), circ(42, 42, 22))
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 for k, v in I.items():

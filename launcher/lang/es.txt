@@ -22,6 +22,7 @@ A  pair     Y  search     B  back	A  vincular     Y  buscar     B  volver
 A  play     B  back	A  jugar     B  volver
 A  play     X  options     Y  favorite     B  back	A  jugar     X  opciones     Y  favorito     B  volver
 A  play     X  options     Y  favorite     B  back     L/R  page	A  jugar     X  opciones     Y  favorito     B  volver     L/R  página
+A  play     X  options     Y  favorite     B  back     R2  search	A  jugar     X  opciones     Y  favorito     B  volver     R2  buscar
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  reproducir     X  pausa     Y  parar     L/R  anterior/siguiente     B  volver (sigue sonando)
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     IZQ/DER  cambiar juego     B  cerrar
 A  select     B  back	A  elegir     B  volver
@@ -30,11 +31,13 @@ A  show/hide     B  back	A  mostrar/ocultar     B  volver
 A  turn on/off     B  back	A  encender/apagar     B  volver
 A  turn on/off     Y  rescan     B  back	A  encender/apagar     Y  buscar     B  volver
 A  turn on/off     Y  search     B  back	A  encender/apagar     Y  buscar     B  volver
+A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  escribir   B  borrar   X  mayús   Y  espacio   START  buscar   SELECT  cancelar
 A button is	El botón A es
 A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A confirma y B cancela (Cruz o Círculo, según el juego). La cruceta también funciona como stick analógico.
 A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A confirma y B cancela: A es Cruz, o Círculo en juegos de Square y japoneses (X en un juego > El botón A es).
 A is Cross (confirm) and B is Circle, as Western games expect.	A es Cruz (confirmar) y B es Círculo, como esperan los juegos occidentales.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A es Cruz (confirmar), B es Círculo. La cruceta también funciona como stick analógico.
+A now confirms and B cancels, in menus and games	Ahora A confirma y B cancela, en menús y juegos
 About	Acerca de
 About this device	Acerca de este dispositivo
 About this game	Acerca de este juego
@@ -46,6 +49,7 @@ Auto	Automático
 Auto (max when plugged in)	Automático (máximo al enchufar)
 Auto: Maximum while plugged in, Balanced on battery	Automático: máximo enchufado, equilibrado con batería
 B  back	B  volver
+B now confirms and A cancels, in menus and games	Ahora B confirma y A cancela, en menús y juegos
 Balanced	Equilibrado
 Balanced: full speed when a game needs it	Equilibrado: máxima velocidad cuando el juego la necesita
 Battery	Batería
@@ -74,6 +78,7 @@ Charge the battery	Cargar la batería
 Charger connected	Cargador conectado
 Charging the battery	Cargando la batería
 Companion app	App complementaria
+Confirm button	Botón de confirmar
 Connect	Conectar
 Connect to Wi-Fi first	Conéctate primero a Wi-Fi
 Connected	Conectado
@@ -149,6 +154,7 @@ Muted	Silenciado
 Netplay name	Nombre en línea
 Network forgotten	Red olvidada
 No description for this game	Este juego no tiene descripción
+No games found. Press R2 to search again.	No se encontraron juegos. Pulsa R2 para buscar de nuevo.
 No history yet: the battery is noted every 5 minutes while the device is on.	Aún no hay historial: la batería se anota cada 5 minutos con el dispositivo encendido.
 No one is hosting this game online right now. Press Y to look again.	Nadie juega a este juego en línea ahora. Pulsa Y para buscar de nuevo.
 No picture yet: it's saved the next time you close this game	Aún sin imagen: se guarda la próxima vez que cierres el juego
@@ -173,6 +179,7 @@ Paired	Vinculado
 Paired. Choose what to stream.	Vinculado. Elige qué transmitir.
 Pairing	Vinculando
 Pairing failed - put the pad in pairing mode	Falló la vinculación: pon el mando en modo de vinculación
+Part of a game's name	Parte del nombre del juego
 Password	Contraseña
 Password must be 8-63 characters	La contraseña debe tener 8-63 caracteres
 Paused:	En pausa:
@@ -222,6 +229,8 @@ Scanlines	Líneas de barrido
 Scanning	Buscando
 Screen filter	Filtro de pantalla
 Screensaver	Salvapantallas
+Search	Buscar
+Search every console	Buscar en todas las consolas
 Searching for networks...	Buscando redes...
 Searching...	Buscando...
 Second SD card	Segunda tarjeta SD
@@ -284,5 +293,6 @@ You'll be signed in when you start your next game.	Iniciarás sesión al empezar
 Your PC's address, e.g. 192.168.1.20	Dirección de tu PC, p. ej. 192.168.1.20
 Your name in netplay	Tu nombre en línea
 Your picture	Tu imagen
+every console	todas las consolas
 not set	sin configurar
 picked for you today	elegidos para ti hoy

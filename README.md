@@ -24,6 +24,8 @@ built with Buildroot from open-source parts, with its own launcher.
   `downloaded_media` and muOS's catalogue, wherever it is on either card. Nothing is
   moved, so the card keeps working in the other OS. Pictures get small fast copies, and
   EmberOS's own downloaded art can be written back in the same shared format.
+- **Search**: the Search tile (or R2 on the home screen) looks through every console;
+  R2 in a console's list searches just that console.
 - **Discovery**: a Discover list picks well-rated games you haven't played, leaning toward
   the genres you play most, and changes every day. Video previews play when you rest on a
   game. An "About this game" page shows its details. After a few idle minutes a
@@ -88,7 +90,8 @@ are kept.
 | In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot |
 | In a port or stream | the port's own quit, or hold SELECT+START for 2 seconds                               |
 
-On every console A confirms and B cancels, like in the launcher. PlayStation and
+On every console A confirms and B cancels, like in the launcher (prefer the
+bottom button? Settings › Confirm button swaps them everywhere). PlayStation and
 PSP games put Cross on A, or Circle for Square and Japanese games (each game can be
 switched with X > "A button is"). The other buttons follow positions. Press X on any game > **Controls** to see each console's layout
 and remap buttons for that game or for every game on the console. The RG34XX has

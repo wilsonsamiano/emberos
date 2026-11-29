@@ -111,7 +111,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_SETTINGS };
 typedef struct { enum TileKind kind; int sys; } Tile;
 
 /* a game RetroArch's lobby says someone is hosting */
@@ -131,8 +131,8 @@ typedef struct {
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
               SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP };
-enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_QUIT };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH };
+enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_QUIT };
 
 static struct {
     SDL_Window *win;
@@ -158,7 +158,10 @@ static struct {
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[5];          /* Favorites, Recent, 2 Players, 3-4 Players, Discover tiles shown */
+    int home_flags[6];          /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search tiles shown */
+    char search_query[64];
+    int search_sys;             /* console searched, -1 = every console */
+    enum Screen search_ret;
     Rom *scratch;               /* MAX_ROMS, for building collections */
     time_t players_mtime;
 
@@ -856,10 +859,10 @@ static void media_index_check(void) {
 
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[5] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover"};
-static const char *HOME_NAME[5] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover"};
-#define NHOME 5
-static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : 4; }
+static const char *HOME_PREF[6] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search"};
+static const char *HOME_NAME[6] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search"};
+#define NHOME 6
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : 5; }
 
 static void home_flags_load(void) {
     for (int i = 0; i < NHOME; i++) G.home_flags[i] = pref_int(HOME_PREF[i], 1) != 0;
@@ -871,6 +874,7 @@ static void build_tiles(void) {
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
     if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
+    if (G.home_flags[5]) G.tiles[G.ntiles++] = (Tile){T_SEARCH, -1};
     for (int i = 0; i < G.nvis; i++) G.tiles[G.ntiles++] = (Tile){T_SYS, G.vis[i]};
     if (G.home_flags[2]) G.tiles[G.ntiles++] = (Tile){T_MULTI, -1};
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
@@ -953,6 +957,17 @@ static int discover_build(Rom *out, int max) {
     return k;
 }
 
+/* lower case letters and digits only, so "zelda", "Zelda:" and "ZELDA" match */
+static void search_norm(const char *in, char *out, size_t n) {
+    size_t j = 0;
+    for (; *in && j + 1 < n; in++) {
+        unsigned char c = (unsigned char)*in;
+        if (isalnum(c)) out[j++] = (char)tolower(c);
+        else if (c >= 0x80) out[j++] = (char)c;   /* keep accented letters as they are */
+    }
+    out[j] = 0;
+}
+
 static int coll_build(enum TileKind kind, Rom *out, int max) {
     int n = 0;
     if (kind == T_FAV) {
@@ -974,6 +989,27 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
     } else if (kind == T_DISCOVER) {
         if (out) n = discover_build(out, max);
         return n;                               /* already in its own order */
+    } else if (kind == T_SEARCH) {
+        if (!out) return 0;
+        char q[80];
+        search_norm(G.search_query, q, sizeof q);
+        if (!q[0]) return 0;
+        if (!G.scratch) G.scratch = calloc(MAX_ROMS, sizeof(Rom));
+        for (int v = 0; v < G.nvis && n < max; v++) {
+            int sys = G.vis[v];
+            if (G.search_sys >= 0 && sys != G.search_sys) continue;
+            int got = scan_system(&G.systems[sys], G.scratch, MAX_ROMS);
+            for (int i = 0; i < got && n < max; i++) {
+                char l[300];
+                search_norm(G.scratch[i].label, l, sizeof l);
+                int hit = strstr(l, q) != NULL;
+                if (!hit) {                     /* the full title from the game info too */
+                    MEnt *me = media_get(sys, G.scratch[i].path);
+                    if (me && me->f[MF_NAME]) { search_norm(me->f[MF_NAME], l, sizeof l); hit = strstr(l, q) != NULL; }
+                }
+                if (hit) out[n++] = G.scratch[i];
+            }
+        }
     } else {
         int min = kind == T_PARTY ? 3 : 2;
         if (!G.scratch) G.scratch = calloc(MAX_ROMS, sizeof(Rom));
@@ -1106,6 +1142,9 @@ static int battery_plugged(void) {
     return read_int_file(env_or("EMBER_USB_ONLINE", "/sys/class/power_supply/axp20x-usb/online"), 0) == 1;
 }
 
+/* Settings > Confirm button: 0 = A confirms, B cancels (default);
+   1 = B (the bottom button) confirms and A cancels, everywhere */
+static int confirm_b;
 static const char *PLUGGED_NAMES[3] = {"Ask each time", "Run from charger", "Charge battery"};
 
 /* Brightness: the user-facing 1-100% is mapped on a curve (pct^2) so every
@@ -1243,12 +1282,20 @@ static enum Action key_action(SDL_Keycode k) {
     case SDLK_c: return A_X;
     case SDLK_v: return A_Y;
     case SDLK_s: return A_CANCEL;
+    case SDLK_f: return A_SEARCH;
     default: return A_NONE;
     }
 }
 
 #ifdef __linux__
+static enum Action evdev_action_raw(int code);
 static enum Action evdev_action(int code) {
+    enum Action a = evdev_action_raw(code);
+    if (confirm_b && a == A_OK) return A_BACK;
+    if (confirm_b && a == A_BACK) return A_OK;
+    return a;
+}
+static enum Action evdev_action_raw(int code) {
     switch (code) {
     case BTN_DPAD_UP: return A_UP;
     case BTN_DPAD_DOWN: return A_DOWN;
@@ -1259,6 +1306,7 @@ static enum Action evdev_action(int code) {
     case BTN_START: case BTN_MODE: return A_MENU;
     case BTN_TL: return A_PGUP;
     case BTN_TR: return A_PGDN;
+    case BTN_TR2: return A_SEARCH;     /* R2: search */
     case BTN_NORTH: return A_X;        /* RG34XX "X" (top) */
     case BTN_WEST: return A_Y;         /* RG34XX "Y" (left) */
     case BTN_SELECT: return A_CANCEL;
@@ -1559,9 +1607,21 @@ static void draw_header(const char *title) {
     }
 }
 
+/* with B as the confirm button the hints say so: "A  play" <-> "B  play" */
+static const char *swap_ab_hint(const char *h) {
+    static char out[512];
+    snprintf(out, sizeof out, "%s", h);
+    if (!confirm_b) return out;
+    for (char *c = out; *c; c++)
+        if ((*c == 'A' || *c == 'B') && (c == out || c[-1] == ' ') && (c[1] == ' ' || c[1] == 0) && (c[1] == 0 || c[2] == ' ' || c[2] == '/'))
+            *c = *c == 'A' ? 'B' : 'A';
+    return out;
+}
+
+static const char *tr(const char *s);
 static void draw_footer(const char *hints) {
     fill(0, SCREEN_H - 34, SCREEN_W, 34, C_PANEL);
-    draw_text(G.f_small, hints, 18, SCREEN_H - 27, C_DIM, 0, SCREEN_W - 36);
+    draw_text(G.f_small, swap_ab_hint(tr(hints)), 18, SCREEN_H - 27, C_DIM, 0, SCREEN_W - 36);
 }
 
 /* notifications: centred above the footer, word-wrapped to the screen width
@@ -1911,6 +1971,10 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Discover";
         snprintf(sub, n, "picked for you today");
         break;
+    case T_SEARCH:
+        *title = "Search";
+        snprintf(sub, n, "every console");
+        break;
     case T_FAV: case T_MULTI: case T_PARTY:
         *title = HOME_NAME[home_idx(t->kind)];
         c = G.coll_count[t->kind];
@@ -1931,6 +1995,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_MULTI: return "players2";
     case T_PARTY: return "players4";
     case T_DISCOVER: return "discover";
+    case T_SEARCH: return "search";
     default: return "settings";
     }
 }
@@ -2310,6 +2375,7 @@ static void settings_check(void) {
     if (first) return;
     themes_load();
     theme_load_saved();
+    confirm_b = pref_int("ember/confirm_b", 0) == 1;
     {
         char lc[8];
         pref_str("ember/language", lc, sizeof lc);
@@ -3017,16 +3083,28 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP;
+    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
+}
+
+static void open_collection(enum TileKind kind);
+/* search one console (sys) or every console (-1) */
+static void search_open(int sys) {
+    G.search_sys = sys;
+    G.search_ret = G.screen == SCR_KEYBOARD ? SCR_HOME : G.screen;
+    char title[96];
+    if (sys >= 0) snprintf(title, sizeof title, "Search %s", G.systems[sys].name);
+    else snprintf(title, sizeof title, "Search every console");
+    kb_open(title, KB_SEARCH, G.search_query);
 }
 
 static void kb_close(void) {
     memset(G.kb_text, 0, sizeof G.kb_text);
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
-             : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM : SCR_CHEEVOS;
+             : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
+             : G.kb_for == KB_SEARCH ? G.search_ret : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -3051,6 +3129,16 @@ static void kb_done(void) {
         pref_set_str("ember/netplay_name", n);
         kb_close();
         toast(n[0] ? "Saved" : "Using the default name");
+        return;
+    }
+    if (G.kb_for == KB_SEARCH) {
+        char q[64];
+        snprintf(q, sizeof q, "%s", G.kb_text);
+        trim(q);
+        kb_close();
+        if (!q[0]) return;
+        snprintf(G.search_query, sizeof G.search_query, "%s", q);
+        open_collection(T_SEARCH);
         return;
     }
     if (G.kb_for == KB_STREAMIP) {
@@ -3143,7 +3231,8 @@ static void draw_keyboard(void) {
     int tw = len ? draw_text(G.f_med, shown, 40, 75, C_TEXT, 0, SCREEN_W - 100) : 0;
     if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
                                  : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
-                                 : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20" : "Enter password", 40, 75, C_DIM, 0, 0);
+                                 : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20"
+                                 : G.kb_for == KB_SEARCH ? "Part of a game's name" : "Enter password", 40, 75, C_DIM, 0, 0);
     if ((SDL_GetTicks() / 500) % 2) fill(40 + tw + 2, 74, 2, 28, C_ACCENT);
     char count[16];
     snprintf(count, sizeof count, "%zu", len);
@@ -3152,7 +3241,7 @@ static void draw_keyboard(void) {
 
     const char *layer_lbl[3] = {"ABC", "#+=", "abc"};
     const char *spec[KB_NSPECIAL] = {layer_lbl[G.kb_layer], "Space", "Del", G.kb_show ? "Hide" : "Show",
-                                     G.kb_for == KB_WIFI || G.kb_for == KB_NETIP ? "Connect" : "Save"};
+                                     G.kb_for == KB_WIFI || G.kb_for == KB_NETIP ? "Connect" : G.kb_for == KB_SEARCH ? "Search" : "Save"};
     for (int row = 0; row < 5; row++)
         for (int col = 0; col < kb_cols(row); col++) {
             SDL_Rect r = kb_rect(row, col);
@@ -3165,6 +3254,7 @@ static void draw_keyboard(void) {
             draw_text(row < 4 ? G.f_med : G.f_small, lbl, r.x + r.w / 2, r.y + (row < 4 ? 9 : 13), s ? C_DARK : C_TEXT, 1, 0);
         }
     draw_footer(G.kb_for == KB_WIFI ? "A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel"
+                                    : G.kb_for == KB_SEARCH ? "A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel"
                                     : "A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel");
 }
 
@@ -3300,6 +3390,9 @@ static void padmap_default(PadMap *m, int sys, const char *path) {
         m->idx[padb_find("b")] = 1;     /* Cross on A */
         m->idx[padb_find("a")] = 0;     /* Circle on B */
     }
+    /* B as the confirm button: what A did, B does, and the other way round */
+    if (confirm_b)
+        for (int i = 0; i < NPADB; i++) m->idx[i] = m->idx[i] == 0 ? 1 : m->idx[i] == 1 ? 0 : m->idx[i];
 }
 
 static void padmap_parse(PadMap *m, const char *v) {
@@ -3553,7 +3646,7 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
-enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
+enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_COUNT };
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
@@ -3566,7 +3659,7 @@ static void slider(int x, int y, int w, int pct, int sel) {
 
 static void draw_settings(void) {
     draw_header("Settings");
-    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Theme",
+    const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screen filter", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update EmberOS", "Support EmberOS", "About"};
@@ -3643,6 +3736,7 @@ static void draw_settings(void) {
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
         case SET_SHAREART: snprintf(val, sizeof val, "%s", G.players_pid > 0 ? "Working..." : ""); break;
         case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
+        case SET_CONFIRM: snprintf(val, sizeof val, "%s", confirm_b ? "< B confirms, A cancels >" : "< A confirms, B cancels >"); break;
         case SET_BOOTLOGO: snprintf(val, sizeof val, "< %s >", BOOTLOGO_NAMES[pref_int("ember/bootlogo", 0) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
@@ -3665,7 +3759,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -3930,11 +4024,11 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
                "input_player1_device_reservation_type = \"1\"\n"
                "input_player1_reserved_device = \"H700 Gamepad\"\n"
                "input_libretro_device_p1 = \"%d\"\ninput_libretro_device_p2 = \"%d\"\n"
-               "menu_swap_ok_cancel_buttons = \"false\"\n"     /* A confirms, B goes back, like the launcher */
+               "menu_swap_ok_cancel_buttons = \"%s\"\n"     /* same confirm button as the launcher */
                "netplay_nickname = \"%s\"\n"
                "netplay_public_announce = \"%s\"\n"
                "netplay_use_mitm_server = \"%s\"\n",
-            p1, p2, nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
+            p1, p2, confirm_b ? "true" : "false", nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
     fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
@@ -4586,6 +4680,11 @@ static void settings_change(int d) {
         toast(what[m]);
         break;
     }
+    case SET_CONFIRM:
+        confirm_b = !confirm_b;
+        pref_set_int("ember/confirm_b", confirm_b);
+        toast(confirm_b ? "B now confirms and A cancels, in menus and games" : "A now confirms and B cancels, in menus and games");
+        break;
     case SET_LANG: {
         int m = (lang_sel + NLANGS + d) % NLANGS;
         lang_load(m);
@@ -4641,7 +4740,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -5545,6 +5644,13 @@ static void handle(enum Action a) {
     if (G.screen == SCR_CONTROLS) { controls_input(a); return; }
     if (G.screen == SCR_SUPPORT) { if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS; return; }
     if (a == A_CANCEL && (G.screen == SCR_HOME || G.screen == SCR_GAMES || G.screen == SCR_RECENT)) { switch_open(); return; }
+    if (a == A_SEARCH && (G.screen == SCR_HOME || G.screen == SCR_GAMES || G.screen == SCR_RECENT)) {
+        /* in a console's list: that console; in a search: the same place again; else every console */
+        int sys = G.screen == SCR_GAMES ? (G.list_kind == T_SYS ? G.cur_sys : G.list_kind == T_SEARCH ? G.search_sys : -1) : -1;
+        if (G.screen == SCR_GAMES && G.list_kind == T_SEARCH) G.screen = G.search_ret;   /* a new search returns where the first one began */
+        search_open(sys);
+        return;
+    }
     if (G.screen == SCR_KEYBOARD && a == A_MENU) { kb_done(); return; }
     if (G.screen != SCR_POWER && a == A_MENU) {
         before_power = G.screen;
@@ -5565,6 +5671,7 @@ static void handle(enum Action a) {
             case T_SYS: open_system(t->sys); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
             case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: open_collection(t->kind); break;
+            case T_SEARCH: search_open(-1); break;
             default: G.set_sel = 0; G.screen = SCR_SETTINGS; G.wifi_poll_at = 0; break;
             }
         }
@@ -5779,7 +5886,10 @@ static void render(void) {
         char t[96];
         const char *tn = G.list_kind == T_SYS ? G.systems[G.cur_sys].name
                        : HOME_NAME[home_idx(G.list_kind)];
-        snprintf(t, sizeof t, "%s  (%d)", tn, G.nroms);
+        if (G.list_kind == T_SEARCH)
+            snprintf(t, sizeof t, "\"%s\"%s%s  (%d)", G.search_query, G.search_sys >= 0 ? "  \xC2\xB7  " : "",
+                     G.search_sys >= 0 ? G.systems[G.search_sys].name : "", G.nroms);
+        else snprintf(t, sizeof t, "%s  (%d)", tn, G.nroms);
         SDL_Texture *art = G.nroms ? art_for(G.systems[G.roms[G.game_sel].sys].id, G.roms[G.game_sel].path) : NULL;
         SDL_Texture *vid = G.nroms ? preview_for(G.roms[G.game_sel].sys, G.roms[G.game_sel].path) : NULL;
         list_w = art || vid ? 430 : SCREEN_W;
@@ -5795,9 +5905,10 @@ static void render(void) {
             } else draw_art(art, 446, 66, 252, 360);
         }
         if (!G.nroms && G.list_kind == T_FAV) draw_text(G.f_small, "Press Y on any game to add it here", SCREEN_W / 2, 240, C_DIM, 1, 0);
+        if (!G.nroms && G.list_kind == T_SEARCH) draw_text(G.f_small, "No games found. Press R2 to search again.", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && (G.list_kind == T_MULTI || G.list_kind == T_PARTY))
             draw_text(G.f_small, "Settings > Box art & players finds out which games are multiplayer", SCREEN_W / 2, 240, C_DIM, 1, SCREEN_W - 40);
-        draw_footer("A  play     X  options     Y  favorite     B  back     L/R  page");
+        draw_footer("A  play     X  options     Y  favorite     B  back     R2  search");
         break;
     }
     case SCR_JOIN: draw_join(); break;
@@ -5919,6 +6030,7 @@ int main(int argc, char **argv) {
     wifi_refresh(0);
     bt_refresh(0);
     theme_load_saved();
+    confirm_b = pref_int("ember/confirm_b", 0) == 1;
     {
         char lc[8];
         pref_str("ember/language", lc, sizeof lc);
@@ -5935,8 +6047,8 @@ int main(int argc, char **argv) {
     if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();
     for (const char *k = env_or("EMBER_KEYS", ""); *k; k++) {
-        const char *m = "UDLRABMXYlrS";
-        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL};
+        const char *m = "UDLRABMXYlrSF";
+        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL, A_SEARCH};
         const char *f = strchr(m, *k);
         if (f) handle(map[f - m]);
     }
