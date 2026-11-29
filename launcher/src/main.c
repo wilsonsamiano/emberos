@@ -1873,6 +1873,34 @@ static void icon_wifi(int cx, int by, int bars, Col on, Col off) {
     SDL_RenderFillRect(G.ren, &dot);
 }
 
+/* battery, 26 x 14, top-left at (x, y): fill by percent, a bolt while charging */
+static void icon_battery(int x, int y, int pct, int charging, Col c, Col fillc) {
+    SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
+    SDL_Rect o1 = {x, y, 23, 14}, o2 = {x + 1, y + 1, 21, 12};
+    SDL_RenderDrawRect(G.ren, &o1);
+    SDL_RenderDrawRect(G.ren, &o2);
+    SDL_Rect nub = {x + 23, y + 4, 3, 6};
+    SDL_RenderFillRect(G.ren, &nub);
+    int w = (17 * (pct < 0 ? 0 : pct > 100 ? 100 : pct) + 50) / 100;
+    if (w < 2 && pct > 0) w = 2;
+    SDL_SetRenderDrawColor(G.ren, fillc.r, fillc.g, fillc.b, 255);
+    SDL_Rect f = {x + 3, y + 3, w, 8};
+    SDL_RenderFillRect(G.ren, &f);
+    if (charging) {
+        /* a lightning bolt across the middle, outlined in the panel colour */
+        static const int bolt[][2] = {{13, -2}, {8, 7}, {12, 7}, {10, 16}, {16, 5}, {12, 5}, {14, -2}};
+        for (int pass = 0; pass < 2; pass++) {
+            Col bc = pass ? C_TEXT : C_PANEL;
+            SDL_SetRenderDrawColor(G.ren, bc.r, bc.g, bc.b, 255);
+            for (int k = 0; k + 1 < 7; k++)
+                for (int t = pass ? 0 : -1; t <= (pass ? 0 : 1); t++) {
+                    SDL_RenderDrawLine(G.ren, x + bolt[k][0] + t, y + bolt[k][1], x + bolt[k + 1][0] + t, y + bolt[k + 1][1]);
+                    SDL_RenderDrawLine(G.ren, x + bolt[k][0], y + bolt[k][1] + t, x + bolt[k + 1][0], y + bolt[k + 1][1] + t);
+                }
+        }
+    }
+}
+
 /* Bluetooth rune, 12 x 20, top-left at (x, y) */
 static void icon_bt(int x, int y, Col c) {
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
@@ -1900,9 +1928,12 @@ static void draw_header(const char *title) {
     int charging;
     int pct = battery_percent(&charging);
     if (pct >= 0) {
-        snprintf(buf, sizeof buf, "%s%d%%", charging ? "+" : "", pct);
-        Col bc = pct <= 15 && !charging ? (Col){255, 80, 80, 255} : C_DIM;
-        x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 16;
+        snprintf(buf, sizeof buf, "%d%%", pct);
+        int low = pct <= 15 && !charging;
+        Col bc = low ? (Col){255, 80, 80, 255} : C_DIM;
+        x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 8;
+        icon_battery(x - 26, 15, pct, charging, bc, low ? bc : charging ? C_ACCENT : C_DIM);
+        x -= 26 + 16;
     }
     /* Bluetooth (lit when a controller is connected) and Wi-Fi */
     status_poll();
