@@ -306,6 +306,25 @@ static void charge_check(void) {
     int cap = read_int(p, -1);
     if (cap < 0) return;
 
+    /* The charging chip's own full-charge voltage, so the limit also holds
+       while Ember OS isn't running (switched off, starting up): the chip
+       charges by itself then. Its steps are 4.0 / 4.1 / 4.2 V, roughly 80, 90
+       and 100%; below we still stop at the exact percentage while running. */
+    {
+        static int set_uv;
+        int uv = limit <= 85 ? 4000000 : limit <= 95 ? 4100000 : 4200000;
+        if (uv != set_uv) {
+            snprintf(p, sizeof p, "%s/voltage_max", bat);
+            char v[16];
+            snprintf(v, sizeof v, "%d", uv);
+            write_str(p, v);
+            if (read_int(p, 0) == uv) {
+                set_uv = uv;
+                fprintf(stderr, "hwd: charging chip stops at %.1f V (charge limit %d%%)\n", uv / 1e6, limit);
+            }
+        }
+    }
+
     /* Running from the charger: the battery rests, but once it is below 50%
        it is topped up to the charge limit (80% when there is none) first.
        Otherwise: stop charging at the limit, start again 5% below it. */
