@@ -3997,8 +3997,9 @@ static void players_refresh(int online) {
         int nul = open("/dev/null", O_RDWR);
         if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
         /* player counts, then the pictures/videos/info index */
-        if (online) execlp("sh", "sh", "-c", "ember-players --online; ember-media scan", (char *)NULL);
-        else execlp("sh", "sh", "-c", "ember-players; ember-media scan", (char *)NULL);
+        /* lowest priority: the menus and games always come first */
+        if (online) execlp("nice", "nice", "-n", "19", "sh", "-c", "ember-players --online; ember-media scan", (char *)NULL);
+        else execlp("nice", "nice", "-n", "19", "sh", "-c", "ember-players; ember-media scan", (char *)NULL);
         _exit(127);
     }
     if (pid > 0) G.players_pid = pid;

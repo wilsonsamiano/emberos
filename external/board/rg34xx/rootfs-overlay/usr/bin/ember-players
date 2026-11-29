@@ -38,7 +38,23 @@ grep -v '^#' "$CFG" | while IFS='|' read -r names name exts core repo; do
 		rm -f "$OUT/$id.dat.part" "$OUT/$id.db.tsv.tmp"
 	fi
 
-	# gamelist.xml in any of the system's folders, on every card
+	# gamelist.xml in any of the system's folders, on every card; skipped when
+	# none of them changed since the last run (thousands of games are slow to re-read)
+	GLS=""
+	for root in $ROOTS; do
+		[ -d "$root" ] || continue
+		for base in "$root" "$root/$(ls -1 "$root" 2>/dev/null | grep -ix roms | head -1)"; do
+			[ -d "$base" ] || continue
+			for n in $names; do
+				d=$(ls -1 "$base" 2>/dev/null | grep -ix "$n" | head -1)
+				[ -n "$d" ] && [ -f "$base/$d/gamelist.xml" ] && GLS="$GLS
+$base/$d/gamelist.xml"
+			done
+		done
+	done
+	sig=$(echo "$GLS" | while IFS= read -r g; do [ -n "$g" ] && stat -c '%n %Y %s' "$g"; done | md5sum | cut -d' ' -f1)
+	[ "$sig" = "$(cat "$OUT/$id.gl.sig" 2>/dev/null)" ] && continue
+	echo "$sig" > "$OUT/$id.gl.sig"
 	: > "$OUT/$id.gl.tsv.tmp"
 	for root in $ROOTS; do
 		[ -d "$root" ] || continue

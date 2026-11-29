@@ -19,7 +19,7 @@ Index columns (tab-separated, one game per line, \\n and \\t escaped):
   path name image thumbnail marquee video desc year genre developer publisher
   players rating playcount gametime lastplayed favorite
 """
-import os, sys, re, shutil, time
+import hashlib, os, sys, re, shutil, time
 import xml.etree.ElementTree as ET
 
 CFG = os.environ.get("EMBER_SYSTEMS", "/etc/ember/systems.cfg")
@@ -192,17 +192,52 @@ def muos_dirs(sysd):
     return out
 
 
+def signature(sysd, dirs):
+    """cheap fingerprint of a system's folders: changes when games, folders,
+    gamelist.xml or media folders change (adding a file changes its folder's
+    mtime), so unchanged systems can be skipped"""
+    parts = []
+    for d in dirs:
+        try:
+            parts.append(f"{d}:{os.stat(d).st_mtime_ns}")
+            for e in os.scandir(d):
+                if e.is_dir(follow_symlinks=False) or e.name == "gamelist.xml":
+                    parts.append(f"{e.name}:{e.stat(follow_symlinks=False).st_mtime_ns}")
+        except OSError:
+            pass
+    for extra in esde_dirs(sysd) + muos_dirs(sysd) + [os.path.join(DATA, "boxart", sysd["id"])]:
+        try:
+            parts.append(f"{extra}:{os.stat(extra).st_mtime_ns}")
+        except OSError:
+            pass
+    return hashlib.sha1("|".join(sorted(parts)).encode("utf-8", "replace")).hexdigest()
+
+
 def esc(v):
     return str(v).replace("\\", "\\\\").replace("\t", " ").replace("\r", "").replace("\n", "\\n")
 
 
-def scan():
+def scan(force=False):
     os.makedirs(OUT, exist_ok=True)
+    try:
+        os.nice(19)                     # never slow down the launcher or a game
+    except OSError:
+        pass
     allsys = systems()
     found = total = 0
+    changed = 0
     for i, sysd in enumerate(allsys):
         status(f"running {i}/{len(allsys)} {found}")
         dirs = system_dirs(sysd)
+        sigf = os.path.join(OUT, sysd["id"] + ".sig")
+        sig = signature(sysd, dirs)
+        try:
+            old = open(sigf).read().strip()
+        except OSError:
+            old = ""
+        if not force and sig == old and (os.path.exists(os.path.join(OUT, sysd["id"] + ".tsv")) or not dirs):
+            continue                    # nothing changed since the last scan
+        changed += 1
         games, gl = [], {}
         for d in dirs:
             games += games_in(d, sysd)
@@ -260,7 +295,10 @@ def scan():
             os.replace(out + ".tmp", out)
         elif os.path.exists(out):
             os.remove(out)
-    open(os.path.join(OUT, ".updated"), "w").close()
+        with open(sigf, "w") as f:
+            f.write(sig + "\n")
+    if changed:
+        open(os.path.join(OUT, ".updated"), "w").close()
     status(f"done {total} {found}")
     print(f"{found} of {total} games have pictures, videos or info")
 
@@ -323,10 +361,10 @@ def export(only):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "scan":
-        scan()
+        scan(force="--force" in sys.argv)
     elif cmd == "export":
         export(set(sys.argv[2:]))
-        scan()
+        scan(force=True)
     else:
         print(__doc__)
         sys.exit(2)
