@@ -3222,8 +3222,8 @@ static const struct { const char *ids, *map, *note; int dpad; } CTRL[] = {
     {" md segacd sega32x ", "A=y B=b C=a X=l Y=x Z=r Mode=select Start=start", "X, Y, Z and Mode are for 6-button games.", 0},
     {" sms sg1000 ", "1=b 2=a Pause=start", NULL, 0},
     {" gg ", "1=b 2=a Start=start", NULL, 0},
-    {" psx ", "Cross=b Circle=a Square=y Triangle=x L1=l R1=r L2=l2 R2=r2 Select=select Start=start", "A is Cross (confirm) and B is Circle, as Western games expect.", 0},
-    {" psp ", "Cross=b Circle=a Square=y Triangle=x L=l R=r Select=select Start=start", "A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.", 1},
+    {" psx ", "Cross=b Circle=a Square=y Triangle=x L1=l R1=r L2=l2 R2=r2 Select=select Start=start", "A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).", 0},
+    {" psp ", "Cross=b Circle=a Square=y Triangle=x L=l R=r Select=select Start=start", "A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.", 1},
     {" n64 ", "A=b B=y Z=l2 L=l R=r Start=start", "C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.", 1},
     {" nds ", "A=a B=b X=x Y=y L=l R=r Select=select Start=start", "Touch screen: hold L2, move the stylus with the d-pad, tap with A.", 0},
     {" dreamcast naomi ", "A=b B=a X=y Y=x L-trigger=l2 R-trigger=r2 Start=start", "The d-pad also works as the analog stick.", 1},
@@ -3251,18 +3251,57 @@ static const char *DPADMODE_NAMES[2] = {"D-pad only", "D-pad + analog stick"};
 /* remaps: DATA/ember/maps/<system>.txt, lines "*<TAB>b=1,a=0" (whole system) or
    "<game path><TAB>..." (one game); values are RG34XX button indices */
 typedef struct { int idx[NPADB]; } PadMap;
-/* a console's starting layout: by position, except Sony consoles, where A
-   (EmberOS's confirm button) is Cross, as Western games confirm with it */
-static int confirm_swapped(int sys) {
+/* Every console starts with its confirm button on A and its cancel button on
+   B, like the launcher and RetroArch's menu. Values: RetroPad key = RG34XX
+   button index (A 1, B 0, X 2, Y 3); keys not listed stay where they are. */
+static const struct { const char *ids, *map; } SYSDEF[] = {
+    {" n64 ", "b=1 y=0 a=3"},                         /* N64 A on A, N64 B on B */
+    {" dreamcast naomi ", "b=1 a=0"},                 /* Dreamcast A on A */
+    {" sms sg1000 gg ", "b=1 a=0"},                   /* button 1 on A */
+    {" ngp ngpc ", "b=1 a=0"},                        /* NGP A on A */
+    {" atari2600 atari7800 ", "b=1 a=0"},             /* fire / button 1 on A */
+    {" neogeo fbneo mame ", "b=1 a=0"},               /* button A / 1 on A */
+};
+/* PlayStation and PSP: most Western games confirm with Cross, but Square's
+   PlayStation games (Final Fantasy, Chrono Cross...) and Japanese releases
+   with Circle. Per game: gopt "confirm" = cross | circle, else guessed. */
+static int is_sony(int sys) {
     return sys >= 0 && sys < G.nsys && (!strcmp(G.systems[sys].id, "psx") || !strcmp(G.systems[sys].id, "psp"));
 }
-static void padmap_default(PadMap *m, int sys) {
+static MEnt *media_get(int sys, const char *path);
+static int circle_confirms(int sys, const char *path) {
+    char v[16] = "";
+    for (int i = 0; path && i < G.ngopts; i++)
+        if (!strcmp(G.gopts[i].path, path) && !strcmp(G.gopts[i].key, "confirm")) snprintf(v, sizeof v, "%s", G.gopts[i].val);
+    if (v[0]) return !strcmp(v, "circle");
+    if (!path) return 0;
+    if (strstr(path, "(Japan)") || strstr(path, "(J)")) return 1;
+    if (!strcmp(G.systems[sys].id, "psx")) {
+        MEnt *m = media_get(sys, path);
+        const char *who[2] = {m ? m->f[MF_PUB] : NULL, m ? m->f[MF_DEV] : NULL};
+        for (int i = 0; i < 2; i++) if (who[i] && strcasestr(who[i], "square")) return 1;
+    }
+    return 0;
+}
+static void padmap_parse(PadMap *m, const char *v);
+static void padmap_default(PadMap *m, int sys, const char *path) {
     for (int i = 0; i < NPADB; i++) m->idx[i] = PADB[i].idx;
-    if (confirm_swapped(sys)) {
-        m->idx[padb_find("b")] = 1;     /* RetroPad B (Cross) on the A button */
-        m->idx[padb_find("a")] = 0;     /* RetroPad A (Circle) on the B button */
+    if (sys < 0 || sys >= G.nsys) return;
+    char k[40];
+    snprintf(k, sizeof k, " %s ", G.systems[sys].id);
+    for (size_t i = 0; i < sizeof SYSDEF / sizeof *SYSDEF; i++)
+        if (strstr(SYSDEF[i].ids, k)) {
+            char buf[64];
+            snprintf(buf, sizeof buf, "%s", SYSDEF[i].map);
+            for (char *c = buf; *c; c++) if (*c == ' ') *c = ',';
+            padmap_parse(m, buf);
+        }
+    if (is_sony(sys) && !circle_confirms(sys, path)) {
+        m->idx[padb_find("b")] = 1;     /* Cross on A */
+        m->idx[padb_find("a")] = 0;     /* Circle on B */
     }
 }
+
 static void padmap_parse(PadMap *m, const char *v) {
     char buf[256];
     snprintf(buf, sizeof buf, "%s", v);
@@ -3277,7 +3316,7 @@ static void padmap_parse(PadMap *m, const char *v) {
 static void maps_path(int sys, char *out, size_t n) { snprintf(out, n, "%s/ember/maps/%s.txt", G.data_dir, G.systems[sys].id); }
 /* the map in force for a game: defaults, then the system's, then the game's */
 static void padmap_get(int sys, const char *path, PadMap *m, int *game_has, int *sys_has) {
-    padmap_default(m, sys);
+    padmap_default(m, sys, path);
     if (game_has) *game_has = 0;
     if (sys_has) *sys_has = 0;
     char p[PATH_LEN + 64], line[PATH_LEN + 300], gameval[300] = "";
@@ -3316,7 +3355,7 @@ static void padmap_put(int sys, const char *path, const PadMap *m) {
     }
     if (m) {
         PadMap def;
-        padmap_default(&def, sys);
+        padmap_default(&def, sys, path);
         fprintf(out, "%s\t", key);
         int first = 1;
         for (int i = 0; i < NPADB; i++)
@@ -3336,15 +3375,76 @@ static int dpad_mode(int sys, const char *path) {
 
 /* RetroArch input binds for player 1 (the built-in controls), written at every
    launch so nothing from an earlier game sticks */
-static void write_binds(FILE *f, int sys, const char *rom) {
+/* each core's name as RetroArch uses it for its remap folder */
+static const char *core_libname(const char *core) {
+    static const char *T[][2] = {
+        {"pcsx_rearmed", "PCSX-ReARMed"}, {"ppsspp", "PPSSPP"}, {"mupen64plus_next", "Mupen64Plus-Next"},
+        {"flycast", "Flycast"}, {"genesis_plus_gx", "Genesis Plus GX"}, {"picodrive", "PicoDrive"},
+        {"desmume2015", "DeSmuME 2015"}, {"fceumm", "FCEUmm"}, {"gambatte", "Gambatte"}, {"mgba", "mGBA"},
+        {"snes9x2010", "Snes9x 2010"}, {"fbneo", "FinalBurn Neo"}, {"mame2003_plus", "MAME 2003-Plus"},
+        {"mednafen_ngp", "Beetle NeoPop"}, {"mednafen_pce_fast", "Beetle PCE Fast"}, {"mednafen_vb", "Beetle VB"},
+        {"mednafen_wswan", "Beetle WonderSwan"}, {"stella2014", "Stella 2014"}, {"prosystem", "ProSystem"},
+        {"handy", "Handy"}, {"bluemsx", "blueMSX"},
+    };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i][0], core)) return T[i][1];
+    return NULL;
+}
+
+/* Button layout for the game, as a RetroArch remap file for its core
+   (config/remaps/<core>/<core>.rmp). Remaps change only what the game sees,
+   so RetroArch's own menu keeps A = OK, B = back. A remap file someone saved
+   from RetroArch's menu (without our marker) is left alone. */
+static void write_remap(int sys, const char *rom) {
+    const char *lib = core_libname(G.systems[sys].core);
+    if (!lib) return;
     PadMap m;
     padmap_get(sys, rom, &m, NULL, NULL);
+    /* RetroPad ids as RetroArch numbers them */
+    static const struct { const char *key; int id; } RID[] = {
+        {"b", 0}, {"y", 1}, {"select", 2}, {"start", 3}, {"a", 8}, {"x", 9}, {"l", 10}, {"r", 11}, {"l2", 12}, {"r2", 13},
+    };
+    int target[NPADB];                      /* per physical button (PADB order): RetroPad id it sends */
+    for (int k = 0; k < NPADB; k++)
+        for (size_t r = 0; r < sizeof RID / sizeof *RID; r++) if (!strcmp(RID[r].key, PADB[k].key)) target[k] = RID[r].id;
+    int changed = 0;
+    for (int i = 0; i < NPADB; i++) {
+        int phys = -1;
+        for (int k = 0; k < NPADB; k++) if (PADB[k].idx == m.idx[i]) phys = k;
+        if (phys < 0 || phys == i) continue;
+        for (size_t r = 0; r < sizeof RID / sizeof *RID; r++) if (!strcmp(RID[r].key, PADB[i].key)) target[phys] = RID[r].id;
+        changed = 1;
+    }
+    char dir[PATH_LEN + 128], file[PATH_LEN + 256];
+    snprintf(dir, sizeof dir, "%s/remaps", G.ra_config_dir);
+    mkdir(G.ra_config_dir, 0755);
+    mkdir(dir, 0755);
+    snprintf(dir, sizeof dir, "%s/remaps/%s", G.ra_config_dir, lib);
+    mkdir(dir, 0755);
+    snprintf(file, sizeof file, "%s/%s.rmp", dir, lib);
+    FILE *old = fopen(file, "r");
+    if (old) {
+        char first[64] = "";
+        if (!fgets(first, sizeof first, old)) first[0] = 0;
+        fclose(old);
+        if (!strstr(first, "EmberOS")) return;          /* the user's own remap */
+    }
+    if (!changed) { unlink(file); return; }
+    FILE *f = fopen(file, "w");
+    if (!f) return;
+    fprintf(f, "# written by EmberOS for each game (X on a game > Controls)\n");
+    for (int k = 0; k < NPADB; k++) fprintf(f, "input_player1_btn_%s = \"%d\"\n", PADB[k].key, target[k]);
+    fclose(f);
+}
+
+static void write_binds(FILE *f, int sys, const char *rom) {
     int ds = !strcmp(G.systems[sys].core, "desmume2015");
+    /* face buttons come from the autoconfig; the layout is in the remap file */
     for (int i = 0; i < NPADB; i++) {
         if (ds && !strcmp(PADB[i].key, "r2")) continue;     /* R2 is the stylus tap below */
-        if (m.idx[i] != PADB[i].idx) fprintf(f, "input_player1_%s_btn = \"%d\"\n", PADB[i].key, m.idx[i]);
-        else fprintf(f, "input_player1_%s_btn = \"nul\"\n", PADB[i].key);
+        fprintf(f, "input_player1_%s_btn = \"nul\"\n", PADB[i].key);
     }
+    write_remap(sys, rom);
+    fprintf(f, "remap_save_on_exit = \"false\"\nauto_remaps_enable = \"true\"\ninput_remap_binds_enable = \"true\"\n");
     int dm = dpad_mode(sys, rom);
     const char *dir[4] = {"up", "down", "left", "right"};
     const int didx[4] = {13, 14, 15, 16};
@@ -4055,7 +4155,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF };
 
 static void gmenu_open(int sys, const char *path) {
     G.gm_sys = sys;
@@ -4063,7 +4163,7 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_INFO, GM_CONTROLS, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
     int port = !strcmp(G.systems[sys].core, "port");      /* no netplay for ports */
     MEnt *me = media_get(sys, path);
@@ -4071,6 +4171,7 @@ static void gmenu_open(int sys, const char *path) {
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
+        else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
         if (!port || (items[i] != GM_HOST_NET && items[i] != GM_HOST_LAN && items[i] != GM_JOIN && items[i] != GM_FILTER))
@@ -4090,6 +4191,14 @@ static void gm_value(int item, char *out, size_t n) {
         if (o > 0) snprintf(out, n, "< %d >", o);
         else if (pl > 0) snprintf(out, n, "< Auto: %d >", pl);
         else snprintf(out, n, "< Auto: unknown >");
+        break;
+    }
+    case GM_CONFIRM: {
+        char v[16] = "";
+        for (int i = 0; i < G.ngopts; i++)
+            if (!strcmp(G.gopts[i].path, G.gm_path) && !strcmp(G.gopts[i].key, "confirm")) snprintf(v, sizeof v, "%s", G.gopts[i].val);
+        int circle = circle_confirms(G.gm_sys, G.gm_path);
+        snprintf(out, n, v[0] ? "< %s >" : "< Auto: %s >", circle ? "Circle" : "Cross");
         break;
     }
     case GM_DPADMODE: {
@@ -4136,6 +4245,7 @@ static const char *gm_name(int item) {
     case GM_PLAYERS: return "Players";
     case GM_INFO: return "About this game";
     case GM_CONTROLS: return "Controls";
+    case GM_CONFIRM: return "A button is";
     case GM_DPADMODE: return "D-pad acts as";
     case GM_DPAD: return "D-pad filter";
     case GM_FILTER: return "Screen filter";
@@ -4165,7 +4275,7 @@ static void draw_gmenu(void) {
         if (val[0]) draw_text(G.f_med, val, x + w - 30, ty, sel ? C_DARK : C_DIM, 2, 300);
     }
     int it = G.gm_items[G.gm_sel];
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -4186,6 +4296,15 @@ static void gm_change(int item, int d) {
         if (m > 3) m = -1;
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, "dpad", m >= 0 ? v : NULL);
+    } else if (item == GM_CONFIRM) {
+        /* Auto -> Cross -> Circle -> Auto */
+        char v[16] = "";
+        for (int i = 0; i < G.ngopts; i++)
+            if (!strcmp(G.gopts[i].path, G.gm_path) && !strcmp(G.gopts[i].key, "confirm")) snprintf(v, sizeof v, "%s", G.gopts[i].val);
+        static const char *seq[3] = {"", "cross", "circle"};
+        int k = !v[0] ? 0 : !strcmp(v, "cross") ? 1 : 2;
+        k = (k + (d > 0 ? 1 : 2)) % 3;
+        gopt_set(G.gm_path, "confirm", k ? seq[k] : NULL);
     } else if (item == GM_FILTER || item == GM_PERF || item == GM_DPADMODE) {
         const char *key = item == GM_FILTER ? "filter" : item == GM_PERF ? "perf" : "dpadmode";
         int max = item == GM_FILTER ? NFILTERS - 1 : item == GM_DPADMODE ? 1 : 2;
@@ -5242,7 +5361,7 @@ static void draw_controls(void) {
         for (int k = 0; k < NPADB; k++) if (PADB[k].idx == idx) bn = PADB[k].name;
         char v[48];
         PadMap def;
-        padmap_default(&def, G.gm_sys);
+        padmap_default(&def, G.gm_sys, G.ctl_scope ? NULL : G.gm_path);
         snprintf(v, sizeof v, "%s%s", bn, idx != def.idx[rows[i].pad] ? "  (changed)" : "");
         draw_text(G.f_small, v, SCREEN_W - 30, y + 3, sel ? C_DARK : C_DIM, 2, 300);
     }

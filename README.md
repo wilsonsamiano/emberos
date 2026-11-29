@@ -88,8 +88,9 @@ are kept.
 | In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot |
 | In a port or stream | the port's own quit, or hold SELECT+START for 2 seconds                               |
 
-Buttons follow positions: the button where the original console had its button
-does that job. Press X on any game > **Controls** to see each console's layout
+On every console A confirms and B cancels, like in the launcher. PlayStation and
+PSP games put Cross on A, or Circle for Square and Japanese games (each game can be
+switched with X > "A button is"). The other buttons follow positions. Press X on any game > **Controls** to see each console's layout
 and remap buttons for that game or for every game on the console. The RG34XX has
 no analog sticks, so the d-pad also works as the stick for N64, PSP and Dreamcast
 (per-game option "D-pad acts as"). N64 C-buttons: hold R2 + A/B/X/Y. DS touch

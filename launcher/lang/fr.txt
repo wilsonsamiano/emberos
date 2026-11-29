@@ -30,6 +30,9 @@ A  show/hide     B  back	A  afficher/masquer     B  retour
 A  turn on/off     B  back	A  activer/désactiver     B  retour
 A  turn on/off     Y  rescan     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  turn on/off     Y  search     B  back	A  activer/désactiver     Y  rechercher     B  retour
+A button is	Le bouton A est
+A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A valide et B annule (Croix ou Rond selon le jeu). La croix sert aussi de stick analogique.
+A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A valide et B annule : A est Croix, ou Rond pour les jeux Square et japonais (X sur un jeu > Le bouton A est).
 A is Cross (confirm) and B is Circle, as Western games expect.	A est Croix (valider) et B est Rond, comme le veulent les jeux occidentaux.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A est Croix (valider), B est Rond. La croix sert aussi de stick analogique.
 About	À propos
