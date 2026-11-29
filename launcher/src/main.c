@@ -3272,6 +3272,15 @@ static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 static const int SLEEP_OFF_MIN[] = {0, 15, 30, 60, 120, 240};
 #define NSLEEP_OFF 6
 
+/* consoles whose games never use L2/R2: there R2 (hold) fast-forwards and L2
+   (hold) rewinds on their own (ember-padd); elsewhere SELECT+R2 / SELECT+L2 */
+static int ffrw_plain(const System *s) {
+    static const char *ids = " gb gbc gba nes fds snes md segacd sega32x sms sg1000 gg pcengine pcenginecd ngp ngpc lynx atari2600 atari7800 msx ";
+    char k[40];
+    snprintf(k, sizeof k, " %s ", s->id);
+    return strstr(ids, k) != NULL;
+}
+
 /* heavy systems where rewind would slow the game down */
 static int rewind_ok(const System *s) {
     static const char *heavy[] = {"psx", "n64", "nds", "psp", "dreamcast", "naomi", "mame", "fbneo", "neogeo",
@@ -3722,7 +3731,7 @@ static void draw_settings(void) {
         case SET_FILTER: snprintf(val, sizeof val, "< %s >", FILTERS[pref_int("ember/filter", 0) % NFILTERS].name); break;
         case SET_INTSCALE: snprintf(val, sizeof val, "< %s >", pref_int("ember/intscale", 0) ? "On" : "Off"); break;
         case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
-        case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 0) ? "On (SELECT+L2)" : "Off"); break;
+        case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On (hold L2)" : "Off"); break;
         case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 60);
@@ -4052,7 +4061,9 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     if (flt > 0 && strcmp(sy->core, "port"))
         fprintf(f, "video_shader_enable = \"true\"\nvideo_shader = \"/usr/share/retroarch/shaders/%s\"\n", FILTERS[flt].shader);
     else fprintf(f, "video_shader_enable = \"false\"\n");
-    fprintf(f, "rewind_enable = \"%s\"\n", pref_int("ember/rewind", 0) && rewind_ok(sy) ? "true" : "false");
+    fprintf(f, "rewind_enable = \"%s\"\n", pref_int("ember/rewind", 1) && rewind_ok(sy) ? "true" : "false");
+    /* fast-forward: 3x, with the sound sped up instead of crackling */
+    fprintf(f, "fastforward_ratio = \"3.000000\"\naudio_fastforward_speedup = \"true\"\naudio_fastforward_mute = \"false\"\n");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
     if (pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
@@ -4102,6 +4113,8 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     /* DS: hold L2 for the stylus (ember-padd) */
     const char *touch_run = env_or("EMBER_TOUCH_RUN", "/run/ember-touch");
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
+    const char *ffrw_run = env_or("EMBER_FFRW_RUN", "/run/ember-ffrw");
+    if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
 
     if (net && net->mode == NET_HOST_INTERNET) {
         char nick[64], l1[160];
@@ -4152,6 +4165,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     unlink(dpad_run);
     unlink(perf_run);
     unlink(touch_run);
+    unlink(ffrw_run);
 
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();
@@ -4664,8 +4678,8 @@ static void settings_change(int d) {
         if (pref_int("ember/border", 0)) toast("Handheld games get a border in the theme's colours");
         break;
     case SET_REWIND:
-        pref_set_int("ember/rewind", !pref_int("ember/rewind", 0));
-        if (pref_int("ember/rewind", 0)) toast("Hold SELECT + L2 in a game to rewind (8/16-bit systems)");
+        pref_set_int("ember/rewind", !pref_int("ember/rewind", 1));
+        if (pref_int("ember/rewind", 1)) toast("Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)");
         break;
     case SET_PERF: {
         /* order when stepping: Auto, Balanced, Battery saver, Maximum */
@@ -5468,7 +5482,9 @@ static void draw_controls(void) {
     int c = ctrl_for(G.gm_sys);
     if (c >= 0 && CTRL[c].note) y += 24 * draw_wrapped(G.f_small, CTRL[c].note, 20, y, SCREEN_W - 40, 24, 0, 3, C_ACCENT2);
     if (y < SCREEN_H - 90)
-        draw_wrapped(G.f_small, "Any game: SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.",
+        draw_wrapped(G.f_small, ffrw_plain(&G.systems[G.gm_sys])
+                         ? "Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot."
+                         : "Any game: SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.",
                      20, y, SCREEN_W - 40, 22, 0, 2, C_DIM);
     draw_footer("LEFT/RIGHT  change     Y  this game/all games     X  reset     B  back");
 }

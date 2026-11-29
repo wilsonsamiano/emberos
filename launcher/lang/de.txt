@@ -119,6 +119,8 @@ Handheld games get a border in the theme's colours	Handheld-Spiele bekommen eine
 Hardcore mode	Hardcore-Modus
 Hidden	Versteckt
 Hide	Verbergen
+Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
+Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, F Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	SELECT + L2 im Spiel halten zum Zurückspulen (8/16-Bit)
 Home screen	Startbildschirm
 Host on this Wi-Fi	In diesem WLAN hosten

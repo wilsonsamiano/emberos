@@ -87,7 +87,7 @@ are kept.
 | Where      | Button                                                                                      |
 |------------|---------------------------------------------------------------------------------------------|
 | Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or FN menu |
-| In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot |
+| In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (sound sped up, not crackly) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) it's SELECT+R2 / SELECT+L2 |
 | In a port or stream | the port's own quit, or hold SELECT+START for 2 seconds                               |
 
 On every console A confirms and B cancels, like in the launcher (prefer the

@@ -119,6 +119,8 @@ Handheld games get a border in the theme's colours	Los juegos de portátil tendr
 Hardcore mode	Modo hardcore
 Hidden	Oculto
 Hide	Ocultar
+Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Mantén L2 en un juego para rebobinar y R2 para avanzar rápido (consolas de 8/16 bits)
+Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, F menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en un juego para rebobinar (sistemas de 8/16 bits)
 Home screen	Pantalla de inicio
 Host on this Wi-Fi	Crear partida en este Wi-Fi

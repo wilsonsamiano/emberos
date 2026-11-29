@@ -21,6 +21,11 @@
  * core's emulated pointer stick and "Tap Stylus"; L2 itself (lid close) is kept
  * back while touch mode is on.
  *
+ * Fast-forward / rewind (/run/ember-ffrw exists, set by the launcher for
+ * consoles whose games don't use L2/R2): holding R2 fast-forwards and holding
+ * L2 rewinds, through RetroArch's command pipe (/run/ember-ra.cmd); the game
+ * doesn't see L2/R2 then.
+ *
  * usage: ember-padd [DATA] [device name]
  */
 #define _GNU_SOURCE
@@ -52,6 +57,8 @@ static int mode;
 static int sel_down, start_down;
 static int touch_mode, l2_down;         /* DS stylus: L2 held with /run/ember-touch present */
 static double next_touch_check;
+static int ffrw_mode, ff_on, rw_held;   /* R2 = fast-forward, L2 = rewind */
+static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
 static double combo_since;        /* SELECT + START both held since, 0 = not */
 
@@ -157,7 +164,7 @@ static int tick(void) {
 }
 
 static int next_timeout_ms(void) {
-    int ms = sel_down && start_down ? 100 : 500;   /* also how often the mode is re-read */
+    int ms = rw_held ? 8 : sel_down && start_down ? 100 : 500;   /* also how often the mode is re-read */
     double t = now();
     for (int d = 0; d < NDIR; d++)
         if (pend[d]) {
@@ -186,6 +193,15 @@ static void port_combo(void) {
     usleep(1500 * 1000);
     kill(-pid, SIGKILL);
     kill(pid, SIGKILL);
+}
+
+static void ra_cmd(const char *cmd) {
+    int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return;
+    char line[64];
+    int n = snprintf(line, sizeof line, "%s\n", cmd);
+    if (write(fd, line, (size_t)n) < 0) { /* RetroArch busy: skip */ }
+    close(fd);
 }
 
 static int find_device(void) {
@@ -255,6 +271,13 @@ int main(int argc, char **argv) {
             ssize_t n;
             while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) {
                 int d = ev.type == EV_KEY ? dir_of(ev.code) : -1;
+                if (ffrw_mode && ev.type == EV_KEY && (ev.code == BTN_TR2 || ev.code == BTN_TL2)) {
+                    if (ev.value != 2) {
+                        if (ev.code == BTN_TR2 && (ev.value != 0) != ff_on) { ff_on = ev.value != 0; ra_cmd("FAST_FORWARD"); }
+                        if (ev.code == BTN_TL2) { rw_held = ev.value != 0; next_rw = 0; }
+                    }
+                    continue;                       /* the game doesn't use them */
+                }
                 if (ev.type == EV_KEY && ev.code == BTN_TL2 && ev.value != 2) {
                     l2_down = ev.value != 0;
                     if (touch_mode) {
@@ -287,8 +310,12 @@ int main(int argc, char **argv) {
         }
         if (sent) emit(EV_SYN, SYN_REPORT, 0);
         port_combo();
+        if (rw_held && now() >= next_rw) { ra_cmd("REWIND"); next_rw = now() + 0.008; }   /* rewinds while held */
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
+            int f = access("/run/ember-ffrw", F_OK) == 0;
+            if (!f && ffrw_mode) { if (ff_on) ra_cmd("FAST_FORWARD"); ff_on = 0; rw_held = 0; }
+            ffrw_mode = f;
             next_touch_check = now() + 0.5;
         }
         if (now() >= next_mode) {

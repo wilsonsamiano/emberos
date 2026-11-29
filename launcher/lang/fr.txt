@@ -119,6 +119,8 @@ Handheld games get a border in the theme's colours	Les jeux de console portable 
 Hardcore mode	Mode hardcore
 Hidden	Masqué
 Hide	Masquer
+Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Maintenez L2 en jeu pour revenir en arrière, R2 pour accélérer (consoles 8/16 bits)
+Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. SELECT+START quitter, F menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Maintenez SELECT + L2 en jeu pour revenir en arrière (8/16 bits)
 Home screen	Écran d'accueil
 Host on this Wi-Fi	Héberger sur ce Wi-Fi
