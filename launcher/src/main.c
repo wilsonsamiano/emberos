@@ -4783,8 +4783,7 @@ static void songs_scan(void) {
 
 static void music_stop(void) {
     if (song_pid > 0) {
-        kill(song_pid, SIGCONT);
-        kill(song_pid, SIGTERM);
+        kill(song_pid, SIGKILL);            /* never wait on a stuck player */
         waitpid(song_pid, NULL, 0);
     }
     song_pid = 0;
@@ -4970,9 +4969,12 @@ static struct {
     int frames;
 } pv = {.fd = -1};
 
+/* ffmpeg may be stuck writing a frame nobody reads: close our end of the pipe
+   first, then kill it outright (a polite SIGTERM waits for that write forever,
+   and waiting for it froze the launcher when a game was started) */
 static void preview_stop(void) {
-    if (pv.pid > 0) { kill(pv.pid, SIGTERM); waitpid(pv.pid, NULL, 0); }
     if (pv.fd >= 0) close(pv.fd);
+    if (pv.pid > 0) { kill(pv.pid, SIGKILL); waitpid(pv.pid, NULL, 0); }
     pv.pid = 0; pv.fd = -1; pv.have = 0; pv.frames = 0; pv.eof = 0;
 }
 
