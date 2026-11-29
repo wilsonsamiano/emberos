@@ -1,4 +1,25 @@
-The first **beta** of **Ember OS** for the **Anbernic RG34XX**: a small, fast retro-gaming OS with its own launcher. Website and press kit: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.1 beta** adds **experimental builds for more Allwinner H700 handhelds**, and everything from the first beta. Website: https://wilsonsamiano.github.io/emberos/
+
+### Which file is mine?
+| Device | Card image | Status |
+|---|---|---|
+| Anbernic RG34XX | `emberos-rg34xx-*.img.xz` | Supported |
+| Anbernic RG34XX-SP | `emberos-rg34xx-sp-*.img.xz` (newer screen: `emberos-rg34xx-sp-v2-panel-*.img.xz`) | Experimental |
+| Anbernic RG35XX Plus | `emberos-rg35xx-plus-*.img.xz` | Experimental |
+| Anbernic RG35XX H | `emberos-rg35xx-h-*.img.xz` | Experimental |
+| Anbernic RG35XX SP | `emberos-rg35xx-sp-*.img.xz` | Experimental |
+| Anbernic RG35XX 2024 | `emberos-rg35xx-2024-*.img.xz` | Experimental |
+
+**Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
+
+### New in 0.2.1
+- **More handhelds** (above): 640×480 screens, analog sticks on the RG35XX H and RG34XX-SP, and on the clamshell models closing the lid sleeps and opening it wakes.
+- **Updates know your device**: each handheld downloads its own boot files online.
+- **Battery icon** in the status bar; the support and About pages no longer cut text off.
+
+---
+
+From the first **beta** of **Ember OS** for the **Anbernic RG34XX**: a small, fast retro-gaming OS with its own launcher. Website and press kit: https://wilsonsamiano.github.io/emberos/
 
 ### Fresh install
 Write `emberos-rg34xx-*.img.xz` to a microSD card (8 GB or more) with Raspberry Pi Imager ("Use custom") or balenaEtcher. This erases the card. Put it in slot TF1 and power on. The rest of the card becomes the `ROMS` drive on first boot. Your Knulli, Batocera or muOS card works as it is in the second slot, art, videos and game info included.
