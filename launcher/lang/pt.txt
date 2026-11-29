@@ -231,6 +231,7 @@ Scanlines	Linhas de varredura
 Scanning	Procurando
 Screen filter	Filtro de tela
 Screensaver	Protetor de tela
+Screensaver sound	Som do protetor de tela
 Search	Buscar
 Search every console	Buscar em todos os consoles
 Searching for networks...	Procurando redes...

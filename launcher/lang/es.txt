@@ -231,6 +231,7 @@ Scanlines	Líneas de barrido
 Scanning	Buscando
 Screen filter	Filtro de pantalla
 Screensaver	Salvapantallas
+Screensaver sound	Sonido del salvapantallas
 Search	Buscar
 Search every console	Buscar en todas las consolas
 Searching for networks...	Buscando redes...

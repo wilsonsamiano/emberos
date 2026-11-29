@@ -231,6 +231,7 @@ Scanlines	Scanlines
 Scanning	Suche
 Screen filter	Bildfilter
 Screensaver	Bildschirmschoner
+Screensaver sound	Bildschirmschoner-Ton
 Search	Suchen
 Search every console	In allen Konsolen suchen
 Searching for networks...	Suche Netzwerke...

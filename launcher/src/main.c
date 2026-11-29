@@ -534,6 +534,17 @@ static int scan_system(const System *s, Rom *out, int max) {
         for (int w = 0; system_dir_n(root, s, w, dir, sizeof dir); w++) n = scan_dir(s, dir, 0, out, n, max);
     }
     n = fold_discs(out, n);
+    /* ports: the same script on both cards (PortMaster on this card and on a
+       Knulli card) shows once, the games card's copy first */
+    if (strstr(s->exts, " sh ")) {
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            int dup = 0;
+            for (int j = 0; j < m && !dup; j++) dup = !strcasecmp(out[j].label, out[i].label);
+            if (!dup) { if (m != i) out[m] = out[i]; m++; }
+        }
+        n = m;
+    }
     if (out != count_buf) {
         for (int i = 0; i < n; i++) out[i].fav = (signed char)is_fav(out[i].path);
         qsort(out, (size_t)n, sizeof *out, cmp_rom_fav);
@@ -3655,7 +3666,7 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
-enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
+enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_COUNT };
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
@@ -3669,7 +3680,7 @@ static void slider(int x, int y, int w, int pct, int sel) {
 static void draw_settings(void) {
     draw_header("Settings");
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screen filter", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
+                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Whole-pixel scaling", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update EmberOS", "Support EmberOS", "About"};
     int rows = 7, row_h = 54, y0 = 58;
@@ -3723,6 +3734,7 @@ static void draw_settings(void) {
         case SET_DPAD: snprintf(val, sizeof val, "< %s >", DPAD_NAMES[pref_int("dpad_filter", 0) & 3]); break;
         case SET_GMENU: snprintf(val, sizeof val, "< %s >", GAME_MENUS[game_menu()].name); break;
         case SET_PREVIEWS: snprintf(val, sizeof val, "< %s >", pref_int("ember/previews", 1) ? "On" : "Off"); break;
+        case SET_SAVERSOUND: snprintf(val, sizeof val, "< %s >", pref_int("ember/saver_sound", 1) ? "On" : "Off"); break;
         case SET_SAVER: {
             int m = pref_int("ember/saver", 5);
             if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< After %d min >", m);
@@ -3768,7 +3780,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_SAVERSOUND) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -4670,6 +4682,7 @@ static void settings_change(int d) {
         pref_set_int("ember/saver", SAVER_MIN[(k + NSAVER + d) % NSAVER]);
         break;
     }
+    case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
     case SET_PREVIEWS: pref_set_int("ember/previews", !pref_int("ember/previews", 1)); break;
     case SET_FILTER: pref_set_int("ember/filter", (pref_int("ember/filter", 0) % NFILTERS + NFILTERS + d) % NFILTERS); break;
     case SET_INTSCALE: pref_set_int("ember/intscale", !pref_int("ember/intscale", 0)); break;
@@ -4754,7 +4767,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_SAVERSOUND: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -5013,6 +5026,8 @@ static void songs_scan(void) {
     qsort(songs, (size_t)nsongs, PATH_LEN, cmp_song);
 }
 
+static int music_playing(void) { return song_pid > 0 && !song_paused; }
+
 static void music_stop(void) {
     if (song_pid > 0) {
         kill(song_pid, SIGKILL);            /* never wait on a stuck player */
@@ -5187,7 +5202,7 @@ static void draw_support(void) {
    video (from Knulli/Batocera/ES-DE) plays silently where the box art is.
    ffmpeg decodes it to small raw frames read through a pipe. ---------- */
 #define PV_W 252
-#define PV_H 189
+#define PV_H 188                /* even: the frames are YUV 4:2:0 */
 static struct {
     char path[PATH_LEN];        /* game the preview belongs to */
     Uint32 since;               /* when that game was selected */
@@ -5211,7 +5226,11 @@ static void preview_stop(void) {
 }
 
 /* plays video scaled into w x h; loop = start again at the end */
-static void preview_start_sized(const char *video, int w, int h, int loop) {
+/* plays video scaled into w x h (both even) as YUV 4:2:0, which the GPU
+   converts for free: frames stay small and decoding keeps up in real time.
+   sound = also play its sound (screensaver). loop = start again at the end. */
+static int music_playing(void);
+static void preview_start_sized(const char *video, int w, int h, int loop, int sound) {
     int p[2];
     if (pipe(p) != 0) return;
     pid_t pid = fork();
@@ -5225,9 +5244,19 @@ static void preview_start_sized(const char *video, int w, int h, int loop) {
         if (nul >= 0) { dup2(nul, 0); dup2(nul, 2); }
         char vf[200];
         snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
-                 "pad=%d:%d:(ow-iw)/2:(oh-ih)/2,fps=%d", w, h, w, h, w > 400 ? 24 : 15);
-        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-re", "-stream_loop", loop ? "-1" : "0",
-               "-i", video, "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1", (char *)NULL);
+                 "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
+        char *argv[40];
+        int a = 0;
+        const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-re",
+                              "-stream_loop", loop ? "-1" : "0", "-i", video,
+                              "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"};
+        for (size_t i = 0; i < sizeof head / sizeof *head; i++) argv[a++] = (char *)head[i];
+        if (sound) {                             /* second output: the sound card */
+            const char *tail[] = {"-map", "0:a:0?", "-f", "alsa", "default"};
+            for (size_t i = 0; i < sizeof tail / sizeof *tail; i++) argv[a++] = (char *)tail[i];
+        }
+        argv[a] = NULL;
+        execvp("ffmpeg", argv);
         _exit(127);
     }
     close(p[1]);
@@ -5236,16 +5265,16 @@ static void preview_start_sized(const char *video, int w, int h, int loop) {
     pv.pid = pid; pv.fd = p[0]; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
 }
 
-static void preview_start(const char *video) { preview_start_sized(video, PV_W, PV_H, 1); }
+static void preview_start(const char *video) { preview_start_sized(video, PV_W, PV_H, 1, 0); }
 
 /* newest whole frame into the texture; NULL until there is one */
 static SDL_Texture *preview_pump(void) {
     if (pv.pid <= 0) return NULL;
-    size_t fsz = (size_t)pv.w * pv.h * 3;
+    size_t fsz = (size_t)pv.w * pv.h * 3 / 2;     /* Y plane, then U and V at quarter size */
     if (pv.bufsz < fsz) { free(pv.buf); pv.buf = malloc(fsz); pv.bufsz = pv.buf ? fsz : 0; }
     if (pv.ren != G.ren || !pv.tex || pv.tw != pv.w || pv.th != pv.h) {
         if (pv.tex && pv.ren == G.ren) SDL_DestroyTexture(pv.tex);
-        pv.tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pv.w, pv.h);
+        pv.tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, pv.w, pv.h);
         pv.ren = G.ren; pv.tw = pv.w; pv.th = pv.h;
     }
     if (!pv.buf || !pv.tex) return NULL;
@@ -5254,7 +5283,11 @@ static SDL_Texture *preview_pump(void) {
         if (r == 0) { pv.eof = 1; break; }
         if (r < 0) break;
         pv.have += (size_t)r;
-        if (pv.have == fsz) { SDL_UpdateTexture(pv.tex, NULL, pv.buf, pv.w * 3); pv.have = 0; pv.frames++; }
+        if (pv.have == fsz) {
+            unsigned char *y = pv.buf, *u = y + pv.w * pv.h, *v = u + pv.w * pv.h / 4;
+            SDL_UpdateYUVTexture(pv.tex, NULL, y, pv.w, u, pv.w / 2, v, pv.w / 2);
+            pv.have = 0; pv.frames++;
+        }
     }
     return pv.frames ? pv.tex : NULL;
 }
@@ -5328,7 +5361,8 @@ static int saver_pick(int want_video) {
         sv_prev = sv_pic;                      /* fades out under the new one */
         sv_pic = NULL;
         sv_video = want_video;
-        if (want_video) preview_start_sized(m->f[MF_VIDEO], SCREEN_W, SCREEN_H, 1);
+        /* 640x480 (the size of most scraped videos) shown as is, centred: no scaling */
+        if (want_video) preview_start_sized(m->f[MF_VIDEO], 640, 480, 1, pref_int("ember/saver_sound", 1) && !music_playing());
         else {
             SDL_Surface *sf = IMG_Load(m->f[MF_IMAGE]);
             if (sf) { sv_pic = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
@@ -5383,7 +5417,8 @@ static void draw_saver(void) {
         if (v) {
             SDL_SetTextureBlendMode(v, SDL_BLENDMODE_BLEND);
             SDL_SetTextureAlphaMod(v, (Uint8)fade);
-            SDL_RenderCopy(G.ren, v, NULL, NULL);
+            SDL_Rect vr = {(SCREEN_W - 640) / 2, 0, 640, 480};
+            SDL_RenderCopy(G.ren, v, NULL, &vr);
             SDL_SetTextureAlphaMod(v, 255);
         } else if (sv_prev) saver_draw_pic(sv_prev, 1.08, 255);
         /* a video that won't play: show this game's picture instead */

@@ -34,10 +34,26 @@ for db in ${PM:+"$PM/gamecontrollerdb.txt"} "$XDG_CONFIG_HOME/SDL-GameController
 done
 export SDL_GAMECONTROLLERCONFIG="$PAD"
 
+# PortMaster doesn't know this device, so it would hand each port its whole
+# controller database in one environment variable, which is too big to start a
+# program with ("Argument list too long"). Give it a trimmed copy instead: only
+# the controllers connected now (SDL GUIDs from /proc/bus/input/devices).
+GCDB=/tmp/ember-gamecontrollerdb.txt
+if [ -n "$PM" ]; then
+	PATS=$(awk '/^I:/ {
+		for (i = 2; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
+		printf "^%s%s....%s%s0000%s%s0000%s%s0000\n",
+			substr(v["Bus"],3,2), substr(v["Bus"],1,2), substr(v["Vendor"],3,2), substr(v["Vendor"],1,2),
+			substr(v["Product"],3,2), substr(v["Product"],1,2), substr(v["Version"],3,2), substr(v["Version"],1,2)
+	}' /proc/bus/input/devices | tr 'A-F' 'a-f' | sort -u)
+	{ echo "$PAD"; echo "$PATS" | grep -v '^$' | grep -i -f - "$PM/gamecontrollerdb.txt" 2>/dev/null; } | awk '!seen[$0]++' > "$GCDB"
+fi
+
 echo "=== $(date) $S (PortMaster: ${PM:-none})"
 setsid unshare -m --propagation private sh -c '
 	PM=$1 PDIR=$2 NAME=$3
 	[ -n "$PM" ] && mount --bind "$PM" /opt/tools/PortMaster
+	[ -s /tmp/ember-gamecontrollerdb.txt ] && mount --bind /tmp/ember-gamecontrollerdb.txt /opt/tools/PortMaster/gamecontrollerdb.txt
 	[ "$PDIR" = /roms/ports ] || mount --bind "$PDIR" /roms/ports
 	cd /roms/ports && exec bash "./$NAME"
 ' sh "$PM" "$PDIR" "$NAME" &

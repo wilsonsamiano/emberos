@@ -231,6 +231,7 @@ Scanlines	Lignes de balayage
 Scanning	Recherche
 Screen filter	Filtre d'écran
 Screensaver	Économiseur d'écran
+Screensaver sound	Son de l'économiseur
 Search	Rechercher
 Search every console	Rechercher dans toutes les consoles
 Searching for networks...	Recherche de réseaux...
