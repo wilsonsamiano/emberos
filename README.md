@@ -139,7 +139,7 @@ extlinux); p2 rootfs (ext4); p3 `ROMS` (exFAT, made on first boot). Systems are
 defined in `external/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg`.
 
 Hacking: `make launcher` runs the launcher on your PC (arrows, Enter, Esc, Tab).
-Logs on the device are in `/tmp/ember.log`, `/tmp/retroarch.log` and
+Logs on the device are in `/tmp/ember.log`, `ROMS/.ember/logs/retroarch.log` (the last game) and
 `/tmp/ember-port.log`; serial console on the UART pads at 115200.
 
 ## Support

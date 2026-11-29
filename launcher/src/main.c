@@ -270,7 +270,7 @@ static struct {
 
     const char *shot;           /* dev aid: EMBER_SHOT */
     int shot_done;
-    char toast[128];
+    char toast[256];
     Uint32 toast_until;
     int running;
 } G;
@@ -295,7 +295,8 @@ static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0
 
 static void toast(const char *msg) {
     snprintf(G.toast, sizeof G.toast, "%s", msg);
-    G.toast_until = SDL_GetTicks() + 2000;
+    /* longer messages stay up longer */
+    G.toast_until = SDL_GetTicks() + 2000 + 35 * (Uint32)strlen(msg);
 }
 
 /* Strip extension and "(USA)" style tags for a friendlier label. */
@@ -1563,13 +1564,41 @@ static void draw_footer(const char *hints) {
     draw_text(G.f_small, hints, 18, SCREEN_H - 27, C_DIM, 0, SCREEN_W - 36);
 }
 
+/* notifications: centred above the footer, word-wrapped to the screen width
+   (at most 3 lines) */
 static void draw_toast(void) {
     if (!G.toast[0] || SDL_GetTicks() > G.toast_until) return;
-    TEntry *e = text_tex(G.f_med, G.toast, C_DARK);
-    if (!e) return;
-    int w = e->w + 40, h = e->h + 18;
-    fill_round((SCREEN_W - w) / 2, SCREEN_H - 34 - h - 14, w, h, 12, C_ACCENT2);
-    draw_text(G.f_med, G.toast, SCREEN_W / 2, SCREEN_H - 34 - h - 14 + 9, C_DARK, 1, 0);
+    const char *msg = tr(G.toast);
+    int maxw = SCREEN_W - 80;
+    char lines[3][256];
+    int n = 0;
+    char cur[256] = "";
+    const char *p = msg;
+    while (*p && n < 3) {
+        const char *e = p;
+        while (*e && *e != ' ') e++;
+        char test[512];
+        snprintf(test, sizeof test, "%s%s%.*s", cur, cur[0] ? " " : "", (int)(e - p), p);
+        int tw = 0;
+        TTF_SizeUTF8(G.f_med, test, &tw, NULL);
+        if (tw > maxw && cur[0]) {
+            snprintf(lines[n++], sizeof lines[0], "%s", cur);
+            snprintf(cur, sizeof cur, "%.*s", (int)(e - p), p);
+        } else snprintf(cur, sizeof cur, "%s", test);
+        p = *e ? e + 1 : e;
+    }
+    if (cur[0] && n < 3) snprintf(lines[n++], sizeof lines[0], "%s", cur);
+    int lh = TTF_FontLineSkip(G.f_med), w = 0;
+    for (int i = 0; i < n; i++) {
+        int tw = 0;
+        TTF_SizeUTF8(G.f_med, lines[i], &tw, NULL);
+        if (tw > w) w = tw;
+    }
+    if (w > maxw) w = maxw;
+    w += 40;
+    int h = n * lh + 18, y = SCREEN_H - 34 - h - 14;
+    fill_round((SCREEN_W - w) / 2, y, w, h, 12, C_ACCENT2);
+    for (int i = 0; i < n; i++) draw_text(G.f_med, lines[i], SCREEN_W / 2, y + 9 + i * lh, C_DARK, 1, maxw);
 }
 
 /* ---------- theme files ----------
@@ -3764,6 +3793,20 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         if (dot) *dot = 0;
         snprintf(opt, sizeof opt, "%s/PCSX-ReARMed/%s.opt", G.ra_config_dir, name);
         opt_file_set(opt, "pcsx_rearmed_multitap", tap ? "port 1" : "disabled", tap);
+        /* a game's own options file is used instead of the core's: same fix there */
+        opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 0);
+        opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 0);
+    }
+    if (kind == 3 || !strcmp(G.systems[sys].core, "pcsx_rearmed")) {
+        /* the emulator's GPU and dynarec threads never hand RetroArch a frame on
+           this device (the screen stays on the launcher): keep them off */
+        char opt[PATH_LEN + 64], dir[PATH_LEN + 32];
+        snprintf(dir, sizeof dir, "%s/PCSX-ReARMed", G.ra_config_dir);
+        mkdir(G.ra_config_dir, 0755);
+        mkdir(dir, 0755);
+        snprintf(opt, sizeof opt, "%s/PCSX-ReARMed.opt", dir);
+        opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 1);
+        opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 1);
     }
     char nick[64];
     netplay_name(nick, sizeof nick);
@@ -3782,6 +3825,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
     fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
+    fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd */
     write_binds(f, sys, rom);
     if (!strcmp(G.systems[sys].core, "desmume2015")) {
         /* the stylus: an on-screen pointer moved by the (d-pad driven) right stick */
@@ -5751,6 +5795,7 @@ int main(int argc, char **argv) {
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
     srand((unsigned)time(NULL));
+    if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();
     for (const char *k = env_or("EMBER_KEYS", ""); *k; k++) {
         const char *m = "UDLRABMXYlrS";

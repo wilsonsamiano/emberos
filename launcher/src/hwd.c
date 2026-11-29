@@ -93,6 +93,19 @@ static void vol_spawn(int v) {
     vol_child = p > 0 ? p : 0;
 }
 
+/* in a game, RetroArch shows the new volume: ember-run gives it a pipe
+   (/run/ember-ra.cmd) as its command input. Sent once the rocker is let go. */
+static double vol_msg_at = -1;
+static int vol_msg_value;
+static void ra_msg(const char *text) {
+    int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return;                     /* no game running */
+    char line[160];
+    int n = snprintf(line, sizeof line, "SHOW_MSG %s\n", text);
+    if (write(fd, line, (size_t)n) < 0) { /* RetroArch busy: skip this one */ }
+    close(fd);
+}
+
 static void volume_step(int d) {
     char p[256];
     snprintf(p, sizeof p, "%s/volume", DATA);
@@ -107,6 +120,8 @@ static void volume_step(int d) {
     if (f) { fprintf(f, "%d\n", v); fclose(f); rename(tmp, p); }
     if (vol_child > 0) vol_pending = v;
     else { vol_pending = -1; vol_spawn(v); }
+    vol_msg_value = v;
+    vol_msg_at = now() + 0.3;
 }
 
 static void reap(void) {
@@ -437,7 +452,13 @@ int main(int argc, char **argv) {
         FD_ZERO(&rf);
         int mx = -1;
         for (int i = 0; i < ndevs; i++) { FD_SET(devs[i], &rf); if (devs[i] > mx) mx = devs[i]; }
-        struct timeval tv = {0, vol_child > 0 ? 50000 : 500000};
+        if (vol_msg_at > 0 && now() >= vol_msg_at) {
+            char m[48];
+            snprintf(m, sizeof m, vol_msg_value ? "Volume %d%%" : "Muted", vol_msg_value);
+            ra_msg(m);
+            vol_msg_at = -1;
+        }
+        struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 ? 50000 : 500000};
         int n = select(mx + 1, &rf, NULL, NULL, &tv);
         if (n <= 0) continue;
         for (int i = 0; i < ndevs; i++) {

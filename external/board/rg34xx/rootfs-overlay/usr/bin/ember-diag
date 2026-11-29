@@ -24,5 +24,5 @@ tail -n 30 /tmp/ember-bt-pair.log 2>/dev/null
 sec storage; df -h; cat /proc/mounts | grep -E 'mmc|sd2|roms'; tail /tmp/ember-sd2.log 2>/dev/null
 sec network; ip addr; cat /tmp/ember-web.log 2>/dev/null | tail -5
 sec "launcher log"; tail -n 40 /tmp/ember.log 2>/dev/null
-sec "retroarch log"; tail -n 60 /tmp/retroarch.log 2>/dev/null
+sec "retroarch log"; tail -n 60 /roms/.ember/logs/retroarch.log 2>/dev/null
 sec "kernel log"; dmesg | tail -n 150
