@@ -31,7 +31,7 @@ For playing and watching on a TV over HDMI:
 - [ ] **TV remote control over HDMI-CEC**: your TV's remote drives the launcher and Kodi.
 - [ ] **Bluetooth remotes, air mice and keyboards** in the launcher (arrows, OK, Back, Home).
       Fire TV remotes generally only pair with Fire TV devices, so they aren't a target.
-- [ ] **HDMI sound**.
+- [x] **HDMI sound**.
 - [ ] **Hardware video decoding** (the H700's video engine) for smooth 1080p.
 - Not planned: Netflix, Disney+ and Prime Video. They need DRM that only works unofficially
   and unreliably on ARM Linux.

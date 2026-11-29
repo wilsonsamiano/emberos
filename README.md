@@ -50,8 +50,9 @@ built with Buildroot from open-source parts, with its own launcher.
   Doom and Cave Story (what runs depends on each port and this device's 1 GB of RAM).
   Download it from Settings › PortMaster.
 - **Game streaming** from your PC with Moonlight (Sunshine or GameStream on the PC).
-- **TV out** over HDMI (experimental). The picture moves to the TV when you plug it in; the
-  sound stays on the console.
+- **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
+  in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games
+  fill the screen, and N64 and Dreamcast games use their widescreen modes.
 - **D-pad filter** for the RG34XX's false diagonals (Light, Strong, or 4-way only), set
   globally or per game.
 - **Battery care**: a charge limit (60-90%). When you plug in, it asks whether to charge or
