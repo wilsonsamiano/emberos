@@ -4889,9 +4889,9 @@ static void gm_change(int item, int d) {
 }
 
 /* ---------- deleting a game ----------
-   The game's own files go: a .cue and its tracks, an .m3u and its discs, and
-   the folder the game had to itself. Saves, states and box art are kept, so a
-   game copied back later carries on. */
+   Everything of the game goes: a .cue and its tracks, an .m3u and its discs,
+   the folder the game had to itself, its box art and video (delete_media) and
+   its saves and save states (delete_saves). */
 static int del_file(const char *p) {
     struct stat st;
     if (lstat(p, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
@@ -5024,14 +5024,49 @@ static int delete_media(int sys, const char *rom) {
     return n;
 }
 
+/* the game's saves and save states: RetroArch keeps them in
+   ROMS/saves/<the game's folder name>/<game name>.srm, .state, .state1...,
+   .state.auto and their .png pictures (PSP saves are filed by the game's own
+   ID inside PPSSPP and can't be matched by name, so they stay) */
+static int delete_saves(const char *rom) {
+    const char *base = strrchr(rom, '/');
+    if (!base) return 0;
+    char name[512], folder[256], dir[PATH_LEN + 300];
+    snprintf(name, sizeof name, "%s", base + 1);
+    char *dot = strrchr(name, '.');
+    if (dot) *dot = 0;
+    int pl = (int)(base - rom);
+    const char *f0 = rom;
+    for (int i = 0; i < pl; i++) if (rom[i] == '/') f0 = rom + i + 1;
+    snprintf(folder, sizeof folder, "%.*s", (int)(base - f0), f0);
+    if (!name[0] || !folder[0]) return 0;
+    snprintf(dir, sizeof dir, "%s/saves/%s", G.roms_dir, folder);
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    size_t nl = strlen(name);
+    int n = 0;
+    struct dirent *e;
+    char todo[64][300];
+    int nt = 0;
+    while ((e = readdir(d)) && nt < 64)
+        if (!strncmp(e->d_name, name, nl) && e->d_name[nl] == '.') snprintf(todo[nt++], sizeof todo[0], "%s", e->d_name);
+    closedir(d);
+    for (int i = 0; i < nt; i++) {
+        char p[PATH_LEN + 600];
+        snprintf(p, sizeof p, "%s/%s", dir, todo[i]);
+        n += del_file(p);
+    }
+    return n;
+}
+
 static int delete_game(int sys, const char *path) {
     size_t l = strlen(path);
     int n = 0;
     if (l > 4 && (!strcasecmp(path + l - 4, ".cue") || !strcasecmp(path + l - 4, ".m3u"))) n += del_listed(path, 0);
     n += del_file(path);
     if (!n) return 0;
-    int media = delete_media(sys, path);
-    if (media) fprintf(stderr, "ember: deleted %d picture/video file(s) of %s\n", media, path);
+    int media = delete_media(sys, path), saves = delete_saves(path);
+    if (media || saves) fprintf(stderr, "ember: deleted %d picture/video and %d save file(s) of %s\n", media, saves, path);
     /* the folder the game had to itself (not the console's own folder) */
     char dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s", path);
@@ -5090,7 +5125,7 @@ static void gm_select(void) {
     case GM_DELETE:
         if (!G.gm_del_armed) {
             G.gm_del_armed = 1;
-            toast("This deletes the game, its box art and video from the card. It can't be undone. Saves are kept.");
+            toast("This deletes the game, its saves, box art and video from the card. It can't be undone.");
             break;
         }
         G.gm_del_armed = 0;
