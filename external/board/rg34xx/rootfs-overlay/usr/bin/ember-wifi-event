@@ -2,12 +2,20 @@
 # wpa_cli action hook: $1 = interface, $2 = CONNECTED | DISCONNECTED
 case "$2" in
 CONNECTED)
+	# the RTL8821CS dozes off when power saving and sometimes doesn't wake up
+	# ("firmware failed to leave lps state"): the device drops off the network
+	# while the screen still shows Wi-Fi as connected
+	iw dev "$1" set power_save off 2>/dev/null
 	killall udhcpc 2>/dev/null
 	udhcpc -i "$1" -b -q -t 6 -T 2 >/dev/null 2>&1
 	# set the clock once we're online (no RTC battery guarantee)
 	( sleep 2; ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 ) &
 	;;
 DISCONNECTED)
+	# the RTL8821CS dozes off when power saving and sometimes doesn't wake up
+	# ("firmware failed to leave lps state"): the device drops off the network
+	# while the screen still shows Wi-Fi as connected
+	iw dev "$1" set power_save off 2>/dev/null
 	killall udhcpc 2>/dev/null
 	ip addr flush dev "$1" 2>/dev/null
 	;;
