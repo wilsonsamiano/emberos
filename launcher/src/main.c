@@ -3222,8 +3222,8 @@ static const struct { const char *ids, *map, *note; int dpad; } CTRL[] = {
     {" md segacd sega32x ", "A=y B=b C=a X=l Y=x Z=r Mode=select Start=start", "X, Y, Z and Mode are for 6-button games.", 0},
     {" sms sg1000 ", "1=b 2=a Pause=start", NULL, 0},
     {" gg ", "1=b 2=a Start=start", NULL, 0},
-    {" psx ", "Cross=b Circle=a Square=y Triangle=x L1=l R1=r L2=l2 R2=r2 Select=select Start=start", NULL, 0},
-    {" psp ", "Cross=b Circle=a Square=y Triangle=x L=l R=r Select=select Start=start", "The d-pad also works as the analog stick.", 1},
+    {" psx ", "Cross=b Circle=a Square=y Triangle=x L1=l R1=r L2=l2 R2=r2 Select=select Start=start", "A is Cross (confirm) and B is Circle, as Western games expect.", 0},
+    {" psp ", "Cross=b Circle=a Square=y Triangle=x L=l R=r Select=select Start=start", "A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.", 1},
     {" n64 ", "A=b B=y Z=l2 L=l R=r Start=start", "C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.", 1},
     {" nds ", "A=a B=b X=x Y=y L=l R=r Select=select Start=start", "Touch screen: hold L2, move the stylus with the d-pad, tap with A.", 0},
     {" dreamcast naomi ", "A=b B=a X=y Y=x L-trigger=l2 R-trigger=r2 Start=start", "The d-pad also works as the analog stick.", 1},
@@ -3251,7 +3251,18 @@ static const char *DPADMODE_NAMES[2] = {"D-pad only", "D-pad + analog stick"};
 /* remaps: DATA/ember/maps/<system>.txt, lines "*<TAB>b=1,a=0" (whole system) or
    "<game path><TAB>..." (one game); values are RG34XX button indices */
 typedef struct { int idx[NPADB]; } PadMap;
-static void padmap_default(PadMap *m) { for (int i = 0; i < NPADB; i++) m->idx[i] = PADB[i].idx; }
+/* a console's starting layout: by position, except Sony consoles, where A
+   (EmberOS's confirm button) is Cross, as Western games confirm with it */
+static int confirm_swapped(int sys) {
+    return sys >= 0 && sys < G.nsys && (!strcmp(G.systems[sys].id, "psx") || !strcmp(G.systems[sys].id, "psp"));
+}
+static void padmap_default(PadMap *m, int sys) {
+    for (int i = 0; i < NPADB; i++) m->idx[i] = PADB[i].idx;
+    if (confirm_swapped(sys)) {
+        m->idx[padb_find("b")] = 1;     /* RetroPad B (Cross) on the A button */
+        m->idx[padb_find("a")] = 0;     /* RetroPad A (Circle) on the B button */
+    }
+}
 static void padmap_parse(PadMap *m, const char *v) {
     char buf[256];
     snprintf(buf, sizeof buf, "%s", v);
@@ -3266,7 +3277,7 @@ static void padmap_parse(PadMap *m, const char *v) {
 static void maps_path(int sys, char *out, size_t n) { snprintf(out, n, "%s/ember/maps/%s.txt", G.data_dir, G.systems[sys].id); }
 /* the map in force for a game: defaults, then the system's, then the game's */
 static void padmap_get(int sys, const char *path, PadMap *m, int *game_has, int *sys_has) {
-    padmap_default(m);
+    padmap_default(m, sys);
     if (game_has) *game_has = 0;
     if (sys_has) *sys_has = 0;
     char p[PATH_LEN + 64], line[PATH_LEN + 300], gameval[300] = "";
@@ -3304,10 +3315,12 @@ static void padmap_put(int sys, const char *path, const PadMap *m) {
         fclose(in);
     }
     if (m) {
+        PadMap def;
+        padmap_default(&def, sys);
         fprintf(out, "%s\t", key);
         int first = 1;
         for (int i = 0; i < NPADB; i++)
-            if (m->idx[i] != PADB[i].idx) { fprintf(out, "%s%s=%d", first ? "" : ",", PADB[i].key, m->idx[i]); first = 0; }
+            if (m->idx[i] != def.idx[i]) { fprintf(out, "%s%s=%d", first ? "" : ",", PADB[i].key, m->idx[i]); first = 0; }
         fputc('\n', out);
     }
     fclose(out);
@@ -5226,7 +5239,9 @@ static void draw_controls(void) {
         const char *bn = "?";
         for (int k = 0; k < NPADB; k++) if (PADB[k].idx == idx) bn = PADB[k].name;
         char v[48];
-        snprintf(v, sizeof v, "%s%s", bn, idx != PADB[rows[i].pad].idx ? "  (changed)" : "");
+        PadMap def;
+        padmap_default(&def, G.gm_sys);
+        snprintf(v, sizeof v, "%s%s", bn, idx != def.idx[rows[i].pad] ? "  (changed)" : "");
         draw_text(G.f_small, v, SCREEN_W - 30, y + 3, sel ? C_DARK : C_DIM, 2, 300);
     }
     int y = y0 + n * rh + 6;

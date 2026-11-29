@@ -30,6 +30,8 @@ A  show/hide     B  back	A  mostrar/ocultar     B  voltar
 A  turn on/off     B  back	A  ligar/desligar     B  voltar
 A  turn on/off     Y  rescan     B  back	A  ligar/desligar     Y  procurar     B  voltar
 A  turn on/off     Y  search     B  back	A  ligar/desligar     Y  procurar     B  voltar
+A is Cross (confirm) and B is Circle, as Western games expect.	A é Xis (confirmar) e B é Círculo, como os jogos ocidentais esperam.
+A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A é Xis (confirmar), B é Círculo. O direcional também funciona como analógico.
 About	Sobre
 About this device	Sobre este aparelho
 About this game	Sobre este jogo

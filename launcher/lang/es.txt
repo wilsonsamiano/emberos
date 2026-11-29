@@ -30,6 +30,8 @@ A  show/hide     B  back	A  mostrar/ocultar     B  volver
 A  turn on/off     B  back	A  encender/apagar     B  volver
 A  turn on/off     Y  rescan     B  back	A  encender/apagar     Y  buscar     B  volver
 A  turn on/off     Y  search     B  back	A  encender/apagar     Y  buscar     B  volver
+A is Cross (confirm) and B is Circle, as Western games expect.	A es Cruz (confirmar) y B es Círculo, como esperan los juegos occidentales.
+A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A es Cruz (confirmar), B es Círculo. La cruceta también funciona como stick analógico.
 About	Acerca de
 About this device	Acerca de este dispositivo
 About this game	Acerca de este juego
