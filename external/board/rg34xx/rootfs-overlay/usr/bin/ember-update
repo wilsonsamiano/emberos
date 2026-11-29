@@ -104,7 +104,16 @@ fetch)
 	: > /tmp/ember-update.received
 	exec "$0" prepare ;;
 cleanup)
-	# after a successful boot: drop the used images
-	rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/.upload-* 2>/dev/null ;;
+	# at boot: drop the images of the update that is now installed; an update
+	# that arrived but wasn't installed yet is checked again and stays ready
+	staged=$(mval version 2>/dev/null)
+	if [ -n "$staged" ] && [ "$staged" != "$(cat /etc/emberos-version 2>/dev/null)" ] && \
+	   [ -f "$DIR/boot.vfat" ] && [ -f "$DIR/rootfs.ext4" ] && \
+	   [ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] && \
+	   [ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ]; then
+		status "ready $staged"
+	else
+		rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/.upload-* 2>/dev/null
+	fi ;;
 *) echo "usage: ember-update listen|unlisten|prepare|install|status|check|fetch|cleanup" >&2; exit 2 ;;
 esac

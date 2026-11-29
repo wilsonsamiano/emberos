@@ -45,7 +45,8 @@ start)
 	ember-bt restore
 	mkdir -p /sd2
 	# an update that just got installed leaves its images behind
-	[ -f /roms/.ember/update/rootfs.ext4 ] && ember-update cleanup
+	# in the background: checking a waiting update must not slow the boot
+	[ -f /roms/.ember/update/rootfs.ext4 ] && { setsid ember-update cleanup >/dev/null 2>&1 & }
 	;;
 stop)
 	sync
