@@ -158,6 +158,9 @@ void eg_tone(float freq, float dur, int wave, float vol, float slide) { eg_tone_
 
 /* ---------- saves ---------- */
 #include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <signal.h>
 static void eg_save_path(char *p, size_t n) {
     char d[512];
     snprintf(d, sizeof d, "%s/.config", eg_env("HOME", "/roms/.ember"));
@@ -182,8 +185,13 @@ int eg_save(const void *data, size_t n) {
     FILE *f = fopen(t, "wb");
     if (!f) return 0;
     int ok = fwrite(data, 1, n, f) == n;
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) ok = 0;     /* on the card now, even if the power goes */
     if (fclose(f) != 0) ok = 0;
     if (ok) rename(t, p); else remove(t);
+    char d[600];
+    snprintf(d, sizeof d, "%s", p);
+    char *sl = strrchr(d, '/');
+    if (sl) { *sl = 0; int fd = open(d, O_RDONLY); if (fd >= 0) { fsync(fd); close(fd); } }
     return ok;
 }
 
@@ -270,12 +278,24 @@ int eg_init(const char *name, const char *title) {
     eg_audio = SDL_OpenAudioDevice(NULL, 0, &want, &got, 0);
     if (eg_audio) SDL_PauseAudioDevice(eg_audio, 0);
     eg_open_pads();
+    for (int i = 0; i < SDL_NumJoysticks(); i++)
+        fprintf(stderr, "%s: pad %d \"%s\" %s\n", name, i, SDL_JoystickNameForIndex(i), SDL_IsGameController(i) ? "mapped" : "not mapped");
     eg_rng ^= (Uint32)SDL_GetTicks() * 2654435761u ^ (Uint32)time(NULL);
     eg.running = 1;
     return 1;
 }
 
 void eg_quit(void) {
+    /* The kernel frees the screen, the sound card and the controllers when we
+       exit; going through SDL's own shutdown only adds ways to get stuck. A
+       watchdog ends us regardless after three seconds. */
+    fprintf(stderr, "%s: quitting\n", eg.name);
+    signal(SIGALRM, SIG_DFL);
+    alarm(3);
+    if (eg_audio) SDL_PauseAudioDevice(eg_audio, 1);
+    sync();
+    fprintf(stderr, "%s: bye\n", eg.name);
+    if (!eg.script) _exit(0);
     if (eg_audio) SDL_CloseAudioDevice(eg_audio);
     for (int i = 0; i < 8; i++) if (eg.pads[i]) SDL_GameControllerClose(eg.pads[i]);
     if (eg.ren) SDL_DestroyRenderer(eg.ren);
@@ -340,7 +360,7 @@ int eg_frame(void) {
     static int kbdown[EB_N];
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) eg.running = 0;
+        if (e.type == SDL_QUIT) { fprintf(stderr, "%s: asked to quit\n", eg.name); eg.running = 0; }
         if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) eg_open_pads();
         if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
             int b = eg_key_button(e.key.keysym.sym);
@@ -393,10 +413,18 @@ int eg_frame(void) {
         if (eg.down[b] && !eg.was[b]) eg.rep_at[b] = now + 300;
         else if (eg.down[b] && now >= eg.rep_at[b]) { eg.rep[b] = 1; eg.rep_at[b] = now + 90; }
     }
+    /* MENU (the guide button) quits at once */
+    int guide = 0;
+    for (int p = 0; p < 8; p++) if (eg.pads[p] && SDL_GameControllerGetButton(eg.pads[p], SDL_CONTROLLER_BUTTON_GUIDE)) guide = 1;
+    static int guide_was;
+    if (guide && !guide_was) { fprintf(stderr, "%s: MENU pressed, quitting\n", eg.name); eg.running = 0; }
+    guide_was = guide;
+    if (eg.down[EB_SELECT] != eg.was[EB_SELECT] || eg.down[EB_START] != eg.was[EB_START])
+        fprintf(stderr, "%s: select %d start %d (pads %d)\n", eg.name, eg.down[EB_SELECT], eg.down[EB_START], SDL_NumJoysticks());
     /* SELECT + START held for a second quits */
     if (eg.down[EB_SELECT] && eg.down[EB_START]) {
-        if (!eg.quit_hold) eg.quit_hold = now;
-        else if (now - eg.quit_hold > 1000) eg.running = 0;
+        if (!eg.quit_hold) eg.quit_hold = now ? now : 1;
+        else if (now - eg.quit_hold > 1000) { if (eg.running) fprintf(stderr, "%s: SELECT+START, quitting\n", eg.name); eg.running = 0; }
     } else eg.quit_hold = 0;
     /* what kind of pad was used last (ember-padd), for the button names */
     if (eg.frame % 30 == 1) {

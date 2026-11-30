@@ -118,6 +118,7 @@ static void new_game(void) {
     if (sv.mode == MODE_AI && sv.start == START_TURNS) ai_starts_next = !ai_starts_next;
     ai_move_at = sv.mode == MODE_AI && ai_piece == 1 ? t_now + 0.6f : -1;
     screen = SCR_GAME;
+    fprintf(stderr, "tictactoe: new game, %s, computer plays %d, difficulty %d\n", sv.mode == MODE_AI ? "vs computer" : "2 players", ai_piece, sv.diff);
 }
 
 
@@ -134,6 +135,7 @@ static void place(int i) {
     if (board[i] || over) return;
     board[i] = turn;
     placed_at[i] = t_now;
+    fprintf(stderr, "tictactoe: %d placed at %d (mode %d, computer %d, t %.2f)\n", turn, i, sv.mode, ai_piece, t_now);
     eg_tone(turn == 1 ? 520 : 660, 0.09f, EW_TRI, 0.35f, -400);
     int which = -1, w = line_winner(board, &which);
     if (w) {
@@ -256,7 +258,7 @@ static void draw_logo(int cx, int y) {
 
 static void draw_menu(void) {
     draw_logo(eg.w / 2, 26);
-    const char *names[MI_N] = {"Play vs Computer", "2 Players", "Difficulty", "Who starts", "Theme", "Reset scores"};
+    const char *names[MI_N] = {"1 Player - vs Computer", "2 Players - pass the device", "Difficulty", "Who starts", "Theme", "Reset scores"};
     int y0 = 166, rh = 44;
     for (int i = 0; i < MI_N; i++) {
         int y = y0 + i * rh, sel = i == menu_sel;
@@ -336,6 +338,7 @@ int main(void) {
             if (sv.mode == MODE_AI && !over && turn == ai_piece && ai_move_at >= 0 && t_now >= ai_move_at) {
                 ai_move_at = -1;
                 int m = ai_move(ai_piece);
+                fprintf(stderr, "tictactoe: computer takes %d\n", m);
                 if (m >= 0) { cur = m; place(m); }
             }
             if (over && t_now - over_at > 0.6f && eg_ok()) {

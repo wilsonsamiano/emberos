@@ -3,8 +3,9 @@
  * upgrade after each level (firepower, missiles, shields, speed, or a Twin
  * Bee), and face a boss every ten levels. Based on Wilson Samiano's Honey Ace.
  *
- * Controls: d-pad or left stick to fly; Bumble fires by itself; hold A to fly
- * slowly for careful dodging; START pause. */
+ * Controls: d-pad or left stick to fly; hold A to fire honey shots, hold B to
+ * launch rockets (once unlocked); hold L to fly slowly for careful dodging;
+ * START pause. Drawn as pixel art at half resolution, scaled up sharply. */
 #define EG_IMPL
 #include "eg.h"
 
@@ -192,6 +193,7 @@ static const char *UP_TITLE[UP_N] = {"Firepower", "Missiles", "Shields", "Speed"
 static const int CAPS[4] = {8, 6, 8, 6};
 static int stats[4], twins, level, hp, maxhp, spare, score;
 static unsigned run_seed;
+static float run_t;
 static Stage stage;
 static int wave_i, queue_i, level_busy, run_active, clearing;
 static float spawn_wait, shot_cd, missile_cd, invuln, clear_at, t_now, flash_t, shake_t, lightning_at;
@@ -222,7 +224,7 @@ static float wx, wy;                            /* the Twin Bee */
 static int wing_hp, wing_on;
 static float wing_inv, hill_off, mid_off, flake_acc;
 
-static SDL_Texture *tx_body[B_N], *tx_player, *tx_shot, *tx_missile, *tx_pellet, *tx_boom, *tx_shield, *tx_mascot;
+static SDL_Texture *tx_body[B_N], *tx_player, *tx_shot, *tx_missile, *tx_pellet, *tx_boom, *tx_mascot;
 
 /* ---------- sound ---------- */
 static void tone(float f, float d, int w, float v, float when, float slide_to) {
@@ -309,7 +311,7 @@ static void start_run(void) {
     run_seed = (unsigned)(time(NULL) ^ SDL_GetTicks() * 2654435761u) | 1;
     memset(en, 0, sizeof en); memset(sh, 0, sizeof sh); memset(pl, 0, sizeof pl); memset(ht, 0, sizeof ht);
     px = FW / 2.0f; py = FH - 80; invuln = 0.8f; shot_cd = 0; missile_cd = 0.5f;
-    run_active = 1; clearing = 0; wing_on = 0;
+    run_active = 1; clearing = 0; wing_on = 0; run_t = t_now;
     boss_name[0] = 0;
     phase = PH_PLAY;
     sfx("start");
@@ -484,7 +486,7 @@ static void step(float dt) {
     float mx = eg.ax, my = eg.ay;
     float l = hypotf(mx, my);
     if (l > 1) { mx /= l; my /= l; }
-    float spd = key_speed() * (eg_held(EB_A) ? 0.5f : 1);
+    float spd = key_speed() * (eg_held(EB_L) ? 0.5f : 1);
     pvx = mx * spd;
     px = clampf(px + mx * spd * dt, 16, FW - 16);
     py = clampf(py + my * spd * dt, 40, FH - 22);
@@ -497,9 +499,11 @@ static void step(float dt) {
     }
     /* fire */
     shot_cd -= dt; missile_cd -= dt;
-    if (shot_cd <= 0) { shot_cd = shot_delay(); volleys(px, py); if (wing_on) volleys(wx, wy); sfx("shoot"); }
+    if (shot_cd < 0) shot_cd = 0;
+    if (missile_cd < 0) missile_cd = 0;
+    if (eg_held(EB_A) && shot_cd <= 0) { shot_cd = shot_delay(); volleys(px, py); if (wing_on) volleys(wx, wy); sfx("shoot"); }
     int n = missile_count();
-    if (n > 0 && missile_cd <= 0) {
+    if (n > 0 && missile_cd <= 0 && eg_held(EB_B)) {
         missile_cd = missile_delay();
         for (int i = 0; i < n; i++) {
             float spread = n == 1 ? 0 : (i - (n - 1) / 2.0f) * 9;
@@ -609,7 +613,7 @@ static const char *next_blurb(int id) {
     if (id == UP_TWIN) return twins ? "Already flying with you." : "A pink bee flies at your right side.";
     int lv = stats[id];
     if (id == UP_FIRE) return lv < 2 ? "Quicker honey shots." : lv < 3 ? "Tiny side shots join the stream." : lv < 6 ? "The stream runs hotter." : "A double core of bee-shot.";
-    if (id == UP_MISSILES) return lv < 1 ? "Unlock a chasing rocket." : lv < 3 ? "Rockets come more often." : lv < 5 ? "A second rocket joins." : "A small swarm of bees.";
+    if (id == UP_MISSILES) return lv < 1 ? "Unlock chasing rockets - hold B to launch." : lv < 3 ? "Rockets come more often." : lv < 5 ? "A second rocket joins." : "A small swarm of bees.";
     if (id == UP_SHIELDS) return "Plus one hull and a little repair.";
     return lv < 3 ? "Faster flying, faster shots." : "Even zippier. Missiles snap to targets.";
 }
@@ -633,9 +637,14 @@ static void apply_upgrade(int id) {
 }
 
 /* ---------- drawing ---------- */
+/* a sprite's natural size in field units: one art pixel = two field units */
+static float nat(SDL_Texture *t) { int w = 0; if (t) SDL_QueryTexture(t, NULL, NULL, &w, NULL); return (float)w; }
 static void sprite(SDL_Texture *t, int frame, float x, float y, float w, float h, float rot, Col tint, float a, int add) {
     if (!t) return;
-    SDL_Rect src = {(frame % 2) * 128, (frame / 2 % 2) * 128, 128, 128};
+    int tw = 0;
+    SDL_QueryTexture(t, NULL, NULL, &tw, NULL);
+    int fs = tw / 2;
+    SDL_Rect src = {(frame % 2) * fs, (frame / 2 % 2) * fs, fs, fs};
     SDL_FRect dst = {FX + x - w / 2, y - h / 2, w, h};
     SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
     SDL_SetTextureAlphaMod(t, (Uint8)(clampf(a, 0, 1) * 255));
@@ -666,10 +675,10 @@ static void draw_sky(float dt, int moving) {
     for (int layer = 0; layer < 2; layer++) {
         Col col = layer ? c.land : mixc(c.hills, c.skyBot, 0.45f);
         float base = layer ? FH - 50 * S : FH - 110 * S, amp = layer ? sp[1] : sp[1] * 1.6f, off = layer ? mid_off : hill_off;
-        for (int x = 0; x < FW; x += 3) {
+        for (int x = 0; x < FW; x += 2) {
             float h = sinf((x + off * 0.6f) * sp[0]) * amp + sinf((x * 2.3f + off) * sp[0] * sp[2]) * amp * 0.4f;
             int top = (int)(base - h);
-            eg_rect(FX + x, top, 3, FH - top, col);
+            eg_rect(FX + x, top & ~1, 2, FH - (top & ~1), col);
         }
     }
     /* sparkles on the near layer: little flowers, waves, roofs */
@@ -723,40 +732,52 @@ static void draw_heart(float x, float y, float s, Col c) {
     SDL_RenderGeometry(eg.ren, NULL, v, 3, NULL, 0);
 }
 
+static SDL_Texture *field_tx;
 static void draw_field(float dt, int moving) {
-    float ox = 0, oy = 0;
-    if (shake_t > 0) { ox = sinf(t_now * 90) * 3; oy = cosf(t_now * 77) * 3; shake_t -= dt; }
+    float sx = 0, sy = 0, oy = 0;
+    if (shake_t > 0) { sx = sinf(t_now * 90) * 4; sy = cosf(t_now * 77) * 4; shake_t -= dt; }
     int saved = FX;
-    FX = saved + (int)ox;
+    if (!field_tx) {
+        field_tx = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, FW / 2, FH / 2);
+        if (field_tx) SDL_SetTextureScaleMode(field_tx, SDL_ScaleModeNearest);
+    }
     SDL_Rect clip = {saved, 0, FW, FH};
-    SDL_RenderSetClipRect(eg.ren, &clip);
+    if (field_tx && SDL_SetRenderTarget(eg.ren, field_tx) == 0) { SDL_RenderSetScale(eg.ren, 0.5f, 0.5f); FX = 0; }
+    else SDL_RenderSetClipRect(eg.ren, &clip);
     draw_sky(dt, moving);
     int fr = (int)(t_now * 8) % 4;
     for (int i = 0; i < 8; i++) if (ht[i].alive) draw_heart(FX + ht[i].x, ht[i].y + oy, 22, RGB(255, 92, 140));
-    for (int i = 0; i < 220; i++) if (pl[i].alive) sprite(tx_pellet, fr, pl[i].x, pl[i].y + oy, 15, 15, 0, RGB(255, 255, 255), 1, 0);
+    for (int i = 0; i < 220; i++) if (pl[i].alive) sprite(tx_pellet, fr, pl[i].x, pl[i].y + oy, nat(tx_pellet), nat(tx_pellet), 0, RGB(255, 255, 255), 1, 0);
     for (int i = 0; i < NE; i++) {
         Enemy *e = &en[i];
         if (!e->alive) continue;
         Col tint = e->flash > 0 ? RGB(255, 255, 255) : hexc(e->tint);
-        sprite(tx_body[e->body], fr, e->x, e->y + oy, e->size, e->size, 0, tint, 1, 0);
-        if (e->flash > 0) sprite(tx_body[e->body], fr, e->x, e->y + oy, e->size, e->size, 0, RGB(255, 255, 255), 0.7f, 1);
+        float n = nat(tx_body[e->body]);
+        sprite(tx_body[e->body], fr, e->x, e->y + oy, n, n, 0, tint, 1, 0);
+        if (e->flash > 0) sprite(tx_body[e->body], fr, e->x, e->y + oy, n, n, 0, RGB(255, 255, 255), 0.7f, 1);
     }
     for (int i = 0; i < 240; i++) {
         Shot *s = &sh[i];
         if (!s->alive) continue;
-        if (s->missile) sprite(tx_missile, fr, s->x, s->y + oy, s->size, s->size, s->rot, RGB(255, 255, 255), 1, 0);
+        if (s->missile) sprite(tx_missile, fr, s->x, s->y + oy, nat(tx_missile), nat(tx_missile), s->rot, RGB(255, 255, 255), 1, 0);
         else {
             Col tint = stats[UP_FIRE] >= 6 ? hexc(0xffc14d) : stats[UP_FIRE] >= 3 ? hexc(0xffe08a) : RGB(255, 255, 255);
-            sprite(tx_shot, (int)(t_now * 14) % 4, s->x, s->y + oy, s->size, s->size, 0, tint, 1, 0);
+            sprite(tx_shot, (int)(t_now * 14) % 4, s->x, s->y + oy, nat(tx_shot), nat(tx_shot), 0, tint, 1, 0);
         }
     }
     if (run_active || phase != PH_OVER) {
         float blink = invuln > 0 && sinf(t_now * 45) < 0 ? 0.45f : 1;
         eg_circle(FX + px, py + 20, 12, RGBA(0, 0, 0, 40));          /* a soft shadow */
         int pf = (int)(t_now * 14) % 4;
-        sprite(tx_player, pf, px, py + oy, 42, 42, ptilt * PI / 180, RGB(255, 255, 255), blink, 0);
-        if (invuln > 0) sprite(tx_shield, fr, px, py + oy, 52, 52, 0, RGB(255, 255, 255), 0.35f * blink, 1);
-        if (wing_on) sprite(tx_player, pf, wx, wy + oy, 36, 36, 0, hexc(0xff8ec8), wing_inv > 0 && sinf(t_now * 45) < 0 ? 0.45f : 1, 0);
+        float pn = nat(tx_player);
+        sprite(tx_player, pf, px, py + oy, pn, pn, 0, RGB(255, 255, 255), blink, 0);
+        if (invuln > 0)                       /* a shimmering pixel ring */
+            for (int k = 0; k < 36; k++) {
+                float a = k * 2 * PI / 36 + t_now * 2;
+                if ((k + (int)(t_now * 10)) % 3 == 0) continue;
+                eg_rect((FX + (int)(px + cosf(a) * 30)) & ~1, (int)(py + sinf(a) * 30) & ~1, 2, 2, RGBA(170, 230, 255, (int)(200 * blink)));
+            }
+        if (wing_on) sprite(tx_player, pf, wx, wy + oy, pn, pn, 0, hexc(0xff8ec8), wing_inv > 0 && sinf(t_now * 45) < 0 ? 0.45f : 1, 0);
     }
     for (int i = 0; i < 32; i++) {
         Boom *b = &bm[i];
@@ -764,11 +785,18 @@ static void draw_field(float dt, int moving) {
         if (moving || phase == PH_OVER) b->t += dt;
         int f = (int)(b->t * 14);
         if (f > 3) { b->alive = 0; continue; }
-        sprite(tx_boom, f, b->x, b->y + oy, b->size, b->size, 0, RGB(255, 255, 255), 1, 0);
+        float bn = nat(tx_boom) * (b->size < 40 * S ? 0.5f : 1);
+        sprite(tx_boom, f, b->x, b->y + oy, bn, bn, 0, RGB(255, 255, 255), 1, 0);
     }
     if (flash_t > 0) { eg_rect(FX, 0, FW, FH, alpha(flash_c, flash_t * 4)); flash_t -= dt; }
-    SDL_RenderSetClipRect(eg.ren, NULL);
     FX = saved;
+    if (field_tx && SDL_GetRenderTarget(eg.ren) == field_tx) {
+        SDL_SetRenderTarget(eg.ren, NULL);
+        SDL_RenderSetClipRect(eg.ren, &clip);
+        SDL_Rect dst = {FX + (int)sx, (int)sy, FW, FH};
+        SDL_RenderCopy(eg.ren, field_tx, NULL, &dst);
+    }
+    SDL_RenderSetClipRect(eg.ren, NULL);
 }
 
 static void draw_panels(void) {
@@ -793,6 +821,12 @@ static void draw_panels(void) {
     eg_text(eg.f_tiny, clim.terrain ? clim.terrain : "", lw / 2, 230, ink, 1);
     eg_text(eg.f_tiny, clim.weather ? clim.weather : "", lw / 2, 246, ink, 1);
     eg_text(eg.f_tiny, motif, lw / 2, 272, soft, 1);
+    char c1[48], c2[48];
+    snprintf(c1, sizeof c1, "%s  fire", eg_label(EB_A));
+    snprintf(c2, sizeof c2, "%s  rockets", eg_label(EB_B));
+    eg_text(eg.f_tiny, c1, lw / 2, eg.h - 92, soft, 1);
+    eg_text(eg.f_tiny, c2, lw / 2, eg.h - 76, stats[UP_MISSILES] ? soft : RGBA(170, 120, 70, 110), 1);
+    eg_text(eg.f_tiny, "L  slow", lw / 2, eg.h - 60, soft, 1);
     /* hearts and gear on the right */
     eg_text(eg.f_small, "HULL", rx + rw / 2, 16, soft, 1);
     for (int i = 0; i < maxhp; i++) {
@@ -828,6 +862,7 @@ static SDL_Texture *load(const char *f) {
     snprintf(p, sizeof p, "%s/%s.png", getenv("HA_ASSETS") ? getenv("HA_ASSETS") : HA_ASSETS, f);
     SDL_Texture *t = IMG_LoadTexture(eg.ren, p);
     if (!t) fprintf(stderr, "honeyace: %s: %s\n", p, IMG_GetError());
+    else if (strcmp(f, "mascot")) SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);   /* pixel art stays crisp */
     return t;
 }
 
@@ -838,7 +873,7 @@ int main(void) {
     FX = (eg.w - FW) / 2;
     for (int i = 0; i < B_N; i++) tx_body[i] = load(BODY_FILE[i]);
     tx_player = load("player"); tx_shot = load("shot"); tx_missile = load("missile"); tx_pellet = load("pellet");
-    tx_boom = load("boom"); tx_shield = load("shield"); tx_mascot = load("mascot");
+    tx_boom = load("boom"); tx_mascot = load("mascot");
     Save ld;
     if (eg_load(&ld, sizeof ld) && ld.version == 1) sv = ld;
     clim = climate_for(1, 12345);
@@ -902,7 +937,7 @@ int main(void) {
                 eg_round(FX + FW / 2 - 110, 210 + i * 54, 220, 44, 14, i == menu ? RGB(255, 210, 90) : RGB(255, 247, 228));
                 eg_text(eg.f_med, it[i], FX + FW / 2, 218 + i * 54, RGB(92, 58, 30), 1);
             }
-            eg_footer("A  select     START  resume");
+            eg_footer("A  select     START  resume     SELECT+START  quit");
         } else if (phase == PH_UPGRADE) {
             eg_rect(0, 0, eg.w, eg.h, RGBA(255, 244, 214, 220));
             char b[64];
@@ -924,7 +959,12 @@ int main(void) {
             eg_text(eg.f_med, b, FX + FW / 2, 206, RGB(255, 236, 200), 1);
             if (score >= sv.best[sv.diff] && score) eg_text(eg.f_small, "A new best!", FX + FW / 2, 244, RGB(255, 210, 90), 1);
             eg_footer("A  fly again     B  title");
-        } else if (phase == PH_PLAY && level == 1 && t_now < 6) eg_footer("D-PAD  fly     hold A  fly slowly     START  pause");
+        } else if (phase == PH_PLAY && t_now - run_t < 7) {
+            char h[160];
+            snprintf(h, sizeof h, "D-PAD  fly     %s  fire     %s  rockets     L  slow     START  pause", eg_label(EB_A), eg_label(EB_B));
+            eg_rect(0, eg.h - 34, eg.w, 34, RGBA(40, 24, 10, 220));
+            eg_text(eg.f_small, h, eg.w / 2, eg.h - 27, RGB(255, 236, 200), 1);
+        }
         eg_present();
     }
     eg_save(&sv, sizeof sv);

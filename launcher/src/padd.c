@@ -239,15 +239,15 @@ static int next_timeout_ms(void) {
    games have no quit option of their own); ember-port writes its pid */
 static void port_combo(void) {
     if (!(sel_down && start_down)) { combo_since = 0; return; }
-    if (!combo_since) { combo_since = now(); return; }
+    if (!combo_since) { combo_since = now(); fprintf(stderr, "padd: SELECT + START held\n"); return; }
     if (now() - combo_since < 2.0) return;
     combo_since = 0;
     FILE *f = fopen("/run/ember-port.pid", "r");
-    if (!f) return;
+    if (!f) { fprintf(stderr, "padd: no port running\n"); return; }
     int pid = 0;
     if (fscanf(f, "%d", &pid) != 1) pid = 0;
     fclose(f);
-    if (pid <= 1) return;
+    if (pid <= 1) { fprintf(stderr, "padd: no port to end\n"); return; }
     fprintf(stderr, "padd: ending port %d\n", pid);
     kill(-pid, SIGTERM);
     kill(pid, SIGTERM);
