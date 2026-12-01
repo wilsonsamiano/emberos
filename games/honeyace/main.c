@@ -738,11 +738,13 @@ static void draw_field(float dt, int moving) {
     if (shake_t > 0) { sx = sinf(t_now * 90) * 4; sy = cosf(t_now * 77) * 4; shake_t -= dt; }
     int saved = FX;
     if (!field_tx) {
-        field_tx = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, FW / 2, FH / 2);
+        field_tx = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, FW / 2, FH / 2);
         if (field_tx) SDL_SetTextureScaleMode(field_tx, SDL_ScaleModeNearest);
     }
     SDL_Rect clip = {saved, 0, FW, FH};
-    if (field_tx && SDL_SetRenderTarget(eg.ren, field_tx) == 0) { SDL_RenderSetScale(eg.ren, 0.5f, 0.5f); FX = 0; }
+    /* remembered here: SDL_GetRenderTarget can answer with its own copy of field_tx */
+    int to_tx = field_tx && SDL_SetRenderTarget(eg.ren, field_tx) == 0;
+    if (to_tx) { SDL_RenderSetScale(eg.ren, 0.5f, 0.5f); FX = 0; }
     else SDL_RenderSetClipRect(eg.ren, &clip);
     draw_sky(dt, moving);
     int fr = (int)(t_now * 8) % 4;
@@ -790,7 +792,7 @@ static void draw_field(float dt, int moving) {
     }
     if (flash_t > 0) { eg_rect(FX, 0, FW, FH, alpha(flash_c, flash_t * 4)); flash_t -= dt; }
     FX = saved;
-    if (field_tx && SDL_GetRenderTarget(eg.ren) == field_tx) {
+    if (to_tx) {
         SDL_SetRenderTarget(eg.ren, NULL);
         SDL_RenderSetClipRect(eg.ren, &clip);
         SDL_Rect dst = {FX + (int)sx, (int)sy, FW, FH};
