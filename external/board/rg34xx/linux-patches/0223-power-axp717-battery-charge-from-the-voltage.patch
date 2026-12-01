@@ -1,0 +1,207 @@
+From: EmberOS <emberos@localhost>
+Subject: power: axp20x_battery: AXP717: charge from the voltage, real current
+
+The fuel gauge is not set up for the battery in these devices: the percentage
+falls while the charger runs the device, drops far too fast in use and starts
+at 100% after a restart, which also misled the charge limit. Take it from the
+voltage instead. The current reading also had an unknown offset of about
+404 mA; it is measured whenever the battery rests.
+---
+--- a/drivers/power/supply/axp20x_battery.c	2026-12-01 08:22:04.000574827 -0700
++++ b/drivers/power/supply/axp20x_battery.c	2026-12-01 08:22:04.014454118 -0700
+@@ -18,10 +18,14 @@
+  */
+ 
+ #include <linux/bitfield.h>
++#include <linux/cleanup.h>
+ #include <linux/err.h>
+ #include <linux/interrupt.h>
+ #include <linux/irq.h>
++#include <linux/ktime.h>
++#include <linux/math64.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/power_supply.h>
+@@ -120,6 +124,12 @@
+ 	unsigned int max_ccc;
+ 	const struct axp_data	*data;
+ 	bool ts_disable;
++	/* AXP717: charge worked out from the voltage */
++	struct mutex soc_lock;
++	ktime_t soc_at;
++	int soc_mpct;		/* smoothed, 1/1000 percent */
++	int soc_shown;		/* percent */
++	int ichg_offset;	/* what the current ADC reads at no current, mA */
+ };
+ 
+ static int axp20x_battery_get_max_voltage(struct axp20x_batt_ps *axp20x_batt,
+@@ -425,6 +435,113 @@
+ 	return 0;
+ }
+ 
++/*
++ * The fuel gauge has no data about this battery: it loses 80% in 20 minutes of
++ * use, keeps falling on the charger and starts at 100% after every restart.
++ * The voltage tells the charge instead: what a resting cell of this type shows,
++ * after taking out what the current adds or takes away.
++ */
++#define AXP717_BAT_MOHM			150
++#define AXP717_ICHG_OFFSET_MA		404
++#define AXP717_SOC_SMOOTH_MS		60000
++#define AXP717_SOC_RESTART_MS		600000
++
++static const struct { int mv, pct; } axp717_ocv[] = {
++	{ 4170, 100 }, { 4110, 95 }, { 4060, 90 }, { 4010, 85 }, { 3965, 80 },
++	{ 3935, 75 }, { 3908, 70 }, { 3885, 65 }, { 3865, 60 }, { 3848, 55 },
++	{ 3833, 50 }, { 3818, 45 }, { 3805, 40 }, { 3792, 35 }, { 3778, 30 },
++	{ 3762, 25 }, { 3743, 20 }, { 3720, 15 }, { 3690, 10 }, { 3600, 5 },
++	{ 3400, 0 },
++};
++
++static int axp717_ocv_to_mpct(int mv)
++{
++	int i;
++
++	if (mv >= axp717_ocv[0].mv)
++		return 100000;
++	for (i = 1; i < ARRAY_SIZE(axp717_ocv); i++) {
++		if (mv >= axp717_ocv[i].mv)
++			return axp717_ocv[i].pct * 1000 +
++			       (mv - axp717_ocv[i].mv) * 1000 *
++			       (axp717_ocv[i - 1].pct - axp717_ocv[i].pct) /
++			       (axp717_ocv[i - 1].mv - axp717_ocv[i].mv);
++	}
++	return 0;
++}
++
++/* Current into the battery (negative: out of it), mA. Call with soc_lock held. */
++static int axp717_battery_current(struct axp20x_batt_ps *axp, int *status, int *ma)
++{
++	int ret, reg, raw;
++
++	ret = regmap_read(axp->regmap, AXP717_PMU_STATUS_2, &reg);
++	if (ret)
++		return ret;
++	*status = FIELD_GET(AXP717_PWR_STATUS_MASK, reg);
++
++	ret = iio_read_channel_processed(axp->batt_chrg_i, &raw);
++	if (ret < 0)
++		return ret;
++
++	/* at rest there is no current: that is the offset of this chip */
++	if (*status == AXP717_PWR_STATUS_BAT_STANDBY) {
++		if (abs(raw - AXP717_ICHG_OFFSET_MA) < 100)
++			axp->ichg_offset = raw;
++		*ma = 0;
++		return 0;
++	}
++	*ma = raw - axp->ichg_offset;
++	return 0;
++}
++
++static int axp717_battery_capacity(struct axp20x_batt_ps *axp, int *pct)
++{
++	int ret, mv, ma, drop, status, new;
++	ktime_t t = ktime_get_boottime();
++	s64 dt;
++
++	guard(mutex)(&axp->soc_lock);
++
++	ret = axp717_battery_current(axp, &status, &ma);
++	if (ret)
++		return ret;
++	ret = iio_read_channel_processed(axp->batt_v, &mv);
++	if (ret < 0)
++		return ret;
++
++	drop = ma * AXP717_BAT_MOHM / 1000;
++	if (status == AXP717_PWR_STATUS_BAT_DISCHRG)
++		drop = clamp(drop, -110, -20);
++	else if (status == AXP717_PWR_STATUS_BAT_CHRG)
++		drop = clamp(drop, 5, 150);
++	new = axp717_ocv_to_mpct(mv - drop);
++
++	dt = ktime_ms_delta(t, axp->soc_at);
++	if (!axp->soc_at || dt > AXP717_SOC_RESTART_MS) {
++		axp->soc_mpct = new;		/* first reading, or after a sleep */
++		axp->soc_shown = DIV_ROUND_CLOSEST(new, 1000);
++		axp->soc_at = t;
++	} else if (dt >= 500) {
++		axp->soc_mpct += (int)div_s64((s64)(new - axp->soc_mpct) * dt,
++					      AXP717_SOC_SMOOTH_MS + (int)dt);
++		axp->soc_at = t;
++	}
++
++	/* no flicker, and no going up in use or down on the charger by a little */
++	new = DIV_ROUND_CLOSEST(axp->soc_mpct, 1000);
++	if (abs(axp->soc_mpct - axp->soc_shown * 1000) > 700) {
++		int d = new - axp->soc_shown;
++
++		if ((status == AXP717_PWR_STATUS_BAT_DISCHRG && d > 0 && d < 4) ||
++		    (status == AXP717_PWR_STATUS_BAT_CHRG && d < 0 && d > -4))
++			d = 0;
++		axp->soc_shown += d;
++	}
++	*pct = clamp(axp->soc_shown, 0, 100);
++	return 0;
++}
++
+ static int axp717_battery_get_prop(struct power_supply *psy,
+ 				   enum power_supply_property psp,
+ 				   union power_supply_propval *val)
+@@ -517,19 +634,15 @@
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_CURRENT_NOW:
+-		/*
+-		 * The offset of this value is currently unknown and is
+-		 * not documented in the datasheet. Based on
+-		 * observation it's assumed to be somewhere around
+-		 * 450ma. I will leave the value raw for now. Note that
+-		 * IIO framework gives mA but Power Supply framework
+-		 * gives uA.
+-		 */
+-		ret = iio_read_channel_processed_scale(axp20x_batt->batt_chrg_i,
+-						       &val->intval, 1000);
++		scoped_guard(mutex, &axp20x_batt->soc_lock) {
++			ret = axp717_battery_current(axp20x_batt, &reg,
++						     &val->intval);
++		}
+ 		if (ret)
+ 			return ret;
+ 
++		/* IIO framework gives mA but Power Supply framework gives uA. */
++		val->intval *= 1000;
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_CAPACITY:
+@@ -541,17 +654,7 @@
+ 		if (!FIELD_GET(AXP717_PWR_OP_BATT_PRESENT, reg))
+ 			return -ENODEV;
+ 
+-		ret = regmap_read(axp20x_batt->regmap,
+-				  AXP717_BATT_PERCENT_DATA, &reg);
+-		if (ret)
+-			return ret;
+-
+-		/*
+-		 * Fuel Gauge data takes 7 bits but the stored value seems to be
+-		 * directly the raw percentage without any scaling to 7 bits.
+-		 */
+-		val->intval = reg & AXP209_FG_PERCENT;
+-		return 0;
++		return axp717_battery_capacity(axp20x_batt, &val->intval);
+ 
+ 	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
+ 		return axp20x_batt->data->get_max_voltage(axp20x_batt,
+@@ -1105,6 +1208,8 @@
+ 	if (!axp20x_batt)
+ 		return -ENOMEM;
+ 
++	mutex_init(&axp20x_batt->soc_lock);
++	axp20x_batt->ichg_offset = AXP717_ICHG_OFFSET_MA;
+ 	axp20x_batt->dev = &pdev->dev;
+ 
+ 	axp20x_batt->regmap = dev_get_regmap(pdev->dev.parent, NULL);
