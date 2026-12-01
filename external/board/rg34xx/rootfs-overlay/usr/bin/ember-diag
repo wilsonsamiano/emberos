@@ -1,6 +1,58 @@
 #!/bin/sh
 # ember-diag - one text report for troubleshooting, served by ember-web at /diag
+#
+#   ember-diag           everything about this device, names and addresses included
+#   ember-diag share     a report for other people: crash records, the logs of the
+#                        last starts (ember-logd) and the state now. Network names,
+#                        addresses, controller names, accounts and game names are
+#                        taken out. Printed, nothing is sent.
+#   ember-diag report    the same, saved on the card; prints the file's name
 sec() { echo; echo "===== $* ====="; }
+DIAG=/roms/.ember/logs/diag
+REPORTS=/roms/problem-reports
+
+# takes out what says who or where you are, or what you play
+clean() {
+	sed -E \
+		-e '/[Pp]assw|[Tt]oken|psk=|SerialNumber|[Cc]heevos|RetroAchievements|[Uu]sername|[Nn]ickname/d' \
+		-e '/^[0-9TZ:-]+ +[0-9.]+ port: /d' \
+		-e 's/(Linux version [^ ]+) \([^ )]+@[^ )]+\)/\1/' \
+		-e 's/([0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}/<mac>/g' \
+		-e 's/[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{0,4}){4,}/<ip>/g' \
+		-e 's/[0-9A-Fa-f]{1,4}::[0-9A-Fa-f:]*/<ip>/g' \
+		-e 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<ip>/g' \
+		-e 's/(SSID|ssid)([=: ]+).*/\1\2<network>/' \
+		-e 's/(input: ).*( as \/devices\/virtual\/misc\/uhid)/\1<controller>\2/' \
+		-e 's#/(roms|sd2)/(roms/)?([A-Za-z0-9_-]+)/.*#/\1/\3/<game>#'
+}
+
+share() {
+	echo "Ember OS problem report"
+	echo "Please read it before you post it: names and addresses were taken out automatically."
+	sec version; cat /etc/emberos-version; uname -rm; cat /proc/device-tree/rocknix-dt-id 2>/dev/null; echo; uptime
+	sec "how the last sessions ended"; grep -h -E "logd: (THE SESSION|the session|kernel left|shut down)" $DIAG/boot-[2-8].log $DIAG/boot-1.log $DIAG/current.log 2>/dev/null | sort | tail -n 40
+	for f in $(ls -r $DIAG/crash-* 2>/dev/null | head -n 4); do sec "crash record $(basename "$f")"; tail -c 131072 "$f"; done
+	for f in $DIAG/boot-3.log $DIAG/boot-2.log $DIAG/boot-1.old $DIAG/boot-1.log $DIAG/current.old $DIAG/current.log; do
+		[ -f "$f" ] || continue
+		sec "log $(basename "$f")"; head -n 4 "$f"; echo ...; tail -c 262144 "$f" | tail -n +2
+	done
+	sec power; for f in /sys/class/power_supply/*/*; do [ -f "$f" ] && case "$f" in *uevent) ;; *) echo "$f: $(cat "$f" 2>/dev/null)" ;; esac; done
+	sec "settings"; for n in perf_mode charge_limit charge_bypass sleep_poweroff tv_out ember/saver ember/previews; do echo "$n=$(cat /roms/.ember/$n 2>/dev/null)"; done
+	sec memory; free; sec storage; df -h | grep -E "Filesystem|mmc|roms|sd2|tmp"
+	sec "battery history"; tail -n 300 /roms/.ember/battery-history.csv 2>/dev/null
+	sec "kernel log"; dmesg
+}
+case "$1" in
+share) share 2>&1 | clean; exit 0 ;;
+report)
+	mkdir -p $REPORTS
+	out=$REPORTS/ember-report-$(date +%Y%m%d-%H%M%S).txt
+	share 2>&1 | clean > "$out" && [ -s "$out" ] || { rm -f "$out"; exit 1; }
+	sync
+	ls -r $REPORTS/ember-report-*.txt | tail -n +6 | while read -r f; do rm -f "$f"; done   # the newest 5
+	echo "$out"
+	exit 0 ;;
+esac
 sec version; cat /etc/emberos-version; uname -a; uptime
 sec processes; ps -o pid,comm,args | grep -v '\[' 
 sec "input devices"; cat /proc/bus/input/devices

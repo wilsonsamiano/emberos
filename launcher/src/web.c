@@ -20,6 +20,7 @@
  *   POST /api/update-done              all files sent: verify them
  *   GET  /api/boxart, POST /api/boxart box art download status / start
  *   GET  /api/version, GET /diag       version line, troubleshooting report
+ *   GET  /diag/share                   the same for sharing: logs, no names or addresses
  *
  * Installing an update always needs a button press on the device itself.
  * Helper programs are run with fork/exec (never a shell), so names and values
@@ -605,6 +606,7 @@ static void serve(int fd) {
     else if (post && !strcmp(target, "/api/update-done")) api_update_done(fd);
     else if (get && !strcmp(target, "/api/boxart")) api_boxart_status(fd);
     else if (post && !strcmp(target, "/api/boxart")) { char *a[] = {"ember-scrape", NULL}; run_background(a); reply_text(fd, 200, "ok"); }
+    else if (get && !strcmp(target, "/diag/share")) { char *a[] = {"ember-diag", "share", NULL}; reply_cmd(fd, a, "text/plain; charset=utf-8"); }
     else if (get && !strcmp(target, "/diag")) { char *a[] = {"ember-diag", NULL}; reply_cmd(fd, a, "text/plain; charset=utf-8"); }
     else if (get && strncmp(target, "/api/", 5)) serve_static(fd, target);
     else reply_text(fd, 404, "not found");

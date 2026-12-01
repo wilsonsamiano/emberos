@@ -259,6 +259,7 @@ Power off when asleep	Apagar tras suspender
 Press A again to delete	Pulsa A otra vez para borrar
 Press Y on any game to add it here	Pulsa Y en cualquier juego para añadirlo aquí
 Press Y to search	Pulsa Y para buscar
+Problem report	Informe de problemas
 Put MP3, OGG or FLAC files in the music folder on your games card	Pon archivos MP3, OGG o FLAC en la carpeta music de tu tarjeta de juegos
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Pon bootlogo.png o bootlogo.jpg en la tarjeta de juegos (ROMS)
 Put games in ROMS/<console>/ on the card,	Pon los juegos en ROMS/<consola>/ en la tarjeta,
@@ -285,8 +286,12 @@ Save sync login	Acceso de sincronización
 Save sync off	Sincronización desactivada
 Save sync on: pair it from your computer (address in About)	Sincronización activada: vincúlala desde tu ordenador (dirección en Acerca de)
 Save sync page	Página de sincronización
+Save to the card	Guardar en la tarjeta
 Saved	Guardado
+Saved in problem-reports on the card	Guardado en problem-reports en la tarjeta
 Saved login	Acceso guardado
+Saving the problem report...	Guardando el informe de problemas...
+Saving...	Guardando...
 Scan it with your phone's camera. Thank you!	Escanéalo con la cámara del móvil. ¡Gracias!
 Scanlines	Líneas de barrido
 Scanning	Buscando
@@ -334,6 +339,7 @@ That game needs a password	Esa partida necesita contraseña
 That host can't be reached from the internet	Ese anfitrión no es accesible desde internet
 The d-pad also works as the analog stick.	La cruceta también funciona como stick analógico.
 The games you played last.	Los últimos juegos que jugaste.
+The report could not be saved	No se pudo guardar el informe
 The screensaver leans toward the kinds of games you play	El salvapantallas prefiere el tipo de juegos que juegas
 The screensaver shows any game in your library	El salvapantallas muestra cualquier juego de tu biblioteca
 The screensaver shows games you haven't played yet	El salvapantallas muestra juegos que aún no has jugado

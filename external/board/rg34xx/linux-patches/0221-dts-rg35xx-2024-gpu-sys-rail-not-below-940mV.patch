@@ -1,0 +1,46 @@
+From: EmberOS <emberos@localhost>
+Subject: dts: rg35xx-2024: keep the GPU/system rail at 0.94 V or more
+
+The rail also feeds the system part of the chip. Mainline fixes it at 0.94 V;
+the GPU OPP table let it fall to 0.90 V whenever the GPU was idle.
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts	2026-11-30 07:51:28.945796132 -0700
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts	2026-11-30 07:51:29.017024846 -0700
+@@ -304,23 +304,23 @@
+ 
+ 		opp-420000000 {
+ 			opp-hz = /bits/ 64 <420000000>;
+-			opp-microvolt = <900000>;
++			opp-microvolt = <940000>;
+ 		};
+ 		opp-456000000 {
+ 			opp-hz = /bits/ 64 <456000000>;
+-			opp-microvolt = <900000>;
++			opp-microvolt = <940000>;
+ 		};
+ 		opp-504000000 {
+ 			opp-hz = /bits/ 64 <504000000>;
+-			opp-microvolt = <900000>;
++			opp-microvolt = <940000>;
+ 		};
+ 		opp-552000000 {
+ 			opp-hz = /bits/ 64 <552000000>;
+-			opp-microvolt = <900000>;
++			opp-microvolt = <940000>;
+ 		};
+ 		opp-600000000 {
+ 			opp-hz = /bits/ 64 <600000000>;
+-			opp-microvolt = <900000>;
++			opp-microvolt = <940000>;
+ 		};
+ 		opp-648000000 {
+ 			opp-hz = /bits/ 64 <648000000>;
+@@ -507,7 +507,7 @@
+ 
+ 			reg_dcdc2: dcdc2 {
+ 				regulator-always-on;
+-				regulator-min-microvolt = <900000>;
++				regulator-min-microvolt = <940000>;
+ 				regulator-max-microvolt = <960000>;
+ 				regulator-name = "vdd-gpu-sys";
+ 			};

@@ -1,0 +1,83 @@
+From: EmberOS <emberos@localhost>
+Subject: watchdog: sunxi: run from boot, fed by the kernel
+
+A hang of the kernel resets the device after 16 s. Stopped while asleep.
+---
+--- a/drivers/watchdog/sunxi_wdt.c	2026-11-30 07:51:28.943124188 -0700
++++ b/drivers/watchdog/sunxi_wdt.c	2026-11-30 07:51:28.978580353 -0700
+@@ -34,6 +34,7 @@
+ #define DRV_VERSION		"1.0"
+ 
+ static bool nowayout = WATCHDOG_NOWAYOUT;
++static bool autostart = true;
+ static unsigned int timeout;
+ 
+ /*
+@@ -286,7 +287,19 @@
+ 
+ 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
+ 
+-	sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++	/*
++	 * Run from the start, fed by the kernel itself until something opens
++	 * /dev/watchdog: a kernel that hangs is reset after the timeout instead
++	 * of needing the reset button. A frozen user space (an update being
++	 * written) does not count as a hang.
++	 */
++	if (autostart) {
++		sunxi_wdt_start(&sunxi_wdt->wdt_dev);
++		set_bit(WDOG_HW_RUNNING, &sunxi_wdt->wdt_dev.status);
++	} else {
++		sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++	}
++	platform_set_drvdata(pdev, sunxi_wdt);
+ 
+ 	watchdog_stop_on_reboot(&sunxi_wdt->wdt_dev);
+ 	err = devm_watchdog_register_device(dev, &sunxi_wdt->wdt_dev);
+@@ -299,11 +312,36 @@
+ 	return 0;
+ }
+ 
++/* nobody feeds it while the system sleeps */
++static int sunxi_wdt_suspend(struct device *dev)
++{
++	struct sunxi_wdt_dev *sunxi_wdt = dev_get_drvdata(dev);
++
++	if (watchdog_active(&sunxi_wdt->wdt_dev) ||
++	    watchdog_hw_running(&sunxi_wdt->wdt_dev))
++		sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++	return 0;
++}
++
++static int sunxi_wdt_resume(struct device *dev)
++{
++	struct sunxi_wdt_dev *sunxi_wdt = dev_get_drvdata(dev);
++
++	if (watchdog_active(&sunxi_wdt->wdt_dev) ||
++	    watchdog_hw_running(&sunxi_wdt->wdt_dev))
++		return sunxi_wdt_start(&sunxi_wdt->wdt_dev);
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(sunxi_wdt_pm_ops, sunxi_wdt_suspend,
++				sunxi_wdt_resume);
++
+ static struct platform_driver sunxi_wdt_driver = {
+ 	.probe		= sunxi_wdt_probe,
+ 	.driver		= {
+ 		.name		= DRV_NAME,
+ 		.of_match_table	= sunxi_wdt_dt_ids,
++		.pm		= pm_sleep_ptr(&sunxi_wdt_pm_ops),
+ 	},
+ };
+ 
+@@ -312,6 +350,9 @@
+ module_param(timeout, uint, 0);
+ MODULE_PARM_DESC(timeout, "Watchdog heartbeat in seconds");
+ 
++module_param(autostart, bool, 0);
++MODULE_PARM_DESC(autostart, "Start the watchdog at boot, fed by the kernel (default=1)");
++
+ module_param(nowayout, bool, 0);
+ MODULE_PARM_DESC(nowayout, "Watchdog cannot be stopped once started "
+ 		"(default=" __MODULE_STRING(WATCHDOG_NOWAYOUT) ")");

@@ -91,7 +91,8 @@ set)
 		[ "$v" -ge 1 ] && [ "$v" -le 100 ] || exit 2
 		echo "$v" > $DATA/brightness_pct
 		for b in /sys/class/backlight/*; do
-			max=$(cat $b/max_brightness); raw=$(( max * v * v / 10000 )); [ $raw -ge 1 ] || raw=1
+			max=$(cat $b/max_brightness); lo=$(( max / 100 )); [ $lo -ge 1 ] || lo=1
+			raw=$(( lo + (max - lo) * v * v / 10000 ))	# lo: the dimmest that can be seen
 			echo $raw > $b/brightness; echo $raw > $DATA/brightness; break
 		done ;;
 	dpad_filter) case "$v" in [0-3]) echo "$v" > $DATA/dpad_filter ;; *) exit 2 ;; esac ;;

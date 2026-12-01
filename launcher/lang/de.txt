@@ -259,6 +259,7 @@ Power off when asleep	Nach Standby ausschalten
 Press A again to delete	Zum Löschen erneut A drücken
 Press Y on any game to add it here	Y bei einem Spiel drücken, um es hier hinzuzufügen
 Press Y to search	Y zum Suchen drücken
+Problem report	Problembericht
 Put MP3, OGG or FLAC files in the music folder on your games card	MP3-, OGG- oder FLAC-Dateien in den Ordner music der Spielekarte legen
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	bootlogo.png oder bootlogo.jpg auf die Spielekarte (ROMS) legen
 Put games in ROMS/<console>/ on the card,	Lege Spiele in ROMS/<Konsole>/ auf der Karte ab,
@@ -285,8 +286,12 @@ Save sync login	Sync-Anmeldung
 Save sync off	Sync aus
 Save sync on: pair it from your computer (address in About)	Sync an: vom Computer aus koppeln (Adresse unter Info)
 Save sync page	Sync-Seite
+Save to the card	Auf der Karte speichern
 Saved	Gespeichert
+Saved in problem-reports on the card	In problem-reports auf der Karte gespeichert
 Saved login	Anmeldung gespeichert
+Saving the problem report...	Problembericht wird gespeichert...
+Saving...	Wird gespeichert...
 Scan it with your phone's camera. Thank you!	Mit der Handykamera scannen. Danke!
 Scanlines	Scanlines
 Scanning	Suche
@@ -334,6 +339,7 @@ That game needs a password	Das Spiel braucht ein Passwort
 That host can't be reached from the internet	Dieser Host ist aus dem Internet nicht erreichbar
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
 The games you played last.	Die zuletzt gespielten Spiele.
+The report could not be saved	Der Bericht konnte nicht gespeichert werden
 The screensaver leans toward the kinds of games you play	Der Bildschirmschoner bevorzugt die Spielarten, die du spielst
 The screensaver shows any game in your library	Der Bildschirmschoner zeigt beliebige Spiele deiner Bibliothek
 The screensaver shows games you haven't played yet	Der Bildschirmschoner zeigt Spiele, die du noch nicht gespielt hast

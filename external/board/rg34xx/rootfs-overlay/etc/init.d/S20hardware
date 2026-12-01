@@ -5,8 +5,19 @@ start)
 	modprobe rocknix-singleadc-joypad 2>/dev/null
 	modprobe rtw88_8821cs 2>/dev/null
 	ember-volume init
-	[ -f /roms/.ember/brightness ] && for b in /sys/class/backlight/*; do
-		cat /roms/.ember/brightness > "$b/brightness"
+	# never start with the screen dark: a saved level that can't be seen (below
+	# 1% of the range), or none, is worked out again from the user's percentage
+	for b in /sys/class/backlight/*; do
+		[ -e "$b/brightness" ] || continue
+		max=$(cat "$b/max_brightness")
+		lo=$(( max / 100 )); [ "$lo" -ge 1 ] || lo=1
+		v=$(cat /roms/.ember/brightness 2>/dev/null)
+		if ! [ "$v" -ge "$lo" ] 2>/dev/null; then
+			p=$(cat /roms/.ember/brightness_pct 2>/dev/null)
+			[ "$p" -ge 1 ] 2>/dev/null && [ "$p" -le 100 ] || p=60
+			v=$(( lo + (max - lo) * p * p / 10000 ))
+		fi
+		echo "$v" > "$b/brightness"
 	done
 	# performance governor while plugged in is overkill; schedutil is a good default
 	for c in /sys/devices/system/cpu/cpufreq/policy*; do
@@ -14,6 +25,11 @@ start)
 	done
 	;;
 stop)
-	for b in /sys/class/backlight/*; do cat "$b/brightness" > /roms/.ember/brightness; break; done
+	# 0 = powering off out of sleep, with the backlight off: not a level to keep
+	for b in /sys/class/backlight/*; do
+		v=$(cat "$b/brightness" 2>/dev/null)
+		[ "$v" -ge 1 ] 2>/dev/null && echo "$v" > /roms/.ember/brightness
+		break
+	done
 	;;
 esac

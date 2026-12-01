@@ -259,6 +259,7 @@ Power off when asleep	Desligar após suspensão
 Press A again to delete	Aperte A de novo para apagar
 Press Y on any game to add it here	Aperte Y em qualquer jogo para adicioná-lo aqui
 Press Y to search	Aperte Y para procurar
+Problem report	Relatório de problemas
 Put MP3, OGG or FLAC files in the music folder on your games card	Coloque arquivos MP3, OGG ou FLAC na pasta music do cartão de jogos
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Coloque bootlogo.png ou bootlogo.jpg no cartão de jogos (ROMS)
 Put games in ROMS/<console>/ on the card,	Coloque os jogos em ROMS/<console>/ no cartão,
@@ -285,8 +286,12 @@ Save sync login	Login da sincronização
 Save sync off	Sincronização desligada
 Save sync on: pair it from your computer (address in About)	Sincronização ligada: pareie pelo computador (endereço em Sobre)
 Save sync page	Página da sincronização
+Save to the card	Salvar no cartão
 Saved	Salvo
+Saved in problem-reports on the card	Salvo em problem-reports no cartão
 Saved login	Login salvo
+Saving the problem report...	Salvando o relatório de problemas...
+Saving...	Salvando...
 Scan it with your phone's camera. Thank you!	Escaneie com a câmera do celular. Obrigado!
 Scanlines	Linhas de varredura
 Scanning	Procurando
@@ -334,6 +339,7 @@ That game needs a password	Esse jogo precisa de senha
 That host can't be reached from the internet	Esse anfitrião não é acessível pela internet
 The d-pad also works as the analog stick.	O direcional também funciona como analógico.
 The games you played last.	Os últimos jogos que você jogou.
+The report could not be saved	Não foi possível salvar o relatório
 The screensaver leans toward the kinds of games you play	O protetor de tela prefere o tipo de jogo que você joga
 The screensaver shows any game in your library	O protetor de tela mostra qualquer jogo da sua biblioteca
 The screensaver shows games you haven't played yet	O protetor de tela mostra jogos que você ainda não jogou

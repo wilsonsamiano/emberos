@@ -1,0 +1,14 @@
+#!/bin/sh
+# Diagnostic log on the card that survives a freeze or reset: see ember-logd.
+# An empty file /roms/.ember/diaglog_off switches it off.
+case "$1" in
+start)
+	mountpoint -q /roms && [ ! -e /roms/.ember/diaglog_off ] || exit 0
+	mount -t pstore none /sys/fs/pstore 2>/dev/null
+	pidof ember-logd >/dev/null || setsid /usr/bin/ember-logd /roms/.ember/logs/diag >/dev/null 2>&1 </dev/null &
+	;;
+stop)
+	killall ember-logd 2>/dev/null
+	for i in 1 2 3 4 5 6; do pidof ember-logd >/dev/null || break; sleep 0.5; done
+	;;
+esac

@@ -71,6 +71,8 @@ install)
 	[ "$cap" -ge 25 ] || [ "$online" = 1 ] || fail "battery below 25% - plug in the charger"
 	cp /usr/bin/ember-flash /tmp/ember-flash || fail "cannot stage installer"
 	sync
+	# the restart that follows is not a crash (ember-logd)
+	[ -f /roms/.ember/logs/diag/running ] && { echo update > /roms/.ember/logs/diag/running; sync; }
 	exec /tmp/ember-flash "$DIR/boot.vfat" ${DISK}p1 "$DIR/rootfs.ext4" ${DISK}p2 ;;
 status)
 	st=$(cat "$STATUS" 2>/dev/null)

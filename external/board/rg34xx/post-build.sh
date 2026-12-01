@@ -35,3 +35,21 @@ if [ -z "$EMBER_RELEASE" ] && [ -f "$REPO/.dev/emberos_ed25519.pub" ]; then
 	chmod 700 "$TARGET_DIR/root/.ssh"
 	install -m 600 "$REPO/.dev/emberos_ed25519.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
 fi
+
+# Out-of-tree modules (the gamepad driver) aren't rebuilt when the kernel is, and
+# the kernel then refuses them: no buttons. Stop rather than ship that.
+SYMVERS="$(ls -d "$BUILD_DIR"/linux-[0-9]*/Module.symvers 2>/dev/null | tail -1)"
+MODPROBE="$HOST_DIR/sbin/modprobe"
+if [ -f "$SYMVERS" ] && [ -x "$MODPROBE" ]; then
+	for ko in $(find "$TARGET_DIR/lib/modules" -path '*/updates/*' -name '*.ko'); do
+		bad="$("$MODPROBE" --dump-modversions "$ko" | awk '
+			NR == FNR { crc[$2] = $1; next }
+			!($2 in crc) || differs($1, crc[$2]) { print $2 }
+			function differs(a, b) { return tolower(a) != tolower(b) }' "$SYMVERS" - | head -3 | tr '\n' ' ')"
+		if [ -n "$bad" ]; then
+			echo "ERROR: $(basename "$ko") doesn't match this kernel ($bad)" >&2
+			echo "run: make rocknix-joypad-rebuild && make" >&2
+			exit 1
+		fi
+	done
+fi

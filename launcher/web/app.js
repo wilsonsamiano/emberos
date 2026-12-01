@@ -358,16 +358,19 @@ loaders.settings = loadSettings;
 
 /* ---------- help / diagnostics ---------- */
 let report = '';
-$('d-run').addEventListener('click', async () => {
-  $('d-run').disabled = true;
-  $('d-run').textContent = 'Running…';
-  try { report = await api('/diag'); } catch (e) { report = 'Could not run diagnostics: ' + e.message; }
+async function runDiag(id, url, busy, again) {
+  const b = $(id);
+  b.disabled = true;
+  b.textContent = busy;
+  try { report = await api(url); } catch (e) { report = 'Could not run diagnostics: ' + e.message; }
   $('d-out').textContent = report;
   $('d-out').hidden = false;
   $('d-copy').disabled = $('d-save').disabled = !report;
-  $('d-run').disabled = false;
-  $('d-run').textContent = 'Run again';
-});
+  b.disabled = false;
+  b.textContent = again;
+}
+$('d-run').addEventListener('click', () => runDiag('d-run', '/diag', 'Running…', 'Run again'));
+$('d-share').addEventListener('click', () => runDiag('d-share', '/diag/share', 'Collecting…', 'Report for sharing'));
 $('d-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(report); toast('Report copied'); }
   catch {

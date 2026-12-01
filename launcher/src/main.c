@@ -265,6 +265,7 @@ static struct {
     int info_scroll;            /* About this game: first line shown */
     int ctl_sel, ctl_scope;     /* Controls page: row; 0 = this game, 1 = every game of the console */
     Uint32 last_input;          /* for the screensaver */
+    pid_t report_pid;           /* problem report being saved */
     enum Screen saver_ret;
     int saver_sys;
     char saver_path[PATH_LEN];
@@ -1298,8 +1299,12 @@ static int battery_plugged(void) {
 static int confirm_b;
 static const char *PLUGGED_NAMES[3] = {"Ask each time", "Run from charger", "Charge battery"};
 
-/* Brightness: the user-facing 1-100% is mapped on a curve (pct^2) so every
-   step looks about as big as the last; PWM brightness is linear in light. */
+/* Brightness: the user-facing 1-100% is mapped on a curve (pct^2) from the
+   dimmest level that can be seen up to full. The kernel bends the levels once
+   more (CIE 1931), so the bottom 1% of them light nothing at all: 1% must not
+   start below that. Same mapping in ember-settings and S20hardware. */
+static int backlight_min(int max) { return max / 100 > 1 ? max / 100 : 1; }
+
 static int backlight(char *dir, size_t n, int *max) {
     if (!first_glob("/sys/class/backlight/*", dir, n)) return 0;
     char p[PATH_LEN + 32];
@@ -1317,8 +1322,8 @@ static void brightness_set(int pct) {
     if (pct > 100) pct = 100;
     G.bright = pct;
     if (!backlight(dir, sizeof dir, &max)) return;
-    int raw = (int)((long)max * pct * pct / 10000);
-    if (raw < 1) raw = 1;
+    int lo = backlight_min(max);
+    int raw = lo + (int)((long)(max - lo) * pct * pct / 10000);
     snprintf(p, sizeof p, "%s/brightness", dir);
     write_int_file(p, raw);
     snprintf(p, sizeof p, "%s/brightness", G.data_dir);       /* restored at boot */
@@ -1337,7 +1342,8 @@ static void brightness_load(void) {
     if (!backlight(dir, sizeof dir, &max)) return;
     snprintf(p, sizeof p, "%s/brightness", dir);
     int raw = read_int_file(p, max);
-    G.bright = (int)(SDL_sqrt((double)raw * 10000.0 / max) + 0.5);
+    int lo = backlight_min(max);
+    G.bright = raw > lo && max > lo ? (int)(SDL_sqrt((double)(raw - lo) * 10000.0 / (max - lo)) + 0.5) : 1;
     if (G.bright < 1) G.bright = 1;
 }
 
@@ -2567,6 +2573,29 @@ static void cmd_background(char *const argv[]) {
         _exit(127);
     }
     if (pid > 0) G.bg_pid = pid;
+}
+
+/* Settings > System > Problem report: logs saved as a text file the user can
+   read and then attach to a bug report; nothing is sent from here */
+static void report_start(void) {
+    if (G.report_pid > 0) return;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
+        execlp("ember-diag", "ember-diag", "report", (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0) { G.report_pid = pid; toast("Saving the problem report..."); }
+}
+
+static void report_reap(void) {
+    int st = 0;
+    if (G.report_pid <= 0 || waitpid(G.report_pid, &st, WNOHANG) != G.report_pid) return;
+    G.report_pid = 0;
+    int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    toast(ok ? "Saved in problem-reports on the card" : "The report could not be saved");
+    G.toast_until = SDL_GetTicks() + 6000;
 }
 
 static void reap_background(void) {
@@ -4076,7 +4105,7 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS[] = {
@@ -4093,7 +4122,7 @@ static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS
     {"Battery & power", "Performance, charge limit, battery history", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF, -1}},
     {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_UPDATE, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
 static int cat_count(int c) { int n = 0; while (n < 10 && SET_CATS[c].items[n] >= 0) n++; return n; }
@@ -4127,7 +4156,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -4218,6 +4247,7 @@ static void draw_settings(void) {
         case SET_BOOTLOGO: snprintf(val, sizeof val, "< %s >", BOOTLOGO_NAMES[pref_int("ember/bootlogo", 0) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
+        case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
@@ -5591,6 +5621,7 @@ static void settings_select(void) {
     case SET_RESCAN: rescan(); break;
     case SET_UPDATE: update_open(); break;
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
+    case SET_REPORT: report_start(); break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
     }
 }
@@ -7298,6 +7329,7 @@ int main(int argc, char **argv) {
         }
         handle(poll_pads());
         reap_background();
+        report_reap();
         volume_reap();
         bt_reap();
         scrape_reap();

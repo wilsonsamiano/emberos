@@ -67,6 +67,10 @@ built with Buildroot from open-source parts, with its own launcher.
   diagnostics.
 - **Updates** over Wi-Fi from GitHub releases (Settings › Update). Installing always
   needs a press on the device itself.
+- **Problem reports**: a diagnostic log on the card survives freezes and resets. Settings ›
+  System › Problem report (or the companion app) saves it as a text file without network names,
+  addresses, accounts or game names, to attach to an [issue](../../issues). Nothing is
+  sent by itself.
 - RetroAchievements, sleep on the power button, and per-game options (X on a game).
 
 ## Install

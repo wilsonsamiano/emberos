@@ -4,6 +4,12 @@ Strings must match the launcher's text exactly. Run: python3 gen.py"""
 T = {
 # English: (Spanish, Portuguese (Brazil), French, German)
 "(ROMS/music, or upload them in the companion app)": ("(ROMS/music, o súbelos con la app complementaria)", "(ROMS/music, ou envie pelo app complementar)", "(ROMS/music, ou envoyez-les avec l'appli compagnon)", "(ROMS/music oder per Begleit-App hochladen)"),
+"Problem report": ("Informe de problemas", "Relatório de problemas", "Rapport de problème", "Problembericht"),
+"Save to the card": ("Guardar en la tarjeta", "Salvar no cartão", "Enregistrer sur la carte", "Auf der Karte speichern"),
+"Saving...": ("Guardando...", "Salvando...", "Enregistrement...", "Wird gespeichert..."),
+"Saving the problem report...": ("Guardando el informe de problemas...", "Salvando o relatório de problemas...", "Enregistrement du rapport...", "Problembericht wird gespeichert..."),
+"Saved in problem-reports on the card": ("Guardado en problem-reports en la tarjeta", "Salvo em problem-reports no cartão", "Enregistré dans problem-reports sur la carte", "In problem-reports auf der Karte gespeichert"),
+"The report could not be saved": ("No se pudo guardar el informe", "Não foi possível salvar o relatório", "Le rapport n'a pas pu être enregistré", "Der Bericht konnte nicht gespeichert werden"),
 "2 Players": ("2 jugadores", "2 jogadores", "2 joueurs", "2 Spieler"),
 "3-4 Players": ("3-4 jugadores", "3-4 jogadores", "3-4 joueurs", "3-4 Spieler"),
 "24 hours": ("24 horas", "24 horas", "24 heures", "24 Stunden"),

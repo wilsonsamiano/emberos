@@ -1,0 +1,25 @@
+From: EmberOS <emberos@localhost>
+Subject: dts: rg35xx-2024: memory for crash records
+
+Survives a restart by the watchdog or after a panic (not a power cut).
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts	2026-11-30 07:51:29.027841387 -0700
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts	2026-11-30 07:51:29.029900559 -0700
+@@ -26,6 +26,17 @@
+ 		serial1 = &uart5;
+ 	};
+ 
++	reserved-memory {
++		/* kernel messages of a crash, read after the restart (ember-logd) */
++		ramoops@60100000 {
++			compatible = "ramoops";
++			reg = <0x0 0x60100000 0x0 0x80000>;
++			record-size = <0x20000>;
++			console-size = <0x20000>;
++			ecc-size = <16>;
++		};
++	};
++
+ 	backlight: backlight {
+ 		compatible = "pwm-backlight";
+ 		pwms = <&pwm 0 40000 0>;

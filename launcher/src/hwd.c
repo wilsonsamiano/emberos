@@ -238,6 +238,14 @@ static void go_to_sleep(void) {
         snprintf(bp, sizeof bp, "%s/bl_power", blp);
         write_str(bp, "4");
     }
+    /* for the diagnostic log: warnings go to the card at once */
+    int km = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+    if (km >= 0) {
+        static const char msg[] = "<4>ember-hwd: going to sleep\n";
+        if (write(km, msg, sizeof msg - 1) < 0) {}
+        close(km);
+        usleep(150 * 1000);
+    }
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
     sync();
 
@@ -293,7 +301,7 @@ static void go_to_sleep(void) {
 
 /* ---- charge limit / run from charger ---- */
 static void charge_check(void) {
-    static int disabled_by_us;
+    static int disabled_by_us, first = 1;
     char p[256];
     snprintf(p, sizeof p, "%s/charge_limit", DATA);
     int limit = read_int(p, 100);
@@ -347,6 +355,9 @@ static void charge_check(void) {
     }
 
     snprintf(p, sizeof p, "%s/status", bat);
+    /* the charging chip may still be paused from before a restart */
+    if (first && want_charge) write_str(p, "Charging");
+    first = 0;
     if (!disabled_by_us && !want_charge) {
         write_str(p, "Not charging");
         disabled_by_us = 1;

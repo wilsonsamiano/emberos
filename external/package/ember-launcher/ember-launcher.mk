@@ -4,7 +4,7 @@ EMBER_LAUNCHER_SITE_METHOD = local
 EMBER_LAUNCHER_LICENSE = GPL-2.0+
 EMBER_LAUNCHER_DEPENDENCIES = sdl2 sdl2_ttf sdl2_image host-pkgconf
 
-EMBER_LAUNCHER_PROGRAMS = ember ember-hwd ember-web ember-flash ember-padd
+EMBER_LAUNCHER_PROGRAMS = ember ember-hwd ember-web ember-flash ember-padd ember-logd
 
 define EMBER_LAUNCHER_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \

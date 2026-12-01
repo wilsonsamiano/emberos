@@ -259,6 +259,7 @@ Power off when asleep	Éteindre après la veille
 Press A again to delete	Appuyez à nouveau sur A pour supprimer
 Press Y on any game to add it here	Appuyez sur Y sur un jeu pour l'ajouter ici
 Press Y to search	Appuyez sur Y pour rechercher
+Problem report	Rapport de problème
 Put MP3, OGG or FLAC files in the music folder on your games card	Mettez des fichiers MP3, OGG ou FLAC dans le dossier music de la carte de jeux
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Mettez bootlogo.png ou bootlogo.jpg sur la carte de jeux (ROMS)
 Put games in ROMS/<console>/ on the card,	Placez les jeux dans ROMS/<console>/ sur la carte,
@@ -285,8 +286,12 @@ Save sync login	Identifiants de synchro
 Save sync off	Synchro désactivée
 Save sync on: pair it from your computer (address in About)	Synchro activée : associez-la depuis l'ordinateur (adresse dans À propos)
 Save sync page	Page de synchro
+Save to the card	Enregistrer sur la carte
 Saved	Enregistré
+Saved in problem-reports on the card	Enregistré dans problem-reports sur la carte
 Saved login	Identifiants enregistrés
+Saving the problem report...	Enregistrement du rapport...
+Saving...	Enregistrement...
 Scan it with your phone's camera. Thank you!	Scannez-le avec l'appareil photo du téléphone. Merci !
 Scanlines	Lignes de balayage
 Scanning	Recherche
@@ -334,6 +339,7 @@ That game needs a password	Cette partie demande un mot de passe
 That host can't be reached from the internet	Cet hôte est injoignable depuis Internet
 The d-pad also works as the analog stick.	La croix sert aussi de stick analogique.
 The games you played last.	Les derniers jeux joués.
+The report could not be saved	Le rapport n'a pas pu être enregistré
 The screensaver leans toward the kinds of games you play	L'économiseur privilégie les genres de jeux que vous jouez
 The screensaver shows any game in your library	L'économiseur montre n'importe quel jeu de votre bibliothèque
 The screensaver shows games you haven't played yet	L'économiseur montre des jeux pas encore joués

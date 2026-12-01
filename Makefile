@@ -12,9 +12,18 @@ BR      := $(CURDIR)/third_party/buildroot
 OUT     := $(CURDIR)/output
 EXT     := $(CURDIR)/external
 IMAGE   := $(OUT)/images/emberos-rg34xx.img
+# the kernel's version banner names its builder: not whoever builds this
+export KBUILD_BUILD_USER := ember
+export KBUILD_BUILD_HOST := emberos
 BRMAKE  := $(MAKE) -C $(BR) O=$(OUT) BR2_EXTERNAL=$(EXT)
 
+# Buildroot doesn't notice changes to our own sources (games/, launcher/): build
+# those packages again when a file in them is newer than their last build.
+newer = $(shell find $$(git ls-files -co --exclude-standard -- $(2) external/package/$(1)) -newer $(OUT)/build/$(1)-1.0/.stamp_built 2>/dev/null | head -1)
+CHANGED = $(if $(call newer,ember-launcher,launcher),ember-launcher-rebuild) $(if $(call newer,ember-games,games),ember-games-rebuild)
+
 all: $(OUT)/.config
+	$(if $(strip $(CHANGED)),$(BRMAKE) $(CHANGED))
 	$(BRMAKE)
 	@echo; echo "Image ready: $(IMAGE)"
 
