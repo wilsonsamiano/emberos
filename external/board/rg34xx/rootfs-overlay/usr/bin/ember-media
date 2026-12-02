@@ -26,7 +26,7 @@ CFG = os.environ.get("EMBER_SYSTEMS", "/etc/ember/systems.cfg")
 DATA = os.environ.get("EMBER_DATA", "/roms/.ember")
 ROOTS = os.environ.get("EMBER_ROOTS", "/roms /sd2").split()
 OUT = os.path.join(DATA, "media")
-STATUS = "/tmp/ember-media.status"
+STATUS = os.environ.get("EMBER_MEDIA_STATUS", "/tmp/ember-media.status")
 COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
         "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite"]
 IMG = (".png", ".jpg", ".jpeg")

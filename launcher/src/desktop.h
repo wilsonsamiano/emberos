@@ -1,0 +1,459 @@
+/*
+ * The desktop side of the Ember launcher (built with -DEMBER_DESKTOP): folders,
+ * finding RetroArch and its cores, and starting games. The console build
+ * doesn't include this file. Nothing here may change the computer itself: no
+ * shutdown, no network or sound settings.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef EMBER_VERSION
+#define EMBER_VERSION "development"
+#endif
+
+/* from main.c, further down */
+static void read_line(const char *path, char *out, size_t n);
+static int write_int_file(const char *path, int v);
+static int ext_is(const char *path, const char *ext);
+static int cmd_capture(char *const argv[], char *out, size_t n);
+static void cmd_background(char *const argv[]);
+static void toast(const char *msg);
+static void draw_header(const char *title);
+static void draw_footer(const char *hint);
+static int draw_text(TTF_Font *font, const char *s, int x, int y, Col c, int align, int maxw);
+static void fill_round(int x, int y, int w, int h, int rad, Col c);
+
+static char dk_share_dir[PATH_LEN];      /* icons, languages, themes, sounds, systems.cfg */
+static char dk_lib_dir[PATH_LEN];        /* the RetroArch and cores that come with Ember; may not exist */
+static char dk_run_dir[PATH_LEN];        /* status files, gone after logging out */
+static char dk_data_dir[PATH_LEN], dk_roms_dir[PATH_LEN];
+
+static void dk_mkdirs(const char *dir) {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s", dir);
+    for (char *c = p + 1; *c; c++)
+        if (*c == '/') { *c = 0; mkdir(p, 0755); *c = '/'; }
+    mkdir(p, 0755);
+}
+
+/* the console's fixed paths, moved: kept for good, as callers hold on to them */
+static const char *dk_intern(const char *dir, const char *name) {
+    static struct { const char *dir, *name; char *full; } tab[128];
+    static int n;
+    for (int i = 0; i < n; i++) if (tab[i].dir == dir && !strcmp(tab[i].name, name)) return tab[i].full;
+    size_t len = strlen(dir) + strlen(name) + 2;
+    char *full = malloc(len);
+    if (!full) abort();
+    snprintf(full, len, "%s/%s", dir, name);
+    if (n < 128) { tab[n].dir = dir; tab[n].name = strdup(name); tab[n].full = full; n++; }
+    return full;
+}
+/* "/run/ember-x" and "/tmp/ember-x" -> the user's own folder */
+static const char *dk_rp(const char *p) {
+    const char *b = strrchr(p, '/');
+    return dk_intern(dk_run_dir, b ? b + 1 : p);
+}
+static const char *dk_share(const char *sub) { return dk_intern(dk_share_dir, sub); }
+
+static void dk_systems_merge(void);
+static void dk_init(int argc, char **argv) {
+    const char *home = env_or("HOME", "/tmp"), *x;
+    char p[PATH_LEN * 2];
+    /* next to the program (bin/ember, share/ember), else the system's */
+    char *base = SDL_GetBasePath();
+    const char *tries[] = {getenv("EMBER_SHARE"), NULL, "/usr/local/share/ember", "/usr/share/ember"};
+    snprintf(p, sizeof p, "%s../share/ember", base ? base : "./");
+    tries[1] = p;
+    for (int i = 0; i < 4 && !dk_share_dir[0]; i++) {
+        char c[PATH_LEN * 2 + 16];
+        if (!tries[i]) continue;
+        snprintf(c, sizeof c, "%s/systems.cfg", tries[i]);
+        if (file_exists(c) && !realpath(tries[i], dk_share_dir)) dk_share_dir[0] = 0;
+    }
+    if (!dk_share_dir[0]) snprintf(dk_share_dir, sizeof dk_share_dir, "/usr/share/ember");
+    {
+        char l[PATH_LEN * 2];
+        snprintf(l, sizeof l, "%s", env_or("EMBER_LIB", ""));
+        if (!l[0]) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
+        if (!realpath(l, dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
+    }
+    SDL_free(base);
+
+    x = getenv("XDG_DATA_HOME");
+    if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
+    else if (x && *x) snprintf(dk_data_dir, sizeof dk_data_dir, "%s/ember", x);
+    else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/.local/share/ember", home);
+    snprintf(p, sizeof p, "%s/ember", dk_data_dir);
+    dk_mkdirs(p);
+
+    x = getenv("XDG_RUNTIME_DIR");
+    if (x && *x) snprintf(dk_run_dir, sizeof dk_run_dir, "%s/ember", x);
+    else snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+    dk_mkdirs(dk_run_dir);
+
+    /* where the games are: --roms DIR is remembered */
+    char conf[PATH_LEN + 32], line[PATH_LEN] = "";
+    snprintf(conf, sizeof conf, "%s/ember/roms_dir", dk_data_dir);
+    FILE *f = fopen(conf, "r");
+    if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); line[strcspn(line, "\r\n")] = 0; }
+    for (int i = 1; i + 1 < argc; i++)
+        if (!strcmp(argv[i], "--roms")) {
+            if (!realpath(argv[i + 1], line)) { dk_mkdirs(argv[i + 1]); if (!realpath(argv[i + 1], line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
+            if ((f = fopen(conf, "w"))) { fprintf(f, "%s\n", line); fclose(f); }
+        }
+    if (getenv("EMBER_ROMS")) snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s", getenv("EMBER_ROMS"));
+    else if (line[0]) snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s", line);
+    else snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s/Ember", home);
+
+    /* the library helpers (box art, players, media) and our games */
+    char path[PATH_LEN * 8];
+    base = SDL_GetBasePath();
+    snprintf(path, sizeof path, "%s/bin:%s:%s", dk_share_dir, base ? base : ".", env_or("PATH", "/usr/local/bin:/usr/bin:/bin"));
+    SDL_free(base);
+    setenv("PATH", path, 1);
+    setenv("EMBER_DATA", dk_data_dir, 1);
+    dk_systems_merge();
+    setenv("EMBER_ROOTS", dk_roms_dir, 1);
+    setenv("EMBER_ART", dk_intern(dk_data_dir, "boxart"), 1);
+    setenv("EMBER_PLAYERS", dk_intern(dk_data_dir, "players"), 1);
+    setenv("EMBER_SCRAPE_STATUS", dk_rp("/tmp/ember-scrape.status"), 1);
+    setenv("EMBER_MEDIA_STATUS", dk_rp("/tmp/ember-media.status"), 1);
+    setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
+    setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
+    setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
+}
+
+/* a folder for each console, so it is clear where games go */
+static void dk_make_rom_dirs(void) {
+    char p[PATH_LEN + 64], mark[PATH_LEN + 32], had[8] = "";
+    /* (folders Ember made before it knew the newer consoles get those, once) */
+    snprintf(mark, sizeof mark, "%s/ember/folders", dk_data_dir);
+    read_line(mark, had, sizeof had);
+    if (atoi(had) >= 2) return;
+    snprintf(p, sizeof p, "%s/Ember", env_or("HOME", "/tmp"));
+    if (file_exists(dk_roms_dir) && strcmp(p, dk_roms_dir)) return;
+    write_int_file(mark, 2);
+    dk_mkdirs(dk_roms_dir);
+    static const char *more[] = {"bios", "saves", "music", "emulators", NULL};
+    for (int i = 0; more[i]; i++) { snprintf(p, sizeof p, "%s/%s", dk_roms_dir, more[i]); mkdir(p, 0755); }
+    for (int i = 0; i < G.nsys; i++) {
+        if (!strcmp(G.systems[i].core, "port")) continue;
+        snprintf(p, sizeof p, "%s/%s", dk_roms_dir, G.systems[i].id);
+        mkdir(p, 0755);
+    }
+}
+
+static void dk_open_pads(void);
+static void dk_close_pads(void);
+static SDL_GameController *dk_pads[MAX_PADS];
+/* ---------- RetroArch: the one that comes with Ember, else the computer's ---------- */
+static int dk_in_path(const char *prog, char *out, size_t n) {
+    char path[PATH_LEN * 8], *save = NULL;
+    snprintf(path, sizeof path, "%s", env_or("PATH", ""));
+    for (char *d = strtok_r(path, ":", &save); d; d = strtok_r(NULL, ":", &save)) {
+        snprintf(out, n, "%s/%s", d, prog);
+        if (access(out, X_OK) == 0) return 1;
+    }
+    out[0] = 0;
+    return 0;
+}
+
+static int dk_flatpak;                   /* RetroArch is the Flatpak one */
+static int dk_bundled;                   /* it is ours */
+static int dk_find_retroarch(char *out, size_t n) {
+    const char *e = getenv("EMBER_RETROARCH");
+    dk_flatpak = dk_bundled = 0;
+    if (e && *e) { snprintf(out, n, "%s", e); return access(out, X_OK) == 0; }
+    snprintf(out, n, "%s/retroarch", dk_lib_dir);
+    if (access(out, X_OK) == 0) return dk_bundled = 1;
+    if (dk_in_path("retroarch", out, n)) return 1;
+    char a[PATH_LEN];
+    snprintf(a, sizeof a, "%s/.local/share/flatpak/app/org.libretro.RetroArch", env_or("HOME", ""));
+    if ((file_exists("/var/lib/flatpak/app/org.libretro.RetroArch") || file_exists(a)) && dk_in_path("flatpak", out, n)) { dk_flatpak = 1; return 1; }
+    return 0;
+}
+
+static int dk_core_path(const char *core, char *out, size_t n) {
+    const char *home = env_or("HOME", "");
+    char dirs[10][PATH_LEN];
+    int nd = 0;
+    if (getenv("EMBER_CORES")) snprintf(dirs[nd++], PATH_LEN, "%s", getenv("EMBER_CORES"));
+    snprintf(dirs[nd++], PATH_LEN, "%s", dk_intern(dk_lib_dir, "cores"));
+    if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
+    snprintf(dirs[nd++], PATH_LEN, "%s/retroarch/cores", env_or("XDG_CONFIG_HOME", dk_intern(home, ".config")));
+    static const char *sysd[] = {"/usr/lib/libretro", "/usr/lib64/libretro", "/usr/lib/x86_64-linux-gnu/libretro",
+                                 "/usr/lib/aarch64-linux-gnu/libretro", "/usr/local/lib/libretro"};
+    for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s", sysd[i]);
+    for (int i = 0; i < nd; i++) {
+        snprintf(out, n, "%s/%s_libretro.so", dirs[i], core);
+        if (file_exists(out)) return 1;
+    }
+    return 0;
+}
+
+/* the console's cores are picked for a small chip; on a computer another one for
+   the same console does as well when ours isn't installed */
+static const char *DK_ALT[][5] = {
+    {"snes9x2010", "snes9x", "bsnes", "mesen-s", NULL}, {"desmume2015", "melondsds", "melonds", "desmume", NULL},
+    {"stella2014", "stella", "stella2023", NULL}, {"mame2003_plus", "mame2003", "mame", NULL},
+    {"pcsx_rearmed", "mednafen_psx_hw", "mednafen_psx", "swanstation", NULL}, {"fceumm", "nestopia", "mesen", NULL},
+    {"gambatte", "sameboy", "mgba", NULL}, {"mgba", "vbam", "gpsp", NULL}, {"mednafen_pce_fast", "mednafen_pce", NULL},
+    {"genesis_plus_gx", "picodrive", NULL}, {"mupen64plus_next", "parallel_n64", NULL}, {"handy", "mednafen_lynx", NULL},
+    {"bluemsx", "fmsx", NULL}, {NULL},
+};
+/* a better one for a computer, when it is there. Not in netplay: every player needs
+   the same core, and an RG34XX has the console's */
+static const char *DK_BETTER[][3] = {{"desmume2015", "melondsds", "melonds"}, {"snes9x2010", "snes9x", NULL},
+                                       {"pcsx_rearmed", "mednafen_psx_hw", NULL}, {NULL}};
+/* sharper PlayStation graphics, but this core doesn't run without its BIOS files
+   (one for each region) */
+static int dk_psx_bios(void) {
+    static const char *N[3] = {"scph5500.bin", "scph5501.bin", "scph5502.bin"};
+    char p[PATH_LEN + 32];
+    for (int i = 0; i < 3; i++) {
+        snprintf(p, sizeof p, "%s/bios/%s", dk_roms_dir, N[i]);
+        if (!file_exists(p)) return 0;
+    }
+    return 1;
+}
+static int dk_core(System *s, int netplay, char *out, size_t n) {
+    static struct { System *s; char core[64]; } first[MAX_SYSTEMS];      /* as systems.cfg has it */
+    static int nf;
+    int k = 0;
+    while (k < nf && first[k].s != s) k++;
+    if (k == nf) {
+        if (nf == MAX_SYSTEMS) return dk_core_path(s->core, out, n);
+        first[nf].s = s;
+        snprintf(first[nf++].core, sizeof first[0].core, "%s", s->core);
+    }
+    snprintf(s->core, sizeof s->core, "%s", first[k].core);
+    for (int i = 0; DK_BETTER[i][0] && !netplay; i++)
+        for (int j = 1; j < 3 && DK_BETTER[i][j] && !strcmp(DK_BETTER[i][0], s->core); j++)
+            if ((strcmp(DK_BETTER[i][j], "mednafen_psx_hw") || dk_psx_bios()) && dk_core_path(DK_BETTER[i][j], out, n)) { snprintf(s->core, sizeof s->core, "%s", DK_BETTER[i][j]); return 1; }
+    if (dk_core_path(s->core, out, n)) return 1;
+    for (int i = 0; DK_ALT[i][0]; i++) {
+        if (strcmp(DK_ALT[i][0], s->core)) continue;
+        for (int k = 1; k < 5 && DK_ALT[i][k]; k++)
+            if (dk_core_path(DK_ALT[i][k], out, n)) { snprintf(s->core, sizeof s->core, "%s", DK_ALT[i][k]); return 1; }
+    }
+    return 0;
+}
+
+/* Ember's own RetroArch settings, so the user's stay as they are */
+static const char *dk_ra_cfg(void) { return dk_intern(dk_data_dir, "retroarch/retroarch.cfg"); }
+static void dk_ra_setup(void) {
+    char p[PATH_LEN * 2];
+    snprintf(p, sizeof p, "%s/retroarch/config/remaps", dk_data_dir);
+    dk_mkdirs(p);
+    snprintf(p, sizeof p, "%s/logs", dk_data_dir);
+    mkdir(p, 0755);
+    /* without it RetroArch puts saves beside the games */
+    static const char *need[] = {"bios", "saves", "screenshots", NULL};
+    for (int i = 0; need[i]; i++) { snprintf(p, sizeof p, "%s/%s", dk_roms_dir, need[i]); dk_mkdirs(p); }
+    if (file_exists(dk_ra_cfg())) return;
+    FILE *f = fopen(dk_ra_cfg(), "w");
+    if (!f) return;
+    fprintf(f, "playlist_directory = \"%s/retroarch/playlists\"\ncontent_history_path = \"%s/retroarch/playlists/history.lpl\"\n", dk_data_dir, dk_data_dir);
+    fprintf(f, "rgui_config_directory = \"%s/retroarch/config\"\ninput_remapping_directory = \"%s/retroarch/config/remaps\"\n", dk_data_dir, dk_data_dir);
+    fputs("sort_savefiles_enable = \"false\"\nsort_savestates_enable = \"false\"\n"
+          "sort_savefiles_by_content_enable = \"true\"\nsort_savestates_by_content_enable = \"true\"\n"
+          "savestate_auto_index = \"true\"\nsavestate_auto_save = \"true\"\nsavestate_auto_load = \"true\"\n"
+          "savestate_thumbnail_enable = \"true\"\nconfig_save_on_exit = \"true\"\npause_nonactive = \"true\"\n"
+          "video_window_custom_size_enable = \"true\"\nvideo_windowed_position_width = \"1280\"\nvideo_windowed_position_height = \"720\"\n"
+          "video_vsync = \"true\"\nvideo_smooth = \"false\"\naudio_latency = \"64\"\n"
+          "menu_show_load_content = \"false\"\nmenu_show_online_updater = \"false\"\nall_users_control_menu = \"true\"\n"
+          "netplay_mitm_server = \"nyc\"\ncheevos_enable = \"false\"\ncheevos_hardcore_mode_enable = \"false\"\n"
+          "quit_press_twice = \"false\"\nrewind_granularity = \"2\"\nrewind_buffer_size = \"104857600\"\n"
+          /* START + SELECT leaves the game, both sticks pressed open the menu */
+          "input_quit_gamepad_combo = \"4\"\ninput_menu_toggle_gamepad_combo = \"2\"\n", f);
+    fclose(f);
+}
+
+static int dk_first_dir(const char *const *list, char *out, size_t n) {
+    for (int i = 0; list[i]; i++) if (file_exists(list[i])) { snprintf(out, n, "%s", list[i]); return 1; }
+    out[0] = 0;
+    return 0;
+}
+/* ours ("assets", "shaders", "autoconfig") with our RetroArch, else the first of list */
+static int dk_res(const char *sub, const char *const *list, char *out, size_t n) {
+    if (dk_bundled) { snprintf(out, n, "%s/%s", dk_lib_dir, sub); return file_exists(out); }
+    return !dk_flatpak && dk_first_dir(list, out, n);
+}
+static const char *DK_ASSETS[] = {"/usr/share/retroarch/assets", "/usr/share/libretro/assets", NULL};
+static const char *DK_SHADERS[] = {"/usr/share/libretro/shaders/shaders_glsl", "/usr/share/retroarch/shaders/shaders_glsl",
+                                   "/usr/share/libretro/shaders", "/usr/share/retroarch/shaders", NULL};
+static const char *DK_AUTOCONF[] = {"/usr/share/retroarch/autoconfig", "/usr/share/libretro/autoconfig", NULL};
+
+/* the folder a GLSL filter is in, or NULL */
+static int dk_shader(const char *rel, char *out, size_t n) {
+    char u[PATH_LEN];
+    snprintf(out, n, "%s/shaders/%s", dk_lib_dir, rel);
+    if (file_exists(out)) return 1;
+    snprintf(u, sizeof u, "%s/retroarch/shaders/shaders_glsl/%s", env_or("XDG_CONFIG_HOME", dk_intern(env_or("HOME", ""), ".config")), rel);
+    if (file_exists(u)) { snprintf(out, n, "%s", u); return 1; }
+    for (int i = 0; DK_SHADERS[i]; i++) { snprintf(out, n, "%s/%s", DK_SHADERS[i], rel); if (file_exists(out)) return 1; }
+    out[0] = 0;
+    return 0;
+}
+
+/* PPSSPP wants its fonts and shaders in the BIOS folder */
+static void dk_ppsspp_files(void) {
+    char from[PATH_LEN + 16], to[PATH_LEN + 32], mark[PATH_LEN + 64];
+    snprintf(from, sizeof from, "%s/ppsspp/.", dk_lib_dir);
+    snprintf(to, sizeof to, "%s/bios/PPSSPP", dk_roms_dir);
+    snprintf(mark, sizeof mark, "%s/ppge_atlas.zim", to);
+    if (file_exists(mark) || !file_exists(from)) return;
+    dk_mkdirs(to);
+    pid_t pid = fork();
+    if (pid == 0) { execlp("cp", "cp", "-r", from, to, (char *)NULL); _exit(127); }
+    if (pid > 0) waitpid(pid, NULL, 0);
+}
+
+/* written for each game, as the games folder can change */
+static void dk_write_dirs(FILE *f) {
+    const char *r = dk_roms_dir;
+    fprintf(f, "system_directory = \"%s/bios\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
+               "screenshot_directory = \"%s/screenshots\"\n", r, r, r, r);
+}
+
+#include "emus.h"
+
+/* why a game can't start, or NULL; fills in the programs needed */
+static const char *dk_missing(System *s, int netplay, char *ra, size_t rn, char *core, size_t cn) {
+    static char msg[160];
+    ra[0] = core[0] = 0;
+    if (!strcmp(s->core, "port")) return NULL;
+    if (dk_is_app(s)) {
+        Emu *e = dk_emu(s);
+        if (!e) return "Ember doesn't know this console's emulator";
+        if (dk_emu_ready(e)) return NULL;
+        snprintf(msg, sizeof msg, "%s games need %s (see Settings > Library > Emulators)", s->name, e->name);
+        return msg;
+    }
+    if (!dk_find_retroarch(ra, rn)) return "This copy of Ember has no emulators, and RetroArch isn't installed";
+    if (!dk_core(s, netplay, core, cn)) {
+        snprintf(msg, sizeof msg, "The \"%s\" core is needed to play %s games", s->core, s->name);
+        return msg;
+    }
+    if (!strcmp(s->core, "ppsspp")) dk_ppsspp_files();
+    return NULL;
+}
+
+/* the child process: never returns. extra: --appendconfig and netplay options */
+static void dk_exec(const System *s, const char *rom, const char *ra, const char *core, char *const *extra) {
+    if (!strcmp(s->core, "port")) {
+        execlp("sh", "sh", rom, (char *)NULL);
+        _exit(127);
+    }
+    if (dk_is_app(s)) dk_emu_exec(s, dk_emu(s), rom);
+    char log[PATH_LEN + 32];
+    snprintf(log, sizeof log, "%s/logs/retroarch.log", dk_data_dir);
+    int fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
+    char *argv[32];
+    int a = 0;
+    argv[a++] = (char *)ra;
+    if (dk_flatpak) { argv[a++] = "run"; argv[a++] = "org.libretro.RetroArch"; }
+    argv[a++] = "--config";
+    argv[a++] = (char *)dk_ra_cfg();
+    for (int i = 0; extra[i] && a < 28; i++) argv[a++] = extra[i];
+    argv[a++] = "-L";
+    argv[a++] = (char *)core;
+    argv[a++] = (char *)rom;
+    argv[a] = NULL;
+    execv(ra, argv);
+    _exit(127);
+}
+
+/* where ffmpeg plays sound */
+static const char *dk_sound_out(void) {
+    const char *x = getenv("XDG_RUNTIME_DIR");
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/pulse/native", x ? x : "");
+    return file_exists(p) ? "pulse" : "alsa";
+}
+
+/* ---------- controllers (SDL), in the order the menus use ---------- */
+static int dk_kind = 5;                  /* used last: 1 Xbox, 2 PlayStation, 3 Nintendo, 4 other, 5 keyboard */
+
+static int dk_pad_kind(SDL_GameController *c) {
+    switch (SDL_GameControllerGetType(c)) {
+    case SDL_CONTROLLER_TYPE_XBOX360: case SDL_CONTROLLER_TYPE_XBOXONE: return 1;
+    case SDL_CONTROLLER_TYPE_PS3: case SDL_CONTROLLER_TYPE_PS4: case SDL_CONTROLLER_TYPE_PS5: return 2;
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return 3;
+    default: return 1;                   /* most other pads name their buttons like Xbox */
+    }
+}
+
+static void dk_open_pads(void) {
+    for (int i = 0; i < MAX_PADS; i++)
+        if (dk_pads[i] && !SDL_GameControllerGetAttached(dk_pads[i])) { SDL_GameControllerClose(dk_pads[i]); dk_pads[i] = NULL; }
+    for (int j = 0; j < SDL_NumJoysticks(); j++) {
+        if (!SDL_IsGameController(j)) continue;
+        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(j);
+        if (SDL_GameControllerFromInstanceID(id)) continue;
+        for (int i = 0; i < MAX_PADS; i++) if (!dk_pads[i]) { dk_pads[i] = SDL_GameControllerOpen(j); break; }
+    }
+}
+static void dk_close_pads(void) {
+    for (int i = 0; i < MAX_PADS; i++) { if (dk_pads[i]) SDL_GameControllerClose(dk_pads[i]); dk_pads[i] = NULL; }
+}
+
+static enum Action dk_button(int b, int nintendo) {
+    switch (b) {
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return A_UP;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return A_DOWN;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return A_LEFT;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return A_RIGHT;
+    case SDL_CONTROLLER_BUTTON_A: return A_OK;
+    case SDL_CONTROLLER_BUTTON_B: return A_BACK;
+    case SDL_CONTROLLER_BUTTON_X: return nintendo ? A_X : A_Y;   /* the top button is X on ours, Y on Xbox pads */
+    case SDL_CONTROLLER_BUTTON_Y: return nintendo ? A_Y : A_X;
+    case SDL_CONTROLLER_BUTTON_START: case SDL_CONTROLLER_BUTTON_GUIDE: return A_MENU;
+    case SDL_CONTROLLER_BUTTON_BACK: return A_CANCEL;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return A_PGUP;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return A_PGDN;
+    default: return A_NONE;
+    }
+}
+
+/* is this direction held on any pad? (d-pad or left stick) */
+static int dk_dir_held(int a) {
+    static const int btn[4] = {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT};
+    int d = a - A_UP;
+    if (d < 0 || d > 3) return 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!dk_pads[i]) continue;
+        if (SDL_GameControllerGetButton(dk_pads[i], btn[d])) return 1;
+        int v = SDL_GameControllerGetAxis(dk_pads[i], d < 2 ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_LEFTX);
+        if (d == 0 || d == 2 ? v < -16000 : v > 16000) return 1;
+    }
+    return 0;
+}
+
+static enum Action dk_pad_event(const SDL_Event *e) {
+    static signed char stick[2];          /* left stick: -1, 0, 1 on x and y */
+    static int r2;
+    if (e->type == SDL_CONTROLLERDEVICEADDED || e->type == SDL_CONTROLLERDEVICEREMOVED) { dk_open_pads(); return A_NONE; }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        SDL_GameController *c = SDL_GameControllerFromInstanceID(e->cbutton.which);
+        dk_kind = c ? dk_pad_kind(c) : 1;
+        return dk_button(e->cbutton.button, dk_kind == 3);
+    }
+    if (e->type == SDL_CONTROLLERAXISMOTION) {
+        int ax = e->caxis.axis, v = e->caxis.value;
+        if (ax == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
+            int was = r2;
+            r2 = v > 16000;
+            return r2 && !was ? A_SEARCH : A_NONE;
+        }
+        if (ax != SDL_CONTROLLER_AXIS_LEFTX && ax != SDL_CONTROLLER_AXIS_LEFTY) return A_NONE;
+        int k = ax == SDL_CONTROLLER_AXIS_LEFTY, d = v < -16000 ? -1 : v > 16000 ? 1 : 0;
+        if (d == stick[k]) return A_NONE;
+        stick[k] = (signed char)d;
+        if (!d) return A_NONE;
+        SDL_GameController *c = SDL_GameControllerFromInstanceID(e->caxis.which);
+        dk_kind = c ? dk_pad_kind(c) : 1;
+        return k ? (d < 0 ? A_UP : A_DOWN) : (d < 0 ? A_LEFT : A_RIGHT);
+    }
+    return A_NONE;
+}

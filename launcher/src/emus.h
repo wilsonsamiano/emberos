@@ -1,0 +1,532 @@
+/*
+ * Newer consoles on a computer: separate emulators (Dolphin, PCSX2, ...) the
+ * desktop app finds and starts. Included by desktop.h only. Ember doesn't
+ * bring these along; emulators.cfg lists them. An emulator that was never used
+ * gets a first controller setup (see dk_emu_defaults); later settings are its own.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <fnmatch.h>
+
+#define MAX_EMUS 32
+typedef struct {
+    char id[32], name[40], progs[160], flatpak[64], args[256], site[96], needs[128];
+    int weight;
+    /* where it was found; "" = not found */
+    char path[PATH_LEN];
+    int is_flatpak;
+} Emu;
+static Emu dk_emus[MAX_EMUS];
+static int dk_nemus, emu_sel, emu_top;
+
+static void dk_emus_read(const char *file) {
+    FILE *f = fopen(file, "r");
+    if (!f) return;
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        trim(line);
+        if (!*line || *line == '#') continue;
+        /* fields may be empty, so not strtok */
+        char *p[8] = {0}, *c = line;
+        int np = 0;
+        while (np < 8) {
+            p[np++] = c;
+            char *bar = strchr(c, '|');
+            if (!bar) break;
+            *bar = 0;
+            c = bar + 1;
+        }
+        if (np < 5) continue;
+        for (int i = 0; i < np; i++) trim(p[i]);
+        if (!p[0][0]) continue;
+        int k = 0;
+        while (k < dk_nemus && strcmp(dk_emus[k].id, p[0])) k++;
+        if (k == MAX_EMUS) continue;
+        if (k == dk_nemus) dk_nemus++;
+        Emu *e = &dk_emus[k];
+        memset(e, 0, sizeof *e);
+        snprintf(e->id, sizeof e->id, "%s", p[0]);
+        snprintf(e->name, sizeof e->name, "%s", p[1]);
+        snprintf(e->progs, sizeof e->progs, "%s", p[2]);
+        snprintf(e->flatpak, sizeof e->flatpak, "%s", strcmp(p[3], "-") ? p[3] : "");
+        snprintf(e->args, sizeof e->args, "%s", p[4]);
+        if (np > 5) snprintf(e->site, sizeof e->site, "%s", p[5]);
+        if (np > 6) snprintf(e->needs, sizeof e->needs, "%s", p[6]);
+        e->weight = np > 7 ? atoi(p[7]) : 1;
+    }
+    fclose(f);
+}
+
+static int dk_is_app(const System *s) { return !strncmp(s->core, "app:", 4); }
+static Emu *dk_emu(const System *s) {
+    if (!dk_is_app(s)) return NULL;
+    for (int i = 0; i < dk_nemus; i++) if (!strcmp(dk_emus[i].id, s->core + 4)) return &dk_emus[i];
+    return NULL;
+}
+
+/* a program in dir (and one folder down) whose name matches; the last in the
+   alphabet when there are several, usually the newest version */
+static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, size_t n) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    char best[256] = "", p[PATH_LEN + 300];
+    struct stat st;
+    int got = 0;
+    if (!d) return 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        if (fnmatch(pat, e->d_name, FNM_CASEFOLD)) continue;
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        /* a downloaded AppImage usually isn't marked as a program yet */
+        if (access(p, X_OK) != 0 && !ext_is(p, "appimage")) continue;
+        if (strverscmp(e->d_name, best) > 0) { snprintf(best, sizeof best, "%s", e->d_name); snprintf(out, n, "%s", p); got = 1; }
+    }
+    if (!got && depth == 0) {
+        rewinddir(d);
+        while (!got && (e = readdir(d))) {
+            if (e->d_name[0] == '.') continue;
+            snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+            if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) got = dk_emu_in(p, pat, 1, out, n);
+        }
+    }
+    closedir(d);
+    return got;
+}
+
+static int dk_emu_find(Emu *e) {
+    char progs[sizeof e->progs], *save = NULL, dirs[3][PATH_LEN + 16], a[PATH_LEN + 128], b[256];
+    const char *home = env_or("HOME", "");
+    e->path[0] = 0;
+    e->is_flatpak = 0;
+    snprintf(dirs[0], sizeof dirs[0], "%s/emulators", dk_roms_dir);
+    snprintf(dirs[1], sizeof dirs[1], "%s/Applications", home);
+    snprintf(dirs[2], sizeof dirs[2], "%s/AppImages", home);
+    snprintf(progs, sizeof progs, "%s", e->progs);
+    for (char *t = strtok_r(progs, " ", &save); t; t = strtok_r(NULL, " ", &save)) {
+        for (int i = 0; i < 3; i++) if (dk_emu_in(dirs[i], t, 0, e->path, sizeof e->path)) return 1;
+        if (!strpbrk(t, "*?[") && dk_in_path(t, e->path, sizeof e->path)) return 1;
+    }
+    e->path[0] = 0;
+    if (!e->flatpak[0]) return 0;
+    snprintf(a, sizeof a, "%s/.local/share/flatpak/app/%s", home, e->flatpak);
+    snprintf(b, sizeof b, "/var/lib/flatpak/app/%s", e->flatpak);
+    if ((file_exists(a) || file_exists(b)) && dk_in_path("flatpak", e->path, sizeof e->path)) return e->is_flatpak = 1;
+    e->path[0] = 0;
+    return 0;
+}
+
+static void dk_emus_load(void) {
+    char p[PATH_LEN + 64];
+    dk_emus_read(dk_share("emulators.cfg"));
+    snprintf(p, sizeof p, "%s/ember/emulators.cfg", dk_data_dir);
+    dk_emus_read(p);
+}
+
+/* the user's own consoles: added to ours in one list, which the helpers read too */
+static void dk_systems_merge(void) {
+    char mine[PATH_LEN + 64], all[PATH_LEN + 64], buf[4096];
+    size_t r;
+    if (getenv("EMBER_SYSTEMS")) return;
+    setenv("EMBER_SYSTEMS", dk_share("systems.cfg"), 1);
+    snprintf(mine, sizeof mine, "%s/ember/systems.cfg", dk_data_dir);
+    if (!file_exists(mine)) return;
+    snprintf(all, sizeof all, "%s/ember/systems-all.cfg", dk_data_dir);
+    FILE *o = fopen(all, "w");
+    if (!o) return;
+    const char *in[2] = {dk_share("systems.cfg"), mine};
+    int ok = 1;
+    for (int i = 0; i < 2; i++) {
+        FILE *f = fopen(in[i], "r");
+        if (!f) continue;
+        while ((r = fread(buf, 1, sizeof buf, f)) > 0) ok &= fwrite(buf, 1, r, o) == r;
+        fclose(f);
+        fputc('\n', o);
+    }
+    if (fclose(o) == 0 && ok) setenv("EMBER_SYSTEMS", all, 1);
+}
+
+/* ---------- games that are a folder (PS3, PS4, Wii U) ---------- */
+/* the file to start in it, or 0 */
+static int dk_folder_game(const System *s, const char *dir, char *out, size_t n) {
+    static const char *M[][3] = {
+        {"ps3", "PS3_GAME/USRDIR/EBOOT.BIN", "USRDIR/EBOOT.BIN"}, {"ps4", "eboot.bin", NULL}, {"wiiu", "code/*.rpx", NULL}, {"xbox360", "default.xex", NULL},
+    };
+    for (size_t i = 0; i < sizeof M / sizeof *M; i++) {
+        if (strcmp(M[i][0], s->id)) continue;
+        for (int k = 1; k < 3 && M[i][k]; k++) {
+            char p[PATH_LEN + 64];
+            const char *star = strstr(M[i][k], "/*");
+            if (!star) {
+                snprintf(p, sizeof p, "%s/%s", dir, M[i][k]);
+                if (file_exists(p)) { snprintf(out, n, "%s", p); return 1; }
+                continue;
+            }
+            snprintf(p, sizeof p, "%s/%.*s", dir, (int)(star - M[i][k]), M[i][k]);
+            DIR *d = opendir(p);
+            struct dirent *e;
+            int got = 0;
+            while (d && !got && (e = readdir(d)))
+                if (!fnmatch(star + 1, e->d_name, FNM_CASEFOLD)) { snprintf(out, n, "%s/%s", p, e->d_name); got = 1; }
+            if (d) closedir(d);
+            if (got) return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---------- starting one ---------- */
+/* the child process: never returns. s and rom NULL: the emulator by itself */
+static void dk_emu_exec(const System *s, Emu *e, const char *rom) {
+    char log[PATH_LEN + 80], file[PATH_LEN * 2], dir[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], id[128] = "";
+    char args[sizeof e->args], *argv[40], *save = NULL;
+    int a = 0;
+    setpgid(0, 0);
+    snprintf(log, sizeof log, "%s/logs/%s.log", dk_data_dir, e->id);
+    int fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0644), nul = open("/dev/null", O_RDONLY);
+    if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
+    if (nul >= 0) dup2(nul, 0);
+    argv[a++] = e->path;
+    if (rom) {
+        snprintf(file, sizeof file, "%s", rom);
+        dk_folder_game(s, rom, file, sizeof file);
+        snprintf(dir, sizeof dir, "%s", file);
+        char *sl = strrchr(dir, '/');
+        if (sl) *sl = 0;
+        if (strstr(e->args, "{id}")) {
+            FILE *f = fopen(file, "r");
+            if (f) { if (!fgets(id, sizeof id, f)) id[0] = 0; fclose(f); }
+            trim(id);
+            if (id[0] == '-') id[0] = 0;
+        }
+    }
+    if (e->is_flatpak) {
+        argv[a++] = "run";
+        if (rom) {
+            snprintf(fs, sizeof fs, "--filesystem=%s", dk_roms_dir);
+            argv[a++] = fs;
+        }
+        argv[a++] = e->flatpak;
+    }
+    snprintf(args, sizeof args, "%s", rom ? e->args : "");
+    for (char *t = strtok_r(args, " ", &save); t && a < 39; t = strtok_r(NULL, " ", &save)) {
+        size_t l = strlen(t);
+        if (!strcmp(t, "{rom}")) argv[a++] = file;
+        else if (!strcmp(t, "{id}")) argv[a++] = id;
+        else if (!strcmp(t, "{full}")) argv[a++] = G.windowed ? "false" : "true";
+        else if (!strncmp(t, "{fs:", 4) && l > 5 && t[l - 1] == '}') { if (!G.windowed) { t[l - 1] = 0; argv[a++] = t + 4; } }
+        else argv[a++] = t;
+    }
+    argv[a] = NULL;
+    for (int i = 0; i < a; i++) fprintf(stderr, "%s%s", argv[i], i + 1 < a ? " " : "\n");
+    execv(e->path, argv);
+    fprintf(stderr, "%s: %s\n", e->path, strerror(errno));
+    _exit(127);
+}
+
+/* waits for it to end; START + SELECT held for over a second closes it (it has
+   its own ways too). Returns 1 when we closed it */
+static int dk_emu_wait(pid_t pid, const Emu *e, int *status) {
+    Uint32 held = 0, stop = 0, scan = 0;
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    for (;;) {
+        pid_t r = waitpid(pid, status, WNOHANG);
+        if (r == pid || (r < 0 && errno != EINTR)) break;
+        Uint32 now = SDL_GetTicks();
+        SDL_PumpEvents();
+        SDL_GameControllerUpdate();
+        if (!stop && SDL_HasEvent(SDL_QUIT)) { G.running = 0; held = now > 1300 ? now - 1300 : 1; }    /* Ember is asked to end: logging out */
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        if (!scan || now - scan > 2000) { dk_open_pads(); scan = now ? now : 1; }
+        int both = 0;
+        for (int i = 0; i < MAX_PADS; i++)
+            both |= dk_pads[i] && SDL_GameControllerGetButton(dk_pads[i], SDL_CONTROLLER_BUTTON_START) &&
+                    SDL_GameControllerGetButton(dk_pads[i], SDL_CONTROLLER_BUTTON_BACK);
+        if (!both && G.running) held = 0;
+        else if (!held) held = now ? now : 1;
+        if (!stop && held && now - held > 1200) {
+            stop = now ? now : 1;
+            fprintf(stderr, "ember: closing %s\n", e->name);
+            if (e->is_flatpak) {
+                char *argv[] = {(char *)e->path, "kill", (char *)e->flatpak, NULL};
+                cmd_capture(argv, NULL, 0);
+            }
+            kill(-pid, SIGTERM);
+        }
+        if (stop && now - stop > 8000) { kill(-pid, SIGKILL); stop = now; }
+        SDL_Delay(50);
+    }
+    if (stop) kill(-pid, SIGKILL);         /* nothing of it stays behind */
+    dk_close_pads();
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    return stop != 0;
+}
+
+/* ---------- first settings for an emulator that has none yet: controllers ---------- */
+/* Only files that don't exist are written, so nobody's own settings change. (The
+   one exception: Dolphin's controller name, as long as it is the one we wrote.) */
+static const char *dk_emu_conf(const Emu *e, char *out, size_t n, const char *rest) {
+    const char *home = env_or("HOME", "/tmp");
+    if (e->is_flatpak) snprintf(out, n, "%s/.var/app/%s/config/%s", home, e->flatpak, rest);
+    else {
+        const char *x = getenv("XDG_CONFIG_HOME");
+        if (x && *x) snprintf(out, n, "%s/%s", x, rest);
+        else snprintf(out, n, "%s/.config/%s", home, rest);
+    }
+    return out;
+}
+static FILE *dk_emu_new(const char *file) {
+    char dir[PATH_LEN];
+    if (file_exists(file)) return NULL;
+    snprintf(dir, sizeof dir, "%s", file);
+    char *sl = strrchr(dir, '/');
+    if (sl) { *sl = 0; dk_mkdirs(dir); }
+    return fopen(file, "w");
+}
+
+static void dk_defaults_pcsx2(const Emu *e) {
+    static const char *B[][3] = {
+        {"Up", "DPadUp", "Up"}, {"Right", "DPadRight", "Right"}, {"Down", "DPadDown", "Down"}, {"Left", "DPadLeft", "Left"},
+        {"Triangle", "FaceNorth", "I"}, {"Circle", "FaceEast", "L"}, {"Cross", "FaceSouth", "K"}, {"Square", "FaceWest", "J"},
+        {"Select", "Back", "Backspace"}, {"Start", "Start", "Return"}, {"L1", "LeftShoulder", "Q"}, {"L2", "+LeftTrigger", "1"},
+        {"R1", "RightShoulder", "E"}, {"R2", "+RightTrigger", "3"}, {"L3", "LeftStick", "2"}, {"R3", "RightStick", "4"},
+        {"LUp", "-LeftY", "W"}, {"LRight", "+LeftX", "D"}, {"LDown", "+LeftY", "S"}, {"LLeft", "-LeftX", "A"},
+        {"RUp", "-RightY", "T"}, {"RRight", "+RightX", "H"}, {"RDown", "+RightY", "G"}, {"RLeft", "-RightX", "F"},
+        {"LargeMotor", "LargeMotor", NULL}, {"SmallMotor", "SmallMotor", NULL},
+    };
+    char p[PATH_LEN];
+    FILE *f = dk_emu_new(dk_emu_conf(e, p, sizeof p, "PCSX2/inis/PCSX2.ini"));
+    if (!f) return;
+    /* (a whole file: PCSX2 skips its first-run questions, the BIOS is looked for
+       in Ember's bios folder) */
+    fprintf(f, "[UI]\nSettingsVersion = 1\nSetupWizardIncomplete = false\nConfirmShutdown = false\n\n"
+               "[Folders]\nBios = %s/bios\n\n[EmuCore]\nEnableFastBoot = true\n\n"
+               "[InputSources]\nKeyboard = true\nMouse = true\nSDL = true\nSDLControllerEnhancedMode = true\nSDLPS5PlayerLED = true\n\n"
+               "[Hotkeys]\nToggleFullscreen = Keyboard/Alt & Keyboard/Return\nOpenPauseMenu = Keyboard/Escape\n"
+               "OpenPauseMenu = SDL-0/Guide\nScreenshot = Keyboard/F8\nSaveStateToSlot = Keyboard/F1\nLoadStateFromSlot = Keyboard/F3\n"
+               "ToggleTurbo = Keyboard/Tab\n\n", dk_roms_dir);
+    for (int pad = 0; pad < 2; pad++) {
+        fprintf(f, "[Pad%d]\nType = DualShock2\n", pad + 1);
+        for (size_t i = 0; i < sizeof B / sizeof *B; i++) {
+            fprintf(f, "%s = SDL-%d/%s\n", B[i][0], pad, B[i][1]);
+            if (!pad && B[i][2]) fprintf(f, "%s = Keyboard/%s\n", B[i][0], B[i][2]);
+        }
+        fputc('\n', f);
+    }
+    fclose(f);
+}
+
+static void dk_defaults_azahar(const Emu *e) {
+    static const struct { const char *k; int b; } B[] = {        /* by place, as on a 3DS */
+        {"a", 1}, {"b", 0}, {"x", 3}, {"y", 2}, {"up", 11}, {"down", 12}, {"left", 13}, {"right", 14}, {"l", 9}, {"r", 10},
+        {"start", 6}, {"select", 4}, {"home", 5},
+    };
+    char p[PATH_LEN];
+    if (!dk_pads[0]) return;                     /* else its keyboard setup stays */
+    FILE *f = dk_emu_new(dk_emu_conf(e, p, sizeof p, "azahar-emu/qt-config.ini"));
+    if (!f) return;
+#define AZ(key, ...) (fprintf(f, "profiles\\1\\%s\\default=false\nprofiles\\1\\%s=\"", key, key), fprintf(f, __VA_ARGS__), fputs("\"\n", f))
+    fputs("[Controls]\nprofile=0\nprofile\\default=true\nprofiles\\1\\input_maptype=2\nprofiles\\1\\input_maptype\\default=false\n", f);
+    for (size_t i = 0; i < sizeof B / sizeof *B; i++) {
+        char k[32];
+        snprintf(k, sizeof k, "button_%s", B[i].k);
+        AZ(k, "api:controller,button:%d,engine:sdl,guid:0,maptype:all,port:0", B[i].b);
+    }
+    AZ("button_zl", "api:controller,axis:4,direction:+,engine:sdl,guid:0,maptype:all,port:0,threshold:0.5");
+    AZ("button_zr", "api:controller,axis:5,direction:+,engine:sdl,guid:0,maptype:all,port:0,threshold:0.5");
+    AZ("circle_pad", "api:controller,axis_x:0,axis_y:1,engine:sdl,guid:0,maptype:all,port:0");
+    AZ("c_stick", "api:controller,axis_x:2,axis_y:3,engine:sdl,guid:0,maptype:all,port:0");
+#undef AZ
+    fputs("profiles\\1\\name=Ember\nprofiles\\1\\name\\default=false\nprofiles\\size=1\n", f);
+    fclose(f);
+}
+
+static void dk_dolphin_stick(FILE *f, const char *group, const char *stick) {
+    fprintf(f, "%s/Up = `%s Y+`\n%s/Down = `%s Y-`\n%s/Left = `%s X-`\n%s/Right = `%s X+`\n", group, stick, group, stick, group, stick, group, stick);
+}
+static void dk_defaults_dolphin(const Emu *e) {
+    char p[PATH_LEN], mark[PATH_LEN + 64], old[128] = "", dev[128];
+    static const char *FILES[] = {"dolphin-emu/GCPadNew.ini", "dolphin-emu/WiimoteNew.ini"};
+    FILE *f = dk_emu_new(dk_emu_conf(e, p, sizeof p, "dolphin-emu/Dolphin.ini"));
+    if (f) {                                     /* no questions at the first start */
+        fputs("[Analytics]\nEnabled = False\nPermissionAsked = True\n[Interface]\nConfirmStop = False\n", f);
+        fclose(f);
+    }
+    const char *name = dk_pads[0] ? SDL_GameControllerName(dk_pads[0]) : NULL;
+    if (!name) return;
+    snprintf(dev, sizeof dev, "SDL/0/%s", name);
+    snprintf(mark, sizeof mark, "%s/ember/dolphin-controller", dk_data_dir);
+    read_line(mark, old, sizeof old);
+    for (int k = 0; k < 2; k++) {
+        dk_emu_conf(e, p, sizeof p, FILES[k]);
+        if (file_exists(p)) {
+            /* another controller than last time: only our own line is changed */
+            if (!old[0] || !strcmp(old, dev)) continue;
+            char want[160], line[1024], tmp[PATH_LEN + 8];
+            snprintf(want, sizeof want, "Device = %s", old);
+            snprintf(tmp, sizeof tmp, "%s.new", p);
+            FILE *in = fopen(p, "r"), *o = fopen(tmp, "w");
+            int ok = in && o;
+            while (ok && fgets(line, sizeof line, in)) {
+                int end = (int)strcspn(line, "\r\n");
+                if (end == (int)strlen(want) && !strncmp(line, want, (size_t)end)) ok = fprintf(o, "Device = %s\n", dev) > 0;
+                else ok = fputs(line, o) >= 0;
+            }
+            if (in) fclose(in);
+            if (o && fclose(o) != 0) ok = 0;
+            if (ok) ok = rename(tmp, p) == 0;
+            if (!ok) unlink(tmp);
+            continue;
+        }
+        if (!(f = dk_emu_new(p))) continue;
+        if (k == 0) {
+            fprintf(f, "[GCPad1]\nDevice = %s\nButtons/A = `Button S`\nButtons/B = `Button W`\nButtons/X = `Button E`\nButtons/Y = `Button N`\n"
+                       "Buttons/Z = `Shoulder R`\nButtons/Start = `Start`\n", dev);
+            dk_dolphin_stick(f, "Main Stick", "Left");
+            dk_dolphin_stick(f, "C-Stick", "Right");
+            fputs("Triggers/L = `Trigger L`\nTriggers/R = `Trigger R`\nTriggers/L-Analog = `Trigger L`\nTriggers/R-Analog = `Trigger R`\n"
+                  "D-Pad/Up = `Pad N`\nD-Pad/Down = `Pad S`\nD-Pad/Left = `Pad W`\nD-Pad/Right = `Pad E`\nRumble/Motor = `Motor L` | `Motor R`\n", f);
+        } else {
+            /* a Wii Remote and Nunchuk: the right stick points, its button shakes */
+            fprintf(f, "[Wiimote1]\nSource = 1\nDevice = %s\nButtons/A = `Button S`\nButtons/B = `Trigger R`\nButtons/1 = `Button W`\nButtons/2 = `Button N`\n"
+                       "Buttons/- = `Back`\nButtons/+ = `Start`\nButtons/Home = `Guide`\nD-Pad/Up = `Pad N`\nD-Pad/Down = `Pad S`\nD-Pad/Left = `Pad W`\n"
+                       "D-Pad/Right = `Pad E`\nShake/X = `Thumb R`\nShake/Y = `Thumb R`\nShake/Z = `Thumb R`\n", dev);
+            dk_dolphin_stick(f, "IR", "Right");
+            fputs("Extension = Nunchuk\nNunchuk/Buttons/C = `Shoulder L`\nNunchuk/Buttons/Z = `Trigger L`\n", f);
+            dk_dolphin_stick(f, "Nunchuk/Stick", "Left");
+            fputs("Nunchuk/Shake/X = `Thumb L`\nNunchuk/Shake/Y = `Thumb L`\nNunchuk/Shake/Z = `Thumb L`\nRumble/Motor = `Motor L` | `Motor R`\n", f);
+        }
+        fclose(f);
+    }
+    if (strcmp(old, dev) && (f = fopen(mark, "w"))) { fprintf(f, "%s\n", dev); fclose(f); }
+}
+
+static void dk_emu_defaults(const Emu *e) {
+    if (!strcmp(e->id, "pcsx2")) dk_defaults_pcsx2(e);
+    else if (!strcmp(e->id, "azahar")) dk_defaults_azahar(e);
+    else if (!strcmp(e->id, "dolphin")) dk_defaults_dolphin(e);
+}
+
+/* an AppImage fresh from the download isn't marked as a program */
+static int dk_emu_ready(Emu *e) {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/logs", dk_data_dir);
+    dk_mkdirs(p);
+    if (!dk_emu_find(e)) return 0;
+    if (access(e->path, X_OK) != 0) chmod(e->path, 0755);
+    if (access(e->path, X_OK) != 0) return 0;
+    dk_emu_defaults(e);
+    return 1;
+}
+
+static void dk_emu_done(const Emu *e, int closed, int status) {
+    char m[200];
+    if (closed || (WIFEXITED(status) && WEXITSTATUS(status) == 0)) return;
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 127) snprintf(m, sizeof m, "%s could not be started", e->name);
+    else snprintf(m, sizeof m, "%s closed with an error (see logs/%s.log in Ember's folder)", e->name, e->id);
+    toast(m);
+    G.toast_until = SDL_GetTicks() + 6000;
+}
+
+/* ---------- how strong this computer is: 1 weak graphics, 2, 3 strong ---------- */
+static int dk_power(void) {
+    static int power;
+    if (power) return power;
+    glob_t g;
+    int best = 1;
+    if (glob("/sys/class/drm/card[0-9]", 0, NULL, &g) == 0) {
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            char p[PATH_LEN], v[32] = "", d[32] = "", m[32] = "";
+            snprintf(p, sizeof p, "%s/device/vendor", g.gl_pathv[i]);
+            read_line(p, v, sizeof v);
+            snprintf(p, sizeof p, "%s/device/device", g.gl_pathv[i]);
+            read_line(p, d, sizeof d);
+            snprintf(p, sizeof p, "%s/device/mem_info_vram_total", g.gl_pathv[i]);
+            read_line(p, m, sizeof m);
+            int k = 1;
+            if (!strcmp(v, "0x10de")) k = 3;
+            else if (!strcmp(v, "0x1002")) k = strtoull(m, NULL, 10) >= 3500000000ULL ? 3 : 2;
+            else if (!strcmp(v, "0x8086") && (!strncmp(d, "0x56", 4) || !strncmp(d, "0xe2", 4))) k = 3;   /* Arc cards */
+            if (k > best) best = k;
+        }
+        globfree(&g);
+    }
+    if (best == 3 && sysconf(_SC_NPROCESSORS_ONLN) < 8) best = 2;
+    return power = best;
+}
+
+/* ---------- Settings > Library > Emulators ---------- */
+static void emus_open(void) {
+    for (int i = 0; i < dk_nemus; i++) dk_emu_find(&dk_emus[i]);
+    emu_sel = emu_top = 0;
+}
+static void draw_emus(void) {
+    draw_header("Emulators");
+    int rows = 6, row_h = 54, y0 = 58;
+    if (emu_sel < emu_top) emu_top = emu_sel;
+    if (emu_sel >= emu_top + rows) emu_top = emu_sel - rows + 1;
+    for (int r = 0; r < rows && emu_top + r < dk_nemus; r++) {
+        int i = emu_top + r, y = y0 + r * row_h, sel = i == emu_sel;
+        Emu *e = &dk_emus[i];
+        char who[160] = "";
+        for (int k = 0; k < G.nsys; k++) {
+            if (dk_emu(&G.systems[k]) != e) continue;
+            size_t l = strlen(who);
+            snprintf(who + l, sizeof who - l, "%s%s", l ? ", " : "", G.systems[k].name);
+        }
+        fill_round(12, y, SCREEN_W - 28, 46, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, e->name, 30, y + 9, sel ? C_DARK : C_TEXT, 0, 130);
+        draw_text(G.f_small, who, 170, y + 13, sel ? C_DARK : C_DIM, 0, 250);
+        draw_text(G.f_small, !e->path[0] ? "Not installed" : e->weight > dk_power() ? "Ready, may be slow here" : "Ready",
+                  SCREEN_W - 34, y + 13, sel ? C_DARK : e->path[0] ? C_ACCENT2 : C_DIM, 2, 260);
+    }
+    if (dk_nemus > rows) {
+        int track = rows * row_h - 8, bar = track * rows / dk_nemus;
+        fill_round(SCREEN_W - 10, y0, 4, track, 2, C_PANEL);
+        fill_round(SCREEN_W - 10, y0 + (track - bar) * emu_top / (dk_nemus - rows), 4, bar, 2, C_ACCENT2);
+    }
+    if (dk_nemus) {
+        Emu *e = &dk_emus[emu_sel];
+        char n[200] = "";
+        if (e->needs[0]) snprintf(n, sizeof n, "Needs: %s", e->needs);
+        else if (e->weight > dk_power()) snprintf(n, sizeof n, "Wants a stronger graphics card than this computer seems to have");
+        if (n[0]) draw_text(G.f_small, n, SCREEN_W / 2, y0 + rows * row_h + 4, C_ACCENT2, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "Install it, or put its AppImage in the emulators folder of your games", SCREEN_W / 2, y0 + rows * row_h + 28, C_DIM, 1, SCREEN_W - 40);
+        draw_footer(e->path[0] ? "A  open it to set it up     B  back" : "A  open its website     B  back");
+    }
+}
+static void music_stop(void);
+static void preview_stop(void);
+static void video_down(void);
+static int video_up(void);
+static void close_pads(void);
+static void open_pads(void);
+static void emus_handle(enum Action a) {
+    if (a == A_BACK) { G.screen = SCR_SETTINGS; return; }
+    if (!dk_nemus) return;
+    if (a == A_UP) emu_sel = (emu_sel + dk_nemus - 1) % dk_nemus;
+    if (a == A_DOWN) emu_sel = (emu_sel + 1) % dk_nemus;
+    if (a != A_OK) return;
+    Emu *e = &dk_emus[emu_sel];
+    if (!dk_emu_ready(e)) {
+        if (strncmp(e->site, "https://", 8)) { toast("Not installed"); return; }
+        char *argv[] = {"xdg-open", e->site, NULL};
+        cmd_background(argv);
+        char m[160];
+        snprintf(m, sizeof m, "Opening %s", e->site + 8);
+        toast(m);
+        return;
+    }
+    music_stop();
+    preview_stop();
+    video_down();
+    close_pads();
+    pid_t pid = fork();
+    if (pid == 0) dk_emu_exec(NULL, e, NULL);
+    int status = 0, closed = pid > 0 ? dk_emu_wait(pid, e, &status) : 0;
+    if (!G.running) return;
+    if (video_up() != 0) { G.running = 0; return; }
+    open_pads();
+    G.held = A_NONE;
+    if (pid > 0) dk_emu_done(e, closed, status);
+}

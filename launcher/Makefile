@@ -10,6 +10,29 @@ all: ember ember-hwd ember-web ember-flash ember-padd ember-logd
 ember: src/main.c
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
+# the launcher as an app for this Linux computer (the top folder's
+# "make launcher" builds and runs it)
+ember-desktop: src/main.c src/desktop.h src/emus.h
+	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
+
+# install DESTDIR/PREFIX (the app and what it needs, without the games)
+PREFIX ?= /usr/local
+OVL     = ../external/board/rg34xx/rootfs-overlay
+install-desktop: ember-desktop
+	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
+	install -d $(addprefix $(DESTDIR)$(PREFIX)/share/ember/,icons lang sounds themes bin)
+	install -m644 icons/png/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/
+	install -m644 lang/*.txt $(DESTDIR)$(PREFIX)/share/ember/lang/
+	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
+	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
+	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
+	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
+	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
+	for p in ember-media ember-players ember-scrape ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
+	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
+
 ember-hwd: src/hwd.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
@@ -27,9 +50,9 @@ ember-flash: src/flash.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -static -o $@ $<
 
 clean:
-	rm -f ember ember-hwd ember-web ember-flash ember-padd ember-logd
+	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd
 
-.PHONY: all clean
+.PHONY: all clean install-desktop
 
 # system pictures: SVGs drawn by icons/gen.py, PNGs committed (needs rsvg-convert)
 icons:

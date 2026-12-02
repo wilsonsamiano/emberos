@@ -744,7 +744,13 @@ static void draw_field(float dt, int moving) {
     SDL_Rect clip = {saved, 0, FW, FH};
     /* remembered here: SDL_GetRenderTarget can answer with its own copy of field_tx */
     int to_tx = field_tx && SDL_SetRenderTarget(eg.ren, field_tx) == 0;
-    if (to_tx) { SDL_RenderSetScale(eg.ren, 0.5f, 0.5f); FX = 0; }
+    if (to_tx) {
+        SDL_RenderSetScale(eg.ren, 0.5f, 0.5f);
+        /* SDL 2 on top of SDL 3 (new Linux computers) leaves it at half of this */
+        SDL_Rect all = {0, 0, FW, FH};
+        SDL_RenderSetViewport(eg.ren, &all);
+        FX = 0;
+    }
     else SDL_RenderSetClipRect(eg.ren, &clip);
     draw_sky(dt, moving);
     int fr = (int)(t_now * 8) % 4;

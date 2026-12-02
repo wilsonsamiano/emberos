@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ember
+Comment=Play your retro games
+Exec=ember
+Icon=ember
+Categories=Game;Emulator;
+Keywords=retro;emulator;RetroArch;

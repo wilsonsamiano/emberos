@@ -29,7 +29,19 @@ install: all
 		chmod 0755 "$(DESTDIR)/usr/share/ember/ports/$(TITLE_$(g)).sh"; \
 		install -m 0644 $(g)/cover.png "$(DESTDIR)/usr/share/ember/ports/images/$(TITLE_$(g))-image.png";)
 
+# for the desktop launcher: the games beside it, found through PATH
+PREFIX ?= /usr/local
+BUILD  ?= .
+install-desktop:
+	install -d $(BUILD) $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/ember/ports/images
+	for g in $(GAMES); do $(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $(BUILD)/ember-$$g $$g/main.c $(SDLLIBS) || exit 1; \
+		install -m755 $(BUILD)/ember-$$g $(DESTDIR)$(PREFIX)/bin/; done
+	for g in aetherwake honeyace; do install -d $(DESTDIR)$(PREFIX)/share/ember/games/$$g; \
+		install -m644 $$g/assets/* $(DESTDIR)$(PREFIX)/share/ember/games/$$g/; done
+	$(foreach g,$(GAMES),printf '#!/bin/sh\n# Built into Ember OS: $(TITLE_$(g))\nexec ember-$(g)\n' > "$(DESTDIR)$(PREFIX)/share/ember/ports/$(TITLE_$(g)).sh"; \
+		install -m644 $(g)/cover.png "$(DESTDIR)$(PREFIX)/share/ember/ports/images/$(TITLE_$(g))-image.png";)
+
 clean:
 	rm -f $(addprefix ember-,$(GAMES))
 
-.PHONY: all install clean
+.PHONY: all install install-desktop clean

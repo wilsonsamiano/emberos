@@ -2,7 +2,7 @@
 #   make            build the SD card image (first run: 1-3 hours)
 #   make menuconfig change Buildroot options (packages, cores...)
 #   make linux-rebuild / ember-launcher-rebuild / ... any Buildroot target
-#   make launcher   build + run the launcher on this PC in a window
+#   make launcher   build + run the launcher on this PC (make desktop: only build it)
 #   make flash DEV=/dev/sdX   write the image to an SD card (erases it)
 #   make update DEV=/dev/sdX  update an EmberOS card in a card reader (keeps games)
 #   make push [IP=x.x.x.x]    update over Wi-Fi (device: Settings > Update)
@@ -39,11 +39,20 @@ defconfig: $(BR)/Makefile
 savedefconfig:
 	$(BRMAKE) savedefconfig BR2_DEFCONFIG=$(EXT)/configs/emberos_rg34xx_defconfig
 
-launcher:
-	$(MAKE) -C launcher
-	mkdir -p $(OUT)/desktop/roms/gba $(OUT)/desktop/data
-	EMBER_WINDOWED=1 EMBER_RUN=true EMBER_ROMS=$(OUT)/desktop/roms EMBER_DATA=$(OUT)/desktop/data \
-		EMBER_SYSTEMS=$(EXT)/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg ./launcher/ember
+# the launcher as an app for this computer, in output/desktop, with its own
+# RetroArch and emulators (needs SDL2 and SDL2_ttf; the first build takes a
+# while; EMULATORS=no leaves them out)
+DESKTOP_WORK := $(OUT)/desktop-build
+desktop: export PKG_CONFIG_PATH := $(DESKTOP_WORK)/sdl/lib/pkgconfig:$(PKG_CONFIG_PATH)
+desktop:
+	@pkg-config --exists sdl2 SDL2_ttf || { echo "Install SDL2 and SDL2_ttf (with their headers) first"; exit 1; }
+	@pkg-config --exists SDL2_image || tools/desktop-emulators.sh $(OUT)/desktop sdl2_image
+	@test "$(EMULATORS)" = no || tools/desktop-emulators.sh $(OUT)/desktop || echo "(the launcher works without the ones that failed)"
+	$(MAKE) -C launcher -B install-desktop PREFIX=$(OUT)/desktop VERSION="$(shell git describe --always --dirty 2>/dev/null)"
+	$(MAKE) -C games install-desktop PREFIX=$(OUT)/desktop BUILD=$(OUT)/desktop/build
+
+launcher: desktop
+	$(OUT)/desktop/bin/ember
 
 flash: $(IMAGE)
 	@test -n "$(DEV)" || { echo "usage: make flash DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
@@ -87,4 +96,4 @@ release:
 	EMBER_RELEASE=1 $(MAKE) all
 	python3 tools/ember-release.py
 
-.PHONY: all defconfig savedefconfig launcher flash update push ssh release
+.PHONY: all defconfig savedefconfig desktop launcher flash update push ssh release

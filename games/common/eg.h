@@ -257,6 +257,10 @@ int eg_init(const char *name, const char *title) {
     if (eg.w < 480) eg.w = 480;
     if (eg.w > 960) eg.w = 960;
     Uint32 fl = eg.script ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP;
+    if (!eg.script && *eg_env("EG_WINDOWED", "")) {      /* the desktop launcher is in a window */
+        fl = SDL_WINDOW_RESIZABLE;
+        if (!sz) { dw = 1280; dh = 720; eg.w = 854; }
+    }
     eg.win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, eg.script ? eg.w : dw, eg.script ? eg.h : dh, fl);
     if (!eg.win) { fprintf(stderr, "%s: window: %s\n", name, SDL_GetError()); return 0; }
     eg.ren = SDL_CreateRenderer(eg.win, -1, eg.script ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);

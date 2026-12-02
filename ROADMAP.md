@@ -24,6 +24,26 @@ votes are welcome in [Issues](../../issues).
 - [ ] **Cloud save backup** (Google Drive, Dropbox via rclone) next to Syncthing.
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.
 
+## Ember beyond the handheld
+In this order; each step reuses the one before:
+1. [ ] **Linux app** (started: `make launcher`): the launcher in a window or full screen,
+       with its own RetroArch and emulators built in (`tools/desktop-emulators.sh`). Left: try
+       it with real controllers and games, and one package that runs on common distributions.
+       - [ ] **Newer consoles** (GameCube to PS4), each played by its own emulator
+             (`launcher/emulators.cfg`): Dolphin (GameCube), Azahar and PCSX2 start, with a first
+             controller setup for each; better PlayStation, DS and SNES cores are built, and
+             N64 has its fast recompiler. Left: real games and controllers, the other
+             emulators, a newer MAME.
+             Not planned: Switch emulators, keys, BIOS files or games. PS5, Xbox One and
+             newer have no usable emulator.
+       - [ ] **PC games**: Steam, GOG, Epic, Amazon (Heroic), and programs added by hand.
+       - [ ] **Streaming tiles** (YouTube, Netflix...) that open in the browser.
+2. [ ] **Windows and macOS apps**: replace what is Linux-only (starting programs, the
+       shell helpers for box art and player counts), and installers.
+3. [ ] **Android app**: touch, Android's storage rules, games through RetroArch for Android.
+4. [ ] **Ember OS for PCs** (x86-64): boots from a USB stick and runs as the operating
+       system, like Batocera.
+
 ## TV mode
 For playing and watching on a TV over HDMI:
 - [ ] **Kodi** as a "TV mode" you switch into (not running alongside the launcher, as there
