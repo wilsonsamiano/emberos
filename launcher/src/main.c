@@ -1790,9 +1790,9 @@ static int draw_text_fit(const char *s, int x, int y, Col c, int align, int maxw
 /* ---------- Style: Flat (solid panels) or Glass (frosted panels showing the
    wallpaper blurred behind them). The blur is made once when the theme loads,
    so glass costs about as much to draw as flat. ---------- */
-static int ui_style;                    /* 0 flat, 1 glass */
-static const char *STYLE_NAMES[] = {"Flat", "Glass"};
-#define NSTYLES 2
+static int ui_style;                    /* 0 flat, 1 glass, 2 gloss */
+static const char *STYLE_NAMES[] = {"Flat", "Glass", "Gloss"};
+#define NSTYLES 3
 static SDL_Texture *wall_blur;          /* the wallpaper blurred (or the glow, already soft) */
 static SDL_Texture *glow_bg;            /* a soft glow in the theme's colours, for themes without a picture */
 static int glass_over;                  /* this frame has a dimmed layer: panels on it are see-through tint only */
@@ -1852,13 +1852,41 @@ static void glass_box(int x, int y, int w, int h, int rad, Col c) {
     if (edge.w > 0) SDL_RenderFillRectF(G.ren, &edge);
     SDL_SetRenderDrawBlendMode(G.ren, bm);
 }
+/* Gloss: shaded, shiny panels like glossy black plastic: lighter at the top,
+   a gel shine over the top half, a bright top edge, and a soft glow in the
+   accent colour round what is selected */
+static Col tint(Col c, int r, int g, int b, int pct) {
+    return (Col){(Uint8)(c.r + (r - c.r) * pct / 100), (Uint8)(c.g + (g - c.g) * pct / 100), (Uint8)(c.b + (b - c.b) * pct / 100), c.a};
+}
+static void gloss_box(int x, int y, int w, int h, int rad, Col c) {
+    int accent = col_same(c, C_ACCENT);
+    SDL_BlendMode bm;
+    SDL_GetRenderDrawBlendMode(G.ren, &bm);
+    if (accent && w >= 40)                           /* the glow: rings fading outwards */
+        for (int k = 5; k >= 1; k--) {
+            float o = k * 1.8f;
+            Col g = {c.r, c.g, c.b, (Uint8)(14 + (5 - k) * 7)};
+            round_poly(x - o, y - o, w + 2 * o, h + 2 * o, rad + o, NULL, g, g);
+        }
+    round_poly(x, y, w, h, rad, NULL, tint(c, 255, 255, 255, accent ? 12 : 14), tint(c, 0, 0, 0, accent ? 22 : 30));
+    float in = 1.5f;
+    if (h >= 12)
+        round_poly(x + in, y + in, w - 2 * in, h * 0.46f, rad > in ? rad - in : 0, NULL,
+                   (Col){255, 255, 255, (Uint8)(accent ? 70 : 46)}, (Col){255, 255, 255, (Uint8)(accent ? 10 : 6)});
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 255, 255, 255, accent ? 110 : 52);
+    SDL_FRect edge = {x + rad * 0.7f, (float)y, w - rad * 1.4f, ui_scale > 1.2f ? 1.0f / ui_scale : 1.0f};
+    if (edge.w > 0) SDL_RenderFillRectF(G.ren, &edge);
+    SDL_SetRenderDrawBlendMode(G.ren, bm);
+}
+
 static int glass_for(int w, int h, Col c) {
-    return ui_style == 1 && w >= 20 && h >= 16 && c.a == 255 && (col_same(c, C_PANEL) || col_same(c, C_ACCENT));
+    return ui_style >= 1 && w >= 20 && h >= 16 && c.a == 255 && (col_same(c, C_PANEL) || col_same(c, C_ACCENT));
 }
 
 static void fill(int x, int y, int w, int h, Col c) {
     if (c.a < 255 && w >= SCREEN_W && h >= SCREEN_H) glass_over = 1;
-    if (glass_for(w, h, c) && col_same(c, C_PANEL)) { glass_box(x, y, w, h, 0, c); return; }
+    if (glass_for(w, h, c) && col_same(c, C_PANEL)) { (ui_style == 2 ? gloss_box : glass_box)(x, y, w, h, 0, c); return; }
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     SDL_Rect r = {x, y, w, h};
     SDL_RenderFillRect(G.ren, &r);
@@ -1868,7 +1896,7 @@ static void fill(int x, int y, int w, int h, Col c) {
    corners are drawn one screen pixel row at a time, with a soft edge, so they
    stay round instead of turning into steps. */
 static void fill_round(int x, int y, int w, int h, int rad, Col c) {
-    if (glass_for(w, h, c)) { glass_box(x, y, w, h, rad, c); return; }
+    if (glass_for(w, h, c)) { (ui_style == 2 ? gloss_box : glass_box)(x, y, w, h, rad, c); return; }
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     if (rad * 2 > h) rad = h / 2;
     if (rad * 2 > w) rad = w / 2;
@@ -2551,7 +2579,7 @@ static SDL_Surface *soft_copy(SDL_Surface *in, int tw, Col dim, int dim_pct) {
 
 /* a theme without a picture, in the glass style: its background with two soft
    glows of its accent colours, so the glass has something to show */
-static SDL_Surface *glow_surface(void) {
+static SDL_Surface *glow_surface(int gloss) {
     int w = 192, h = 108;
     SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!sf) return NULL;
@@ -2562,6 +2590,16 @@ static SDL_Surface *glow_surface(void) {
             float d1 = (u - 0.18f) * (u - 0.18f) * 1.6f + (v - 0.15f) * (v - 0.15f);
             float d2 = (u - 0.88f) * (u - 0.88f) * 1.6f + (v - 0.95f) * (v - 0.95f);
             float g1 = 0.42f * expf(-d1 / 0.09f), g2 = 0.30f * expf(-d2 / 0.08f);
+            if (gloss) {                             /* Gloss: deep black above, the accent rising from below */
+                float k = 0.45f + 0.55f * v;
+                float dh = (u - 0.5f) * (u - 0.5f) * 0.35f + (v - 1.08f) * (v - 1.08f);
+                float hg = 0.38f * expf(-dh / 0.06f);
+                float r = C_BG.r * k + (C_ACCENT.r - C_BG.r * k) * hg, gg = C_BG.g * k + (C_ACCENT.g - C_BG.g * k) * hg,
+                      b = C_BG.b * k + (C_ACCENT.b - C_BG.b * k) * hg;
+                px[y * (sf->pitch / 4) + x] = 0xff000000u | (Uint32)fminf(fmaxf(r, 0), 255) << 16 |
+                                              (Uint32)fminf(fmaxf(gg, 0), 255) << 8 | (Uint32)fminf(fmaxf(b, 0), 255);
+                continue;
+            }
             float r = C_BG.r + (C_ACCENT.r - C_BG.r) * g1 + (C_ACCENT2.r - C_BG.r) * g2;
             float g = C_BG.g + (C_ACCENT.g - C_BG.g) * g1 + (C_ACCENT2.g - C_BG.g) * g2;
             float b = C_BG.b + (C_ACCENT.b - C_BG.b) * g1 + (C_ACCENT2.b - C_BG.b) * g2;
@@ -2605,11 +2643,11 @@ static void theme_apply(int i) {
             SDL_FreeSurface(sf);
         }
     }
-    if (!G.wall && ui_style == 1) {
-        SDL_Surface *gs = glow_surface();
+    if (!G.wall && ui_style >= 1) {
+        SDL_Surface *gs = glow_surface(ui_style == 2);
         if (gs) { glow_bg = SDL_CreateTextureFromSurface(G.ren, gs); SDL_FreeSurface(gs); }
         if (glow_bg) SDL_SetTextureScaleMode(glow_bg, SDL_ScaleModeLinear);
-        wall_blur = glow_bg;
+        if (ui_style == 1) wall_blur = glow_bg;     /* only glass shows it through its panels */
     }
     icons_clear();
 }
@@ -2621,7 +2659,8 @@ static int pref_int(const char *name, int def);
 static void theme_load_saved(void) {
     char name[64];
     pref_str("ember/theme_name", name, sizeof name);
-    ui_style = pref_int("ember/style", 0) == 1;
+    ui_style = pref_int("ember/style", 0);
+    if (ui_style < 0 || ui_style >= NSTYLES) ui_style = 0;
     int i = name[0] ? theme_find(name) : -1;
     theme_apply(i >= 0 ? i : pref_int("ember/theme", 0));
 }
