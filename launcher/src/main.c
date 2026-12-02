@@ -3708,7 +3708,13 @@ static void update_poll(void) {
 static void update_open(void) {
     char *argv[] = {"ember-update", "listen", NULL};
     run_quiet(argv);
-    unlink(RP("/tmp/ember-update.status"));
+    /* an update that arrived and was checked stays ready to install (leaving
+       this screen and coming back used to forget it); ember-update listen
+       clears anything else */
+    char st[32] = "";
+    FILE *sf = fopen(RP("/tmp/ember-update.status"), "r");
+    if (sf) { if (!fgets(st, sizeof st, sf)) st[0] = 0; fclose(sf); }
+    if (strncmp(st, "ready", 5)) unlink(RP("/tmp/ember-update.status"));
     G.upd_state[0] = 0;
     G.upd_poll_at = 0;
     G.screen = SCR_UPDATE;
