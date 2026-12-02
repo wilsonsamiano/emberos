@@ -1793,10 +1793,44 @@ static void fill(int x, int y, int w, int h, Col c) {
     SDL_RenderFillRect(G.ren, &r);
 }
 
-/* Rounded rectangle via scanlines (cheap, no extra libs). */
+/* Rounded rectangle via scanlines (cheap, no extra libs). On a big screen the
+   corners are drawn one screen pixel row at a time, with a soft edge, so they
+   stay round instead of turning into steps. */
 static void fill_round(int x, int y, int w, int h, int rad, Col c) {
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     if (rad * 2 > h) rad = h / 2;
+    if (rad * 2 > w) rad = w / 2;
+    if (ui_scale > 1.2f && rad > 0) {
+        float s = ui_scale, px = 1.0f / s, r = (float)rad;
+        SDL_BlendMode bm;
+        SDL_GetRenderDrawBlendMode(G.ren, &bm);
+        SDL_FRect mid = {(float)x, (float)(y + rad), (float)w, (float)(h - 2 * rad)};
+        if (mid.h > 0) SDL_RenderFillRectF(G.ren, &mid);
+        int rows = (int)ceilf(r * s);
+        for (int i = 0; i < rows; i++) {
+            float cy = (i + 0.5f) * px;                  /* this row's middle, from the top edge */
+            float dy = r - cy;
+            float in = r - sqrtf(fmaxf(r * r - dy * dy, 0.0f));   /* exact inset */
+            float solid = ceilf(in * s) * px;             /* first whole screen pixel inside */
+            float a = (solid - in) * s;                   /* how much of the pixel before it is covered */
+            float y1 = y + i * px, y2 = y + h - (i + 1) * px;
+            SDL_SetRenderDrawBlendMode(G.ren, bm);
+            SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
+            SDL_FRect top = {x + solid, y1, w - 2 * solid, px}, bot = {x + solid, y2, w - 2 * solid, px};
+            SDL_RenderFillRectF(G.ren, &top);
+            SDL_RenderFillRectF(G.ren, &bot);
+            if (a > 0.02f && solid >= px) {
+                SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, (Uint8)(c.a * a));
+                SDL_FRect e[4] = {{x + solid - px, y1, px, px}, {x + w - solid, y1, px, px},
+                                  {x + solid - px, y2, px, px}, {x + w - solid, y2, px, px}};
+                SDL_RenderFillRectsF(G.ren, e, 4);
+            }
+        }
+        SDL_SetRenderDrawBlendMode(G.ren, bm);
+        SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
+        return;
+    }
     for (int i = 0; i < h; i++) {
         int inset = 0;
         int dy = i < rad ? rad - i : (i >= h - rad ? i - (h - rad - 1) : 0);
@@ -1919,7 +1953,28 @@ static void status_poll(void) {
     }
 }
 
+/* a line wd wide as two triangles, drawn at the screen's own resolution
+   (stretched pixel lines turn into steps on a big screen); cap: overhang
+   at the ends, so joined pieces meet without a gap */
+static void quad_line(float x1, float y1, float x2, float y2, float wd, int cap) {
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(G.ren, &r, &g, &b, &a);
+    float dx = x2 - x1, dy = y2 - y1, len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.001f) return;
+    dx /= len; dy /= len;
+    float h = wd / 2, ex = cap ? dx * h : 0, ey = cap ? dy * h : 0;
+    SDL_Vertex v[4];
+    SDL_Color c = {r, g, b, a};
+    float pts[4][2] = {{x1 - ex - dy * h, y1 - ey + dx * h}, {x1 - ex + dy * h, y1 - ey - dx * h},
+                       {x2 + ex + dy * h, y2 + ey - dx * h}, {x2 + ex - dy * h, y2 + ey + dx * h}};
+    for (int i = 0; i < 4; i++) v[i] = (SDL_Vertex){{pts[i][0], pts[i][1]}, c, {0, 0}};
+    static const int idx[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(G.ren, NULL, v, 4, idx, 6);
+}
+#define SHARP_SHAPES (ui_scale > 1.2f)
+
 static void thick_line(int x1, int y1, int x2, int y2) {
+    if (SHARP_SHAPES) { quad_line(x1 + 0.5f, y1 + 0.5f, x2 + 0.5f, y2 + 0.5f, 2.2f, 1); return; }
     SDL_RenderDrawLine(G.ren, x1, y1, x2, y2);
     SDL_RenderDrawLine(G.ren, x1 + 1, y1, x2 + 1, y2);
     SDL_RenderDrawLine(G.ren, x1, y1 + 1, x2, y2 + 1);
@@ -1931,6 +1986,24 @@ static void icon_wifi(int cx, int by, int bars, Col on, Col off) {
         int r = 7 + k * 6;
         Col c = k < bars ? on : off;
         SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, 255);
+        if (SHARP_SHAPES) {                          /* the band as one strip of triangles */
+            enum { STEPS = 18 };
+            SDL_Vertex v[(STEPS + 1) * 2];
+            int idx[STEPS * 6];
+            SDL_Color col = {c.r, c.g, c.b, 255};
+            float ox = cx + 0.5f, oy = by + 0.5f;
+            for (int i = 0; i <= STEPS; i++) {
+                float t = (float)((45 + 90.0 * i / STEPS) * M_PI / 180.0), cs = cosf(t), sn = sinf(t);
+                v[i * 2] = (SDL_Vertex){{ox + cs * (r - 2.5f), oy - sn * (r - 2.5f)}, col, {0, 0}};
+                v[i * 2 + 1] = (SDL_Vertex){{ox + cs * (r + 0.5f), oy - sn * (r + 0.5f)}, col, {0, 0}};
+            }
+            for (int i = 0; i < STEPS; i++) {
+                int b = i * 2, *q = &idx[i * 6];
+                q[0] = b; q[1] = b + 1; q[2] = b + 3; q[3] = b; q[4] = b + 3; q[5] = b + 2;
+            }
+            SDL_RenderGeometry(G.ren, NULL, v, (STEPS + 1) * 2, idx, STEPS * 6);
+            continue;
+        }
         for (int a = 0; a <= 90; a += 2) {           /* 45..135 degrees, 3 px thick */
             double rad = (45 + a) * M_PI / 180.0;
             for (int t = 0; t < 3; t++) {
@@ -1965,7 +2038,9 @@ static void icon_battery(int x, int y, int pct, int charging, Col c, Col fillc) 
             Col bc = pass ? C_TEXT : C_PANEL;
             SDL_SetRenderDrawColor(G.ren, bc.r, bc.g, bc.b, 255);
             for (int k = 0; k + 1 < 7; k++)
-                for (int t = pass ? 0 : -1; t <= (pass ? 0 : 1); t++) {
+                if (SHARP_SHAPES)
+                    quad_line(x + bolt[k][0] + 0.5f, y + bolt[k][1] + 0.5f, x + bolt[k + 1][0] + 0.5f, y + bolt[k + 1][1] + 0.5f, pass ? 1.2f : 3.2f, 1);
+                else for (int t = pass ? 0 : -1; t <= (pass ? 0 : 1); t++) {
                     SDL_RenderDrawLine(G.ren, x + bolt[k][0] + t, y + bolt[k][1], x + bolt[k + 1][0] + t, y + bolt[k + 1][1]);
                     SDL_RenderDrawLine(G.ren, x + bolt[k][0], y + bolt[k][1] + t, x + bolt[k + 1][0], y + bolt[k + 1][1] + t);
                 }
@@ -2416,10 +2491,25 @@ static SDL_Texture *tile_icon(int slot, const char *id, int *custom) {
         for (int pass = 0; pass < 3 && G.icon_state[slot] < 0; pass++) {
             if (pass == 0) snprintf(p, sizeof p, "%s/icons/%s.png", G.data_dir, id);
             else if (pass == 1) { if (!ti[0]) continue; snprintf(p, sizeof p, "%s/%s.png", ti, id); }
-            else snprintf(p, sizeof p, "%s/%s.png", G.icon_dir, id);
+            else {
+                /* a big screen: the 480-pixel copy, when there is one */
+                snprintf(p, sizeof p, "%s/hd/%s.png", G.icon_dir, id);
+                if (ui_scale * 104 <= 150 || !file_exists(p)) snprintf(p, sizeof p, "%s/%s.png", G.icon_dir, id);
+            }
             if (!file_exists(p)) continue;
             SDL_Surface *sf = IMG_Load(p);
             if (!sf) continue;
+            /* halved until it is near the size shown: shrunk a lot at once, it looks rough */
+            int want = (int)ceilf(104 * ui_scale);
+            while (pass == 2 && sf->w >= want * 2 && sf->w >= 64) {
+                SDL_Surface *a = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_ARGB8888, 0);
+                SDL_Surface *h = a ? SDL_CreateRGBSurfaceWithFormat(0, sf->w / 2, sf->h / 2, 32, SDL_PIXELFORMAT_ARGB8888) : NULL;
+                int ok = h && SDL_SoftStretchLinear(a, NULL, h, NULL) == 0;
+                if (a) SDL_FreeSurface(a);
+                if (!ok) { if (h) SDL_FreeSurface(h); break; }
+                SDL_FreeSurface(sf);
+                sf = h;
+            }
             G.icon[slot] = SDL_CreateTextureFromSurface(G.ren, sf);
             SDL_FreeSurface(sf);
             if (G.icon[slot]) G.icon_state[slot] = pass < 2 ? 2 : 1;
@@ -3162,13 +3252,19 @@ static void art_clear(void) {
 /* Pictures from other frontends are often 640px or more; decoding those on
    every move through a list is slow on this chip. The first time one is shown
    a small copy is kept in DATA/cache/art (the original is never touched). */
-#define ART_MAX 400
+/* 400 on the device; a big screen keeps a larger copy (the tallest box is 360) */
+#define ART_MAX art_max()
+static int art_max(void) {
+    int m = (int)(ui_scale * 360);
+    return m < 400 ? 400 : m > 1600 ? 1600 : (m + 99) / 100 * 100;
+}
 static SDL_Surface *load_art_cached(const char *path) {
     struct stat st;
     if (stat(path, &st) != 0) return NULL;
     unsigned long h = 2166136261u;
     for (const char *c = path; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
     h ^= (unsigned long)st.st_mtime * 31 + (unsigned long)st.st_size;
+    if (ART_MAX != 400) h ^= (unsigned long)ART_MAX * 2654435761u;   /* each size cached apart */
     char cp[PATH_LEN + 64];
     snprintf(cp, sizeof cp, "%s/cache/art/%08lx.png", G.data_dir, h & 0xffffffffu);
     SDL_Surface *sf = file_exists(cp) ? IMG_Load(cp) : NULL;
@@ -4193,7 +4289,8 @@ static void draw_bathist(void) {
         }
     SDL_SetRenderDrawColor(G.ren, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 255);
     for (int i = 1; i < n; i++)
-        if (pt[i].join) {
+        if (pt[i].join && SHARP_SHAPES) quad_line(pt[i - 1].x + 1, pt[i - 1].y + 0.5f, pt[i].x + 1, pt[i].y + 0.5f, 2.0f, 1);
+        else if (pt[i].join) {
             SDL_RenderDrawLine(G.ren, pt[i - 1].x, pt[i - 1].y, pt[i].x, pt[i].y);
             SDL_RenderDrawLine(G.ren, pt[i - 1].x + 1, pt[i - 1].y, pt[i].x + 1, pt[i].y);
         }
@@ -4441,6 +4538,26 @@ static TTF_Font *open_font(int size) {
     return f;
 }
 
+/* How much finer than laid out text and pictures are made (shapes are always
+   drawn at the screen's own resolution). It starts from the graphics: strong
+   ones up to 4K's detail (2160 / 480), weaker ones up to 1440p's, stretched
+   past that. If drawing still turns out slow here, detail_check() lowers it. */
+static float detail_max;
+static float detail_cap(void) {
+    if (detail_max <= 0) {
+#ifdef EMBER_DESKTOP
+        detail_max = dk_power() >= 2 ? 4.5f : 3.0f;
+        SDL_RendererInfo ri;
+        if (G.ren && SDL_GetRendererInfo(G.ren, &ri) == 0 && (ri.flags & SDL_RENDERER_SOFTWARE)) detail_max = 2.25f;
+#else
+        detail_max = 1.5f;
+#endif
+        const char *ov = getenv("EMBER_UI_DETAIL");     /* dev aid */
+        if (ov && atof(ov) > 0) detail_max = (float)atof(ov);
+    }
+    return detail_max;
+}
+
 /* desktop: lay out for the window's shape, with text as sharp as its pixels */
 static void desktop_layout(void) {
     int w = 0, h = 0;
@@ -4450,7 +4567,7 @@ static void desktop_layout(void) {
     if (lw > 1140) lw = 1140;            /* wider than 21:9: bars at the sides */
     float sx = (float)w / lw, sy = (float)h / SCREEN_H, sc = sx < sy ? sx : sy;
     if (sc < 0.5f) sc = 0.5f;
-    if (sc > 6) sc = 6;
+    if (sc > detail_cap()) sc = detail_cap();
     screen_w = list_w = lw;
     SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
     if (sc != ui_scale) {
@@ -4458,8 +4575,34 @@ static void desktop_layout(void) {
         snprintf(font, sizeof font, "%s", G.font_path);
         ui_scale = sc;
         tcache_clear();
+        icons_clear();                   /* the right size of icon for this scale */
+        art_clear();
         fonts_open(font);
     }
+}
+
+/* frames that take long to draw (here, past 1440p): one step less detail,
+   for as long as Ember is open */
+static double draw_ms;
+static void detail_check(void) {
+    static double sum;
+    static int n;
+    static Uint32 t0;
+    static float seen;
+    Uint32 now = SDL_GetTicks();
+    if (!DESKTOP || !G.ren || ui_scale <= 2.25f || getenv("EMBER_UI_DETAIL") || seen != ui_scale || !t0) {
+        seen = ui_scale; sum = 0; n = 0; t0 = now;   /* the first frames after a change are slow anyway */
+        return;
+    }
+    sum += draw_ms;
+    n++;
+    if (now - t0 < 3000) return;
+    double avg = sum / n;
+    sum = 0; n = 0; t0 = now;
+    if (avg < 12) return;                            /* a frame on a 60 Hz screen: 16.7 ms */
+    detail_max = ui_scale > 3.0f ? 3.0f : 2.25f;
+    fprintf(stderr, "ember: drawing a frame takes %.1f ms: less detail (%.2f)\n", avg, detail_max);
+    desktop_layout();
 }
 
 static void fullscreen_set(int on) {
@@ -4512,6 +4655,8 @@ static int video_up(void) {
     }
     /* widescreen TV: a wider layout, same height */
     screen_w = tw && th ? (SCREEN_H * tw / th + 1) & ~1 : LCD_W;
+    /* on a TV the text is made finer to match (720p: 1.5 times the panel) */
+    if (!DESKTOP) ui_scale = th > SCREEN_H ? fminf((float)th / SCREEN_H, 1.5f) : 1.0f;
     if (tw) {
         SDL_DisplayMode want = {0, tw, th, 60, NULL}, got;
         if (SDL_GetClosestDisplayMode(0, &want, &got)) SDL_SetWindowDisplayMode(G.win, &got);
@@ -7341,6 +7486,7 @@ static void handle(enum Action a) {
 }
 
 static void render(void) {
+    Uint64 t_draw = SDL_GetPerformanceCounter();
     SDL_SetRenderDrawColor(G.ren, C_BG.r, C_BG.g, C_BG.b, 255);
     SDL_RenderClear(G.ren);
     draw_wallpaper();
@@ -7465,6 +7611,7 @@ shot:
         }
         G.shot_req[0] = 0;
     }
+    draw_ms = (SDL_GetPerformanceCounter() - t_draw) * 1000.0 / SDL_GetPerformanceFrequency();
     SDL_RenderPresent(G.ren);
 }
 
@@ -7669,7 +7816,18 @@ int main(int argc, char **argv) {
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }
-        if (G.running && G.ren) render();
+        if (G.running && G.ren) { render(); detail_check(); }
+        if (*env_or("EMBER_FPS", "")) {                  /* dev aid: frames drawn per second */
+            static Uint32 t0, frames;
+            frames++;
+            if (!t0) t0 = SDL_GetTicks();
+            if (SDL_GetTicks() - t0 >= 2000) {
+                int ow = 0, oh = 0;
+                if (G.ren) SDL_GetRendererOutputSize(G.ren, &ow, &oh);
+                fprintf(stderr, "ember: %dx%d detail %.2f: %.0f frames/s\n", ow, oh, ui_scale, frames * 1000.0 / (SDL_GetTicks() - t0));
+                t0 = SDL_GetTicks(); frames = 0;
+            }
+        }
         if (G.shot && G.shot_done) G.running = 0;
         if (!G.ren) SDL_Delay(16);
     }

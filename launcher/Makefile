@@ -22,6 +22,8 @@ install-desktop: ember-desktop
 	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
 	install -d $(addprefix $(DESTDIR)$(PREFIX)/share/ember/,icons lang sounds themes bin)
 	install -m644 icons/png/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/icons/hd
+	install -m644 icons/png-hd/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/hd/
 	install -m644 lang/*.txt $(DESTDIR)$(PREFIX)/share/ember/lang/
 	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
 	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/
@@ -59,5 +61,7 @@ icons:
 	cd icons && python3 -I gen.py svg
 	mkdir -p icons/png
 	for f in icons/svg/*.svg; do rsvg-convert -w 112 -h 112 $$f -o icons/png/$$(basename $$f .svg).png; done
+	mkdir -p icons/png-hd                    # for big screens (the desktop app at up to 4K)
+	for f in icons/svg/*.svg; do rsvg-convert -w 480 -h 480 $$f -o icons/png-hd/$$(basename $$f .svg).png; done
 
 .PHONY: icons

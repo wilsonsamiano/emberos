@@ -29,6 +29,9 @@ In this order; each step reuses the one before:
 1. [ ] **Linux app** (started: `make launcher`): the launcher in a window or full screen,
        with its own RetroArch and emulators built in (`tools/desktop-emulators.sh`). Left: try
        it with real controllers and games, and one package that runs on common distributions.
+       - [x] **Sharp on big screens** (up to 4K): text, shapes, icons and box art drawn at
+             the screen's resolution; weaker graphics get 1440p's detail, and less again if
+             drawing turns out slow. On a TV the handheld matches 720p.
        - [ ] **Newer consoles** (GameCube to PS4), each played by its own emulator
              (`launcher/emulators.cfg`): Dolphin (GameCube), Azahar and PCSX2 start, with a first
              controller setup for each; better PlayStation, DS and SNES cores are built, and
