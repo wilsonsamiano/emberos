@@ -2389,6 +2389,7 @@ static int theme_find(const char *name) {
     return -1;
 }
 
+static int wall_frame(const char *path, int ins[4]);
 static void theme_file(const char *path, const char *fallback_name, const char *from) {
     if (NTHEMES >= MAX_THEMES) return;
     FILE *f = fopen(path, "r");
@@ -2429,10 +2430,12 @@ static void theme_file(const char *path, const char *fallback_name, const char *
     if (!have_panel) t.panel = rgui ? col_mix(t.bg, border, 30) : col_mix(t.bg, t.text, 8);
     if (!have_dim) t.dim = col_mix(t.text, t.bg, 40);
     if (rgui) t.wall_dim = 25;
-    /* 720x480 is closer to 16:10 than 4:3 */
+    /* 720x480 is closer to 16:10 than 4:3; but a frame (see wall_frame) only
+       its 4:3 version, whose inside is known: the 16:10 ones move the frame */
     char wp[PATH_LEN];
+    int fr[4];
     rel_path(wp, sizeof wp, dir, wall169);
-    if (!wall169[0] || !file_exists(wp)) rel_path(wp, sizeof wp, dir, wall);
+    if (!wall169[0] || !file_exists(wp) || wall_frame(wall, fr)) rel_path(wp, sizeof wp, dir, wall);
     if (wall[0] && file_exists(wp)) snprintf(t.wall, sizeof t.wall, "%s", wp);
     if (t.font[0] && !file_exists(t.font)) t.font[0] = 0;
     if (!t.icons[0]) {
@@ -2535,6 +2538,43 @@ static void fonts_open(const char *path) {
     G.f_big = b; G.f_med = m; G.f_small = sm;
 }
 
+/* RetroArch's menu pictures that are frames, not backgrounds: a console's
+   screen bezel, or a window with its own title and bottom bars, drawn to sit
+   round RetroArch's small menu. Behind Ember's boxes those bars and bezels
+   get in the way, so only the inside is used: insets left, top, right, bottom,
+   in the picture's pixels (its 4:3 and 16:10 versions have the same frame) */
+static int wall_frame(const char *path, int ins[4]) {
+    static const struct { const char *name; int l, t, r, b; } FRAMES[] = {
+        {"game_and_watch", 12, 16, 13, 13}, {"gb_dmg", 14, 15, 16, 12}, {"gb_pocket", 14, 15, 17, 15},
+        {"mageboy_color", 14, 27, 21, 30}, {"space_invaders", 18, 18, 18, 18},
+    };
+    const char *b = strrchr(path, '/');
+    b = b ? b + 1 : path;
+    for (size_t i = 0; i < sizeof FRAMES / sizeof *FRAMES; i++)
+        if (!strncmp(b, FRAMES[i].name, strlen(FRAMES[i].name))) {
+            ins[0] = FRAMES[i].l; ins[1] = FRAMES[i].t; ins[2] = FRAMES[i].r; ins[3] = FRAMES[i].b;
+            return 1;
+        }
+    return 0;
+}
+static SDL_Surface *wall_inside(SDL_Surface *sf, const char *path) {
+    int ins[4];
+    if (!wall_frame(path, ins)) return sf;
+    SDL_Rect in = {ins[0], ins[1], sf->w - ins[0] - ins[2], sf->h - ins[1] - ins[3]};
+    if (in.w < 16 || in.h < 16) return sf;
+    /* trimmed to the screen's shape instead of stretched, keeping the bottom
+       (Game & Watch's waves) */
+    float want = (float)SCREEN_W / SCREEN_H;
+    if ((float)in.w / in.h < want) { int h = (int)(in.w / want); in.y += in.h - h; in.h = h; }
+    else { int w = (int)(in.h * want); in.x += (in.w - w) / 2; in.w = w; }
+    SDL_Surface *o = SDL_CreateRGBSurfaceWithFormat(0, in.w, in.h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!o) return sf;
+    SDL_SetSurfaceBlendMode(sf, SDL_BLENDMODE_NONE);
+    if (SDL_BlitSurface(sf, &in, o, NULL) != 0) { SDL_FreeSurface(o); return sf; }
+    SDL_FreeSurface(sf);
+    return o;
+}
+
 /* a small, soft copy of a picture for glass: shrunk in halves, then blurred
    (it is stretched back over the screen, smoothly) */
 static SDL_Surface *soft_copy(SDL_Surface *in, int tw, Col dim, int dim_pct) {
@@ -2631,6 +2671,7 @@ static void theme_apply(int i) {
     glass_clear();
     if (t->wall[0]) {
         SDL_Surface *sf = IMG_Load(t->wall);
+        if (sf) sf = wall_inside(sf, t->wall);
         if (sf) {
             G.wall = SDL_CreateTextureFromSurface(G.ren, sf);
             /* small pixel-art backgrounds (RetroArch's) stay sharp */
@@ -6605,6 +6646,7 @@ static void bootlogo_write(void) {
     if (!have_pic) {
         if (THEMES[theme_sel].wall[0]) {
             SDL_Surface *wp = IMG_Load(THEMES[theme_sel].wall);
+            if (wp) wp = wall_inside(wp, THEMES[theme_sel].wall);
             if (wp) {
                 SDL_Surface *cv = SDL_ConvertSurface(wp, sf->format, 0);
                 if (cv) { SDL_BlitScaled(cv, NULL, sf, NULL); SDL_FreeSurface(cv); }
