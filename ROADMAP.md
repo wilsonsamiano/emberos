@@ -31,10 +31,12 @@ gantt
 - **Sharper on a TV**: text and shapes drawn for 720p, not stretched from the handheld's screen.
 - **Calmer games**: fewer RetroArch messages when a game starts, the rest in one place in
   the theme's colours.
-- **Volume buttons**: 5% a press, and a tap is always one step (holding repeats after 0.4 s).
+- **Volume buttons**: 5% a press, and a tap is always one step (holding repeats after 0.4 s);
+  in games the volume shows at once and follows the button.
 - **Fixes**: battery percentage from the voltage (no more drifting), a hardware watchdog
   and a diagnostic log for freezes, brightness never stuck at 0, the charge limit after
-  a restart, Honey Ace's playfield, the delete warning no longer covering the menu, and
+  a restart, Honey Ace's playfield, the delete warning no longer covering the menu, the Update screen forgetting an update
+  that was ready to install, and
   RetroArch's frame-style themes (Game Boy, MageBoy, Space Invaders...) behind the boxes.
 
 ### Linux app preview (December 2026 to February 2027)

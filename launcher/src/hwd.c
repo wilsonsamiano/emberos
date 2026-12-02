@@ -105,8 +105,10 @@ static void vol_spawn(int v) {
 }
 
 /* in a game, RetroArch shows the new volume: ember-run gives it a pipe
-   (/run/ember-ra.cmd) as its command input. Sent once the rocker is let go. */
-static double vol_msg_at = -1;
+   (/run/ember-ra.cmd) as its command input. Sent at once, then at most every
+   0.1 s while the rocker is held; each message replaces the one on screen
+   (Ember's RetroArch patch), so it never runs behind. */
+static double vol_msg_at = -1, vol_msg_last = -1;
 static int vol_msg_value;
 static void ra_msg(const char *text) {
     int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
@@ -133,7 +135,10 @@ static void volume_step(int d) {
     if (vol_child > 0) vol_pending = v;
     else { vol_pending = -1; vol_spawn(v); }
     vol_msg_value = v;
-    vol_msg_at = now() + 0.3;
+    if (vol_msg_at < 0) {                            /* now, or 0.1 s after the last one */
+        double t = now();
+        vol_msg_at = vol_msg_last > 0 && vol_msg_last + 0.1 > t ? vol_msg_last + 0.1 : t;
+    }
 }
 
 static void reap(void) {
@@ -507,6 +512,7 @@ int main(int argc, char **argv) {
             snprintf(m, sizeof m, vol_msg_value ? "Volume %d%%" : "Muted", vol_msg_value);
             ra_msg(m);
             vol_msg_at = -1;
+            vol_msg_last = now();
         }
         struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 ? 50000 : 500000};
         int n = select(mx + 1, &rf, NULL, NULL, &tv);

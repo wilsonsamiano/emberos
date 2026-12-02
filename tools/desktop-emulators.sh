@@ -65,6 +65,8 @@ lic() {
 build_retroarch() {
 	unpack retroarch || return 1
 	cd "$SRC" || return 1
+	# Ember's own changes, the same as the handheld's
+	for p in "$TOP"/external/package/retroarch/*.patch; do [ -f "$p" ] && { patch -p1 -s < "$p" || return 1; }; done
 	# kept: windows (Wayland, X11), OpenGL, sound (PulseAudio/PipeWire, ALSA),
 	# controllers (udev), the two menus Ember offers, achievements and netplay
 	./configure --prefix=/usr --enable-wayland --enable-x11 --enable-egl --enable-opengl --enable-opengl_core --enable-alsa --enable-pulse \
