@@ -1787,7 +1787,78 @@ static int draw_text_fit(const char *s, int x, int y, Col c, int align, int maxw
     return draw_text(G.f_small, s, x, y + 4, c, align, maxw);
 }
 
+/* ---------- Style: Flat (solid panels) or Glass (frosted panels showing the
+   wallpaper blurred behind them). The blur is made once when the theme loads,
+   so glass costs about as much to draw as flat. ---------- */
+static int ui_style;                    /* 0 flat, 1 glass */
+static const char *STYLE_NAMES[] = {"Flat", "Glass"};
+#define NSTYLES 2
+static SDL_Texture *wall_blur;          /* the wallpaper blurred (or the glow, already soft) */
+static SDL_Texture *glow_bg;            /* a soft glow in the theme's colours, for themes without a picture */
+static int glass_over;                  /* this frame has a dimmed layer: panels on it are see-through tint only */
+
+static int col_same(Col a, Col b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
+
+/* a rounded box as one fan of triangles, coloured top to bottom (top, bot) and
+   showing tex where it lies on the screen (the blurred wallpaper) */
+static void round_poly(float x, float y, float w, float h, float rad, SDL_Texture *tex, Col top, Col bot) {
+    enum { MAXSEG = 16 };
+    SDL_Vertex v[1 + 4 * (MAXSEG + 1)];
+    int idx[3 * 4 * (MAXSEG + 1)];
+    if (rad * 2 > w) rad = w / 2;
+    if (rad * 2 > h) rad = h / 2;
+    int seg = (int)(rad * ui_scale / 3);
+    seg = seg < 3 ? 3 : seg > MAXSEG ? MAXSEG : seg;
+    if (rad <= 0) seg = 0;
+    static const float cx[4] = {1, 0, 0, 1}, cy[4] = {1, 1, 0, 0};       /* corner centres: right/left, bottom/top */
+    int n = 0;
+#define RP_VERT(px, py) do { float t_ = h > 0 ? ((py) - y) / h : 0; \
+        v[n] = (SDL_Vertex){{(px), (py)}, {(Uint8)(top.r + (bot.r - top.r) * t_), (Uint8)(top.g + (bot.g - top.g) * t_), \
+                                          (Uint8)(top.b + (bot.b - top.b) * t_), (Uint8)(top.a + (bot.a - top.a) * t_)}, \
+                            {(px) / SCREEN_W, (py) / SCREEN_H}}; n++; } while (0)
+    RP_VERT(x + w / 2, y + h / 2);
+    for (int c = 0; c < 4; c++) {                    /* bottom-right, bottom-left, top-left, top-right */
+        float ox = x + (cx[c] ? w - rad : rad), oy = y + (cy[c] ? h - rad : rad);
+        for (int k = 0; k <= seg; k++) {
+            float a = (float)((c * 90 + (seg ? 90.0 * k / seg : 0)) * M_PI / 180.0);
+            RP_VERT(ox + cosf(a) * rad, oy + sinf(a) * rad);
+            if (!seg) break;
+        }
+    }
+#undef RP_VERT
+    int ni = 0;
+    for (int i = 1; i < n; i++) { idx[ni++] = 0; idx[ni++] = i; idx[ni++] = i + 1 < n ? i + 1 : 1; }
+    SDL_BlendMode bm;
+    SDL_GetRenderDrawBlendMode(G.ren, &bm);
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(G.ren, tex, v, n, idx, ni);
+    SDL_SetRenderDrawBlendMode(G.ren, bm);
+}
+
+/* a frosted panel: the blurred wallpaper, the colour over it, a sheen on top */
+static void glass_box(int x, int y, int w, int h, int rad, Col c) {
+    int accent = col_same(c, C_ACCENT);
+    SDL_BlendMode bm;
+    SDL_GetRenderDrawBlendMode(G.ren, &bm);
+    if (!glass_over && wall_blur) round_poly(x, y, w, h, rad, wall_blur, (Col){255, 255, 255, 255}, (Col){255, 255, 255, 255});
+    Uint8 a = accent ? 220 : glass_over ? 240 : 140;      /* a dialog: only a hint of what is behind */
+    Col t = {c.r, c.g, c.b, a};
+    round_poly(x, y, w, h, rad, NULL, t, t);
+    round_poly(x, y, w, h, rad, NULL, (Col){255, 255, 255, (Uint8)(accent ? 46 : 30)}, (Col){255, 255, 255, 0});
+    /* a thin bright edge along the top */
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 255, 255, 255, accent ? 70 : 38);
+    SDL_FRect edge = {x + rad * 0.7f, (float)y, w - rad * 1.4f, ui_scale > 1.2f ? 1.0f / ui_scale : 1.0f};
+    if (edge.w > 0) SDL_RenderFillRectF(G.ren, &edge);
+    SDL_SetRenderDrawBlendMode(G.ren, bm);
+}
+static int glass_for(int w, int h, Col c) {
+    return ui_style == 1 && w >= 20 && h >= 16 && c.a == 255 && (col_same(c, C_PANEL) || col_same(c, C_ACCENT));
+}
+
 static void fill(int x, int y, int w, int h, Col c) {
+    if (c.a < 255 && w >= SCREEN_W && h >= SCREEN_H) glass_over = 1;
+    if (glass_for(w, h, c) && col_same(c, C_PANEL)) { glass_box(x, y, w, h, 0, c); return; }
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     SDL_Rect r = {x, y, w, h};
     SDL_RenderFillRect(G.ren, &r);
@@ -1797,6 +1868,7 @@ static void fill(int x, int y, int w, int h, Col c) {
    corners are drawn one screen pixel row at a time, with a soft edge, so they
    stay round instead of turning into steps. */
 static void fill_round(int x, int y, int w, int h, int rad, Col c) {
+    if (glass_for(w, h, c)) { glass_box(x, y, w, h, rad, c); return; }
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     if (rad * 2 > h) rad = h / 2;
     if (rad * 2 > w) rad = w / 2;
@@ -2207,8 +2279,11 @@ static void draw_toast(void) {
     if (w > maxw) w = maxw;
     w += 40;
     int h = n * lh + 18, y = SCREEN_H - 34 - h - 14;
+    /* over a menu, at the top: at the bottom it would cover the menu's last rows */
+    int top = G.screen == SCR_GMENU || G.screen == SCR_POWER;
+    if (top) y = 56;
     Uint32 age = SDL_GetTicks() - G.toast_t0;
-    if (age < 180) y += (int)((180 - age) * 24 / 180);    /* slides up as it appears */
+    if (age < 180) y += (int)((180 - age) * 24 / 180) * (top ? -1 : 1);    /* slides in as it appears */
     fill_round((SCREEN_W - w) / 2, y, w, h, 12, C_ACCENT2);
     for (int i = 0; i < n; i++) draw_text(G.f_med, lines[i], SCREEN_W / 2, y + 9 + i * lh, C_DARK, 1, maxw);
 }
@@ -2432,6 +2507,76 @@ static void fonts_open(const char *path) {
     G.f_big = b; G.f_med = m; G.f_small = sm;
 }
 
+/* a small, soft copy of a picture for glass: shrunk in halves, then blurred
+   (it is stretched back over the screen, smoothly) */
+static SDL_Surface *soft_copy(SDL_Surface *in, int tw, Col dim, int dim_pct) {
+    SDL_Surface *sf = SDL_ConvertSurfaceFormat(in, SDL_PIXELFORMAT_ARGB8888, 0);
+    while (sf && sf->w >= tw * 2) {
+        SDL_Surface *h = SDL_CreateRGBSurfaceWithFormat(0, sf->w / 2, sf->h / 2 > 0 ? sf->h / 2 : 1, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (!h || SDL_SoftStretchLinear(sf, NULL, h, NULL) != 0) { if (h) SDL_FreeSurface(h); break; }
+        SDL_FreeSurface(sf);
+        sf = h;
+    }
+    if (!sf) return NULL;
+    int w = sf->w, h = sf->h, pitch = sf->pitch / 4;
+    Uint32 *px = sf->pixels, *tmp = malloc((size_t)w * h * 4);
+    if (!tmp) return sf;
+    for (int pass = 0; pass < 3; pass++)             /* three box blurs: close to a Gaussian */
+        for (int dir = 0; dir < 2; dir++) {
+            int n = dir ? h : w, m = dir ? w : h, r = 3;
+            for (int j = 0; j < m; j++)
+                for (int i = 0; i < n; i++) {
+                    unsigned sr = 0, sg = 0, sb = 0, cnt = 0;
+                    for (int k = i - r; k <= i + r; k++) {
+                        int kk = k < 0 ? 0 : k >= n ? n - 1 : k;
+                        Uint32 c = dir ? px[kk * pitch + j] : px[j * pitch + kk];
+                        sr += (c >> 16) & 255; sg += (c >> 8) & 255; sb += c & 255; cnt++;
+                    }
+                    tmp[dir ? i * w + j : j * w + i] = 0xff000000u | (sr / cnt) << 16 | (sg / cnt) << 8 | (sb / cnt);
+                }
+            for (int y = 0; y < h; y++) memcpy(&px[y * pitch], &tmp[y * w], (size_t)w * 4);
+        }
+    free(tmp);
+    if (dim_pct > 0)                                 /* the theme's own darkening of its picture */
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                Uint32 c = px[y * pitch + x];
+                int r = ((c >> 16) & 255) * (100 - dim_pct) / 100 + dim.r * dim_pct / 100;
+                int g = ((c >> 8) & 255) * (100 - dim_pct) / 100 + dim.g * dim_pct / 100;
+                int b = (c & 255) * (100 - dim_pct) / 100 + dim.b * dim_pct / 100;
+                px[y * pitch + x] = 0xff000000u | (Uint32)r << 16 | (Uint32)g << 8 | (Uint32)b;
+            }
+    return sf;
+}
+
+/* a theme without a picture, in the glass style: its background with two soft
+   glows of its accent colours, so the glass has something to show */
+static SDL_Surface *glow_surface(void) {
+    int w = 192, h = 108;
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!sf) return NULL;
+    Uint32 *px = sf->pixels;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            float u = (float)x / w, v = (float)y / h;
+            float d1 = (u - 0.18f) * (u - 0.18f) * 1.6f + (v - 0.15f) * (v - 0.15f);
+            float d2 = (u - 0.88f) * (u - 0.88f) * 1.6f + (v - 0.95f) * (v - 0.95f);
+            float g1 = 0.42f * expf(-d1 / 0.09f), g2 = 0.30f * expf(-d2 / 0.08f);
+            float r = C_BG.r + (C_ACCENT.r - C_BG.r) * g1 + (C_ACCENT2.r - C_BG.r) * g2;
+            float g = C_BG.g + (C_ACCENT.g - C_BG.g) * g1 + (C_ACCENT2.g - C_BG.g) * g2;
+            float b = C_BG.b + (C_ACCENT.b - C_BG.b) * g1 + (C_ACCENT2.b - C_BG.b) * g2;
+            px[y * (sf->pitch / 4) + x] = 0xff000000u | (Uint32)fminf(fmaxf(r, 0), 255) << 16 |
+                                          (Uint32)fminf(fmaxf(g, 0), 255) << 8 | (Uint32)fminf(fmaxf(b, 0), 255);
+        }
+    return sf;
+}
+
+static void glass_clear(void) {
+    if (wall_blur && wall_blur != glow_bg) SDL_DestroyTexture(wall_blur);
+    if (glow_bg) SDL_DestroyTexture(glow_bg);
+    wall_blur = glow_bg = NULL;
+}
+
 static void theme_apply(int i) {
     if (NTHEMES <= 0) themes_load();
     theme_sel = (i % NTHEMES + NTHEMES) % NTHEMES;
@@ -2445,14 +2590,26 @@ static void theme_apply(int i) {
     if (!G.ren) return;
     if (G.wall) SDL_DestroyTexture(G.wall);
     G.wall = NULL;
+    glass_clear();
     if (t->wall[0]) {
         SDL_Surface *sf = IMG_Load(t->wall);
         if (sf) {
             G.wall = SDL_CreateTextureFromSurface(G.ren, sf);
             /* small pixel-art backgrounds (RetroArch's) stay sharp */
             if (G.wall && sf->w <= 400) SDL_SetTextureScaleMode(G.wall, SDL_ScaleModeNearest);
+            if (G.wall && ui_style == 1) {
+                SDL_Surface *soft = soft_copy(sf, 160, C_BG, t->wall_dim);
+                if (soft) { wall_blur = SDL_CreateTextureFromSurface(G.ren, soft); SDL_FreeSurface(soft); }
+                if (wall_blur) SDL_SetTextureScaleMode(wall_blur, SDL_ScaleModeLinear);
+            }
             SDL_FreeSurface(sf);
         }
+    }
+    if (!G.wall && ui_style == 1) {
+        SDL_Surface *gs = glow_surface();
+        if (gs) { glow_bg = SDL_CreateTextureFromSurface(G.ren, gs); SDL_FreeSurface(gs); }
+        if (glow_bg) SDL_SetTextureScaleMode(glow_bg, SDL_ScaleModeLinear);
+        wall_blur = glow_bg;
     }
     icons_clear();
 }
@@ -2464,12 +2621,16 @@ static int pref_int(const char *name, int def);
 static void theme_load_saved(void) {
     char name[64];
     pref_str("ember/theme_name", name, sizeof name);
+    ui_style = pref_int("ember/style", 0) == 1;
     int i = name[0] ? theme_find(name) : -1;
     theme_apply(i >= 0 ? i : pref_int("ember/theme", 0));
 }
 
 static void draw_wallpaper(void) {
-    if (!G.wall) return;
+    if (!G.wall) {
+        if (glow_bg) SDL_RenderCopy(G.ren, glow_bg, NULL, NULL);
+        return;
+    }
     SDL_RenderCopy(G.ren, G.wall, NULL, NULL);
     int a = THEMES[theme_sel].wall_dim * 255 / 100;
     if (a > 0) {
@@ -4307,13 +4468,13 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS[] = {
 #ifdef EMBER_DESKTOP
     {"Display", "Theme, picture size, filters", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
+     {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, rewind", "controls",
@@ -4326,7 +4487,7 @@ static const struct { const char *name, *about, *icon; int items[10]; } SET_CATS
     {"Network", "Wi-Fi, Bluetooth, companion app, save sync", "wifi",
      {SET_WIFI, SET_BT, SET_WEB, SET_SYNC, SET_STREAM, SET_NICK, -1}},
     {"Display", "Brightness, theme, picture size, filters", "display",
-     {SET_BRIGHT, SET_THEME, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, controllers, d-pad, rewind", "controls",
@@ -4371,7 +4532,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -4446,6 +4607,7 @@ static void draw_settings(void) {
         case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", !pref_int("ember/rewind", 1) ? "Off" : DESKTOP ? "On" : "On (hold L2)"); break;
         case SET_FULLSCREEN: snprintf(val, sizeof val, "< %s >", G.windowed ? "Off" : "On"); break;
+        case SET_STYLE: snprintf(val, sizeof val, "< %s >", STYLE_NAMES[ui_style]); break;
         case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 60);
@@ -4485,7 +4647,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
     draw_footer(hint);
 }
@@ -4676,6 +4838,7 @@ static void video_down(void) {
     tcache_clear();
     art_clear();
     icons_clear();
+    glass_clear();
     if (G.wall) SDL_DestroyTexture(G.wall);
     G.wall = NULL;
     if (G.ren) SDL_DestroyRenderer(G.ren);
@@ -4748,6 +4911,29 @@ static void opt_file_set(const char *file, const char *key, const char *val, int
 
 static unsigned col_argb(Col c) { return 0xFF000000u | (unsigned)c.r << 16 | (unsigned)c.g << 8 | c.b; }
 
+/* RetroArch's messages while playing: only the ones worth reading, all in one
+   place (bottom left) in the theme's colours and font, sized for the screen,
+   instead of pop-ups of several kinds around the picture */
+static void write_msg_cfg(FILE *f) {
+    static const char *quiet[] = {"autoconfig", "remap_load", "config_override_load", "set_initial_disk", "cheats_applied",
+                                  "patch_applied", "refresh_rate", "netplay_extra", "when_menu_is_alive",
+                                  "save_state"};          /* also "state saved" from the hotkeys: one switch for both */
+    for (size_t i = 0; i < sizeof quiet / sizeof *quiet; i++) fprintf(f, "notification_show_%s = \"false\"\n", quiet[i]);
+    fputs("cheevos_visibility_account = \"false\"\ncheevos_visibility_lboard_start = \"false\"\n"
+          "cheevos_visibility_lboard_cancel = \"false\"\nmenu_enable_widgets = \"false\"\n", f);
+    int h = SCREEN_H;
+    SDL_DisplayMode dm;
+    if (DESKTOP && SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h > 0) h = dm.h;
+    else if (!DESKTOP && hdmi_active()) { int tw = 0, th = 0; tv_mode(&tw, &th); if (th) h = th; }
+    const Theme *t = &THEMES[theme_sel];
+    fprintf(f, "video_font_enable = \"true\"\nvideo_font_path = \"%s\"\nvideo_font_size = \"%d.000000\"\n"
+               "video_message_pos_x = \"0.030000\"\nvideo_message_pos_y = \"0.040000\"\n"
+               "video_message_color = \"%02X%02X%02X\"\nvideo_msg_bgcolor_enable = \"true\"\n"
+               "video_msg_bgcolor_red = \"%d\"\nvideo_msg_bgcolor_green = \"%d\"\nvideo_msg_bgcolor_blue = \"%d\"\n"
+               "video_msg_bgcolor_opacity = \"0.900000\"\n",
+            G.font_path, h / 30 < 22 ? 22 : h / 30, t->text.r, t->text.g, t->text.b, t->panel.r, t->panel.g, t->panel.b);
+}
+
 /* menu settings for RetroArch; the RGUI colours go in their own small file */
 static void write_menu_cfg(FILE *f) {
     int m = game_menu();
@@ -4762,7 +4948,6 @@ static void write_menu_cfg(FILE *f) {
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
                "rgui_internal_upscale_level = \"0\"\n"
-               "video_font_path = \"/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf\"\nvideo_font_size = \"24.000000\"\n"
                "menu_widget_scale_auto = \"false\"\nmenu_widget_scale_factor = \"1.500000\"\n");
 #endif
     if (GAME_MENUS[m].ozone >= 0) {
@@ -4935,6 +5120,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
             p1, p2, confirm_b ? "true" : "false", nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
+    write_msg_cfg(f);
     fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
     if (!DESKTOP) fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd */
     write_binds(f, sys, rom);
@@ -5335,6 +5521,11 @@ static void draw_gmenu(void) {
         if (val[0]) draw_text(G.f_med, val, x + w - 30, ty, sel ? C_DARK : C_DIM, 2, 300);
     }
     int it = G.gm_items[G.gm_sel];
+    if (it == GM_DELETE && G.gm_del_armed) {
+        draw_footer(DESKTOP ? "Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel"
+                            : "Deletes the game, saves and art for good.   A  delete   B  cancel");
+        return;
+    }
     draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
@@ -5619,8 +5810,7 @@ static void gm_select(void) {
         break;
     case GM_DELETE:
         if (!G.gm_del_armed) {
-            G.gm_del_armed = 1;
-            toast("This deletes the game, its saves, box art and video from the card. It can't be undone.");
+            G.gm_del_armed = 1;                  /* the warning is in the menu's footer, not over it */
             break;
         }
         G.gm_del_armed = 0;
@@ -5865,6 +6055,11 @@ static void settings_change(int d) {
         break;
     }
     case SET_FULLSCREEN: fullscreen_set(G.windowed); break;
+    case SET_STYLE:
+        ui_style = (ui_style + d + NSTYLES) % NSTYLES;
+        pref_set_int("ember/style", ui_style);
+        theme_apply(theme_sel);                  /* makes (or drops) the blurred wallpaper */
+        break;
     case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
     case SET_STARTSND: pref_set_int("ember/startup_sound", !pref_int("ember/startup_sound", 1)); break;
     case SET_SAVERPICK: {
@@ -5978,7 +6173,7 @@ static void settings_select(void) {
     }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: settings_change(1); break;
+    case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -7187,6 +7382,7 @@ static void draw_chg(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 150);
     SDL_RenderFillRect(G.ren, NULL);
+    glass_over = 1;
     int w = 480, h = 250, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2;
     fill_round(x, y, w, h, 16, C_PANEL);
     draw_text(G.f_med, "Charger connected", SCREEN_W / 2, y + 20, C_TEXT, 1, 0);
@@ -7487,6 +7683,7 @@ static void handle(enum Action a) {
 
 static void render(void) {
     Uint64 t_draw = SDL_GetPerformanceCounter();
+    glass_over = 0;
     SDL_SetRenderDrawColor(G.ren, C_BG.r, C_BG.g, C_BG.b, 255);
     SDL_RenderClear(G.ren);
     draw_wallpaper();
@@ -7756,6 +7953,7 @@ int main(int argc, char **argv) {
     srand((unsigned)time(NULL));
     if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();
+    G.set_cat = -1;                       /* Settings opens on its list of sections */
     for (const char *k = env_or("EMBER_KEYS", ""); *k; k++) {
         const char *m = "UDLRABMXYlrSF";
         enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL, A_SEARCH};
@@ -7763,7 +7961,6 @@ int main(int argc, char **argv) {
         if (f) handle(map[f - m]);
     }
 
-    G.set_cat = -1;                       /* Settings opens on its list of sections */
     Uint32 last_scan = SDL_GetTicks();
     while (G.running) {
         SDL_Event e;
