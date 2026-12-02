@@ -1,12 +1,72 @@
 # EmberOS roadmap
 
-The goal: the first choice of OS for Allwinner H700 handhelds. Ideas and
-votes are welcome in [Issues](../../issues).
+The goal: the first choice of OS for Allwinner H700 handhelds, and then the same
+Ember on the TV, the PC and beyond. Ideas and votes are welcome in [Issues](../../issues).
+
+## The next builds
+
+Target months, not promises: a build ships when it's ready, and your reports
+in Issues decide what moves up.
+
+```mermaid
+gantt
+    title Ember OS: the next builds
+    dateFormat YYYY-MM-DD
+    axisFormat %b %Y
+    section Handheld
+    0.2.2 beta (looks and fixes)          :active, b022, 2026-12-01, 2026-12-20
+    0.3 beta (every H700, fast boot)      :b03, 2027-01-04, 2027-03-15
+    0.4 beta (play tracker, game info)    :b04, 2027-03-15, 2027-05-31
+    TV mode (Kodi, TV remote)             :tv, 2027-05-01, 2027-07-31
+    1.0 (stable)                          :milestone, v1, 2027-08-31, 0d
+    section Ember on other devices
+    Linux app preview                     :lin, 2026-12-07, 2027-02-15
+    Windows and macOS apps                :win, 2027-09-01, 2027-12-15
+    Android app, Ember OS for PCs         :and, 2028-01-01, 2028-06-30
+```
+
+### 0.2.2 beta: looks and fixes (December 2026; built, on test devices now)
+- **Styles**: Flat, **Glass** (frosted panels over a blurred wallpaper) and **Gloss**
+  (shaded, shiny panels with a glow; black and orange with the Ember theme).
+- **Sharper on a TV**: text and shapes drawn for 720p, not stretched from the handheld's screen.
+- **Calmer games**: fewer RetroArch messages when a game starts, the rest in one place in
+  the theme's colours.
+- **Fixes**: battery percentage from the voltage (no more drifting), a hardware watchdog
+  and a diagnostic log for freezes, brightness never stuck at 0, the charge limit after
+  a restart, Honey Ace's playfield, the delete warning no longer covering the menu, and
+  RetroArch's frame-style themes (Game Boy, MageBoy, Space Invaders...) behind the boxes.
+
+### Linux app preview (December 2026 to February 2027)
+The launcher on a Linux PC, with its own RetroArch, at up to 4K. Before the first
+public preview: one package that runs on common distributions (AppImage), real games
+and controllers, and the newer-console emulators tried with real games. Then PC
+games (Steam, GOG, Heroic) and streaming tiles.
+
+### 0.3 beta: every H700 handheld (January to March 2027)
+The "Next" list below: the experimental handhelds confirmed by owners and the rest
+added (RG40XX, RG28XX, RG CubeXX), one card for all of them, start-up under 10
+seconds, a card writer and the Knulli/muOS import in the welcome.
+
+### 0.4 beta: what people love elsewhere (March to May 2027)
+The "Then" list below: play time per game, richer game info and search, muOS themes,
+cloud save backup, Bluetooth headphones and "hours left".
+
+### TV mode (May to July 2027)
+Kodi as a mode you switch into, your TV's remote over HDMI-CEC, Bluetooth remotes,
+and smooth 1080p video.
+
+### 1.0 (summer 2027)
+When the handhelds in the list are confirmed, updates have been smooth for a few
+releases, and nothing serious is open in Issues.
+
+### After 1.0
+Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2028).
 
 ## Next: what decides whether people pick EmberOS
 - [ ] **Every H700 device**: RG35XX (original, Plus, H, SP, 2024), RG40XX H/V,
       RG28XX, RG34XX-SP (lid sleep, analog sticks), RG CubeXX. One image that
-      finds out which device it is running on.
+      finds out which device it is running on. Started in 0.2.1: experimental builds
+      for the RG34XX-SP, RG35XX Plus, H, SP and 2024, waiting for owners' reports.
 - [ ] **Very fast boot**: measure it and aim for under 10 seconds from power-on
       to the home screen.
 - [ ] **Easy install**: a one-click card writer for Windows/macOS/Linux, a first-boot
@@ -66,6 +126,12 @@ For playing and watching on a TV over HDMI:
 
 ## Also open
 - [ ] Number and plural text in the translations ("2 games").
+
+## Done in the betas
+TV out with sound and a widescreen layout; Bluetooth and USB controllers as player 1;
+start-up animation and welcome; settings in sections; genres; deleting games; a
+better screensaver; picture size; status icons; experimental builds for five more
+H700 handhelds with lid sleep and analog sticks; updates that know your device.
 
 ## Done in the alpha
 Launcher with favorites/recent/2-player lists and game switcher; 30+ systems;
