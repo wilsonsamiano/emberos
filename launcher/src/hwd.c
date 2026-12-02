@@ -1,8 +1,9 @@
 /*
  * ember-hwd - EmberOS hardware daemon. Runs as root from /etc/init.d/S21hwd.
  *
- *  - volume rocker (gpio-keys KEY_VOLUMEUP/DOWN): 1% per click, the kernel's
- *    autorepeat makes a held key sweep quickly. Works in games too.
+ *  - volume rocker (gpio-keys KEY_VOLUMEUP/DOWN): 5% per click, on even steps;
+ *    held, it repeats after 0.4 s (set here, so a tap is always one step and
+ *    never sometimes several). Works in games too.
  *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
  *    clamshell models closing the lid sleeps and opening it wakes.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
@@ -76,8 +77,15 @@ static void open_devices(void) {
         ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
         /* the built-in rocker and power key, and the lid of the clamshell
            models (SP): never a gamepad */
-        if (((HAS(keys, KEY_VOLUMEUP) || HAS(keys, KEY_POWER)) && !HAS(keys, BTN_SOUTH) && !HAS(keys, BTN_GAMEPAD)) || HAS(sw, SW_LID))
+        if (((HAS(keys, KEY_VOLUMEUP) || HAS(keys, KEY_POWER)) && !HAS(keys, BTN_SOUTH) && !HAS(keys, BTN_GAMEPAD)) || HAS(sw, SW_LID)) {
+            if (HAS(keys, KEY_VOLUMEUP)) {
+                /* the kernel's repeat starts after 250 ms: an ordinary tap that
+                   lasts a little longer then counted several times */
+                unsigned int rep[2] = {400, 90};    /* delay, period (ms) */
+                ioctl(fd, EVIOCSREP, rep);
+            }
             devs[ndevs++] = fd;
+        }
         else
             close(fd);
     }
@@ -113,7 +121,8 @@ static void volume_step(int d) {
     char p[256];
     snprintf(p, sizeof p, "%s/volume", DATA);
     int v = vol_pending >= 0 ? vol_pending : read_int(p, 60);
-    v += d;
+    /* 5% a step (about 2 dB, a step you can hear), on multiples of 5 */
+    v = d > 0 ? (v / 5 + 1) * 5 : ((v + 4) / 5 - 1) * 5;
     if (v < 0) v = 0;
     if (v > 100) v = 100;
     /* write the number now so the launcher's on-screen bar follows at once */
