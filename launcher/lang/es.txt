@@ -13,6 +13,9 @@
 < Any game >	< Cualquier juego >
 < Auto >	< Automático >
 < B confirms, A cancels >	< B confirma, A cancela >
+< Box art >	< Carátulas >
+< Cartridges >	< Cartuchos >
+< List >	< Lista >
 < Muted >	< Silenciado >
 < Never >	< Nunca >
 < New to you >	< Nuevos para ti >
@@ -41,6 +44,7 @@ A  play     B  back	A  jugar     B  volver
 A  play     X  options     Y  favorite     B  back	A  jugar     X  opciones     Y  favorito     B  volver
 A  play     X  options     Y  favorite     B  back     L/R  page	A  jugar     X  opciones     Y  favorito     B  volver     L/R  página
 A  play     X  options     Y  favorite     B  back     R2  search	A  jugar     X  opciones     Y  favorito     B  volver     R2  buscar
+A  play     X  options & view     Y  favorite     B  back     R2  search	A  jugar     X  opciones y vista     Y  favorito     B  volver     R2  buscar
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  reproducir     X  pausa     Y  parar     L/R  anterior/siguiente     B  volver (sigue sonando)
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     IZQ/DER  cambiar juego     B  cerrar
 A  select     B  back	A  elegir     B  volver
@@ -65,6 +69,7 @@ About this game	Acerca de este juego
 Achievements	Logros
 Add to Favorites	Añadir a favoritos
 Added to Favorites	Añadido a favoritos
+Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
 Ask each time	Preguntar siempre
 Auto	Automático
 Auto (max when plugged in)	Automático (máximo al enchufar)
@@ -151,6 +156,7 @@ Favorites	Favoritos
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Full-charge voltage	Voltaje de carga completa
 Game Boy green	Verde Game Boy
+Game list view	Vista de la lista de juegos
 Game streaming	Streaming de juegos
 Games are scaled by whole pixels: sharpest, with a border	Los juegos se escalan por píxeles enteros: más nítidos, con borde
 Games card (ROMS)	Tarjeta de juegos (ROMS)
@@ -169,6 +175,7 @@ Hidden	Oculto
 Hide	Ocultar
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Mantén L2 en un juego para rebobinar y R2 para avanzar rápido (consolas de 8/16 bits)
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, F menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
+Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en un juego para rebobinar (sistemas de 8/16 bits)
 Home screen	Pantalla de inicio
 Home screen, previews, box art, ports, achievements	Inicio, vistas previas, carátulas, ports, logros
@@ -179,7 +186,10 @@ Hosting on this Wi-Fi	Partida en este Wi-Fi
 Hosting online	Partida en línea
 Hosts need the same game file and emulator core as you.	Los anfitriones necesitan el mismo archivo de juego y núcleo.
 IP address	Dirección IP
+Idle sleep on battery	Suspender en reposo con batería
+Idle sleep plugged in	Suspender en reposo enchufado
 In-game menu	Menú en el juego
+Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: mantén SELECT + START.
 Installing update...	Instalando actualización...
 It takes a minute. You can change all of this later in Settings.	Solo lleva un minuto. Puedes cambiarlo todo luego en Ajustes.
@@ -345,9 +355,12 @@ The screensaver shows any game in your library	El salvapantallas muestra cualqui
 The screensaver shows games you haven't played yet	El salvapantallas muestra juegos que aún no has jugado
 The update couldn't be used	No se pudo usar la actualización
 Theme	Tema
+They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
+They need the same game file. Press START + M to stop.	Necesitan el mismo archivo del juego. Pulsa START + M para parar.
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Esto borra el juego, sus partidas guardadas, carátula y vídeo de la tarjeta. No se puede deshacer.
 Time zone	Zona horaria
 To stop: hold SELECT + START for 2 seconds	Para parar: mantén SELECT + START 2 segundos
+To stop: press START + M	Para parar: pulsa START + M
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Pantalla táctil: mantén L2, mueve el lápiz con la cruceta y toca con A.
 Turn Bluetooth on to add a controller	Activa el Bluetooth para añadir un mando
 Turn Wi-Fi on to see networks	Activa el Wi-Fi para ver redes
@@ -367,6 +380,7 @@ Update received - checking it...	Actualización recibida, comprobando...
 Username	Usuario
 Using the default name	Usando el nombre predeterminado
 Video previews	Vídeos de vista previa
+View	Vista
 Volume	Volumen
 Volume, music, fast-forward and screensaver sound	Volumen, música, sonido del avance rápido y del salvapantallas
 Welcome! Let's get you set up.	¡Bienvenido! Vamos a configurarlo.
@@ -385,6 +399,7 @@ Your picture	Tu imagen
 and Switch pads play as player 1, on a TV too.	y Switch son el jugador 1, también en la tele.
 back	volver
 brightness, volume, power	brillo, volumen, energía
+brightness; M alone in a game: RetroArch menu	brillo; solo M en un juego: menú de RetroArch
 every console	todas las consolas
 favorite	favorito
 game options: controls, delete...	opciones del juego: controles, borrar...
@@ -407,10 +422,3 @@ search	buscar
 starting...	iniciando...
 switch between recent games	cambiar entre juegos recientes
 the companion app and online play.	la app complementaria y el juego en línea.
-Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
-Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
-Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
-To stop: press START + M	Para parar: pulsa START + M
-They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
-They need the same game file. Press START + M to stop.	Necesitan el mismo archivo del juego. Pulsa START + M para parar.
-brightness; M alone in a game: RetroArch menu	brillo; solo M en un juego: menú de RetroArch

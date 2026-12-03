@@ -411,6 +411,21 @@ T = {
 "starting...": ("iniciando...", "iniciando...", "démarrage...", "startet..."),
 "none inserted": ("ninguna insertada", "nenhum inserido", "aucune insérée", "keine eingelegt"),
 "not found": ("no encontrado", "não encontrado", "introuvable", "nicht gefunden"),
+"Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.": ("Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.", "Segure R2 para acelerar e L2 para voltar. START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.", "Maintenez R2 pour accélérer, L2 pour revenir en arrière. START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.", "R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot."),
+"Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.": ("Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.", "Qualquer jogo: START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.", "Tous les jeux : START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.", "Jedes Spiel: START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot."),
+"Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.": ("Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.", "Instale o Sunshine (grátis) no PC e pareie uma vez. Para parar: START + M.", "Installez Sunshine (gratuit) sur votre PC et associez-le une fois. Arrêt : START + M.", "Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: START + M."),
+"To stop: press START + M": ("Para parar: pulsa START + M", "Para parar: aperte START + M", "Pour arrêter : START + M", "Beenden: START + M drücken"),
+"They need the same game file and core. Press START + M to stop.": ("Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.", "Precisam do mesmo arquivo do jogo e do mesmo núcleo. Aperte START + M para parar.", "Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.", "Sie brauchen dieselbe Spieldatei und denselben Core. Beenden mit START + M."),
+"They need the same game file. Press START + M to stop.": ("Necesitan el mismo archivo del juego. Pulsa START + M para parar.", "Precisam do mesmo arquivo do jogo. Aperte START + M para parar.", "Il leur faut le même fichier de jeu. START + M pour arrêter.", "Sie brauchen dieselbe Spieldatei. Beenden mit START + M."),
+"brightness; M alone in a game: RetroArch menu": ("brillo; solo M en un juego: menú de RetroArch", "brilho; só M no jogo: menu do RetroArch", "luminosité ; M seul en jeu : menu RetroArch", "Helligkeit; nur M im Spiel: RetroArch-Menü"),
+"Game list view": ("Vista de la lista de juegos", "Visualização da lista de jogos", "Affichage de la liste de jeux", "Ansicht der Spieleliste"),
+"View": ("Vista", "Visualização", "Affichage", "Ansicht"),
+"< List >": ("< Lista >", "< Lista >", "< Liste >", "< Liste >"),
+"< Box art >": ("< Carátulas >", "< Capas >", "< Jaquettes >", "< Cover >"),
+"< Cartridges >": ("< Cartuchos >", "< Cartuchos >", "< Cartouches >", "< Module >"),
+"A  play     X  options & view     Y  favorite     B  back     R2  search": ("A  jugar     X  opciones y vista     Y  favorito     B  volver     R2  buscar", "A  jogar     X  opções e visualização     Y  favorito     B  voltar     R2  buscar", "A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher", "A  spielen     X  Optionen & Ansicht     Y  Favorit     B  zurück     R2  suchen"),
+"Idle sleep on battery": ("Suspender en reposo con batería", "Suspender ocioso na bateria", "Veille inactive sur batterie", "Ruhezustand bei Inaktivität (Akku)"),
+"Idle sleep plugged in": ("Suspender en reposo enchufado", "Suspender ocioso na tomada", "Veille inactive sur secteur", "Ruhezustand bei Inaktivität (Netz)"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

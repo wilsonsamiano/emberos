@@ -1,0 +1,336 @@
+/* ---------- Game list views: List (the classic list with art beside it), Box
+   art (a grid of covers) and Cartridges (a shelf of game cartridges, each
+   shaped like its console's, with the cover as the label). "ember/game_view"
+   0, 1 or 2; changed in a game's X menu or Settings > Library. ----------
+
+   Included into main.c (one program, one file of state), after the apps. */
+
+/* (VIEW_* and game_view() are in main.c, beside the other setting names) */
+
+/* -- many covers at once: a small cache, filled a couple per frame so moving
+   through a big list never waits on the card -- */
+#define VA_N 48
+static struct { char path[PATH_LEN]; SDL_Texture *t; int none; Uint32 used; } va[VA_N];
+static SDL_Renderer *va_ren;
+static int va_loads;                    /* pictures loaded this frame */
+
+static void va_frame(void) {
+    va_loads = 0;
+    if (va_ren != G.ren) {              /* the renderer was remade (after a game): textures went with it */
+        memset(va, 0, sizeof va);
+        va_ren = G.ren;
+    }
+}
+
+/* the ROM's cover, NULL while it loads or when it has none (*none says which) */
+static SDL_Texture *view_art(int ri, int *none) {
+    Rom *r = &G.roms[ri];
+    int slot = -1, old = 0;
+    for (int i = 0; i < VA_N; i++) {
+        if (va[i].path[0] && !strcmp(va[i].path, r->path)) {
+            va[i].used = SDL_GetTicks();
+            if (none) *none = va[i].none;
+            return va[i].t;
+        }
+        if (slot < 0 && !va[i].path[0]) slot = i;
+        if (va[i].used < va[old].used) old = i;
+    }
+    if (none) *none = 0;
+    if (va_loads >= 2) return NULL;     /* the rest next frame */
+    va_loads++;
+    if (slot < 0) {
+        slot = old;
+        if (va[slot].t) SDL_DestroyTexture(va[slot].t);
+    }
+    memset(&va[slot], 0, sizeof va[slot]);
+    snprintf(va[slot].path, sizeof va[slot].path, "%s", r->path);
+    va[slot].used = SDL_GetTicks();
+    char p[PATH_LEN + 600];
+    SDL_Surface *sf = art_find(G.systems[r->sys].id, r->path, p, sizeof p) ? load_art_cached(p) : NULL;
+    if (sf) {
+        va[slot].t = SDL_CreateTextureFromSurface(G.ren, sf);
+        SDL_FreeSurface(sf);
+    }
+    va[slot].none = !va[slot].t;
+    if (none) *none = va[slot].none;
+    return va[slot].t;
+}
+
+/* a picture filling a rectangle (the overflow cropped evenly) */
+static void art_fill(SDL_Texture *t, int x, int y, int w, int h, float dim) {
+    int tw, th;
+    if (!t || SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0 || w <= 0 || h <= 0) return;
+    SDL_Rect src = {0, 0, tw, th};
+    if ((double)tw / th > (double)w / h) { src.w = (int)((double)th * w / h); src.x = (tw - src.w) / 2; }
+    else { src.h = (int)((double)tw * h / w); src.y = (th - src.h) / 2; }
+    Uint8 m = (Uint8)(255 * dim);
+    SDL_SetTextureColorMod(t, m, m, m);
+    SDL_Rect d = {x, y, w, h};
+    SDL_RenderCopy(G.ren, t, &src, &d);
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+}
+
+/* the favourite star (the theme's own picture when it has one) */
+static void fav_star(int x, int y, int sz, Col c) {
+    int custom = 0;
+    SDL_Texture *st = tile_icon(MAX_SYSTEMS + T_FAV, "favorites", &custom);
+    if (!st) return;
+    SDL_SetTextureColorMod(st, custom ? 255 : c.r, custom ? 255 : c.g, custom ? 255 : c.b);
+    SDL_SetTextureAlphaMod(st, 255);
+    draw_art(st, x, y, sz, sz);
+}
+
+static Col shade(Col c, float k) {
+    return (Col){(Uint8)SDL_min(255, c.r * k), (Uint8)SDL_min(255, c.g * k), (Uint8)SDL_min(255, c.b * k), c.a};
+}
+
+static void soft_shadow(int x, int y, int w, int h, int rad) {
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill_round(x + 3, y + 6, w, h, rad, (Col){0, 0, 0, 70});
+    fill_round(x + 1, y + 3, w, h, rad, (Col){0, 0, 0, 60});
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+}
+
+/* the label when a game has no picture: its name on a plain card */
+static void blank_label(const char *title, int x, int y, int w, int h, float dim) {
+    fill(x, y, w, h, shade(C_PANEL, dim * 1.15f));
+    if (w < 60 || h < 40) return;
+    TTF_Font *f = w > 150 ? G.f_med : G.f_small;
+    int lh = w > 150 ? 30 : 22;
+    draw_wrapped(f, title, x + 8, y + h / 2 - lh, w - 16, lh, 0, h / lh >= 3 ? 3 : 2, shade(C_TEXT, dim));
+}
+
+/* -- cartridge shapes, by console -- */
+enum { CS_BOX, CS_GB, CS_GBA, CS_NES, CS_SNES, CS_N64, CS_SEGA, CS_DS, CS_DISC };
+static int cart_style(const char *id) {
+    static const struct { const char *ids; int st; } map[] = {
+        {" gb gbc pokemini ", CS_GB}, {" gba ", CS_GBA}, {" nes ", CS_NES}, {" snes sfc satellaview ", CS_SNES},
+        {" n64 64dd ", CS_N64}, {" md genesis megadrive sms sg1000 gg gamegear sega32x mastersystem ", CS_SEGA},
+        {" nds ", CS_DS},
+        {" psx ps1 psp segacd megacd dreamcast saturn pcenginecd tg16cd 3do neogeocd pcfx cdi ", CS_DISC},
+    };
+    char k[40];
+    snprintf(k, sizeof k, " %s ", id);
+    for (size_t i = 0; i < sizeof map / sizeof *map; i++)
+        if (strstr(map[i].ids, k)) return map[i].st;
+    return CS_BOX;
+}
+/* width / height of each shape */
+static const float CART_ASPECT[] = {0.72f, 0.90f, 1.45f, 0.92f, 1.22f, 1.18f, 1.10f, 1.00f, 1.00f};
+
+/* one cartridge drawn to fit (x, y, w, h), standing on the bottom edge;
+   dim < 1 darkens it (the ones beside the selected game) */
+static void draw_cart(int st, SDL_Texture *art, const char *title, int x, int y, int w, int h, float dim) {
+    float a = CART_ASPECT[st];
+    int cw = w, ch = (int)(w / a);
+    if (ch > h) { ch = h; cw = (int)(h * a); }
+    int cx = x + (w - cw) / 2, cy = y + h - ch;         /* bottom-aligned: they stand on the shelf */
+    int rad = cw / 16 + 2;
+    soft_shadow(cx, cy, cw, ch, rad);
+    /* body colours: (light grey Game Boy and SNES, grey NES, charcoal GBA/N64/DS, black Sega) */
+    Col body = st == CS_GB ? (Col){188, 186, 190, 255} : st == CS_SNES ? (Col){176, 176, 184, 255}
+             : st == CS_NES ? (Col){128, 128, 132, 255} : st == CS_SEGA ? (Col){30, 30, 34, 255}
+             : st == CS_DISC ? (Col){214, 220, 228, 255} : (Col){66, 66, 74, 255};
+    body = shade(body, dim);
+    Col edge = shade(body, st == CS_SEGA ? 1.9f : 0.72f);
+    int lx, ly, lw, lh;                                  /* the label */
+    switch (st) {
+    case CS_GB:
+        fill_round(cx, cy, cw, ch, rad, body);
+        fill(cx + cw - rad * 2, cy, rad * 2, rad, body);             /* square top-right corner, as on the real thing */
+        for (int i = 0; i < 3; i++) fill(cx + cw / 6, cy + ch * 3 / 100 + i * (ch / 40 + 2), cw * 2 / 3, SDL_max(1, ch / 80), edge);
+        lx = cx + cw * 12 / 100; ly = cy + ch * 16 / 100; lw = cw * 76 / 100; lh = ch * 58 / 100;
+        break;
+    case CS_GBA:
+        fill_round(cx, cy, cw, ch, rad, body);
+        fill(cx + cw / 8, cy, cw * 3 / 4, SDL_max(2, ch / 14), shade(body, 0.8f));   /* the step along the top */
+        lx = cx + cw * 10 / 100; ly = cy + ch * 18 / 100; lw = cw * 80 / 100; lh = ch * 66 / 100;
+        break;
+    case CS_NES:
+        fill_round(cx, cy, cw, ch, rad / 2, body);
+        for (int i = 0; i < 5; i++) fill(cx + cw / 8, cy + ch * 70 / 100 + i * (ch / 22), cw * 3 / 4, SDL_max(1, ch / 70), edge);
+        lx = cx + cw * 9 / 100; ly = cy + ch * 7 / 100; lw = cw * 82 / 100; lh = ch * 56 / 100;
+        break;
+    case CS_SNES:
+        fill_round(cx, cy, cw, ch, rad * 3, body);
+        fill(cx, cy + ch / 2, cw, ch / 2, body);                      /* rounded on top only */
+        fill(cx, cy + ch * 40 / 100, cw / 22 + 1, ch / 5, edge);      /* the grips at the sides */
+        fill(cx + cw - cw / 22 - 1, cy + ch * 40 / 100, cw / 22 + 1, ch / 5, edge);
+        lx = cx + cw * 15 / 100; ly = cy + ch * 14 / 100; lw = cw * 70 / 100; lh = ch * 56 / 100;
+        break;
+    case CS_N64:
+        fill_round(cx, cy, cw, ch, rad * 3, body);
+        fill(cx, cy + ch / 2, cw, ch / 2, body);
+        for (int i = 0; i < 6; i++) fill(cx + cw / 7 + i * (cw * 5 / 7) / 6 + cw / 24, cy + ch * 78 / 100, SDL_max(1, cw / 60), ch / 7, edge);
+        lx = cx + cw * 13 / 100; ly = cy + ch * 10 / 100; lw = cw * 74 / 100; lh = ch * 60 / 100;
+        break;
+    case CS_SEGA:
+        fill_round(cx, cy, cw, ch, rad, body);
+        for (int i = 0; i < 3; i++) fill(cx + cw / 6, cy + ch * 88 / 100 + i * (ch / 40 + 1), cw * 2 / 3, 1, edge);
+        lx = cx + cw * 8 / 100; ly = cy + ch * 8 / 100; lw = cw * 84 / 100; lh = ch * 74 / 100;
+        break;
+    case CS_DS:
+        fill_round(cx, cy, cw, ch, rad, body);
+        fill(cx + cw * 85 / 100, cy + ch / 10, cw / 30 + 1, ch / 6, edge);
+        lx = cx + cw * 10 / 100; ly = cy + ch * 10 / 100; lw = cw * 72 / 100; lh = ch * 78 / 100;
+        break;
+    case CS_DISC: {
+        /* a jewel case: a dark spine on the left, the cover behind clear plastic */
+        fill_round(cx, cy, cw, ch, rad / 2, body);
+        fill(cx + 2, cy + 2, cw / 11, ch - 4, shade((Col){40, 42, 48, 255}, dim));
+        lx = cx + cw / 11 + 4; ly = cy + 3; lw = cw - cw / 11 - 7; lh = ch - 6;
+        break;
+    }
+    default:
+        /* a game box: the cover itself, with a little depth on the right */
+        fill(cx + cw - 2, cy + 3, 5, ch - 3, shade((Col){20, 20, 24, 255}, dim));
+        lx = cx; ly = cy; lw = cw - 2; lh = ch;
+        break;
+    }
+    if (art) art_fill(art, lx, ly, lw, lh, dim);
+    else blank_label(title, lx, ly, lw, lh, dim);
+    if (st == CS_DISC || st == CS_BOX) {
+        /* a soft shine across the top (plastic or a glossy box) */
+        SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+        fill(lx, ly, lw, lh / 3, (Col){255, 255, 255, (Uint8)(st == CS_DISC ? 26 : 14)});
+        SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+    } else {
+        /* the label's edge */
+        SDL_SetRenderDrawColor(G.ren, edge.r, edge.g, edge.b, 255);
+        SDL_Rect lr = {lx - 1, ly - 1, lw + 2, lh + 2};
+        SDL_RenderDrawRect(G.ren, &lr);
+    }
+}
+
+/* the selected game's name and what it is, centred */
+static void view_caption(int y) {
+    if (!G.nroms) return;
+    Rom *r = &G.roms[G.game_sel];
+    char line[300];
+    snprintf(line, sizeof line, "%s", r->label);
+    int w = draw_text(G.f_med, line, SCREEN_W / 2, y, C_TEXT, 1, SCREEN_W - 80);
+    if (r->fav) fav_star(SCREEN_W / 2 - w / 2 - 28, y + 3, 22, C_ACCENT2);
+    MEnt *m = media_get(r->sys, r->path);
+    char sub[200];
+    int n = snprintf(sub, sizeof sub, "%s", G.systems[r->sys].name);
+    if (m && m->f[MF_YEAR] && n < (int)sizeof sub) n += snprintf(sub + n, sizeof sub - n, "  \xC2\xB7  %.4s", m->f[MF_YEAR]);
+    if (m && m->f[MF_GENRE] && n < (int)sizeof sub) n += snprintf(sub + n, sizeof sub - n, "  \xC2\xB7  %s", m->f[MF_GENRE]);
+    if (r->players > 1 && n < (int)sizeof sub) snprintf(sub + n, sizeof sub - n, "  \xC2\xB7  %d players", r->players);
+    draw_text(G.f_small, sub, SCREEN_W / 2, y + 32, C_DIM, 1, SCREEN_W - 40);
+}
+
+/* -- Box art: a grid of covers -- */
+#define GRID_COLS 5
+#define GRID_ROWS 2
+static void draw_grid(void) {
+    int top = G.game_top - G.game_top % GRID_COLS;
+    int sel_row = G.game_sel / GRID_COLS;
+    if (sel_row < top / GRID_COLS) top = sel_row * GRID_COLS;
+    if (sel_row >= top / GRID_COLS + GRID_ROWS) top = (sel_row - GRID_ROWS + 1) * GRID_COLS;
+    if (top < 0) top = 0;
+    G.game_top = top;
+    int gx = 16, gy = 58, cw = (SCREEN_W - 2 * gx) / GRID_COLS, ch = 160;
+    for (int k = 0; k < GRID_COLS * GRID_ROWS && top + k < G.nroms; k++) {
+        int i = top + k, col = k % GRID_COLS, row = k / GRID_COLS;
+        int x = gx + col * cw, y = gy + row * ch, sel = i == G.game_sel;
+        hot_add(x, y, cw, ch, i, G.game_sel, A_RIGHT, A_LEFT, 0);
+        int px = x + 8, py = y + 6, pw = cw - 16, ph = ch - 14;
+        int none = 0;
+        SDL_Texture *t = view_art(i, &none);
+        if (sel) fill_round(px - 5, py - 5, pw + 10, ph + 10, 12, C_ACCENT);
+        if (t) {
+            /* the whole cover, at its own shape */
+            int tw, th;
+            SDL_QueryTexture(t, NULL, NULL, &tw, &th);
+            double k2 = SDL_min((double)pw / tw, (double)ph / th);
+            int dw = (int)(tw * k2), dh = (int)(th * k2);
+            int dx = px + (pw - dw) / 2, dy = py + ph - dh;
+            if (!sel) soft_shadow(dx, dy, dw, dh, 4);
+            art_fill(t, dx, dy, dw, dh, sel ? 1.0f : 0.86f);
+        } else {
+            char lab[256];
+            snprintf(lab, sizeof lab, "%s", G.roms[i].label);
+            if (!sel) soft_shadow(px, py, pw, ph, 8);
+            blank_label(none ? lab : "", px, py, pw, ph, sel ? 1.0f : 0.86f);
+        }
+        if (G.roms[i].fav) fav_star(px + pw - 26, py + 4, 22, C_ACCENT2);
+    }
+    if (G.nroms > GRID_COLS * GRID_ROWS) {
+        int rows = (G.nroms + GRID_COLS - 1) / GRID_COLS, track = GRID_ROWS * ch - 10;
+        int bar = SDL_max(20, track * GRID_ROWS / rows);
+        int by = gy + (track - bar) * sel_row / SDL_max(1, rows - 1);
+        fill_round(SCREEN_W - 8, gy, 4, track, 2, C_PANEL);
+        fill_round(SCREEN_W - 8, by, 4, bar, 2, C_ACCENT2);
+    }
+    view_caption(gy + GRID_ROWS * ch + 4);
+}
+
+/* -- Cartridges: a shelf that slides, the selected game in front -- */
+static float shelf_pos = -1;
+static Uint32 shelf_last;
+static const void *shelf_key;
+static void draw_shelf(void) {
+    if (shelf_key != (const void *)G.roms || shelf_pos < 0 || fabsf(shelf_pos - G.game_sel) > 8) {
+        shelf_pos = (float)G.game_sel;
+        shelf_last = 0;
+    }
+    shelf_key = (const void *)G.roms;
+    shelf_pos = glide(shelf_pos, (float)G.game_sel, &shelf_last);
+    int floor_y = 338;                          /* where they stand */
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill_round(24, floor_y + 2, SCREEN_W - 48, 10, 5, (Col){0, 0, 0, 60});
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+    fill_round(30, floor_y, SCREEN_W - 60, 6, 3, C_PANEL);
+    /* far ones first, so the nearer ones cover them */
+    int first = (int)floorf(shelf_pos) - 3, last = (int)ceilf(shelf_pos) + 3;
+    int order[8], n = 0;
+    for (int d = 3; d >= 0; d--) {
+        int a = (int)lroundf(shelf_pos) - d, b = (int)lroundf(shelf_pos) + d;
+        if (a >= first && a <= last && a >= 0 && a < G.nroms) order[n++] = a;
+        if (d && b >= first && b <= last && b >= 0 && b < G.nroms) order[n++] = b;
+    }
+    for (int k = 0; k < n; k++) {
+        int i = order[k];
+        float off = i - shelf_pos, ad = fabsf(off);
+        float sc = ad < 1 ? 1.0f - 0.42f * ad : ad < 2 ? 0.58f - 0.14f * (ad - 1) : 0.44f - 0.1f * (ad - 2);
+        float dim = ad < 1 ? 1.0f - 0.35f * ad : 0.65f - 0.12f * (ad - 1);
+        float x_off = off < 0 ? -1 : 1;
+        float dist = ad < 1 ? 210 * ad : ad < 2 ? 210 + 125 * (ad - 1) : 335 + 95 * (ad - 2);
+        int bw = (int)(280 * sc), bh = (int)(262 * sc);
+        int cx = SCREEN_W / 2 + (int)(x_off * dist) - bw / 2;
+        Rom *r = &G.roms[i];
+        SDL_Texture *t = view_art(i, NULL);
+        hot_add(cx, floor_y - bh, bw, bh, i, G.game_sel, A_RIGHT, A_LEFT, 0);
+        draw_cart(cart_style(G.systems[r->sys].id), t, r->label, cx, floor_y - bh, bw, bh, dim);
+    }
+    view_caption(floor_y + 22);
+}
+
+static void draw_games_view(void) {
+    va_frame();
+    if (pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
+    if (game_view() == VIEW_GRID) draw_grid();
+    else draw_shelf();
+}
+
+/* moving around: the grid by rows and columns, the shelf one at a time */
+static void games_view_move(enum Action a) {
+    int v = game_view(), n = G.nroms, s = G.game_sel;
+    if (!n) return;
+    if (v == VIEW_GRID) {
+        if (a == A_LEFT) s--;
+        if (a == A_RIGHT) s++;
+        if (a == A_UP) s -= GRID_COLS;
+        if (a == A_DOWN) s += GRID_COLS;
+        if (a == A_PGUP) s -= GRID_COLS * GRID_ROWS;
+        if (a == A_PGDN) s += GRID_COLS * GRID_ROWS;
+    } else {
+        if (a == A_LEFT || a == A_UP) s--;
+        if (a == A_RIGHT || a == A_DOWN) s++;
+        if (a == A_PGUP) s -= 10;
+        if (a == A_PGDN) s += 10;
+    }
+    if (s < 0) s = 0;
+    if (s > n - 1) s = n - 1;
+    G.game_sel = s;
+}
