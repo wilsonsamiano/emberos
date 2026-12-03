@@ -767,8 +767,326 @@ document.addEventListener('keydown', e => {
 });
 loaders.remote = () => {};
 
-show(location.hash.slice(1) in loaders || location.hash === '#help' ? location.hash.slice(1) : 'overview');
 setInterval(() => { if ($('overview').classList.contains('on')) loadOverview(); }, 10000);
 loadHistory();
 setInterval(() => { if ($('overview').classList.contains('on')) loadHistory(); }, 300000);
 api('/api/update').then(u => { $('upd-dot').hidden = !(u.state || '').startsWith('ready'); }).catch(() => {});
+
+/* ---------- Themes: make your own. A theme is a folder in ROMS/themes with a
+   theme.ini (see docs/themes.md) and its pictures, font and sounds; the
+   launcher notices a saved one within a second and switches to it. ---------- */
+const TH = { st: 'internal', dir: 'themes' };
+const TM_KEYS = ['background', 'panel', 'text', 'dim', 'accent', 'accent2', 'highlight_text'];
+const BUILTIN = ['Ember', 'Ocean', 'Forest', 'Grape', 'Rose', 'Gold', 'Mono', 'Light'];
+let tmThemes = [], tmShot = 'home', tmFontUrl = '';
+const TM = {
+  name: '', dir: '', c: { background: '#121014', panel: '#1e1b22', text: '#f0eae4', dim: '#968c87', accent: '#ff7a30', accent2: '#ffba49', highlight_text: '#121014' },
+  hlAuto: true, style: '', round: 100, wdim: 40, wall: null, font: null, boot: null, snd: null, icons: new Map(),
+};
+
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgbHex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const rgba = (h, a) => { const [r, g, b] = hexRgb(h); return `rgba(${r},${g},${b},${a})`; };
+const lumOf = h => { const [r, g, b] = hexRgb(h); return (r * 299 + g * 587 + b * 114) / 1000; };     /* the launcher's own rule */
+function contrast(a, b) {
+  const L = h => { const c = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const x = L(a), y = L(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
+const hlColour = () => TM.hlAuto ? (lumOf(TM.c.accent) > 140 ? '#121014' : '#faf8f5') : TM.c.highlight_text;
+function hsl(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return rgbHex(f(0) * 255, f(8) * 255, f(4) * 255);
+}
+
+/* the preview: the launcher's screens drawn at 720x480 and scaled to fit */
+function tmPanel(x, y, w, h, r, extra = '') {
+  const p = TM.c.panel;
+  const bg = TM.style === 'Glass' ? `background:${rgba(p, .55)};backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);`
+    : TM.style === 'Gloss' ? `background:linear-gradient(${rgba('#ffffff', .10)}, ${rgba('#ffffff', 0)} 55%), ${p};box-shadow:inset 0 1px ${rgba('#ffffff', .18)};`
+    : `background:${p};`;
+  return `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r * TM.round / 100}px;${bg}${extra}"></div>`;
+}
+const tmText = (x, y, s, size, col, align = 'left', w = 0) =>
+  `<div style="position:absolute;left:${align === 'center' ? x - w / 2 : align === 'right' ? x - w : x}px;top:${y}px;${w ? 'width:' + w + 'px;' : ''}text-align:${align};font-size:${size}px;color:${col};white-space:pre;overflow:hidden">${esc(s)}</div>`;
+const tmBox = (x, y, w, h, r, col) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r * TM.round / 100}px;background:${col}"></div>`;
+function tmRender() {
+  const c = TM.c, hl = hlColour(), pv = $('pv');
+  let h = `<div style="position:absolute;inset:0;background:${c.background}"></div>`;
+  if (TM.wall) h += `<img src="${TM.wall.url}" alt="" style="position:absolute;inset:0;width:720px;height:480px;object-fit:cover">`
+    + `<div style="position:absolute;inset:0;background:${rgba(c.background, TM.wdim / 100)}"></div>`;
+  else if (TM.style === 'Glass' || TM.style === 'Gloss') h += `<div style="position:absolute;inset:0;background:radial-gradient(circle at 25% 15%, ${rgba(c.accent, .22)}, transparent 55%), radial-gradient(circle at 85% 90%, ${rgba(c.accent2, .14)}, transparent 50%)"></div>`;
+  const header = title => tmPanel(0, 0, 720, 44, 0) + tmBox(0, 44, 720, 2, 0, c.accent) + tmText(18, 7, title, 20, c.text) + tmText(702, 7, '77%   19:35', 20, c.text, 'right', 200);
+  const footer = hint => tmPanel(0, 446, 720, 34, 0) + tmText(18, 452, hint, 15, c.dim, 'left', 680);
+  if (tmShot === 'home') {
+    h += header('Ember');
+    const tile = (x, y, w, th, sel, init, name, sub) => (sel ? tmBox(x, y, w, th, 22, c.accent) : tmPanel(x, y, w, th, 22))
+      + tmText(x + w / 2, y + th / 2 - 74, init, 64, sel ? hl : c.dim, 'center', w) + tmText(x + w / 2, y + th - 74, name, 21, sel ? hl : c.text, 'center', w - 24)
+      + tmText(x + w / 2, y + th - 42, sub, 15, sel ? hl : c.dim, 'center', w - 24);
+    h += tile(-74, 96, 260, 188, 0, 'GB', 'Game Boy', '12 games') + tile(230, 80, 260, 220, 1, 'SNES', 'Super Nintendo', '48 games') + tile(514, 96, 260, 188, 0, 'MD', 'Mega Drive', '9 games');
+    for (let i = 0; i < 12; i++) h += tmBox(264 + i * 16, 330, 8, 8, 4, i === 4 ? c.accent : c.panel);
+    h += tmText(360, 360, 'Box art for 61 of 69 games', 15, c.accent2, 'center', 600);
+    h += footer('A  open     L/R  page     START  menu');
+  } else {
+    h += header('Super Nintendo  (48)');
+    const games = ['Desert Fox', 'Ghost Manor', 'Hyper Ball', 'Lost Woods', 'Mecha Run', 'Moon Base', 'Ninja Cat', 'Ocean Story', 'Pixel Wars'];
+    games.forEach((g, i) => {
+      const y = 56 + i * 40;
+      if (i === 2) h += tmBox(12, y, 406, 36, 10, c.accent);
+      h += tmText(28, y + 6, g, 20, i === 2 ? hl : c.text, 'left', 380);
+    });
+    h += tmPanel(436, 56, 272, 380, 14) + `<div style="position:absolute;left:470px;top:76px;width:204px;height:290px;border-radius:6px;background:linear-gradient(160deg, ${c.accent2}, ${c.accent} 60%, ${c.background})"></div>`
+      + tmText(572, 380, 'Hyper Ball', 17, c.text, 'center', 240);
+    h += footer('A  play     X  options & view     Y  favorite     B  back');
+    if (tmShot === 'menu') {
+      h += `<div style="position:absolute;inset:0;background:rgba(0,0,0,.66)"></div>`;
+      const rows = ['Play', 'About this game', 'Controls', 'Add to Favorites', 'Screen filter', 'View', 'Delete game'];
+      const y0 = 48;
+      h += tmPanel(60, y0, 600, 64 + rows.length * 42 + 8, 18) + tmText(360, y0 + 14, 'Hyper Ball', 21, c.accent2, 'center', 560);
+      rows.forEach((r, i) => {
+        const y = y0 + 56 + i * 42;
+        if (i === 5) h += tmBox(72, y, 576, 38, 10, c.accent);
+        h += tmText(90, y + 6, r, 20, i === 5 ? hl : c.text, 'left', 300);
+        if (i === 4 || i === 5) h += tmText(630, y + 6, i === 4 ? '< Default: Off >' : '< Cartridges >', 20, i === 5 ? hl : c.dim, 'right', 300);
+      });
+      h += footer('LEFT/RIGHT  change     B  close');
+    }
+  }
+  pv.innerHTML = h;
+  pv.style.fontFamily = TM.font ? 'TMFont, sans-serif' : 'system-ui, sans-serif';
+  pv.style.fontWeight = TM.font ? '400' : '700';
+  tmScale();
+  /* hard-to-read pairs */
+  const bad = [];
+  if (contrast(c.text, c.background) < 4.5 || contrast(c.text, c.panel) < 4.5) bad.push('text');
+  if (contrast(hl, c.accent) < 3) bad.push('text on the highlight');
+  if (contrast(c.dim, c.panel) < 2.5) bad.push('quiet text');
+  $('tm-warn').hidden = !bad.length;
+  $('tm-warn').textContent = bad.length ? `Hard to read: ${bad.join(', ')}. Try more contrast.` : '';
+}
+function tmScale() {
+  const f = $('tm-frame'), k = f.clientWidth / 720;
+  $('pv').style.transform = `scale(${k})`;
+  f.style.height = 480 * k + 'px';
+}
+window.addEventListener('resize', () => { if ($('themes').classList.contains('on')) tmScale(); });
+
+/* the form <-> TM */
+function tmToForm() {
+  document.querySelectorAll('[data-k]').forEach(i => { i.value = TM.c[i.dataset.k]; });
+  $('tm-hl-auto').checked = TM.hlAuto;
+  document.querySelector('[data-k=highlight_text]').disabled = TM.hlAuto;
+  $('tm-name').value = TM.name;
+  $('tm-style').value = TM.style;
+  $('tm-round').value = TM.round; $('tm-round-v').textContent = TM.round === 0 ? 'square' : TM.round + '%';
+  $('tm-wdim').value = TM.wdim; $('tm-wdim-v').textContent = TM.wdim + '%';
+  $('tm-wall-n').textContent = TM.wall ? TM.wall.name : 'none';
+  $('tm-font-n').textContent = TM.font ? TM.font.name : 'built-in';
+  $('tm-boot-n').textContent = TM.boot ? TM.boot.name : 'name on the wallpaper';
+  $('tm-snd-n').textContent = TM.snd ? TM.snd.name : 'built-in';
+  $('tm-icons-n').textContent = TM.icons.size ? `${TM.icons.size} picture${TM.icons.size === 1 ? '' : 's'}` : 'built-in';
+  const own = tmThemes.find(t => t.dir && t.dir === TM.dir);
+  $('tm-del').hidden = !own;
+  tmRender();
+}
+document.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => { TM.c[i.dataset.k] = i.value; tmRender(); }));
+$('tm-hl-auto').addEventListener('change', e => { TM.hlAuto = e.target.checked; if (!TM.hlAuto) TM.c.highlight_text = hlColour(); tmToForm(); });
+$('tm-name').addEventListener('input', e => { TM.name = e.target.value; });
+$('tm-style').addEventListener('change', e => { TM.style = e.target.value; tmRender(); });
+$('tm-round').addEventListener('input', e => { TM.round = +e.target.value; $('tm-round-v').textContent = TM.round === 0 ? 'square' : TM.round + '%'; tmRender(); });
+$('tm-wdim').addEventListener('input', e => { TM.wdim = +e.target.value; $('tm-wdim-v').textContent = TM.wdim + '%'; tmRender(); });
+$('tm-screen').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tmShot = b.dataset.s;
+  document.querySelectorAll('#tm-screen button').forEach(x => x.classList.toggle('on', x === b));
+  tmRender();
+});
+$('tm-random').addEventListener('click', () => {
+  const h = Math.random() * 360, light = Math.random() < .25, ah = (h + 150 + Math.random() * 60) % 360;
+  Object.assign(TM.c, light
+    ? { background: hsl(h, 25, 93), panel: hsl(h, 30, 98), text: hsl(h, 15, 12), dim: hsl(h, 8, 42), accent: hsl(ah, 75, 46), accent2: hsl((ah + 30) % 360, 70, 38) }
+    : { background: hsl(h, 20, 7), panel: hsl(h, 18, 13), text: hsl(h, 20, 93), dim: hsl(h, 10, 60), accent: hsl(ah, 85, 60), accent2: hsl((ah + 30) % 360, 90, 72) });
+  TM.hlAuto = true;
+  tmToForm();
+});
+
+/* pictures are made the device's size on the way: the wallpaper fills
+   720x480, the start-up picture fits inside it */
+async function tmImage(file, fill) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const c = document.createElement('canvas');
+  c.width = 720; c.height = 480;
+  const g = c.getContext('2d');
+  const k = (fill ? Math.max : Math.min)(720 / bmp.width, 480 / bmp.height);
+  const w = bmp.width * k, h = bmp.height * k;
+  if (!fill) { g.fillStyle = TM.c.background; g.fillRect(0, 0, 720, 480); }
+  g.drawImage(bmp, (720 - w) / 2, (480 - h) / 2, w, h);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
+  return { blob, name: file.name, url: URL.createObjectURL(blob) };
+}
+async function tmUseFont(blob) {
+  try {
+    const f = new FontFace('TMFont', await blob.arrayBuffer());
+    await f.load();
+    for (const old of [...document.fonts].filter(x => x.family === 'TMFont')) document.fonts.delete(old);
+    document.fonts.add(f);
+    return true;
+  } catch { return false; }
+}
+let tmPicking = '';
+document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+  tmPicking = b.dataset.pick;
+  const p = $('tm-pick');
+  p.accept = { wall: 'image/*', boot: 'image/*', font: '.ttf,.otf', snd: '.wav,audio/wav', icons: '.png,image/png' }[tmPicking];
+  p.multiple = tmPicking === 'icons';
+  p.click();
+}));
+document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.clear;
+  if (k === 'icons') TM.icons.clear(); else TM[k] = null;
+  tmToForm();
+}));
+$('tm-pick').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  const f = files[0];
+  try {
+    if (tmPicking === 'wall' || tmPicking === 'boot') TM[tmPicking] = await tmImage(f, tmPicking === 'wall');
+    else if (tmPicking === 'font') {
+      if (!await tmUseFont(f)) { toast("That font can't be read"); return; }
+      TM.font = { blob: f, name: f.name };
+    } else if (tmPicking === 'snd') {
+      if (!/\.wav$/i.test(f.name)) { toast('The start-up sound has to be a .wav file'); return; }
+      TM.snd = { blob: f, name: f.name };
+    } else if (tmPicking === 'icons') for (const x of files) TM.icons.set(x.name.toLowerCase(), x);
+  } catch { toast("That picture can't be read here - try another browser"); return; }
+  tmToForm();
+});
+
+/* starting from a theme: its colours, and for one made here, its files too */
+const dl = name => '/api/download?' + qs({ ...TH, name });
+async function tmFrom(t) {
+  if (!t) return;
+  const map = { background: t.bg, panel: t.panel, text: t.text, dim: t.dim, accent: t.accent, accent2: t.accent2 };
+  for (const k in map) if (map[k]) TM.c[k] = map[k];
+  TM.hlAuto = !t.highlight;
+  if (t.highlight) TM.c.highlight_text = t.highlight;
+  TM.style = t.style || '';
+  TM.round = t.roundness ?? 100;
+  TM.wdim = t.wallpaper_dim ?? 40;
+  TM.wall = TM.font = TM.boot = TM.snd = null;
+  TM.icons = new Map();
+  TM.dir = t.dir || '';
+  TM.name = t.dir ? t.name : '';
+  if (t.dir) {
+    try {
+      const ini = await api(dl(t.dir + '/theme.ini'));
+      const kv = {};
+      String(ini).split(/\r?\n/).forEach(l => { const m = /^\s*([a-z_0-9]+)\s*=\s*"?(.*?)"?\s*$/.exec(l); if (m) kv[m[1]] = m[2]; });
+      const get = async n => { const r = await fetch(dl(t.dir + '/' + n)); if (!r.ok) throw 0; return r.blob(); };
+      if (kv.wallpaper) { const b = await get(kv.wallpaper); TM.wall = { blob: b, name: kv.wallpaper, url: URL.createObjectURL(b) }; }
+      if (kv.bootlogo) { const b = await get(kv.bootlogo); TM.boot = { blob: b, name: kv.bootlogo, url: URL.createObjectURL(b) }; }
+      if (kv.font) { const b = await get(kv.font); if (await tmUseFont(b)) TM.font = { blob: b, name: kv.font }; }
+      const files = await api('/api/files?' + qs(TH));
+      if (kv.sounds === '.' && files.some(f => f.name === t.dir + '/boot.wav')) TM.snd = { blob: await get('boot.wav'), name: 'boot.wav' };
+      if (kv.icons === '.')
+        for (const f of files.filter(f => f.name.startsWith(t.dir + '/') && /\.png$/i.test(f.name))) {
+          const n = f.name.slice(t.dir.length + 1);
+          if (n !== kv.wallpaper && n !== kv.bootlogo) TM.icons.set(n.toLowerCase(), await get(n));
+        }
+    } catch { toast("Some of the theme's files couldn't be read"); }
+  }
+  tmToForm();
+}
+$('tm-from').addEventListener('change', e => tmFrom(tmThemes.find(t => t.name === e.target.value)));
+
+async function loadThemes() {
+  let s;
+  try { s = await api('/api/settings'); } catch { return; }
+  tmThemes = s.themes || [];
+  const g = from => tmThemes.filter(t => (t.from || '') === from);
+  const opt = t => `<option value="${esc(t.name)}">${esc(t.name)}</option>`;
+  const prev = $('tm-from').value;
+  $('tm-from').innerHTML = `<optgroup label="Ember OS">${g('').map(opt).join('')}</optgroup>`
+    + (g('EmberOS').length ? `<optgroup label="Your themes">${g('EmberOS').map(opt).join('')}</optgroup>` : '')
+    + (g('RetroArch').length ? `<optgroup label="From RetroArch">${g('RetroArch').map(opt).join('')}</optgroup>` : '');
+  if (!prev) {
+    /* first time: start from the theme in use */
+    $('tm-from').value = s.theme;
+    await tmFrom(tmThemes.find(t => t.name === s.theme) || tmThemes[0]);
+  } else { $('tm-from').value = prev; tmToForm(); }
+  try { const info = await api('/api/info'); $('tm-ids').textContent = 'Here: ' + info.systems.map(x => x.id).join(', ') + '.'; } catch { }
+}
+loaders.themes = loadThemes;
+
+const tmFolder = n => n.replace(/[\/\\:*?"<>|\x00-\x1f]/g, '').replace(/^[.\s]+|\s+$/g, '').slice(0, 40);
+$('tm-save').addEventListener('click', async () => {
+  const name = TM.name.trim().replace(/["\n\r]/g, ''), dir = tmFolder(name);
+  if (!dir) { toast('Give the theme a name first'); $('tm-name').focus(); return; }
+  if (BUILTIN.some(b => b.toLowerCase() === name.toLowerCase())) { toast(`"${name}" is a built-in theme's name - pick another`); return; }
+  const other = tmThemes.find(t => t.name.toLowerCase() === name.toLowerCase() && t.dir !== dir);
+  if (other && !confirm(`There is already a theme called "${other.name}". Save over it?`)) return;
+  const btn = $('tm-save');
+  btn.disabled = true;
+  try {
+    const put = (n, blob) => upload('/api/upload?' + qs({ ...TH, name: dir + '/' + n }), blob instanceof File ? blob : new File([blob], n), $('tm-queue'));
+    const keep = new Set(['theme.ini']);
+    const ini = [`# made with the Ember OS companion app`, `name = ${name}`];
+    for (const k of TM_KEYS) if (k !== 'highlight_text' || !TM.hlAuto) ini.push(`${k} = ${TM.c[k]}`);
+    if (TM.style) ini.push(`style = ${TM.style}`);
+    ini.push(`roundness = ${TM.round}`, `wallpaper_dim = ${TM.wdim}`);
+    if (TM.wall) { if (!await put('wallpaper.jpg', TM.wall.blob)) throw 0; ini.push('wallpaper = wallpaper.jpg'); keep.add('wallpaper.jpg'); }
+    if (TM.boot) { if (!await put('bootlogo.jpg', TM.boot.blob)) throw 0; ini.push('bootlogo = bootlogo.jpg'); keep.add('bootlogo.jpg'); }
+    if (TM.font) {
+      const fn = 'font' + (/\.otf$/i.test(TM.font.name) ? '.otf' : '.ttf');
+      if (!await put(fn, TM.font.blob)) throw 0; ini.push('font = ' + fn); keep.add(fn);
+    }
+    if (TM.snd) { if (!await put('boot.wav', TM.snd.blob)) throw 0; ini.push('sounds = .'); keep.add('boot.wav'); }
+    if (TM.icons.size) {
+      for (const [n, b] of TM.icons) { if (!await put(n, b)) throw 0; keep.add(n); }
+      ini.push('icons = .');
+    }
+    /* what an earlier save of this theme left that is no longer part of it */
+    try {
+      for (const f of (await api('/api/files?' + qs(TH))).filter(f => f.name.startsWith(dir + '/')))
+        if (!keep.has(f.name.slice(dir.length + 1).toLowerCase()) && !keep.has(f.name.slice(dir.length + 1)))
+          await api('/api/delete?' + qs({ ...TH, name: f.name }), { method: 'POST' });
+    } catch { }
+    if (!await put('theme.ini', new Blob([ini.join('\n') + '\n'], { type: 'text/plain' }))) throw 0;
+    TM.dir = dir; TM.name = name;
+    /* the launcher picks it up within a second or two; then use it */
+    let found = false;
+    for (let i = 0; i < 16 && !found; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      try { const s = await api('/api/settings'); tmThemes = s.themes || []; found = tmThemes.some(t => t.name === name); } catch { }
+    }
+    if (found && await setSetting('theme', name, true)) toast(`"${name}" saved and in use on the device`);
+    else toast(`"${name}" saved. Choose it under Settings › Display › Theme on the device`);
+    await loadThemes();
+    $('tm-from').value = name;
+    tmToForm();
+  } catch { toast('Saving failed - is the device still on Wi-Fi?'); }
+  btn.disabled = false;
+});
+$('tm-del').addEventListener('click', async () => {
+  const t = tmThemes.find(x => x.dir && x.dir === TM.dir);
+  if (!t || !confirm(`Delete the theme "${t.name}" and its pictures from the device? This can't be undone.`)) return;
+  try {
+    for (const f of (await api('/api/files?' + qs(TH))).filter(f => f.name.startsWith(t.dir + '/')))
+      await api('/api/delete?' + qs({ ...TH, name: f.name }), { method: 'POST' });
+    toast(`"${t.name}" deleted`);
+  } catch { toast('Could not delete everything - see Games & files › Other › Themes'); }
+  TM.dir = '';
+  $('tm-from').value = '';
+  await new Promise(r => setTimeout(r, 1500));
+  await loadThemes();
+  $('tm-from').value = 'Ember';
+  tmFrom(tmThemes.find(x => x.name === 'Ember'));
+});
+document.addEventListener('click', e => { const a = e.target.closest('a[data-go]'); if (a) { e.preventDefault(); show(a.dataset.go); } });
+
+/* the tab in the address, once every tab's code is in */
+show(location.hash.slice(1) in loaders || location.hash === '#help' ? location.hash.slice(1) : 'overview');

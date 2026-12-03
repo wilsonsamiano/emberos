@@ -99,7 +99,14 @@ typedef struct {
     char font[1024];     /* .ttf, "" = default */
     char from[16];       /* "", "EmberOS" or "RetroArch" */
     char src[1024];      /* the RetroArch theme file it came from */
+    int style;           /* -1, or the style it asks for (0 flat, 1 glass, 2 gloss) */
+    int round;           /* corner roundness in percent (100 = as designed, 0 = square) */
+    Col hl;              /* text on the highlight; a = 0: chosen from the accent */
+    char sounds[1024];   /* folder of .wav files replacing the built-in ones, "" = none */
+    char bootpic[1024];  /* picture shown while the device starts, "" = name on the wallpaper */
+    char dir[256];       /* its folder under ROMS/themes (themes made in the companion app) */
 } Theme;
+static float ui_round = 1.0f;          /* the theme's roundness */
 static Theme THEMES[MAX_THEMES];
 static int NTHEMES;
 static Col C_BG, C_PANEL, C_ACCENT, C_ACCENT2, C_TEXT, C_DIM, C_DARK, C_ACCENT_DIM;
@@ -1901,6 +1908,7 @@ static void fill(int x, int y, int w, int h, Col c) {
    corners are drawn one screen pixel row at a time, with a soft edge, so they
    stay round instead of turning into steps. */
 static void fill_round(int x, int y, int w, int h, int rad, Col c) {
+    if (ui_round != 1.0f) rad = (int)lroundf(rad * ui_round);
     if (glass_for(w, h, c)) { (ui_style == 2 ? gloss_box : glass_box)(x, y, w, h, rad, c); return; }
     SDL_SetRenderDrawColor(G.ren, c.r, c.g, c.b, c.a);
     if (rad * 2 > h) rad = h / 2;
@@ -2409,6 +2417,8 @@ static void theme_file(const char *path, const char *fallback_name, const char *
     const BuiltinTheme *e = &BUILTIN_THEMES[0];
     t.bg = e->bg; t.panel = e->panel; t.accent = e->accent; t.accent2 = e->accent2; t.text = e->text; t.dim = e->dim;
     t.wall_dim = 40;
+    t.style = -1;
+    t.round = 100;
     snprintf(t.name, sizeof t.name, "%s", fallback_name);
     int rgui = 0, have_panel = 0, have_dim = 0, colours = 0;
     Col border = t.panel;
@@ -2429,6 +2439,13 @@ static void theme_file(const char *path, const char *fallback_name, const char *
         else if (!strcmp(k, "wallpaper_dim")) t.wall_dim = atoi(v) < 0 ? 0 : atoi(v) > 100 ? 100 : atoi(v);
         else if (!strcmp(k, "font")) rel_path(t.font, sizeof t.font, dir, v);
         else if (!strcmp(k, "icons")) rel_path(t.icons, sizeof t.icons, dir, v);
+        else if (!strcmp(k, "sounds")) rel_path(t.sounds, sizeof t.sounds, dir, v);
+        else if (!strcmp(k, "bootlogo")) rel_path(t.bootpic, sizeof t.bootpic, dir, v);
+        else if ((!strcmp(k, "highlight_text") || !strcmp(k, "on_accent")) && parse_col(v, &c)) t.hl = c;
+        else if (!strcmp(k, "roundness")) t.round = atoi(v) < 0 ? 0 : atoi(v) > 300 ? 300 : atoi(v);
+        else if (!strcmp(k, "style")) {
+            for (int i = 0; i < NSTYLES; i++) if (!strcasecmp(v, STYLE_NAMES[i])) t.style = i;
+        }
     }
     fclose(f);
     if (!colours) return;                      /* not a theme */
@@ -2443,6 +2460,11 @@ static void theme_file(const char *path, const char *fallback_name, const char *
     if (!wall169[0] || !file_exists(wp) || wall_frame(wall, fr)) rel_path(wp, sizeof wp, dir, wall);
     if (wall[0] && file_exists(wp)) snprintf(t.wall, sizeof t.wall, "%s", wp);
     if (t.font[0] && !file_exists(t.font)) t.font[0] = 0;
+    if (t.bootpic[0] && !file_exists(t.bootpic)) t.bootpic[0] = 0;
+    if (strstr(path, "/theme.ini")) {
+        const char *b = strrchr(dir, '/');
+        snprintf(t.dir, sizeof t.dir, "%s", b ? b + 1 : dir);
+    }
     if (!t.icons[0]) {
         char d[PATH_LEN + 8];
         snprintf(d, sizeof d, "%s/icons", dir);
@@ -2489,9 +2511,20 @@ static void themes_scan(const char *root) {
 static void themes_publish(void) {
     FILE *f = fopen(RP("/tmp/ember-themes.tsv.tmp"), "w");
     if (!f) return;
-    for (int i = 0; i < NTHEMES; i++)
-        fprintf(f, "%s\t#%02x%02x%02x\t#%02x%02x%02x\t%s\n", THEMES[i].name, THEMES[i].accent.r, THEMES[i].accent.g,
-                THEMES[i].accent.b, THEMES[i].bg.r, THEMES[i].bg.g, THEMES[i].bg.b, THEMES[i].from);
+    /* name, accent, background, from, then the rest for the theme maker:
+       panel, accent2, text, dim, highlight text ("-" = automatic), style
+       ("-" = any), roundness, wallpaper dim, its folder ("-" = none), and "from" is "-" for a built-in one; never
+       an empty field, which a shell's "read" would skip */
+#define HEX(c) (c).r, (c).g, (c).b
+    for (int i = 0; i < NTHEMES; i++) {
+        const Theme *t = &THEMES[i];
+        char hl[8] = "-";
+        if (t->hl.a) snprintf(hl, sizeof hl, "#%02x%02x%02x", HEX(t->hl));
+        fprintf(f, "%s\t#%02x%02x%02x\t#%02x%02x%02x\t%s\t#%02x%02x%02x\t#%02x%02x%02x\t#%02x%02x%02x\t#%02x%02x%02x\t%s\t%s\t%d\t%d\t%s\n",
+                t->name, HEX(t->accent), HEX(t->bg), t->from[0] ? t->from : "-", HEX(t->panel), HEX(t->accent2), HEX(t->text), HEX(t->dim),
+                hl, t->style >= 0 ? STYLE_NAMES[t->style] : "-", t->round, t->wall_dim, t->dir[0] ? t->dir : "-");
+    }
+#undef HEX
     fclose(f);
     rename(RP("/tmp/ember-themes.tsv.tmp"), RP("/tmp/ember-themes.tsv"));
 }
@@ -2504,6 +2537,9 @@ static void themes_load(void) {
         memset(t, 0, sizeof *t);
         snprintf(t->name, sizeof t->name, "%s", b->name);
         t->bg = b->bg; t->panel = b->panel; t->accent = b->accent; t->accent2 = b->accent2; t->text = b->text; t->dim = b->dim;
+        t->style = -1;
+        t->round = 100;
+        t->wall_dim = 40;     /* (no wallpaper; what one added in the theme maker starts with) */
     }
     themes_scan(G.theme_dir);
     char d[PATH_LEN];
@@ -2667,7 +2703,8 @@ static void theme_apply(int i) {
     C_BG = t->bg; C_PANEL = t->panel; C_ACCENT = t->accent; C_ACCENT2 = t->accent2;
     C_TEXT = t->text; C_DIM = t->dim;
     /* text drawn on top of the accent colour */
-    C_DARK = col_lum(t->accent) > 140 ? (Col){18, 16, 20, 255} : (Col){250, 248, 245, 255};
+    C_DARK = t->hl.a ? t->hl : col_lum(t->accent) > 140 ? (Col){18, 16, 20, 255} : (Col){250, 248, 245, 255};
+    ui_round = t->round / 100.0f;
     C_ACCENT_DIM = (Col){(Uint8)(t->accent.r * 45 / 100), (Uint8)(t->accent.g * 45 / 100), (Uint8)(t->accent.b * 45 / 100), 255};
     fonts_open(t->font[0] ? t->font : G.base_font);
     if (!G.ren) return;
@@ -2701,6 +2738,7 @@ static void theme_apply(int i) {
 /* the saved theme: by name (theme files), or the old number */
 static void pref_str(const char *name, char *out, size_t n);
 static void pref_set_str(const char *name, const char *v);
+static void pref_set_int(const char *name, int v);
 static int pref_int(const char *name, int def);
 static void theme_load_saved(void) {
     char name[64];
@@ -2708,6 +2746,15 @@ static void theme_load_saved(void) {
     ui_style = pref_int("ember/style", 0);
     if (ui_style < 0 || ui_style >= NSTYLES) ui_style = 0;
     int i = name[0] ? theme_find(name) : -1;
+    /* picked in the companion app: the theme's own style comes with it */
+    static char last[64];
+    static int loaded;                   /* (the first load is the device starting: keep its style) */
+    if (loaded && strcmp(last, name) && i >= 0 && THEMES[i].style >= 0) {
+        ui_style = THEMES[i].style;
+        pref_set_int("ember/style", ui_style);
+    }
+    snprintf(last, sizeof last, "%s", name);
+    loaded = 1;
     theme_apply(i >= 0 ? i : pref_int("ember/theme", 0));
 }
 
@@ -3264,8 +3311,23 @@ static void themes_check(void) {
     static time_t seen = -1;
     char d[PATH_LEN];
     snprintf(d, sizeof d, "%s/themes", G.roms_dir);
+    /* the folder, and each theme folder in it (a theme saved from the
+       companion app changes its own folder, not the top one) */
     struct stat st;
     time_t m = stat(d, &st) == 0 ? st.st_mtime : 0;
+    DIR *dd = m ? opendir(d) : NULL;
+    if (dd) {
+        struct dirent *e;
+        while ((e = readdir(dd))) {
+            if (e->d_name[0] == '.') continue;
+            char p[PATH_LEN + 300];
+            snprintf(p, sizeof p, "%s/%s", d, e->d_name);
+            if (stat(p, &st) == 0) m += st.st_mtime % 100003;
+            snprintf(p, sizeof p, "%s/%s/theme.ini", d, e->d_name);
+            if (stat(p, &st) == 0) m += st.st_mtime % 100019 + (time_t)st.st_size;
+        }
+        closedir(dd);
+    }
     if (seen == -1) { seen = m; return; }
     if (m == seen) return;
     seen = m;
@@ -6225,6 +6287,11 @@ static void settings_change(int d) {
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
     case SET_THEME:
+        if (NTHEMES > 0) {
+            /* a theme that asks for a style gets it (Style can still change it after) */
+            int nx = ((theme_sel + d) % NTHEMES + NTHEMES) % NTHEMES;
+            if (THEMES[nx].style >= 0) { ui_style = THEMES[nx].style; pref_set_int("ember/style", ui_style); }
+        }
         theme_apply(theme_sel + d);
         tcache_clear();
         pref_set_int("ember/theme", theme_sel < NBUILTIN ? theme_sel : 0);
@@ -6761,11 +6828,13 @@ static void bootlogo_write(void) {
     if (!sf) return;
     SDL_FillRect(sf, NULL, SDL_MapRGB(sf->format, C_BG.r, C_BG.g, C_BG.b));
     int have_pic = 0;
-    if (mode == 1) {
+    if (mode == 1 || THEMES[theme_sel].bootpic[0]) {
+        /* your picture, or (Theme) the theme's own */
         static const char *names[] = {"bootlogo.png", "bootlogo.jpg", "bootlogo.jpeg", NULL};
-        for (int i = 0; names[i] && !have_pic; i++) {
+        for (int i = 0; (mode == 1 ? names[i] != NULL : i == 0) && !have_pic; i++) {
             char p[PATH_LEN + 20];
-            snprintf(p, sizeof p, "%s/%s", G.roms_dir, names[i]);
+            if (mode == 1) snprintf(p, sizeof p, "%s/%s", G.roms_dir, names[i]);
+            else snprintf(p, sizeof p, "%s", THEMES[theme_sel].bootpic);
             SDL_Surface *pic = file_exists(p) ? IMG_Load(p) : NULL;
             if (!pic) continue;
             /* fit inside the screen, keep its shape */
@@ -6827,7 +6896,12 @@ static void bootlogo_write(void) {
 /* ---------- sounds: short WAVs played in the background ---------- */
 static void play_sound(const char *name) {
     char p[PATH_LEN + 64];
-    snprintf(p, sizeof p, "%s/%s.wav", env_or("EMBER_SOUNDS", SHARE("sounds")), name);
+    p[0] = 0;
+    if (NTHEMES > 0 && THEMES[theme_sel].sounds[0]) {         /* the theme's own, when it has this one */
+        snprintf(p, sizeof p, "%s/%s.wav", THEMES[theme_sel].sounds, name);
+        if (!file_exists(p)) p[0] = 0;
+    }
+    if (!p[0]) snprintf(p, sizeof p, "%s/%s.wav", env_or("EMBER_SOUNDS", SHARE("sounds")), name);
     if (!file_exists(p)) return;
     pid_t pid = fork();
     if (pid == 0) {

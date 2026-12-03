@@ -18,6 +18,7 @@
     <button data-tab="calendar">Calendar</button>
     <button data-tab="remote">Remote</button>
     <button data-tab="update">Update<i id="upd-dot" hidden></i></button>
+    <button data-tab="themes">Themes</button>
     <button data-tab="settings">Settings</button>
     <button data-tab="help">Help</button>
   </nav>
@@ -180,13 +181,81 @@
     </div>
   </section>
 
+  <!-- Themes: make your own -->
+  <section id="themes" class="tab">
+    <div class="tm">
+      <div class="tm-side">
+        <article class="card">
+          <h3>Make a theme</h3>
+          <label class="field">Start from <select id="tm-from"></select></label>
+          <label class="field">Name <input id="tm-name" maxlength="40" placeholder="My theme" autocomplete="off"></label>
+          <div class="row"><button id="tm-random" class="btn" type="button">Surprise me</button>
+            <span class="dim small">a new set of colours that go together</span></div>
+        </article>
+        <article class="card">
+          <h3>Colours</h3>
+          <div class="tm-cols">
+            <label>Background <input type="color" data-k="background"></label>
+            <label>Panels <input type="color" data-k="panel"></label>
+            <label>Text <input type="color" data-k="text"></label>
+            <label>Quiet text <input type="color" data-k="dim"></label>
+            <label>Highlight <input type="color" data-k="accent"></label>
+            <label>Second colour <input type="color" data-k="accent2"></label>
+            <label>Text on highlight <input type="color" data-k="highlight_text">
+              <span class="small"><input type="checkbox" id="tm-hl-auto" checked> automatic</span></label>
+          </div>
+          <p id="tm-warn" class="small" hidden></p>
+        </article>
+        <article class="card">
+          <h3>Shape &amp; style</h3>
+          <label class="field">Style <select id="tm-style">
+            <option value="">Leave as it is on the device</option>
+            <option>Flat</option><option>Glass</option><option>Gloss</option></select></label>
+          <label class="field">Corners <span class="val" id="tm-round-v"></span>
+            <input type="range" id="tm-round" min="0" max="200" step="10"></label>
+        </article>
+        <article class="card">
+          <h3>Pictures, font &amp; sound</h3>
+          <div class="tm-file"><b>Wallpaper</b><span class="dim small" id="tm-wall-n">none</span>
+            <button class="btn" data-pick="wall" type="button">Choose</button><button class="btn" data-clear="wall" type="button">Remove</button></div>
+          <label class="field">Wallpaper dimmed <span class="val" id="tm-wdim-v"></span>
+            <input type="range" id="tm-wdim" min="0" max="100" step="5"></label>
+          <div class="tm-file"><b>Font</b><span class="dim small" id="tm-font-n">built-in</span>
+            <button class="btn" data-pick="font" type="button">Choose</button><button class="btn" data-clear="font" type="button">Remove</button></div>
+          <div class="tm-file"><b>Start-up picture</b><span class="dim small" id="tm-boot-n">name on the wallpaper</span>
+            <button class="btn" data-pick="boot" type="button">Choose</button><button class="btn" data-clear="boot" type="button">Remove</button></div>
+          <div class="tm-file"><b>Start-up sound</b><span class="dim small" id="tm-snd-n">built-in</span>
+            <button class="btn" data-pick="snd" type="button">Choose</button><button class="btn" data-clear="snd" type="button">Remove</button></div>
+          <div class="tm-file"><b>Console pictures</b><span class="dim small" id="tm-icons-n">built-in</span>
+            <button class="btn" data-pick="icons" type="button">Add</button><button class="btn" data-clear="icons" type="button">Remove all</button></div>
+          <p class="dim small">Console pictures are PNGs named after the console's folder: <code>snes.png</code>, <code>gba.png</code>, <code>psx.png</code>… <span id="tm-ids"></span></p>
+          <input type="file" id="tm-pick" hidden>
+        </article>
+      </div>
+      <div class="tm-main">
+        <div class="tm-sticky">
+          <div class="row between"><div class="seg" id="tm-screen">
+            <button class="on" data-s="home" type="button">Home</button><button data-s="list" type="button">Game list</button><button data-s="menu" type="button">Menu</button></div>
+            <span class="dim small">Preview</span></div>
+          <div class="tm-frame" id="tm-frame"><div class="pv" id="pv"></div></div>
+          <div class="row" style="margin-top:14px">
+            <button id="tm-save" class="btn primary" type="button">Save to the device and use it</button>
+            <button id="tm-del" class="btn" type="button" hidden>Delete this theme</button>
+          </div>
+          <div id="tm-queue"></div>
+          <p class="dim small">Saved in <i>Games &amp; files › Other › Themes</i>, in a folder of its own: copy that folder to share the theme.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Settings -->
   <section id="settings" class="tab">
     <div class="narrow">
       <article class="card">
         <h3>Look</h3>
         <div id="themes" role="radiogroup" aria-label="Theme"></div>
-        <p class="dim small">Make your own: put a theme file in <i>Games &amp; files › Other › Themes</i> (see Help). RetroArch RGUI themes (.cfg) work as they are.</p>
+        <p class="dim small">Make your own in the <a href="#themes" data-go="themes">Themes</a> tab. RetroArch RGUI themes (.cfg) dropped in <i>Other › Themes</i> work as they are.</p>
         <label class="field">In-game menu <select id="s-gmenu">
           <option value="0">Matches theme (classic RetroArch menu)</option>
           <option value="1">Ozone dark</option><option value="2">Ozone light</option><option value="3">Nord</option>
@@ -281,7 +350,7 @@
           <li><b>BIOS files</b> go in <i>Other › BIOS files</i>. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
           <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
           <li><b>In a game:</b> START + M quits, M opens the RetroArch menu, SELECT + R1/L1 save/load a state. M + up/down sets the brightness anywhere.</li>
-          <li><b>Your own theme:</b> a text file such as <code>Midnight.ini</code> in <i>Other › Themes</i>:
+          <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Other › Themes</i> with a <code>theme.ini</code> you can also edit by hand:
             <pre>name = Midnight
 background = #101018
 panel = #1c1c2a
@@ -289,13 +358,15 @@ text = #f0f0f0
 dim = #8a8aa0
 accent = #ff5ca8
 accent2 = #ffd166
-# optional: picture (720×480), how much it's dimmed (0–100),
-# font, and a folder of console pictures (psx.png, snes.png…)
-wallpaper = midnight.png
+style = Glass          # Flat, Glass or Gloss
+roundness = 140        # corners: 0 square, 100 normal
+wallpaper = wallpaper.jpg
 wallpaper_dim = 40
-font = midnight.ttf
-icons = midnight-icons</pre>
-            Upload the pictures and font next to it. A folder <code>Name/theme.ini</code> on the card works too, and RetroArch RGUI theme files (<code>.cfg</code>) can be dropped in unchanged.</li>
+font = font.ttf
+icons = .              # snes.png, gba.png... in this folder
+sounds = .             # boot.wav in this folder
+bootlogo = bootlogo.jpg</pre>
+            Copy the folder to share a theme. RetroArch RGUI theme files (<code>.cfg</code>) can be dropped in unchanged. Every key is explained in THEMES.md in the Ember OS source.</li>
           <li><b>Playing together:</b> pair Bluetooth controllers (or plug in USB ones); they become players 2, 3 and 4 while the built-in controls stay player 1. 3-4 player games switch on the right multitap by themselves.</li>
           <li><b>Online:</b> press X on a game › <i>Host online game</i>, and friends join from their own Ember OS or RetroArch with the same game file. On the same Wi-Fi, they choose <i>Join a game › Enter an address</i>.</li>
         </ul>

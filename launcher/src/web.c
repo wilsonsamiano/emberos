@@ -475,7 +475,17 @@ static void api_upload(int fd, const char *q, long long clen, const char *pre, s
     qparam(q, "st", sn, sizeof sn);
     qparam(q, "dir", dn, sizeof dn);
     qparam(q, "name", name, sizeof name);
-    if (clen < 0 || !safe_name(name) || resolve_dir(sn, dn, 1, dir, sizeof dir) != 0) { reply_text(fd, 400, "bad request"); return; }
+    if (clen < 0 || resolve_dir(sn, dn, 1, dir, sizeof dir) != 0) { reply_text(fd, 400, "bad request"); return; }
+    /* "sub/file": one folder down (a theme's folder), made when needed */
+    char *slash = strchr(name, '/');
+    if (slash) {
+        *slash = 0;
+        if (!safe_name(name) || !safe_name(slash + 1)) { reply_text(fd, 400, "bad request"); return; }
+        size_t l = strlen(dir);
+        snprintf(dir + l, sizeof dir - l, "/%s", name);
+        if (strlen(dir) >= sizeof dir - 1 || (mkdir(dir, 0755) != 0 && errno != EEXIST)) { reply_text(fd, 500, "cannot make folder"); return; }
+        memmove(name, slash + 1, strlen(slash + 1) + 1);
+    } else if (!safe_name(name)) { reply_text(fd, 400, "bad request"); return; }
     receive_file(fd, dir, name, clen, pre, prelen);
 }
 
@@ -483,6 +493,10 @@ static void api_delete(int fd, const char *q) {
     char path[1600];
     if (resolve_file(q, path, sizeof path) != 0) { reply_text(fd, 400, "bad request"); return; }
     if (unlink(path) != 0) { reply_text(fd, 404, "not found"); return; }
+    /* the last file of a folder one down (a theme's): the folder goes too */
+    char nm[512];
+    qparam(q, "name", nm, sizeof nm);
+    if (strchr(nm, '/')) { char *sl = strrchr(path, '/'); *sl = 0; rmdir(path); }
     touch("/tmp/ember-media");
     reply_text(fd, 200, "ok");
 }

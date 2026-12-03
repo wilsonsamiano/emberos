@@ -30,8 +30,10 @@ built with Buildroot from open-source parts, with its own launcher.
   the genres you play most, and changes every day. Video previews play when you rest on a
   game. An "About this game" page shows its details. After a few idle minutes a
   screensaver plays game footage from your library; press A to play that game.
-- **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own (a small text file,
-  optionally with a wallpaper, font and console pictures). RetroArch's in-game menu can match
+- **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own, made with a live
+  preview in the companion app's Themes tab: colours, wallpaper, font, corner roundness,
+  flat/glass/gloss style, console pictures, a start-up picture and sound. Game lists show as a
+  list, a grid of box art or a shelf of cartridges. RetroArch's in-game menu can match
   the theme. There's also a custom boot logo and 5 languages (English, Español, Português,
   Français, Deutsch).
 - **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), a picture
@@ -114,8 +116,10 @@ screen: hold L2, move the stylus with the d-pad, tap with A.
 
 ## Make your own theme
 
-Put `MyTheme.ini` in `ROMS/themes/` (or upload it in the companion app under
-*Other › Themes*):
+Open the companion app's **Themes** tab: start from any theme, change the colours, add a
+wallpaper, font, console pictures and a start-up sound, and see the launcher change as you
+go. **Save to the device and use it** puts it on the device as a folder in `ROMS/themes/`
+with a `theme.ini` you can also write by hand:
 
     name = Midnight
     background = #101018
@@ -124,14 +128,15 @@ Put `MyTheme.ini` in `ROMS/themes/` (or upload it in the companion app under
     dim = #8a8aa0
     accent = #ff5ca8
     accent2 = #ffd166
-    # optional, relative to the file:
-    wallpaper = midnight.png      # 720x480
+    style = Glass                 # Flat, Glass or Gloss
+    roundness = 140               # corners: 0 square, 100 normal
+    wallpaper = wallpaper.jpg     # 720x480
     wallpaper_dim = 40            # 0-100
-    font = midnight.ttf
-    icons = midnight-icons        # folder of gb.png, psx.png, favorites.png...
+    font = font.ttf
+    icons = .                     # gb.png, psx.png... in this folder
 
-A folder `ROMS/themes/Midnight/theme.ini` (with `icons/` beside it) works too, and
-RetroArch RGUI theme files (`.cfg`) can be dropped in unchanged.
+Every key is in [THEMES.md](THEMES.md). Copy a theme's folder to share it. RetroArch RGUI
+theme files (`.cfg`) can be dropped in unchanged.
 
 ## Build it yourself
 

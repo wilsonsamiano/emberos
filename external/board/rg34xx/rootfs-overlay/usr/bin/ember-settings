@@ -33,9 +33,15 @@ get)
 	printf '{"theme":%s,"themes":[' "$(js "$tname")"
 	if [ -s /tmp/ember-themes.tsv ]; then
 		n=0
-		while IFS="$(printf '\t')" read -r tn ta tb tf; do
+		# (the rest is for the theme maker: every colour, style, roundness,
+		# wallpaper dim and, for a theme made there, its folder)
+		while IFS="$(printf '\t')" read -r tn ta tb tf tp ta2 tt td th ts tr tw tdir; do
 			[ $n = 0 ] || printf ','; n=1
-			printf '{"name":%s,"accent":%s,"bg":%s,"from":%s}' "$(js "$tn")" "$(js "$ta")" "$(js "$tb")" "$(js "$tf")"
+			[ "$tf" = - ] && tf=; [ "$th" = - ] && th=; [ "$ts" = - ] && ts=; [ "$tdir" = - ] && tdir=
+			printf '{"name":%s,"accent":%s,"bg":%s,"from":%s' "$(js "$tn")" "$(js "$ta")" "$(js "$tb")" "$(js "$tf")"
+			[ -n "$tp" ] && printf ',"panel":%s,"accent2":%s,"text":%s,"dim":%s,"highlight":%s,"style":%s,"roundness":%s,"wallpaper_dim":%s,"dir":%s' \
+				"$(js "$tp")" "$(js "$ta2")" "$(js "$tt")" "$(js "$td")" "$(js "$th")" "$(js "$ts")" "${tr:-100}" "${tw:-40}" "$(js "$tdir")"
+			printf '}'
 		done < /tmp/ember-themes.tsv
 	else
 		n=0; for t in $THEMES; do [ $n = 0 ] || printf ','; printf '{"name":"%s"}' "$t"; n=1; done
