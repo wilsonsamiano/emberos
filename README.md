@@ -48,7 +48,9 @@ built with Buildroot from open-source parts, with its own launcher.
   relay and lobby, or on your own Wi-Fi.
 - **Ports**: PortMaster runs here, with decomp and PC games such as Super Mario 64, Sonic,
   Doom and Cave Story (what runs depends on each port and this device's 1 GB of RAM).
-  Download it from Settings › PortMaster.
+  Download it from Settings › PortMaster. Built-in games are under Ports, too: Apotris
+  (a block-stacking puzzle game, [AGPL-3.0](https://gitea.com/akouzoukos/apotris)),
+  Tic Tac Toe, Felt Solitaire, Aetherwake and Honey Ace.
 - **Game streaming** from your PC with Moonlight (Sunshine or GameStream on the PC).
 - **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
   in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games

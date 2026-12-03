@@ -1,0 +1,8 @@
+# From the wrap files in apotris v4.2.0 (subprojects/*.wrap)
+sha256  3795a3581109a9ba5e48fbb50f9efe3399a3ede22f2ab606b71059a615cd6084  cpr-1.11.2.tar.gz
+sha256  0e492250351d57e97fab7f31510ca562962942919b87ca28291bb22927a0dc35  cpr_1.11.2-1_patch.zip
+sha256  55a090fc2b46ab44d0dde562a91fe5fc15445a3caedfaedda89fe3925da4705a  1.1.10.tar.gz
+sha256  b273f63a374ec5e0c57950ccbf78e1d58abd7b58fbe2f0b0f7f67e1254f50c2a  sergiusthebest-plog_1.1.10-1_patch.zip
+# Locally computed (git tarball with submodules)
+sha256  0cdb6f2b73241e356502da839e5372a4ad533dcb4b94979dcf6352e7f0a38892  apotris-v4.2.0-git4.tar.gz
+sha256  1ceb2bf6d62130a3a44d1a02c21c82a39615ee27ba5c51ec2acacbe09fb52774  LICENSE.txt

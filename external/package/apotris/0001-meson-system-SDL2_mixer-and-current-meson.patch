@@ -1,0 +1,31 @@
+From: Ember OS
+Subject: [PATCH] meson: build against a system SDL2_mixer with current meson
+
+Buildroot installs SDL2_mixer as "SDL2_mixer.pc", so also look for that
+name; and meson 1.6+ refuses "SoLoud:portmaster" in a subproject's
+default_options (it wants the bare option name).
+
+Upstream-Status: Inappropriate [Ember OS build]
+---
+diff --git a/meson.build b/meson.build
+index 9e4feaf..1a1eee3 100644
+--- a/meson.build
++++ b/meson.build
+@@ -345,7 +345,7 @@ if host_machine.system() != 'gba' and host_machine.system() != 'n3ds'
+                     fallback: ['sdl2', 'sdl2_dep'],
+                 )
+                 sdl_mixer = dependency(
+-                    'sdl2_mixer',
++                    'sdl2_mixer', 'SDL2_mixer',
+                     static: false,
+                     default_options: ['default_library=shared'],
+                     fallback: ['sdl2_mixer', 'sdl2_mixer_dep'],
+@@ -354,7 +354,7 @@ if host_machine.system() != 'gba' and host_machine.system() != 'n3ds'
+         endif
+         soloud_default_options = ['default_library=static']
+         if get_option('portmaster')
+-            soloud_default_options += 'SoLoud:portmaster=true'
++            soloud_default_options += 'portmaster=true'
+         endif
+         soloud = dependency(
+             'SoLoud',
