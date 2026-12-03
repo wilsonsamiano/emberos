@@ -70,6 +70,18 @@ I["psx"] = icon(
 # Recent: clock
 I["recent"] = icon(circ(50, 50, 44), circ(50, 50, 36) + '</g><g fill="#fff">'
     + rect(46.5, 22, 7, 32, 3.5) + rect(46.5, 46.5, 24, 7, 3.5) + '</g><g fill="#000">')
+# Clock: an alarm clock with two bells and feet (Recent is a plain clock face)
+I["clock"] = icon(circ(50, 56, 36)
+    + '<path d="M8,28a17,17 0 0 1 26-18z"/><path d="M92,28a17,17 0 0 0-26-18z"/>'
+    + pill(26, 90, 16, 7, 40) + pill(74, 90, 16, 7, -40),
+    circ(50, 56, 29) + '</g><g fill="#fff">'
+    + rect(46.5, 33, 7, 27, 3.5) + rect(46.5, 52.5, 20, 7, 3.5, 'transform="rotate(30 50 56)"') + circ(50, 56, 5) + '</g><g fill="#000">')
+# Calendar: a page with rings on top and a grid of days
+I["calendar"] = icon(rect(8, 14, 84, 78, 12) + rect(26, 4, 9, 20, 4.5) + rect(65, 4, 9, 20, 4.5),
+    rect(16, 38, 68, 46, 4) + '</g><g fill="#fff">' + rect(22, 44, 10, 8, 2)+rect(38, 44, 10, 8, 2)+rect(54, 44, 10, 8, 2)+rect(70, 44, 10, 8, 2)+rect(22, 57, 10, 8, 2)+rect(38, 57, 10, 8, 2)+rect(54, 57, 10, 8, 2)+rect(70, 57, 10, 8, 2)+rect(22, 70, 10, 8, 2)+rect(38, 70, 10, 8, 2)+rect(54, 70, 10, 8, 2)+rect(70, 70, 10, 8, 2) + '</g><g fill="#000">' + rect(24, 6, 13, 16, 6) + rect(63, 6, 13, 16, 6))
+# Photos: a picture with mountains and a sun
+I["photos"] = icon(rect(6, 16, 88, 68, 12),
+    rect(14, 24, 72, 52, 6) + '</g><g fill="#fff">' + '<path d="M14,76l22-28l14,16l10-10l26,22z"/>' + circ(68, 38, 7) + '</g><g fill="#000">')
 # Settings: gear
 teeth = ''.join(rect(43, 2, 14, 20, 3, f'transform="rotate({a} 50 50)"') for a in range(0, 360, 45))
 I["settings"] = icon(circ(50, 50, 34) + teeth, circ(50, 50, 14))

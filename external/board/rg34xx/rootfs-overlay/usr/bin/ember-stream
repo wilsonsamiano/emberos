@@ -1,8 +1,8 @@
 #!/bin/sh
 # ember-stream pair HOST | stream HOST APP   (Moonlight game streaming)
 # pair writes /tmp/ember-stream.status: "pin NNNN", then "paired" or "failed <why>".
-# stream exits 2 when the PC isn't paired yet. Holding SELECT + START for two
-# seconds ends a stream (ember-padd, via /run/ember-port.pid).
+# stream exits 2 when the PC isn't paired yet. START + M ends a stream
+# (ember-padd, via /run/ember-port.pid).
 export HOME=${HOME:-/roms/.ember}
 ST=/tmp/ember-stream.status
 LOG=/tmp/ember-stream.log

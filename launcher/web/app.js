@@ -484,6 +484,289 @@ document.querySelector('#c-hist .seg').addEventListener('click', e => {
 });
 window.addEventListener('resize', () => { if (hist.length) drawHistory(); });
 
+/* ---------- photos: ROMS/photos, made 1920 pixels at most on the way ---------- */
+const PH = { st: 'internal', dir: 'photos' };
+async function shrink(file) {
+  /* the browser decodes it (iPhone HEIC too, in Safari) and writes a JPEG */
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+    if (blob) return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { /* not decodable here: send it as it is if the device can show it */ }
+  return /\.(jpe?g|png|webp|bmp|gif)$/i.test(file.name) ? file : null;
+}
+async function loadPhotos() {
+  let list = [];
+  try { list = await api('/api/files?' + qs(PH)); } catch { list = []; }
+  list = list.filter(f => /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  $('ph-sum').textContent = list.length ? `${list.length} photo${list.length === 1 ? '' : 's'}, ${fmtBytes(list.reduce((a, f) => a + f.size, 0))} - shown by the Photos app and the photo frame` : 'No photos yet. They show in the Photos app and the photo frame on the device.';
+  $('ph-grid').innerHTML = list.map(f => `<figure><img loading="lazy" alt="" src="/api/download?${qs({ ...PH, name: f.name })}"><button data-n="${esc(f.name)}">Delete</button></figure>`).join('');
+}
+async function sendPhotos(files) {
+  let ok = 0, skipped = 0;
+  for (const f of files) {
+    const s = await shrink(f);
+    if (!s) { skipped++; continue; }
+    ok += await upload('/api/upload?' + qs({ ...PH, name: s.name }), s, $('ph-queue'));
+  }
+  if (ok) toast(`${ok} photo${ok === 1 ? '' : 's'} added`);
+  if (skipped) toast(`${skipped} file${skipped === 1 ? '' : 's'} could not be read as a photo here - try another browser`);
+  loadPhotos();
+}
+$('ph-add').addEventListener('click', () => $('ph-pick').click());
+$('ph-pick').addEventListener('change', e => { sendPhotos([...e.target.files]); e.target.value = ''; });
+{
+  const d = $('ph-drop');
+  d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('ph-pick').click(); } });
+  d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
+  d.addEventListener('dragleave', () => d.classList.remove('over'));
+  d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); sendPhotos([...e.dataTransfer.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))); });
+}
+$('ph-grid').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-n]');
+  if (!b || !confirm('Delete this photo from the device?')) return;
+  try { await api('/api/delete?' + qs({ ...PH, name: b.dataset.n }), { method: 'POST' }); toast('Deleted'); } catch (err) { toast('Could not delete: ' + err.message); }
+  loadPhotos();
+});
+loaders.photos = loadPhotos;
+
+/* ---------- calendar: ROMS/calendar/family.ics (the device's own format,
+   iCalendar) and links.txt for other calendars ---------- */
+const CAL = { st: 'internal', dir: 'calendar' };
+const CCOL = ['#ff7a30', '#50a0ff', '#5ac878', '#e65aaa', '#fac83c', '#a078ff', '#3cc8d2', '#eb5050'];
+const CCOLN = ['Orange', 'Blue', 'Green', 'Pink', 'Yellow', 'Purple', 'Teal', 'Red'];
+let calEvents = [], calMonth = new Date(), calEdit = null, calLinks = [];
+calMonth.setDate(1);
+$('ce-color').innerHTML = CCOLN.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+
+const pad2 = n => String(n).padStart(2, '0');
+const dayKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+function icsDate(v, params) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/.exec(v);
+  if (!m) return null;
+  if (!m[4]) return { d: new Date(+m[1], m[2] - 1, +m[3]), allday: true };
+  if (m[7]) return { d: new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])), allday: false };
+  return { d: new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]), allday: false };   /* local (TZID taken as here) */
+}
+const unesc = s => s.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
+const escI = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\n/g, ' ');
+function parseIcs(text) {
+  const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  const out = [];
+  let e = null;
+  for (const l of lines) {
+    const i = l.indexOf(':');
+    if (i < 0) continue;
+    const [name, ...params] = l.slice(0, i).split(';'), v = l.slice(i + 1);
+    if (name === 'BEGIN' && v === 'VEVENT') e = { uid: '', title: '', where: '', notes: '', color: 0, rrule: '', exdate: [], extra: [] };
+    else if (name === 'END' && v === 'VEVENT' && e) { if (e.start) { if (!e.end) e.end = new Date(e.start.getTime() + (e.allday ? 864e5 : 36e5)); out.push(e); } e = null; }
+    else if (e) {
+      if (name === 'UID') e.uid = v;
+      else if (name === 'SUMMARY') e.title = unesc(v);
+      else if (name === 'LOCATION') e.where = unesc(v);
+      else if (name === 'DESCRIPTION') e.notes = unesc(v);
+      else if (name === 'DTSTART') { const t = icsDate(v, params); if (t) { e.start = t.d; e.allday = t.allday; } }
+      else if (name === 'DTEND') { const t = icsDate(v, params); if (t) e.end = t.d; }
+      else if (name === 'RRULE') e.rrule = v;
+      else if (name === 'EXDATE') e.exdate.push(l);
+      else if (name === 'X-EMBER-COLOR') e.color = (+v) & 7;
+    }
+  }
+  return out;
+}
+function icsTime(name, d, allday) {
+  if (allday) return `${name};VALUE=DATE:${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+  return `${name}:${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`;
+}
+function writeIcs() {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ember OS//Calendar//EN', 'X-WR-CALNAME:Family'];
+  for (const e of calEvents) {
+    L.push('BEGIN:VEVENT', 'UID:' + e.uid, icsTime('DTSTAMP', new Date(), false), icsTime('DTSTART', e.start, e.allday), icsTime('DTEND', e.end, e.allday), 'SUMMARY:' + escI(e.title));
+    if (e.where) L.push('LOCATION:' + escI(e.where));
+    if (e.notes) L.push('DESCRIPTION:' + escI(e.notes));
+    if (e.rrule) L.push('RRULE:' + e.rrule);
+    L.push(...e.exdate, 'X-EMBER-COLOR:' + e.color, 'END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.join('\r\n') + '\r\n';
+}
+async function calLoad() {
+  try { calEvents = parseIcs(await (await fetch('/api/download?' + qs({ ...CAL, name: 'family.ics' }))).text()); } catch { calEvents = []; }
+  try {
+    const r = await fetch('/api/download?' + qs({ ...CAL, name: 'links.txt' }));
+    calLinks = r.ok ? (await r.text()).split(/\r?\n/).filter(l => l.includes('://') && !l.startsWith('#')).map(l => { const i = l.indexOf(' = '); return i > 0 ? { name: l.slice(0, i), url: l.slice(i + 3) } : { name: 'Linked calendar', url: l.trim() }; }) : [];
+  } catch { calLinks = []; }
+  calDraw();
+  calDrawLinks();
+}
+async function calSave() {
+  const blob = new Blob([writeIcs()], { type: 'text/calendar' });
+  const r = await fetch('/api/upload?' + qs({ ...CAL, name: 'family.ics' }), { method: 'PUT', body: blob });
+  if (!r.ok) throw new Error(await r.text());
+}
+/* when an event happens in [a, b): the same repeats the device understands */
+function occurrences(e, a, b) {
+  const out = [], len = e.end - e.start;
+  const ex = new Set(e.exdate.map(l => { const v = l.slice(l.indexOf(':') + 1); const t = icsDate(v); return t ? t.d.getTime() : 0; }));
+  if (!e.rrule) { if (e.start < b && e.end > a) out.push(e.start); return out; }
+  const r = Object.fromEntries(e.rrule.split(';').map(p => p.split('=')));
+  const iv = +(r.INTERVAL || 1), count = +(r.COUNT || 0), until = r.UNTIL ? icsDate(r.UNTIL).d : null;
+  const days = r.BYDAY ? r.BYDAY.split(',').map(d => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(d.replace(/[^A-Z]/g, ''))) : null;
+  let n = 0;
+  for (let k = 0; k < 5000; k++) {
+    const s = new Date(e.start);
+    if (r.FREQ === 'DAILY') s.setDate(s.getDate() + k * iv);
+    else if (r.FREQ === 'WEEKLY') s.setDate(s.getDate() + k * 7 * iv - (days ? s.getDay() : 0));
+    else if (r.FREQ === 'MONTHLY') s.setMonth(s.getMonth() + k * iv);
+    else if (r.FREQ === 'YEARLY') s.setFullYear(s.getFullYear() + k * iv);
+    else break;
+    const tries = r.FREQ === 'WEEKLY' && days ? days.slice().sort().map(d => { const x = new Date(s); x.setDate(x.getDate() + d); return x; }) : [s];
+    let stop = false;
+    for (const t of tries) {
+      if (t < e.start) continue;
+      if ((until && t >= until) || (count && n >= count) || t >= b) { stop = true; break; }
+      n++;
+      if (t.getTime() + len > a.getTime() && !ex.has(t.getTime())) out.push(t);
+    }
+    if (stop) break;
+  }
+  return out;
+}
+function calDraw() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  $('cal-month').textContent = calMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay()), end = new Date(start); end.setDate(end.getDate() + 42);
+  const byDay = {};
+  calEvents.forEach((e, i) => occurrences(e, start, end).forEach(s => {
+    for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d < new Date(s.getTime() + Math.max(1, e.end - e.start)); d.setDate(d.getDate() + 1))
+      (byDay[dayKey(d)] ||= []).push({ i, s });
+  }));
+  const today = dayKey(new Date());
+  let h = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="h">${d}</div>`).join('');
+  for (let k = 0; k < 42; k++) {
+    const d = new Date(start); d.setDate(d.getDate() + k);
+    const key = dayKey(d), evs = (byDay[key] || []).sort((p, q) => p.s - q.s);
+    h += `<div class="d${d.getMonth() !== m ? ' out' : ''}${key === today ? ' today' : ''}" data-day="${key}"><span class="n">${d.getDate()}</span>` +
+      evs.slice(0, 4).map(o => { const e = calEvents[o.i]; const t = e.allday ? '' : o.s.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ' ';
+        return `<div class="e" data-i="${o.i}" style="background:${CCOL[e.color]}">${esc(t + e.title)}</div>`; }).join('') +
+      (evs.length > 4 ? `<div class="dim small">+${evs.length - 4} more</div>` : '') + '</div>';
+  }
+  $('cal-grid').innerHTML = h;
+}
+function calDrawLinks() {
+  $('cal-links').innerHTML = calLinks.length ? calLinks.map((l, i) => `<div class="lk"><span><b>${esc(l.name)}</b> <span class="dim">${esc(l.url)}</span></span><button class="btn" data-l="${i}">Remove</button></div>`).join('') : '<p class="dim small">None yet.</p>';
+}
+async function calSaveLinks() {
+  const body = '# Ember OS calendar: other calendars, one "Name = link" per line\n' + calLinks.map(l => `${l.name} = ${l.url}`).join('\n') + '\n';
+  const r = await fetch('/api/upload?' + qs({ ...CAL, name: 'links.txt' }), { method: 'PUT', body: new Blob([body], { type: 'text/plain' }) });
+  if (!r.ok) throw new Error(await r.text());
+}
+const toTime = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+function calOpen(i, day) {
+  calEdit = i;
+  const e = i >= 0 ? calEvents[i] : null;
+  const s = e ? e.start : (() => { const d = day ? new Date(day + 'T09:00') : new Date(); if (!day) { d.setHours(d.getHours() + 1, 0, 0, 0); } return d; })();
+  const en = e ? e.end : new Date(s.getTime() + 36e5);
+  $('cal-form-t').textContent = e ? 'Edit event' : 'Add an event';
+  $('ce-title').value = e ? e.title : '';
+  $('ce-date').value = dayKey(s);
+  $('ce-allday').checked = e ? e.allday : false;
+  $('ce-start').value = toTime(s);
+  $('ce-end').value = toTime(en);
+  $('ce-repeat').value = e && e.rrule ? (/FREQ=(\w+)/.exec(e.rrule) || [])[1] || '' : '';
+  $('ce-color').value = e ? e.color : 0;
+  $('ce-where').value = e ? e.where : '';
+  $('ce-notes').value = e ? e.notes : '';
+  $('ce-del').hidden = !e;
+  calAllday();
+  $('cal-form').hidden = false;
+  $('cal-form').scrollIntoView({ behavior: 'smooth' });
+  $('ce-title').focus();
+}
+function calAllday() { document.querySelectorAll('.ce-time').forEach(x => x.hidden = $('ce-allday').checked); }
+$('ce-allday').addEventListener('change', calAllday);
+$('cal-grid').addEventListener('click', e => {
+  const ev = e.target.closest('.e');
+  if (ev) { calOpen(+ev.dataset.i); return; }
+  const d = e.target.closest('.d');
+  if (d) calOpen(-1, d.dataset.day);
+});
+$('cal-new').addEventListener('click', () => calOpen(-1));
+$('cal-prev').addEventListener('click', () => { calMonth.setMonth(calMonth.getMonth() - 1); calDraw(); });
+$('cal-next').addEventListener('click', () => { calMonth.setMonth(calMonth.getMonth() + 1); calDraw(); });
+$('cal-today').addEventListener('click', () => { calMonth = new Date(); calMonth.setDate(1); calDraw(); });
+$('ce-cancel').addEventListener('click', () => { $('cal-form').hidden = true; });
+$('ce-save').addEventListener('click', async () => {
+  const title = $('ce-title').value.trim();
+  if (!title) { toast('Give it a title first'); $('ce-title').focus(); return; }
+  const allday = $('ce-allday').checked, date = $('ce-date').value;
+  if (!date) { toast('Choose a date'); return; }
+  let start = new Date(date + 'T' + (allday ? '00:00' : $('ce-start').value || '09:00'));
+  let end = allday ? new Date(new Date(start).setDate(start.getDate() + 1)) : new Date(date + 'T' + ($('ce-end').value || '10:00'));
+  if (end <= start) end = new Date(end.getTime() + 864e5);          /* ends after midnight */
+  const old = calEdit >= 0 ? calEvents[calEdit] : null;
+  const rep = $('ce-repeat').value;
+  const e = { uid: old ? old.uid : Date.now() + '-' + Math.floor(Math.random() * 1e5) + '@ember', title, start, end, allday,
+    where: $('ce-where').value.trim(), notes: $('ce-notes').value.trim(), color: +$('ce-color').value,
+    rrule: rep ? (old && old.rrule && old.rrule.includes('FREQ=' + rep) ? old.rrule : 'FREQ=' + rep) : '', exdate: old ? old.exdate : [] };
+  if (old) calEvents[calEdit] = e; else calEvents.push(e);
+  try { await calSave(); toast(old ? 'Saved - the device shows it in a moment' : 'Added - the device shows it in a moment'); $('cal-form').hidden = true; }
+  catch (err) { toast('Could not save: ' + err.message); }
+  calMonth = new Date(start.getFullYear(), start.getMonth(), 1);
+  calDraw();
+});
+$('ce-del').addEventListener('click', async () => {
+  if (calEdit < 0 || !confirm('Delete this event' + (calEvents[calEdit].rrule ? ' (every time it repeats)' : '') + '?')) return;
+  calEvents.splice(calEdit, 1);
+  try { await calSave(); toast('Deleted'); } catch (err) { toast('Could not save: ' + err.message); }
+  $('cal-form').hidden = true;
+  calDraw();
+});
+$('cl-add').addEventListener('click', async () => {
+  let url = $('cl-url').value.trim();
+  if (!/^(https?|webcal):\/\//.test(url)) { toast('Paste the calendar\'s iCal link (it starts with https:// or webcal://)'); return; }
+  calLinks.push({ name: $('cl-name').value.trim() || 'Linked calendar', url });
+  try { await calSaveLinks(); toast('Added - the device fetches it in a moment'); $('cl-url').value = ''; $('cl-name').value = ''; } catch (err) { toast('Could not save: ' + err.message); calLinks.pop(); }
+  calDrawLinks();
+});
+$('cal-links').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-l]');
+  if (!b) return;
+  calLinks.splice(+b.dataset.l, 1);
+  try { await calSaveLinks(); } catch (err) { toast('Could not save: ' + err.message); }
+  calDrawLinks();
+});
+loaders.calendar = calLoad;
+
+/* ---------- remote: buttons and typing for the launcher ---------- */
+async function remote(params) {
+  try { await api('/api/remote?' + qs(params), { method: 'POST' }); }
+  catch (err) { toast(err.message || 'The device did not answer'); }
+}
+$('remote').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]');
+  if (b) { remote({ k: b.dataset.k }); if (navigator.vibrate) navigator.vibrate(10); }
+});
+async function remoteSend() {
+  const t = $('rm-text').value;
+  if (!t) return;
+  await remote({ t });
+  $('rm-text').value = '';
+}
+$('rm-send').addEventListener('click', remoteSend);
+$('rm-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); remoteSend(); } });
+/* the computer's arrow keys and letters work as the buttons while this page is open */
+document.addEventListener('keydown', e => {
+  if (!$('remote').classList.contains('on') || e.target.tagName === 'INPUT') return;
+  const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b', Backspace: 'b' }[e.key];
+  if (k) { e.preventDefault(); remote({ k }); }
+});
+loaders.remote = () => {};
+
 show(location.hash.slice(1) in loaders || location.hash === '#help' ? location.hash.slice(1) : 'overview');
 setInterval(() => { if ($('overview').classList.contains('on')) loadOverview(); }, 10000);
 loadHistory();

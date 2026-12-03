@@ -14,6 +14,9 @@
   <nav id="tabs" role="tablist">
     <button data-tab="overview" class="on">Overview</button>
     <button data-tab="files">Games &amp; files</button>
+    <button data-tab="photos">Photos</button>
+    <button data-tab="calendar">Calendar</button>
+    <button data-tab="remote">Remote</button>
     <button data-tab="update">Update<i id="upd-dot" hidden></i></button>
     <button data-tab="settings">Settings</button>
     <button data-tab="help">Help</button>
@@ -69,6 +72,89 @@
           <button id="art-go" class="btn">Download missing box art</button>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Photos -->
+  <section id="photos" class="tab">
+    <article class="card">
+      <div class="row between">
+        <div><h3>Photos</h3><p class="dim small" id="ph-sum">For the Photos app and the photo frame on the device.</p></div>
+        <button id="ph-add" class="btn primary">Add photos</button>
+      </div>
+      <label id="ph-drop" class="drop" tabindex="0">
+        <input id="ph-pick" type="file" accept="image/*" multiple hidden>
+        <b>Drop photos here</b> or tap to choose them from your phone or computer
+        <span class="dim small">They are made the right size for the device on the way (iPhone photos too)</span>
+      </label>
+      <div id="ph-queue"></div>
+      <div id="ph-grid" class="ph-grid"></div>
+    </article>
+  </section>
+
+  <!-- Calendar -->
+  <section id="calendar" class="tab">
+    <div class="cal-wrap">
+      <article class="card">
+        <div class="row between">
+          <div class="row"><button id="cal-prev" class="btn" aria-label="Previous month">&lsaquo;</button><h3 id="cal-month">–</h3><button id="cal-next" class="btn" aria-label="Next month">&rsaquo;</button></div>
+          <div class="row"><button id="cal-today" class="btn">Today</button><button id="cal-new" class="btn primary">Add an event</button></div>
+        </div>
+        <div id="cal-grid" class="cal-grid"></div>
+      </article>
+      <article class="card" id="cal-form" hidden>
+        <h3 id="cal-form-t">Add an event</h3>
+        <label class="field">Title <input id="ce-title" maxlength="90"></label>
+        <div class="row wrap">
+          <label class="field">Date <input id="ce-date" type="date"></label>
+          <label class="field">All day <input id="ce-allday" type="checkbox"></label>
+          <label class="field ce-time">Starts <input id="ce-start" type="time" step="300"></label>
+          <label class="field ce-time">Ends <input id="ce-end" type="time" step="300"></label>
+        </div>
+        <div class="row wrap">
+          <label class="field">Repeats <select id="ce-repeat"><option value="">Never</option><option value="DAILY">Every day</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option><option value="YEARLY">Every year</option></select></label>
+          <label class="field">Colour <select id="ce-color"></select></label>
+        </div>
+        <label class="field">Where <input id="ce-where" maxlength="90"></label>
+        <label class="field">Notes <input id="ce-notes" maxlength="190"></label>
+        <div class="row between"><button id="ce-del" class="btn">Delete</button><div class="row"><button id="ce-cancel" class="btn">Cancel</button><button id="ce-save" class="btn primary">Save</button></div></div>
+      </article>
+      <article class="card">
+        <h3>Other calendars</h3>
+        <p class="dim small">Show a Google, Apple or Outlook calendar on the device by its secret iCal link (Google: Settings › your calendar › "Secret address in iCal format"). The device checks them every 30 minutes when it's on Wi-Fi. They are shown, not changed.</p>
+        <div id="cal-links"></div>
+        <div class="row wrap"><input id="cl-name" placeholder="Name, e.g. School" maxlength="40"><input id="cl-url" placeholder="https://... .ics" class="grow"><button id="cl-add" class="btn">Add</button></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Remote -->
+  <section id="remote" class="tab">
+    <div class="narrow">
+      <article class="card remote">
+        <h3>Remote</h3>
+        <p class="dim small">Control the device from here, like its own buttons. It works in the launcher, its apps and menus (not inside games).</p>
+        <div class="rm-shoulders"><button data-k="l">L</button><button data-k="r">R</button></div>
+        <div class="rm-pad">
+          <div class="rm-dpad">
+            <button data-k="up" class="u" aria-label="Up">&#9650;</button>
+            <button data-k="left" class="l" aria-label="Left">&#9664;</button>
+            <button data-k="right" class="r" aria-label="Right">&#9654;</button>
+            <button data-k="down" class="d" aria-label="Down">&#9660;</button>
+          </div>
+          <div class="rm-face">
+            <button data-k="x" class="x">X</button>
+            <button data-k="y" class="y">Y</button>
+            <button data-k="a" class="a">A</button>
+            <button data-k="b" class="b">B</button>
+          </div>
+        </div>
+        <div class="rm-mid"><button data-k="select">SELECT</button><button data-k="start">START</button></div>
+        <h3>Type</h3>
+        <p class="dim small">When a text box is open on the device (a title, a Wi-Fi password, a search), type here and press Send.</p>
+        <div class="row"><input id="rm-text" class="grow" autocomplete="off" placeholder="Text for the device"><button id="rm-send" class="btn primary">Send</button></div>
+        <div class="row"><button data-k="backspace" class="btn">Delete a letter</button><button data-k="enter" class="btn">Done</button></div>
+      </article>
     </div>
   </section>
 
@@ -194,7 +280,7 @@
           <li><b>Games</b> go in their system's folder. Zip files work for cartridge systems; PlayStation needs <code>.cue</code>/<code>.chd</code>/<code>.pbp</code>.</li>
           <li><b>BIOS files</b> go in <i>Other › BIOS files</i>. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
           <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
-          <li><b>In a game:</b> SELECT + START quits, F opens the RetroArch menu, SELECT + R1/L1 save/load a state.</li>
+          <li><b>In a game:</b> START + M quits, M opens the RetroArch menu, SELECT + R1/L1 save/load a state. M + up/down sets the brightness anywhere.</li>
           <li><b>Your own theme:</b> a text file such as <code>Midnight.ini</code> in <i>Other › Themes</i>:
             <pre>name = Midnight
 background = #101018

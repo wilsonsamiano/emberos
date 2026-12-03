@@ -407,3 +407,10 @@ search	buscar
 starting...	iniciando...
 switch between recent games	cambiar entre juegos recientes
 the companion app and online play.	la app complementaria y el juego en línea.
+Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
+Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
+Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
+To stop: press START + M	Para parar: pulsa START + M
+They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
+They need the same game file. Press START + M to stop.	Necesitan el mismo archivo del juego. Pulsa START + M para parar.
+brightness; M alone in a game: RetroArch menu	brillo; solo M en un juego: menú de RetroArch

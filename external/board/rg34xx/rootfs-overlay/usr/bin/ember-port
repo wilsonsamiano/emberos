@@ -8,7 +8,7 @@
 #                          one a Knulli/Batocera card brought along
 #   /roms/ports            is the folder the script is in (so ports on the
 #                          second card find their files)
-# Holding SELECT + START for two seconds ends a port (ember-padd).
+# START + M ends a port (ember-padd).
 S="$1"
 [ -f "$S" ] || { echo "ember-port: no such port $S" >&2; exit 127; }
 PDIR=$(cd "$(dirname "$S")" && pwd)

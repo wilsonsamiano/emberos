@@ -68,13 +68,20 @@ static int phys[NDIR], out[NDIR];
 static double pend[NDIR];          /* when a delayed press started, 0 = none */
 static int active = -1;            /* 4-way: the direction being reported */
 static int mode;
-static int sel_down, start_down;
 static int touch_mode, l2_down;         /* DS stylus: L2 held with /run/ember-touch present */
 static double next_touch_check;
 static int ffrw_mode, ff_on, rw_held;   /* R2 = fast-forward, L2 = rewind */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
-static double combo_since;        /* SELECT + START both held since, 0 = not */
+/* M (the menu button, BTN_MODE) as a modifier: M + d-pad up/down = brightness,
+   M + START = leave the game or port. M on its own still opens the menu: it is
+   held back and sent when it is let go without having been used with another
+   button (pressed, then released a moment later so RetroArch sees it). */
+static int m_down, m_used, m_sent, m_bits;
+static double m_release_at;       /* tap in flight: release M at this time */
+static int bright_dir;            /* M + up/down held: +1 / -1, 0 = none */
+static double bright_next;
+static unsigned char swallowed[KEY_MAX + 1];   /* presses kept back: keep their release back too */
 static int dirty;                 /* something was sent since the last SYN */
 static unsigned long has_key[KEY_MAX / (8 * sizeof(unsigned long)) + 1];   /* keys the built-in pad has */
 static unsigned char held[KEY_MAX + 1];   /* per key: bit 0 built-in, bit 1+i external pad i */
@@ -225,7 +232,7 @@ static int tick(void) {
 }
 
 static int next_timeout_ms(void) {
-    int ms = rw_held ? 8 : sel_down && start_down ? 100 : 500;   /* also how often the mode is re-read */
+    int ms = rw_held ? 8 : m_release_at || bright_dir ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
     for (int d = 0; d < NDIR; d++)
         if (pend[d]) {
@@ -235,13 +242,9 @@ static int next_timeout_ms(void) {
     return ms;
 }
 
-/* SELECT + START held for two seconds ends a running port (some PortMaster
-   games have no quit option of their own); ember-port writes its pid */
-static void port_combo(void) {
-    if (!(sel_down && start_down)) { combo_since = 0; return; }
-    if (!combo_since) { combo_since = now(); fprintf(stderr, "padd: SELECT + START held\n"); return; }
-    if (now() - combo_since < 2.0) return;
-    combo_since = 0;
+/* M + START ends a running port or stream (some PortMaster games have no
+   quit option of their own); ember-port writes its pid */
+static void end_port(void) {
     FILE *f = fopen("/run/ember-port.pid", "r");
     if (!f) { fprintf(stderr, "padd: no port running\n"); return; }
     int pid = 0;
@@ -322,9 +325,115 @@ static int make_uinput(int src) {
     return fd;
 }
 
+/* ---- M + up/down: brightness, the launcher's mapping (pct^2 from the
+   dimmest visible level), saved for the launcher and the next start ---- */
+static int read_file_int(const char *p, int def) {
+    FILE *f = fopen(p, "r");
+    if (!f) return def;
+    int v = def;
+    if (fscanf(f, "%d", &v) != 1) v = def;
+    fclose(f);
+    return v;
+}
+
+static void write_file_int(const char *p, int v) {
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", v);
+    fclose(f);
+}
+
+static void bright_step(int d) {
+    glob_t g;
+    if (glob("/sys/class/backlight/*", 0, NULL, &g) != 0 || !g.gl_pathc) { globfree(&g); return; }
+    char dir[256], p[512];
+    snprintf(dir, sizeof dir, "%s", g.gl_pathv[0]);
+    globfree(&g);
+    snprintf(p, sizeof p, "%s/max_brightness", dir);
+    int max = read_file_int(p, 0);
+    if (max <= 0) return;
+    if (access("/run/ember-hdmi", F_OK) == 0 && read_file_int("/run/ember-hdmi", 0) == 1) return;   /* screen off: on the TV */
+    int lo = max / 100 > 1 ? max / 100 : 1;
+    snprintf(p, sizeof p, "%s/brightness_pct", DATA);
+    int pct = read_file_int(p, 60);
+    if (pct < 1 || pct > 100) pct = 60;
+    pct = d > 0 ? (pct / 5 + 1) * 5 : ((pct + 4) / 5 - 1) * 5;
+    if (pct < 5) pct = 5;
+    if (pct > 100) pct = 100;
+    int raw = lo + (int)((long)(max - lo) * pct * pct / 10000);
+    char bp[300];
+    snprintf(bp, sizeof bp, "%s/brightness", dir);
+    write_file_int(bp, raw);
+    snprintf(p, sizeof p, "%s/brightness", DATA);              /* restored at boot */
+    write_file_int(p, raw);
+    snprintf(p, sizeof p, "%s/brightness_pct", DATA);
+    write_file_int(p, pct);
+    char m[40];
+    snprintf(m, sizeof m, "SHOW_MSG Brightness %d%%", pct);    /* in a game; the launcher shows its own */
+    ra_cmd(m);
+}
+
+/* M + START: back to Ember OS from a game (RetroArch saves its resume point
+   on the way out) or a port / stream */
+static void end_port(void);
+static void leave_game(void) {
+    if (access("/run/ember-ra.cmd", F_OK) == 0) {
+        fprintf(stderr, "padd: M + START: leaving the game\n");
+        ra_cmd("QUIT");
+    } else end_port();
+}
+
+/* M as a modifier; returns 1 when the event was used up here */
+static int m_key(int bit, int code, int v) {
+    if (code == BTN_MODE) {
+        if (v) {
+            if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; }
+            m_bits |= bit;
+            return 1;
+        }
+        m_bits &= ~bit;
+        if (m_bits) return 1;
+        m_down = 0;
+        bright_dir = 0;
+        if (m_sent) press(BTN_MODE, 1, 0);
+        else if (!m_used) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
+        return 1;
+    }
+    if (code < 0 || code > KEY_MAX) return 0;
+    if (!v && swallowed[code]) {
+        swallowed[code] = 0;
+        if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) bright_dir = 0;
+        return 1;
+    }
+    if (!m_down || !v) return 0;
+    m_used = 1;
+    if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
+        swallowed[code] = 1;
+        bright_dir = code == BTN_DPAD_UP ? 1 : -1;
+        bright_step(bright_dir);
+        bright_next = now() + 0.4;
+        return 1;
+    }
+    if (code == BTN_START) {
+        swallowed[code] = 1;
+        leave_game();
+        return 1;
+    }
+    /* another button with M: M + that button, as before */
+    if (!m_sent) { press(BTN_MODE, 1, 1); m_sent = 1; }
+    return 0;
+}
+
+/* timers: a tap's release, brightness repeat while held */
+static void m_tick(void) {
+    if (m_release_at && now() >= m_release_at) { m_release_at = 0; press(BTN_MODE, 1, 0); }
+    if (bright_dir && m_down && now() >= bright_next) { bright_step(bright_dir); bright_next = now() + 0.12; }
+}
+
 /* one key press or release, in the built-in pad's codes, from a source
    (bit 1 = built-in, 2/4/8/16 = external pads) */
 static void key_in(int bit, int code, int v) {
+    if (m_key(bit, code, v)) return;
     int d = dir_of(code);
     if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
         if (code == BTN_TR2 && v != ff_on) { ff_on = v; ra_cmd("FAST_FORWARD"); }
@@ -353,8 +462,6 @@ static void key_in(int bit, int code, int v) {
         }
         return;
     }
-    if (code == BTN_SELECT) sel_down = v;
-    if (code == BTN_START) start_down = v;
     press(code, bit, v);
 }
 
@@ -613,7 +720,8 @@ int main(int argc, char **argv) {
         }
         if (lost) break;
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
-        port_combo();
+        m_tick();
+        if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         if (rw_held && now() >= next_rw) { ra_cmd("REWIND"); next_rw = now() + 0.008; }   /* rewinds while held */
         if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); scan_at = 0; next_scan = now() + 10; }
         if (now() >= next_touch_check) {

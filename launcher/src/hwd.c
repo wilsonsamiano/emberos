@@ -22,6 +22,7 @@
 #include <fcntl.h>
 #include <glob.h>
 #include <linux/input.h>
+#include <sound/asound.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,8 +93,62 @@ static void open_devices(void) {
     globfree(&g);
 }
 
+/* ---- volume: straight to the sound card's "Master" control (ember-volume's
+   softvol, 0-100) with one ioctl, so a press costs nothing while a game runs.
+   ember-volume (a script running amixer several times) only for muting and
+   unmuting, or if the control isn't there ---- */
+static int vol_last = -1;
+
+static int vol_direct(int v) {
+    static int fd = -2;
+    static struct snd_ctl_elem_id id;
+    static int count;
+    if (fd == -2) {
+        fd = -1;
+        for (int card = 0; card < 4 && fd < 0; card++) {
+            char p[32];
+            snprintf(p, sizeof p, "/dev/snd/controlC%d", card);
+            int f = open(p, O_RDWR | O_CLOEXEC);
+            if (f < 0) continue;
+            struct snd_ctl_elem_list list;
+            memset(&list, 0, sizeof list);
+            if (ioctl(f, SNDRV_CTL_IOCTL_ELEM_LIST, &list) == 0 && list.count > 0) {
+                struct snd_ctl_elem_id *ids = calloc(list.count, sizeof *ids);
+                list.space = list.count;
+                list.pids = ids;
+                if (ids && ioctl(f, SNDRV_CTL_IOCTL_ELEM_LIST, &list) == 0)
+                    for (unsigned i = 0; i < list.used; i++)
+                        if (!strcmp((char *)ids[i].name, "Master") && ids[i].iface == SNDRV_CTL_ELEM_IFACE_MIXER) {
+                            struct snd_ctl_elem_info info;
+                            memset(&info, 0, sizeof info);
+                            info.id = ids[i];
+                            /* the softvol: 0-100 in whole steps */
+                            if (ioctl(f, SNDRV_CTL_IOCTL_ELEM_INFO, &info) == 0 && info.type == SNDRV_CTL_ELEM_TYPE_INTEGER &&
+                                info.value.integer.min == 0 && info.value.integer.max == 100) {
+                                id = ids[i]; count = (int)info.count; fd = f;
+                            }
+                            break;
+                        }
+                free(ids);
+            }
+            if (fd != f) close(f);
+        }
+        if (fd >= 0) fprintf(stderr, "hwd: volume set directly (%d channels)\n", count);
+    }
+    if (fd < 0) return -1;
+    struct snd_ctl_elem_value val;
+    memset(&val, 0, sizeof val);
+    val.id = id;
+    for (int c = 0; c < count && c < 128; c++) val.value.integer.value[c] = v;
+    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &val) < 0) { close(fd); fd = -2; return -1; }
+    return 0;
+}
+
 /* ---- volume: keep one ember-volume running, coalesce clicks ---- */
 static void vol_spawn(int v) {
+    int prev = vol_last;
+    vol_last = v;
+    if (v > 0 && prev > 0 && vol_direct(v) == 0) { vol_child = 0; return; }
     char arg[16];
     snprintf(arg, sizeof arg, "%d", v);
     pid_t p = fork();
@@ -239,6 +294,47 @@ static void power_off_saving(void) {
     execl("/sbin/poweroff", "poweroff", (char *)NULL);
 }
 
+/* ---- radios while asleep: Wi-Fi and Bluetooth are switched off (rfkill)
+   and back on when waking, unless a Bluetooth controller is connected: then
+   Bluetooth stays on, so the controller can wake the device ---- */
+#define MAX_RFK 8
+static char rfk_path[MAX_RFK][128];
+static int nrfk;
+
+static int bt_connected(void) {
+    glob_t g;
+    int n = glob("/sys/class/bluetooth/hci*:*", 0, NULL, &g) == 0 ? (int)g.gl_pathc : 0;
+    globfree(&g);
+    return n > 0;
+}
+
+static void radios_off(void) {
+    nrfk = 0;
+    int keep_bt = bt_connected();
+    glob_t g;
+    if (glob("/sys/class/rfkill/rfkill*", 0, NULL, &g) != 0) return;
+    for (size_t i = 0; i < g.gl_pathc && nrfk < MAX_RFK; i++) {
+        char p[128], type[32] = "";
+        snprintf(p, sizeof p, "%s/type", g.gl_pathv[i]);
+        FILE *f = fopen(p, "r");
+        if (f) { if (!fgets(type, sizeof type, f)) type[0] = 0; fclose(f); }
+        type[strcspn(type, "\n")] = 0;
+        int wlan = !strcmp(type, "wlan"), bt = !strcmp(type, "bluetooth");
+        if (!wlan && !(bt && !keep_bt)) continue;
+        snprintf(p, sizeof p, "%s/soft", g.gl_pathv[i]);
+        if (read_int(p, 1) != 0) continue;           /* already off: leave it so */
+        write_str(p, "1");
+        snprintf(rfk_path[nrfk++], sizeof rfk_path[0], "%s", p);
+    }
+    globfree(&g);
+    fprintf(stderr, "hwd: radios off for sleep (%d)%s\n", nrfk, keep_bt ? ", Bluetooth kept on for the controller" : "");
+}
+
+static void radios_on(void) {
+    for (int i = 0; i < nrfk; i++) write_str(rfk_path[i], "0");
+    nrfk = 0;
+}
+
 static void go_to_sleep(void) {
     char blp[256] = "", bp[300];
     glob_t g;
@@ -261,17 +357,30 @@ static void go_to_sleep(void) {
         usleep(150 * 1000);
     }
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
+    radios_off();
     sync();
 
     int limit = sleep_limit_s();
     time_t slept_at = time(NULL);
     double slept_mono = now();
-    if (limit) rtc_alarm(limit);
+    /* an alarm or timer of the Clock (the launcher writes when): wake for it,
+       if that comes before the power-off */
+    int wake_in = 0;
+    {
+        long at = 0;
+        FILE *wf = fopen("/run/ember-wake-at", "r");
+        if (wf) { if (fscanf(wf, "%ld", &at) != 1) at = 0; fclose(wf); }
+        if (at > slept_at) wake_in = (int)(at - slept_at);
+    }
+    int for_clock = wake_in > 0 && (!limit || wake_in < limit);
+    int alarm_s = for_clock ? wake_in : limit;
+    if (alarm_s) rtc_alarm(alarm_s);
+    if (for_clock) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
     int ok = try_suspend("mem") == 0 || try_suspend("freeze") == 0;
-    if (ok && limit) {
+    if (ok && alarm_s) {
         rtc_alarm(0);
-        /* woken by the alarm rather than the power key */
-        if (time(NULL) - slept_at >= limit - 5) power_off_saving();
+        /* woken by the power-off alarm rather than the power key or the Clock */
+        if (!for_clock && limit && time(NULL) - slept_at >= limit - 5) power_off_saving();
     }
     if (!ok) {
         /* no kernel sleep: screen stays off until the power key is pressed again */
@@ -308,9 +417,26 @@ static void go_to_sleep(void) {
             write_str(bp, v);
         }
     }
+    radios_on();
     signal_procs("retroarch", SIGCONT);
     drain_devices();                        /* the wake-up press must not re-sleep */
     resumed_at = now();
+
+    /* Wi-Fi: put back to sleep while it was still reconnecting, wpa_supplicant
+       can stay disconnected for minutes after the next wake. Give it a nudge
+       if it isn't back after a while (nothing happens with Wi-Fi off). */
+    pid_t p1 = fork();
+    if (p1 == 0) {
+        if (fork() == 0) {
+            execl("/bin/sh", "sh", "-c",
+                  "sleep 12; wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=\\(COMPLETED\\|INTERFACE_DISABLED\\)' "
+                  "|| { wpa_cli -i wlan0 status >/dev/null 2>&1 && echo 'hwd: Wi-Fi not back after waking, reconnecting' >&2 "
+                  "&& wpa_cli -i wlan0 reassociate >/dev/null 2>&1; }", (char *)NULL);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    if (p1 > 0) waitpid(p1, NULL, 0);
 }
 
 /* ---- charge limit / run from charger ---- */

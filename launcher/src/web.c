@@ -5,6 +5,7 @@
  * from the web root) and a JSON API the app uses:
  *
  *   GET  /api/info                     systems, folders, storage
+ *   POST /api/remote?k=up|t=text       a button or text for the launcher (Remote page)
  *   GET  /api/status                   device health (ember-status)
  *   GET  /api/battery-history          time,percent,plugged,charging lines (ember-status history)
  *   GET  /api/settings                 settings (ember-settings get)
@@ -60,8 +61,8 @@ static const char *webroot = "/usr/share/ember/web";
 #define UPDATE_DONE "/tmp/ember-update.received"
 
 /* folders that are not systems: only on the main card */
-static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music"};
-#define NSPECIAL 6
+static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music", "photos", "calendar"};
+#define NSPECIAL 8
 
 /* ---------- HTTP helpers ---------- */
 static void sendall(int fd, const void *buf, size_t n) {
@@ -342,7 +343,8 @@ static void api_info(int fd) {
     }
     fprintf(f, "],\"folders\":[{\"id\":\"bios\",\"name\":\"BIOS files\"},{\"id\":\"saves\",\"name\":\"Game saves\"},"
                "{\"id\":\"states\",\"name\":\"Save states\"},{\"id\":\"screenshots\",\"name\":\"Screenshots\"},"
-               "{\"id\":\"themes\",\"name\":\"Themes\"},{\"id\":\"music\",\"name\":\"Music\"}]}");
+               "{\"id\":\"themes\",\"name\":\"Themes\"},{\"id\":\"music\",\"name\":\"Music\"},"
+               "{\"id\":\"photos\",\"name\":\"Photos\"},{\"id\":\"calendar\",\"name\":\"Calendar\"}]}");
     fclose(f);
     reply(fd, 200, "application/json", buf, len);
     free(buf);
@@ -485,6 +487,28 @@ static void api_delete(int fd, const char *q) {
     reply_text(fd, 200, "ok");
 }
 
+/* the Remote page: a button or typed text for the launcher (/run/ember-remote,
+   a pipe the launcher reads) */
+static void api_remote(int fd, const char *q) {
+    char k[16], t[200];
+    qparam(q, "k", k, sizeof k);
+    qparam(q, "t", t, sizeof t);
+    char line[240];
+    if (k[0]) {
+        for (char *c = k; *c; c++) if (!isalnum((unsigned char)*c)) { reply_text(fd, 400, "bad key"); return; }
+        snprintf(line, sizeof line, "k %s\n", k);
+    } else if (t[0]) {
+        for (char *c = t; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        snprintf(line, sizeof line, "t %s\n", t);
+    } else { reply_text(fd, 400, "nothing to send"); return; }
+    int p = open("/run/ember-remote", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (p < 0) { reply_text(fd, 503, "the launcher isn't listening (a game may be running)"); return; }
+    ssize_t w = write(p, line, strlen(line));
+    close(p);
+    if (w < 0) { reply_text(fd, 503, "busy"); return; }
+    reply_text(fd, 200, "ok");
+}
+
 static void api_version(int fd) {
     char v[128] = "unknown";
     FILE *f = fopen("/etc/emberos-version", "r");
@@ -599,6 +623,7 @@ static void serve(int fd) {
     else if (put && !strcmp(target, "/api/upload")) api_upload(fd, query, clen, body, bodylen);
     else if (post && !strcmp(target, "/api/delete")) api_delete(fd, query);
     else if (get && !strcmp(target, "/api/version")) api_version(fd);
+    else if (post && !strcmp(target, "/api/remote")) api_remote(fd, query);
     else if (get && !strcmp(target, "/api/update")) { char *a[] = {"ember-update", "status", NULL}; reply_cmd(fd, a, "application/json"); }
     else if (post && !strcmp(target, "/api/update/check")) { char *a[] = {"ember-update", "check", NULL}; reply_cmd(fd, a, "application/json"); }
     else if (post && !strcmp(target, "/api/update/fetch")) { char *a[] = {"ember-update", "fetch", NULL}; run_background(a); reply_text(fd, 200, "ok"); }

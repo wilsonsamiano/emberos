@@ -31,6 +31,11 @@ start)
 		done
 		: > /roms/.ember/.cfg-saves-v2
 	fi
+	# one-time: leaving a game is M + START now (ember-padd), not SELECT + START
+	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-exit-m ]; then
+		sed -i 's/^input_exit_emulator_btn = "9"$/input_exit_emulator_btn = "nul"/' $RA
+		: > /roms/.ember/.cfg-exit-m
+	fi
 	if [ -f $RA ]; then
 		# add settings that newer EmberOS versions introduced, keep the user's values
 		grep -E '^[a-z_0-9]+ = ' /etc/ember/retroarch.cfg | while read -r k rest; do

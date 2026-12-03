@@ -97,9 +97,9 @@ are kept.
 
 | Where      | Button                                                                                      |
 |------------|---------------------------------------------------------------------------------------------|
-| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or FN menu |
-| In a game  | SELECT+START quit, FN RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (music keeps its normal pitch; Settings › Fast-forward sound) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) it's SELECT+R2 / SELECT+L2 |
-| In a port or stream | the port's own quit, or hold SELECT+START for 2 seconds                               |
+| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or M menu, M+UP/DOWN brightness |
+| In a game  | START+M quit, M RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (music keeps its normal pitch; Settings › Fast-forward sound) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) it's SELECT+R2 / SELECT+L2 |
+| In a port or stream | the port's own quit, or START+M                               |
 
 On every console A confirms and B cancels, like in the launcher (prefer the
 bottom button? Settings › Confirm button swaps them everywhere). PlayStation and
