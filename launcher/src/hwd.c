@@ -447,17 +447,28 @@ static void go_to_sleep(void) {
         snprintf(v, sizeof v, "%d", bright);
         snprintf(bp, sizeof bp, "%s/brightness", blp);
         write_str(bp, v);
+        /* The backlight can stay dark after waking while sysfs (and the PWM
+           registers) say it is on: the PWM core skips a write that matches
+           the state it remembers, so writing the same level again does
+           nothing. A level one step away and back makes it program the
+           hardware for real (what M + up did by hand). Done a few times, as
+           the display wakes at its own pace; skipped once the user has
+           changed the brightness or the screen is off again. */
+        char nv[16];
+        snprintf(nv, sizeof nv, "%d", bright > 1 ? bright - 1 : bright + 1);
         pid_t bk = fork();
         if (bk == 0) {
             if (fork() == 0) {
-                for (int i = 0; i < 2; i++) {
-                    usleep(i ? 2500 * 1000 : 800 * 1000);
-                    char pw[300];
-                    snprintf(pw, sizeof pw, "%s/bl_power", blp);
-                    if (read_int(bp, -1) == 0 && read_int(pw, 0) == 0) {
-                        write_str(bp, v);
-                        fprintf(stderr, "hwd: the screen was dark after waking: brightness put back\n");
-                    }
+                static const int at_ms[] = {300, 1000, 2500};
+                char pw[300];
+                snprintf(pw, sizeof pw, "%s/bl_power", blp);
+                for (int i = 0; i < 3; i++) {
+                    usleep((at_ms[i] - (i ? at_ms[i - 1] : 0)) * 1000);
+                    if (read_int(pw, 0) != 0) break;           /* asleep again, or the TV has the picture */
+                    int cur = read_int(bp, -1);
+                    if (cur != 0 && cur != bright) break;      /* changed by the user: theirs now */
+                    write_str(bp, nv);
+                    write_str(bp, v);
                 }
                 _exit(0);
             }
