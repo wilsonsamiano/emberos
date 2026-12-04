@@ -35,6 +35,7 @@ A  connect     X  forget     Y  rescan     B  back	A  conectar     X  esquecer  
 A  connect     Y  rescan     B  back	A  conectar     Y  procurar     B  voltar
 A  connect/disconnect     X  forget     Y  search     B  back	A  conectar/desconectar     X  esquecer     Y  procurar     B  voltar
 A  install     B  back	A  instalar     B  voltar
+A  join	A  entrar
 A  join     Y  refresh     B  back	A  entrar     Y  atualizar     B  voltar
 A  next     B  back	A  próximo     B  voltar
 A  open     B  back	A  abrir     B  voltar
@@ -49,6 +50,7 @@ A  play     X  options     Y  favorite     B  back     L/R  page	A  jogar     X 
 A  play     X  options     Y  favorite     B  back     R2  search	A  jogar     X  opções     Y  favorito     B  voltar     R2  buscar
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jogar     X  opções e visualização     Y  favorito     B  voltar     R2  buscar
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  tocar     X  pausar     Y  parar     L/R  anterior/próxima     B  voltar (continua tocando)
+A  play together     B  back	A  jogar juntos     B  voltar
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     ESQ/DIR  trocar jogo     B  fechar
 A  select     B  back	A  selecionar     B  voltar
 A  select     B  close	A  selecionar     B  fechar
@@ -262,6 +264,7 @@ Next view (Day, Week, Month, Year, Agenda)	Próxima visualização (dia, semana,
 No description for this game	Sem descrição para este jogo
 No games found. Press R2 to search again.	Nenhum jogo encontrado. Aperte R2 para buscar de novo.
 No history yet: the battery is noted every 5 minutes while the device is on.	Ainda sem histórico: a bateria é anotada a cada 5 minutos com o aparelho ligado.
+No one is hosting on this Wi-Fi right now	Ninguém está hospedando neste Wi-Fi agora
 No one is hosting this game online right now. Press Y to look again.	Ninguém está hospedando este jogo agora. Aperte Y para procurar de novo.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Nenhum outro controle ainda: Y pareia um Bluetooth, ou conecte um
 No picture yet: it's saved the next time you close this game	Ainda sem imagem: ela é salva quando você fechar este jogo
@@ -278,6 +281,7 @@ On (SELECT+L2)	Ligado (SELECT+L2)
 On (needs Wi-Fi)	Ligado (precisa de Wi-Fi)
 On (no save states)	Ligado (sem save states)
 On battery, sleep after	Na bateria, suspender após
+On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	No outro aparelho: abra o menu de um jogo (X) e escolha Hospedar neste Wi-Fi. Aparece aqui sozinho.
 Open	Abrir
 Or open in a browser:	Ou abra num navegador:
 Other controllers	Outros controles
@@ -301,6 +305,8 @@ Performance, charge limit, battery history	Desempenho, limite de carga, históri
 Picture size	Tamanho da imagem
 Play	Jogar
 Play a game and it shows up here	Jogue algo e ele aparece aqui
+Play together	Jogar juntos
+Play together is on Home	Jogar juntos está no Início
 Player	Jogador
 Player counts...	Número de jogadores...
 Players	Jogadores
@@ -424,6 +430,7 @@ That game needs a password	Esse jogo precisa de senha
 That host can't be reached from the internet	Esse anfitrião não é acessível pela internet
 The d-pad also works as the analog stick.	O direcional também funciona como analógico.
 The games you played last.	Os últimos jogos que você jogou.
+The other device uses a different emulator for this console: it may not connect	O outro aparelho usa outro emulador para este console: pode não conectar
 The report could not be saved	Não foi possível salvar o relatório
 The screensaver leans toward the kinds of games you play	O protetor de tela prefere o tipo de jogo que você joga
 The screensaver shows any game in your library	O protetor de tela mostra qualquer jogo da sua biblioteca
@@ -434,6 +441,7 @@ Theme	Tema
 They need the same game file and core. Press START + M to stop.	Precisam do mesmo arquivo do jogo e do mesmo núcleo. Aperte START + M para parar.
 They need the same game file. Press START + M to stop.	Precisam do mesmo arquivo do jogo. Aperte START + M para parar.
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Isso apaga o jogo, seus saves, capa e vídeo do cartão. Não pode ser desfeito.
+This device doesn't have that game: copy the same file to its card first	Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão
 Time per photo	Tempo por foto
 Time zone	Fuso horário
 To stop: hold SELECT + START for 2 seconds	Para parar: segure SELECT + START por 2 segundos
@@ -477,6 +485,7 @@ Wi-Fi off	Wi-Fi desligado
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementar, sincronização de saves
 Working...	Trabalhando...
 X  turn off     B  back	X  desligar     B  voltar
+You don't have this game	Você não tem este jogo
 You'll be signed in when you start your next game.	Você será conectado ao iniciar o próximo jogo.
 You're all set	Tudo pronto
 You're connected.	Você está conectado.
@@ -491,12 +500,15 @@ controller not playing: press A on it to join	controle fora do jogo: aperte A ne
 controllers not playing: press A on them to join	controles fora do jogo: aperte A neles para entrar
 every console	todos os consoles
 favorite	favorito
+game on this Wi-Fi	jogo neste Wi-Fi
 game options: controls, delete...	opções do jogo: controles, apagar...
 games have none online	jogos não têm nenhuma online
+games on this Wi-Fi	jogos neste Wi-Fi
 have art	com capa
 in a game: RetroArch menu	no jogo: menu do RetroArch
 in a game: back to Ember OS	no jogo: voltar ao Ember OS
 in a game: fast-forward / rewind	no jogo: avançar / voltar
+is hosting	está hospedando
 menu: sleep, power off	menu: suspender, desligar
 new	novas
 new pictures	imagens novas
@@ -506,6 +518,7 @@ not found	não encontrado
 not set	não definido
 nothing new	nada novo
 on battery	na bateria
+on your Wi-Fi	no seu Wi-Fi
 open, play	abrir, jogar
 or use your Knulli, Batocera or muOS card in slot 2.	ou use seu cartão do Knulli, Batocera ou muOS no slot 2.
 other controller	outro controle

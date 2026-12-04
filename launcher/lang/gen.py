@@ -523,6 +523,19 @@ T = {
 "Looking up:": ("Buscando:", "Buscando:", "Recherche :", "Suche:"),
 "Finding your games on the cards...": ("Buscando tus juegos en las tarjetas...", "Procurando seus jogos nos cartões...", "Recherche de vos jeux sur les cartes...", "Suche deine Spiele auf den Karten..."),
 "Downloading box art. It takes a few minutes: you can keep using Ember meanwhile": ("Descargando carátulas. Tarda unos minutos: puedes seguir usando Ember", "Baixando capas. Leva alguns minutos: você pode continuar usando o Ember", "Téléchargement des jaquettes. Quelques minutes : vous pouvez continuer à utiliser Ember", "Cover werden geladen. Das dauert ein paar Minuten: Ember bleibt benutzbar"),
+"Play together": ("Jugar juntos", "Jogar juntos", "Jouer ensemble", "Zusammen spielen"),
+"game on this Wi-Fi": ("juego en esta Wi-Fi", "jogo neste Wi-Fi", "jeu sur ce Wi-Fi", "Spiel in diesem WLAN"),
+"games on this Wi-Fi": ("juegos en esta Wi-Fi", "jogos neste Wi-Fi", "jeux sur ce Wi-Fi", "Spiele in diesem WLAN"),
+"is hosting": ("está alojando", "está hospedando", "héberge", "hostet"),
+"Play together is on Home": ("Jugar juntos está en Inicio", "Jogar juntos está no Início", "Jouer ensemble est sur l'accueil", "Zusammen spielen ist auf Start"),
+"A  join": ("A  unirse", "A  entrar", "A  rejoindre", "A  beitreten"),
+"You don't have this game": ("No tienes este juego", "Você não tem este jogo", "Vous n'avez pas ce jeu", "Du hast dieses Spiel nicht"),
+"A  play together     B  back": ("A  jugar juntos     B  atrás", "A  jogar juntos     B  voltar", "A  jouer ensemble     B  retour", "A  zusammen spielen     B  zurück"),
+"No one is hosting on this Wi-Fi right now": ("Nadie está alojando en esta Wi-Fi ahora", "Ninguém está hospedando neste Wi-Fi agora", "Personne n'héberge sur ce Wi-Fi pour l'instant", "Gerade hostet niemand in diesem WLAN"),
+"On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.": ("En el otro dispositivo: abre el menú de un juego (X) y elige Alojar en esta Wi-Fi. Aparece aquí solo.", "No outro aparelho: abra o menu de um jogo (X) e escolha Hospedar neste Wi-Fi. Aparece aqui sozinho.", "Sur l'autre appareil : ouvrez le menu d'un jeu (X), puis Héberger sur ce Wi-Fi. Il apparaît ici tout seul.", "Auf dem anderen Gerät: Spielmenü öffnen (X), dann In diesem WLAN hosten. Es erscheint hier von selbst."),
+"This device doesn't have that game: copy the same file to its card first": ("Este dispositivo no tiene ese juego: copia antes el mismo archivo a su tarjeta", "Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão", "Cet appareil n'a pas ce jeu : copiez d'abord le même fichier sur sa carte", "Dieses Gerät hat das Spiel nicht: kopiere zuerst dieselbe Datei auf seine Karte"),
+"The other device uses a different emulator for this console: it may not connect": ("El otro dispositivo usa otro emulador para esta consola: puede que no conecte", "O outro aparelho usa outro emulador para este console: pode não conectar", "L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer", "Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht"),
+"on your Wi-Fi": ("en tu Wi-Fi", "no seu Wi-Fi", "sur votre Wi-Fi", "in deinem WLAN"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

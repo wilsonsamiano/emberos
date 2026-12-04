@@ -49,7 +49,8 @@ built with Buildroot from open-source parts, with its own launcher.
   players; press A on each controller to join in order (B leaves), or Y to pair a new controller
   right there. Also in Settings › Controls › Controllers & players. Multitap and 4-player
   adapters are switched on automatically. You can also play online through RetroArch's
-  relay and lobby, or on your own Wi-Fi.
+  relay and lobby, or on your own Wi-Fi: when one device hosts a game, the others on the
+  same Wi-Fi show a **Play together** tile on Home that joins it, with no address to type.
 - **Ports**: PortMaster runs here, with decomp and PC games such as Super Mario 64, Sonic,
   Doom and Cave Story (what runs depends on each port and this device's 1 GB of RAM).
   Download it from Settings › PortMaster. Built-in games are under Ports, too: Apotris

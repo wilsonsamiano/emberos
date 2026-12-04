@@ -21,6 +21,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -152,13 +155,14 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_SETTINGS };
 typedef struct { enum TileKind kind; int sys; } Tile;
 
 /* a game RetroArch's lobby says someone is hosting */
 typedef struct {
     char game[96], user[40], country[8], ip[48], session[48];
     int port, joinable, password;
+    int lan;                    /* a device on this Wi-Fi (netnear.h), not the online lobby */
 } Host;
 
 /* netplay for one launch */
@@ -171,7 +175,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -967,9 +971,11 @@ static void home_flags_load(void) {
     for (int i = 0; i < NHOME; i++) G.home_flags[i] = pref_int(HOME_PREF[i], i == 6 ? 0 : 1) != 0;
 }
 
+static int near_seen_count(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
+    if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
     if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
@@ -2979,6 +2985,12 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         else snprintf(sub, n, "%d:%02d %s  -  alarms, timer", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
         break;
     }
+    case T_NEARBY: {
+        *title = "Play together";
+        int k = near_seen_count();
+        snprintf(sub, n, "%d %s", k, tr(k == 1 ? "game on this Wi-Fi" : "games on this Wi-Fi"));
+        break;
+    }
     case T_FAV: case T_MULTI: case T_PARTY:
         *title = HOME_NAME[home_idx(t->kind)];
         c = G.coll_count[t->kind];
@@ -2996,7 +3008,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_SYS: return G.systems[t->sys].id;
     case T_FAV: return "favorites";
     case T_RECENT: return "recent";
-    case T_MULTI: return "players2";
+    case T_MULTI: case T_NEARBY: return "players2";
     case T_PARTY: return "players4";
     case T_DISCOVER: return "discover";
     case T_SEARCH: return "search";
@@ -5721,6 +5733,10 @@ static void music_stop(void);
 static void music_open(void);
 static void preview_stop(void);
 static void clk_check(int ingame);
+/* Play together (netnear.h) */
+static void near_host_begin(int sys, const char *rom, int port);
+static void near_host_tick(void);
+static void near_host_end(void);
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
 #ifdef EMBER_DESKTOP
@@ -5771,7 +5787,8 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         splash("Hosting online", l1, DESKTOP ? "They need the same game file and core. Press SELECT + START to stop." : "They need the same game file and core. Press START + M to stop.", 3500);
     } else if (net && net->mode == NET_HOST_LAN) {
         char l1[160];
-        snprintf(l1, sizeof l1, "On this %s, others choose Join > Enter an address and type %s", DESKTOP ? "network" : "Wi-Fi", G.wip[0] ? G.wip : DESKTOP ? "this computer's address" : "this device's address");
+        /* other Ember devices see it by themselves (netnear.h); the address is for anything else */
+        snprintf(l1, sizeof l1, "Other Ember devices on this %s: Play together, on their Home screen. Others: join %s", DESKTOP ? "network" : "Wi-Fi", G.wip[0] ? G.wip : DESKTOP ? "this computer's address" : "this device's address");
         splash(DESKTOP ? "Hosting on this network" : "Hosting on this Wi-Fi", l1, DESKTOP ? "They need the same game file. Press SELECT + START to stop." : "They need the same game file. Press START + M to stop.", 3500);
     } else if (net && net->mode == NET_JOIN) {
         splash("Joining...", net->ip, NULL, 1200);
@@ -5823,7 +5840,10 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 #endif
     if (pid > 0) {
         /* alarms and the timer still go off (as a message in the game) */
-        while (waitpid(pid, &status, WNOHANG) == 0) { clk_check(1); SDL_Delay(250); }
+        /* hosting: devices on this Wi-Fi hear of it (netnear.h) */
+        if (net && (net->mode == NET_HOST_LAN || net->mode == NET_HOST_INTERNET)) near_host_begin(sys_idx, rom, net->port);
+        while (waitpid(pid, &status, WNOHANG) == 0) { clk_check(1); near_host_tick(); SDL_Delay(250); }
+        near_host_end();
     }
     unlink(dpad_run);
     unlink(perf_run);
@@ -6414,6 +6434,7 @@ static void lobby_fetch(void) {
     if (pid > 0) G.lobby_pid = pid;
 }
 
+static void near_into_join(void);
 /* hosts for this game and core, joinable ones first */
 static void lobby_load(void) {
     G.nhosts = 0;
@@ -6460,6 +6481,7 @@ static void lobby_load(void) {
     }
     fclose(f);
     G.join_state = 1;
+    near_into_join();                     /* devices on this Wi-Fi first */
 }
 
 static void lobby_reap(void) {
@@ -6471,10 +6493,12 @@ static void lobby_reap(void) {
     }
 }
 
+static void near_into_join(void);
 static void join_open(void) {
     G.screen = SCR_JOIN;
     G.join_sel = G.join_top = 0;
     G.nhosts = 0;
+    near_into_join();
     lobby_fetch();
 }
 
@@ -6498,7 +6522,7 @@ static void draw_join(void) {
         Host *h = &G.hosts[i - 1];
         snprintf(t, sizeof t, "%s%s%s%s", h->user, h->country[0] ? "  (" : "", h->country, h->country[0] ? ")" : "");
         draw_text(G.f_med, t, 30, y + 7, h->joinable ? tc : C_DIM, 0, 400);
-        draw_text(G.f_small, h->password ? "password" : !h->joinable ? "can't be reached" : h->session[0] ? "via relay" : "direct",
+        draw_text(G.f_small, h->lan ? "on your Wi-Fi" : h->password ? "password" : !h->joinable ? "can't be reached" : h->session[0] ? "via relay" : "direct",
                   SCREEN_W - 30, y + 11, sel ? C_DARK : C_DIM, 2, 0);
     }
     const char *msg = G.join_state == 0 ? "Looking for people hosting this game..."
@@ -7576,8 +7600,9 @@ static SDL_Texture *preview_pump(void) {
     return pv.frames ? pv.tex : NULL;
 }
 
-/* the preview texture for this game, or NULL (box art is shown instead) */
-static SDL_Texture *preview_for(int sys, const char *path) {
+/* the preview texture for this game, or NULL (box art is shown instead):
+   it starts once the game has stayed chosen for wait_ms */
+static SDL_Texture *preview_for_after(int sys, const char *path, Uint32 wait_ms) {
     if (!pref_int("ember/previews", 1)) { preview_stop(); return NULL; }
     if (strcmp(pv.path, path)) {
         preview_stop();
@@ -7586,13 +7611,14 @@ static SDL_Texture *preview_for(int sys, const char *path) {
         return NULL;
     }
     if (pv.pid <= 0) {
-        if (pv.since == 0 || SDL_GetTicks() - pv.since < 1200) return NULL;
+        if (pv.since == 0 || SDL_GetTicks() - pv.since < wait_ms) return NULL;
         MEnt *m = media_get(sys, path);
         if (!m || !m->f[MF_VIDEO] || !file_exists(m->f[MF_VIDEO])) { pv.since = 0; return NULL; }
         preview_start(m->f[MF_VIDEO]);
     }
     return preview_pump();
 }
+static SDL_Texture *preview_for(int sys, const char *path) { return preview_for_after(sys, path, 1200); }
 
 /* ---------- screensaver: after a few idle minutes on the home screen or a
    list, game footage (or box art when there are no videos) from your own
@@ -8033,6 +8059,7 @@ static void draw_chg(void) {
 #include "views.h"
 #include "opts.h"
 #include "pads.h"
+#include "netnear.h"
 
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
    or "ember/auto_sleep_ac" with a charger connected (default 0 = never), the
@@ -8146,6 +8173,7 @@ static void handle(enum Action a) {
             Tile *t = &G.tiles[G.home_sel];
             switch (t->kind) {
             case T_SYS: open_system(t->sys); break;
+            case T_NEARBY: near_open_screen(); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
             case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: open_collection(t->kind); break;
             case T_SEARCH: search_open(-1); break;
@@ -8220,6 +8248,7 @@ static void handle(enum Action a) {
         if (a == A_BACK) G.screen = SCR_GMENU;
         break;
     case SCR_PADS: pads_input(a); break;
+    case SCR_NEARBY: nearby_input(a); break;
     case SCR_WEBQR:
         if (a == A_X) {                     /* turn the companion app off */
             char *argv[] = {"ember-webshare", "off", NULL};
@@ -8461,6 +8490,7 @@ static void render(void) {
     case SCR_BATHIST: draw_bathist(); break;
     case SCR_WEBQR: draw_webqr(); break;
     case SCR_PADS: draw_pads(); break;
+    case SCR_NEARBY: draw_nearby(); break;
     case SCR_STREAM: draw_stream(); break;
     case SCR_MUSIC: draw_music(); break;
     case SCR_CLOCK: draw_clock(); break;
@@ -8804,6 +8834,7 @@ int main(int argc, char **argv) {
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }
         if (G.screen == SCR_PHOTOS) ph_frame_tick();
         pads_tick();
+        near_poll();
         if (G.running && G.ren) { render(); detail_check(); }
         if (*env_or("EMBER_FPS", "")) {                  /* dev aid: frames drawn per second */
             static Uint32 t0, frames;

@@ -35,6 +35,7 @@ A  connect     X  forget     Y  rescan     B  back	A  conectar     X  olvidar   
 A  connect     Y  rescan     B  back	A  conectar     Y  buscar     B  volver
 A  connect/disconnect     X  forget     Y  search     B  back	A  conectar/desconectar     X  olvidar     Y  buscar     B  volver
 A  install     B  back	A  instalar     B  volver
+A  join	A  unirse
 A  join     Y  refresh     B  back	A  unirse     Y  actualizar     B  volver
 A  next     B  back	A  siguiente     B  volver
 A  open     B  back	A  abrir     B  volver
@@ -49,6 +50,7 @@ A  play     X  options     Y  favorite     B  back     L/R  page	A  jugar     X 
 A  play     X  options     Y  favorite     B  back     R2  search	A  jugar     X  opciones     Y  favorito     B  volver     R2  buscar
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jugar     X  opciones y vista     Y  favorito     B  volver     R2  buscar
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  reproducir     X  pausa     Y  parar     L/R  anterior/siguiente     B  volver (sigue sonando)
+A  play together     B  back	A  jugar juntos     B  atrás
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     IZQ/DER  cambiar juego     B  cerrar
 A  select     B  back	A  elegir     B  volver
 A  select     B  close	A  elegir     B  cerrar
@@ -262,6 +264,7 @@ Next view (Day, Week, Month, Year, Agenda)	Vista siguiente (día, semana, mes, a
 No description for this game	Este juego no tiene descripción
 No games found. Press R2 to search again.	No se encontraron juegos. Pulsa R2 para buscar de nuevo.
 No history yet: the battery is noted every 5 minutes while the device is on.	Aún no hay historial: la batería se anota cada 5 minutos con el dispositivo encendido.
+No one is hosting on this Wi-Fi right now	Nadie está alojando en esta Wi-Fi ahora
 No one is hosting this game online right now. Press Y to look again.	Nadie juega a este juego en línea ahora. Pulsa Y para buscar de nuevo.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Aún no hay otros mandos: Y empareja uno Bluetooth, o conecta uno
 No picture yet: it's saved the next time you close this game	Aún sin imagen: se guarda la próxima vez que cierres el juego
@@ -278,6 +281,7 @@ On (SELECT+L2)	Sí (SELECT+L2)
 On (needs Wi-Fi)	Sí (necesita Wi-Fi)
 On (no save states)	Sí (sin estados guardados)
 On battery, sleep after	Con batería, suspender tras
+On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	En el otro dispositivo: abre el menú de un juego (X) y elige Alojar en esta Wi-Fi. Aparece aquí solo.
 Open	Abrir
 Or open in a browser:	O ábrelo en un navegador:
 Other controllers	Otros mandos
@@ -301,6 +305,8 @@ Performance, charge limit, battery history	Rendimiento, límite de carga, histor
 Picture size	Tamaño de imagen
 Play	Jugar
 Play a game and it shows up here	Juega a algo y aparecerá aquí
+Play together	Jugar juntos
+Play together is on Home	Jugar juntos está en Inicio
 Player	Jugador
 Player counts...	Número de jugadores...
 Players	Jugadores
@@ -424,6 +430,7 @@ That game needs a password	Esa partida necesita contraseña
 That host can't be reached from the internet	Ese anfitrión no es accesible desde internet
 The d-pad also works as the analog stick.	La cruceta también funciona como stick analógico.
 The games you played last.	Los últimos juegos que jugaste.
+The other device uses a different emulator for this console: it may not connect	El otro dispositivo usa otro emulador para esta consola: puede que no conecte
 The report could not be saved	No se pudo guardar el informe
 The screensaver leans toward the kinds of games you play	El salvapantallas prefiere el tipo de juegos que juegas
 The screensaver shows any game in your library	El salvapantallas muestra cualquier juego de tu biblioteca
@@ -434,6 +441,7 @@ Theme	Tema
 They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
 They need the same game file. Press START + M to stop.	Necesitan el mismo archivo del juego. Pulsa START + M para parar.
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Esto borra el juego, sus partidas guardadas, carátula y vídeo de la tarjeta. No se puede deshacer.
+This device doesn't have that game: copy the same file to its card first	Este dispositivo no tiene ese juego: copia antes el mismo archivo a su tarjeta
 Time per photo	Tiempo por foto
 Time zone	Zona horaria
 To stop: hold SELECT + START for 2 seconds	Para parar: mantén SELECT + START 2 segundos
@@ -477,6 +485,7 @@ Wi-Fi off	Wi-Fi apagado
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementaria, sincronización de partidas
 Working...	Trabajando...
 X  turn off     B  back	X  apagar     B  volver
+You don't have this game	No tienes este juego
 You'll be signed in when you start your next game.	Iniciarás sesión al empezar tu próximo juego.
 You're all set	Todo listo
 You're connected.	Estás conectado.
@@ -491,12 +500,15 @@ controller not playing: press A on it to join	mando que no juega: pulsa A en él
 controllers not playing: press A on them to join	mandos que no juegan: pulsa A en ellos para unirte
 every console	todas las consolas
 favorite	favorito
+game on this Wi-Fi	juego en esta Wi-Fi
 game options: controls, delete...	opciones del juego: controles, borrar...
 games have none online	juegos no tienen ninguna en línea
+games on this Wi-Fi	juegos en esta Wi-Fi
 have art	con carátula
 in a game: RetroArch menu	en un juego: menú de RetroArch
 in a game: back to Ember OS	en un juego: volver a Ember OS
 in a game: fast-forward / rewind	en un juego: avance rápido / rebobinar
+is hosting	está alojando
 menu: sleep, power off	menú: suspender, apagar
 new	nuevas
 new pictures	imágenes nuevas
@@ -506,6 +518,7 @@ not found	no encontrado
 not set	sin configurar
 nothing new	nada nuevo
 on battery	con batería
+on your Wi-Fi	en tu Wi-Fi
 open, play	abrir, jugar
 or use your Knulli, Batocera or muOS card in slot 2.	o usa tu tarjeta de Knulli, Batocera o muOS en la ranura 2.
 other controller	otro mando

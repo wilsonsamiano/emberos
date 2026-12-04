@@ -262,6 +262,29 @@ static void view_caption_line(int y) {
 /* -- Box art: a grid of covers -- */
 #define GRID_COLS 4
 #define GRID_ROWS 2
+/* -- the chosen game's video, once it has stayed chosen for 3 s (the list
+   view starts its own sooner, beside the list) -- */
+#define VIEW_VIDEO_MS 3000
+static SDL_Texture *view_video(void) {
+    if (!G.nroms || G.game_sel < 0 || G.game_sel >= G.nroms) return NULL;
+    Rom *r = &G.roms[G.game_sel];
+    return preview_for_after(r->sys, r->path, VIEW_VIDEO_MS);
+}
+
+/* the video fitted into (x, y, w, h), standing on its bottom edge, in a
+   frame of the theme's colour */
+static void draw_view_video(SDL_Texture *v, int x, int y, int w, int h) {
+    int tw, th;
+    if (SDL_QueryTexture(v, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    double k = SDL_min((double)w / tw, (double)h / th);
+    int dw = (int)(tw * k), dh = (int)(th * k);
+    int dx = x + (w - dw) / 2, dy = y + h - dh;
+    soft_shadow(dx, dy, dw, dh, 8);
+    fill_round(dx - 5, dy - 5, dw + 10, dh + 10, 10, C_ACCENT);
+    SDL_Rect d = {dx, dy, dw, dh};
+    SDL_RenderCopy(G.ren, v, NULL, &d);
+}
+
 static void draw_grid(void) {
     int top = G.game_top - G.game_top % GRID_COLS;
     int sel_row = G.game_sel / GRID_COLS;
@@ -270,6 +293,7 @@ static void draw_grid(void) {
     if (top < 0) top = 0;
     G.game_top = top;
     int gx = 12, gy = 52, cw = (SCREEN_W - 2 * gx) / GRID_COLS, ch = 182;
+    int sel_cx = 0, sel_by = 0;                   /* the chosen cell: its middle and bottom */
     for (int k = 0; k < GRID_COLS * GRID_ROWS && top + k < G.nroms; k++) {
         int i = top + k, col = k % GRID_COLS, row = k / GRID_COLS;
         int x = gx + col * cw, y = gy + row * ch, sel = i == G.game_sel;
@@ -297,6 +321,17 @@ static void draw_grid(void) {
             blank_label(none ? lab : "", px, py, pw, ph, sel ? 1.0f : 0.86f);
         }
         if (G.roms[i].fav) fav_star(sx + sw - 26, sy + 4, 22, C_ACCENT2);
+        if (sel) { sel_cx = x + cw / 2; sel_by = y + ch; }
+    }
+    /* the video: a bigger window over the chosen cover, kept on screen */
+    SDL_Texture *vid = sel_cx ? view_video() : NULL;
+    if (vid) {
+        int vw = 336, vh = 252;
+        int vx = sel_cx - vw / 2, vy = sel_by - vh - 4;
+        if (vx < 8) vx = 8;
+        if (vx + vw > SCREEN_W - 8) vx = SCREEN_W - 8 - vw;
+        if (vy < 54) vy = 54;
+        draw_view_video(vid, vx, vy, vw, vh);
     }
     if (G.nroms > GRID_COLS * GRID_ROWS) {
         int rows = (G.nroms + GRID_COLS - 1) / GRID_COLS, track = GRID_ROWS * ch - 10;
@@ -320,6 +355,7 @@ static void draw_shelf(void) {
     shelf_key = (const void *)G.roms;
     shelf_pos = glide(shelf_pos, (float)G.game_sel, &shelf_last);
     int floor_y = 338;                          /* where they stand */
+    int front_x = 0, front_w = 0, front_h = 0;  /* the chosen box, once it is in front */
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     fill_round(24, floor_y + 2, SCREEN_W - 48, 10, 5, (Col){0, 0, 0, 60});
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
@@ -347,13 +383,16 @@ static void draw_shelf(void) {
         /* the game's box; without a picture, a plain box with its name */
         if (t) draw_box_cover(t, cx, floor_y - bh, bw, bh, dim);
         else draw_cart(CS_BOX, NULL, r->label, cx, floor_y - bh, bw, bh, dim);
+        if (i == G.game_sel && ad < 0.05f) { front_x = cx; front_w = bw; front_h = bh; }
     }
+    /* the video, in front of the chosen box once the shelf has stopped */
+    SDL_Texture *vid = front_w ? view_video() : NULL;
+    if (vid) draw_view_video(vid, front_x - 30, floor_y - front_h, front_w + 60, front_h);
     view_caption(floor_y + 22);
 }
 
 static void draw_games_view(void) {
     va_frame();
-    if (pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
     if (game_view() == VIEW_GRID) draw_grid();
     else draw_shelf();
 }

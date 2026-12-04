@@ -35,6 +35,7 @@ A  connect     X  forget     Y  rescan     B  back	A  connecter     X  oublier  
 A  connect     Y  rescan     B  back	A  connecter     Y  rechercher     B  retour
 A  connect/disconnect     X  forget     Y  search     B  back	A  connecter/déconnecter     X  oublier     Y  rechercher     B  retour
 A  install     B  back	A  installer     B  retour
+A  join	A  rejoindre
 A  join     Y  refresh     B  back	A  rejoindre     Y  actualiser     B  retour
 A  next     B  back	A  suivant     B  retour
 A  open     B  back	A  ouvrir     B  retour
@@ -49,6 +50,7 @@ A  play     X  options     Y  favorite     B  back     L/R  page	A  jouer     X 
 A  play     X  options     Y  favorite     B  back     R2  search	A  jouer     X  options     Y  favori     B  retour     R2  rechercher
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  lire     X  pause     Y  arrêter     L/R  précédent/suivant     B  retour (continue)
+A  play together     B  back	A  jouer ensemble     B  retour
 A  resume     LEFT/RIGHT  switch game     B  close	A  reprendre     GAUCHE/DROITE  changer de jeu     B  fermer
 A  select     B  back	A  choisir     B  retour
 A  select     B  close	A  choisir     B  fermer
@@ -262,6 +264,7 @@ Next view (Day, Week, Month, Year, Agenda)	Vue suivante (jour, semaine, mois, an
 No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
+No one is hosting on this Wi-Fi right now	Personne n'héberge sur ce Wi-Fi pour l'instant
 No one is hosting this game online right now. Press Y to look again.	Personne n'héberge ce jeu pour le moment. Appuyez sur Y pour réessayer.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Pas d'autre manette : Y en appaire une en Bluetooth, ou branchez-en une
 No picture yet: it's saved the next time you close this game	Pas encore d'image : elle sera enregistrée à la prochaine fermeture du jeu
@@ -278,6 +281,7 @@ On (SELECT+L2)	Oui (SELECT+L2)
 On (needs Wi-Fi)	Oui (Wi-Fi requis)
 On (no save states)	Oui (sans sauvegardes instantanées)
 On battery, sleep after	Sur batterie, veille après
+On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	Sur l'autre appareil : ouvrez le menu d'un jeu (X), puis Héberger sur ce Wi-Fi. Il apparaît ici tout seul.
 Open	Ouvrir
 Or open in a browser:	Ou ouvrez dans un navigateur :
 Other controllers	Autres manettes
@@ -301,6 +305,8 @@ Performance, charge limit, battery history	Performances, limite de charge, histo
 Picture size	Taille de l'image
 Play	Jouer
 Play a game and it shows up here	Jouez à un jeu et il apparaîtra ici
+Play together	Jouer ensemble
+Play together is on Home	Jouer ensemble est sur l'accueil
 Player	Joueur
 Player counts...	Nombre de joueurs...
 Players	Joueurs
@@ -424,6 +430,7 @@ That game needs a password	Cette partie demande un mot de passe
 That host can't be reached from the internet	Cet hôte est injoignable depuis Internet
 The d-pad also works as the analog stick.	La croix sert aussi de stick analogique.
 The games you played last.	Les derniers jeux joués.
+The other device uses a different emulator for this console: it may not connect	L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer
 The report could not be saved	Le rapport n'a pas pu être enregistré
 The screensaver leans toward the kinds of games you play	L'économiseur privilégie les genres de jeux que vous jouez
 The screensaver shows any game in your library	L'économiseur montre n'importe quel jeu de votre bibliothèque
@@ -434,6 +441,7 @@ Theme	Thème
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
 They need the same game file. Press START + M to stop.	Il leur faut le même fichier de jeu. START + M pour arrêter.
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Cela supprime le jeu, ses sauvegardes, sa jaquette et sa vidéo de la carte. C'est irréversible.
+This device doesn't have that game: copy the same file to its card first	Cet appareil n'a pas ce jeu : copiez d'abord le même fichier sur sa carte
 Time per photo	Durée par photo
 Time zone	Fuseau horaire
 To stop: hold SELECT + START for 2 seconds	Pour arrêter : maintenez SELECT + START 2 secondes
@@ -477,6 +485,7 @@ Wi-Fi off	Wi-Fi désactivé
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, appli compagnon, synchro des sauvegardes
 Working...	En cours...
 X  turn off     B  back	X  désactiver     B  retour
+You don't have this game	Vous n'avez pas ce jeu
 You'll be signed in when you start your next game.	Vous serez connecté au prochain lancement d'un jeu.
 You're all set	Tout est prêt
 You're connected.	Vous êtes connecté.
@@ -491,12 +500,15 @@ controller not playing: press A on it to join	manette ne joue pas : appuyez sur 
 controllers not playing: press A on them to join	manettes ne jouent pas : appuyez sur A dessus
 every console	toutes les consoles
 favorite	favori
+game on this Wi-Fi	jeu sur ce Wi-Fi
 game options: controls, delete...	options du jeu : commandes, supprimer...
 games have none online	jeux n'en ont aucune en ligne
+games on this Wi-Fi	jeux sur ce Wi-Fi
 have art	avec jaquette
 in a game: RetroArch menu	en jeu : menu RetroArch
 in a game: back to Ember OS	en jeu : retour à Ember OS
 in a game: fast-forward / rewind	en jeu : avance rapide / retour arrière
+is hosting	héberge
 menu: sleep, power off	menu : veille, éteindre
 new	nouvelles
 new pictures	nouvelles images
@@ -506,6 +518,7 @@ not found	introuvable
 not set	non défini
 nothing new	rien de nouveau
 on battery	sur batterie
+on your Wi-Fi	sur votre Wi-Fi
 open, play	ouvrir, jouer
 or use your Knulli, Batocera or muOS card in slot 2.	ou utilisez votre carte Knulli, Batocera ou muOS dans le port 2.
 other controller	autre manette
