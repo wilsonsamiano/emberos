@@ -39,6 +39,15 @@
  * (builtin, xbox, playstation, nintendo, generic) is written to
  * /run/ember-pad-kind for the launcher's on-screen button names.
  *
+ * A TV remote (HDMI-CEC, see ember-cec): its keys arrive as an input device
+ * of their own and are played as the built-in pad, always player 1: arrows the
+ * d-pad, OK A, Back/Exit B, channel up/down (and fast-forward/rewind) R and L,
+ * Play/Pause START, the colour keys red X, green Y, yellow SELECT, blue M,
+ * Guide/Info R2, and Stop leaves the game. So that a remote with only arrows,
+ * OK and Back works everything, OK and Back act on release, and held for
+ * 0.6 s they are "options" (BTN_TRIGGER_HAPPY6: the launcher lists what the
+ * screen's other buttons do) and START (menu) instead.
+ *
  * usage: ember-padd [DATA] [device name]
  */
 #define _GNU_SOURCE
@@ -87,9 +96,13 @@ static unsigned long has_key[KEY_MAX / (8 * sizeof(unsigned long)) + 1];   /* ke
 static unsigned char held[KEY_MAX + 1];   /* per key: bit 0 built-in, bit 1+i external pad i */
 static unsigned char extdir[NDIR];        /* d-pad directions held on external pads (same bits) */
 static int sent_dir[NDIR];                /* what the virtual pad last reported */
+/* the TV remote's OK or Back being held (see remote_hold) */
+#define HOLD_S 0.6
+static int rh_code, rh_bit, rh_fired;
+static double rh_since;
 
-enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC };
-static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic"};
+enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE };
+static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote"};
 static int last_kind = -1;
 
 #define MAXEXT 4
@@ -234,6 +247,10 @@ static int tick(void) {
 static int next_timeout_ms(void) {
     int ms = rw_held ? 8 : m_release_at || bright_dir ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
+    if (rh_code && !rh_fired) {
+        int left = (int)((rh_since + HOLD_S - t) * 1000) + 1;
+        if (left < ms) ms = left < 0 ? 0 : left;
+    }
     for (int d = 0; d < NDIR; d++)
         if (pend[d]) {
             int left = (int)((pend[d] + hold_time() - t) * 1000) + 1;
@@ -310,6 +327,7 @@ static int make_uinput(int src) {
         ioctl(fd, UI_ABS_SETUP, &as);
     }
     for (int i = 0; i < 5; i++) ioctl(fd, UI_SET_KEYBIT, TOUCH_KEY[i]);   /* DS stylus (after every real button) */
+    ioctl(fd, UI_SET_KEYBIT, BTN_TRIGGER_HAPPY6);                          /* a TV remote's OK held: options */
     for (int k = 0; k <= KEY_MAX; k++)
         if (keys[k / (8 * sizeof(unsigned long))] & (1UL << (k % (8 * sizeof(unsigned long)))))
             ioctl(fd, UI_SET_KEYBIT, k);
@@ -523,6 +541,56 @@ static int map_key(int kind, int code) {
     }
 }
 
+/* the remote's OK or Back being held: A/B on a short press, X/START held */
+#define OPTS_KEY BTN_TRIGGER_HAPPY6
+static int rh_long(int code) { return code == BTN_EAST ? OPTS_KEY : BTN_START; }
+static void rh_send(int bit, int code, int v) {
+    if (code == OPTS_KEY) emit(EV_KEY, OPTS_KEY, v);     /* not one of the built-in pad's buttons */
+    else key_in(bit, code, v);
+}
+static void key_in(int bit, int code, int v);
+static void remote_tick(void) {
+    if (!rh_code || rh_fired || now() - rh_since < HOLD_S) return;
+    rh_fired = 1;
+    rh_send(rh_bit, rh_long(rh_code), 1);
+}
+static void remote_hold(int bit, int code, int v) {
+    if (v) {
+        if (rh_code) return;
+        rh_code = code; rh_bit = bit; rh_fired = 0; rh_since = now();
+        return;
+    }
+    if (code != rh_code) return;
+    if (rh_fired) rh_send(bit, rh_long(code), 0);
+    else {                                      /* a short press: A or B, pressed and let go */
+        key_in(bit, code, 1);
+        emit(EV_SYN, SYN_REPORT, 0);
+        key_in(bit, code, 0);
+    }
+    rh_code = 0;
+}
+
+/* a TV remote's key in the built-in pad's codes (-1: not used) */
+static int map_remote(int code) {
+    switch (code) {
+    case KEY_UP: return BTN_DPAD_UP;
+    case KEY_DOWN: return BTN_DPAD_DOWN;
+    case KEY_LEFT: return BTN_DPAD_LEFT;
+    case KEY_RIGHT: return BTN_DPAD_RIGHT;
+    case KEY_OK: case KEY_SELECT: case KEY_ENTER: return BTN_EAST;              /* A */
+    case KEY_EXIT: case KEY_BACK: case KEY_ESC: return BTN_SOUTH;               /* B */
+    case KEY_CHANNELUP: case KEY_FASTFORWARD: case KEY_NEXTSONG: case KEY_PAGEUP: return BTN_TR;
+    case KEY_CHANNELDOWN: case KEY_REWIND: case KEY_PREVIOUSSONG: case KEY_PAGEDOWN: return BTN_TL;
+    case KEY_PLAY: case KEY_PAUSE: case KEY_PLAYPAUSE: case KEY_ROOT_MENU: case KEY_SETUP: return BTN_START;
+    case KEY_RED: case KEY_CONTEXT_MENU: case KEY_OPTION: return BTN_NORTH;     /* X */
+    case KEY_GREEN: return BTN_WEST;                                            /* Y */
+    case KEY_YELLOW: return BTN_SELECT;
+    case KEY_BLUE: case KEY_MENU: return BTN_MODE;                              /* M */
+    case KEY_EPG: case KEY_INFO: return BTN_TR2;                                /* R2: search */
+    default: return -1;
+    }
+}
+
 static void ext_dirs(int i) {
     Ext *e = &ext[i];
     int want[NDIR];
@@ -589,6 +657,19 @@ static void ext_open(const char *path) {
     /* gamepads and joysticks with a real connection (virtual devices, such as
        ours or PortMaster's, have no phys); not the built-in pad */
     int pad = has(keys, BTN_SOUTH) || has(keys, BTN_TRIGGER) || has(keys, BTN_THUMB);
+    /* a TV remote over HDMI-CEC: OK, Exit and arrows, no letters */
+    int remote = has(keys, KEY_OK) && has(keys, KEY_EXIT) && has(keys, KEY_UP) && !has(keys, KEY_A);
+    if (remote && strcmp(name, NAME)) {
+        Ext *e = &ext[slot];
+        memset(e, 0, sizeof *e);
+        e->fd = fd;
+        snprintf(e->path, sizeof e->path, "%s", path);
+        e->kind = K_REMOTE;
+        e->trig[0] = e->trig[1] = -1;
+        fprintf(stderr, "padd: %s \"%s\" (TV remote) joins player 1\n", path, name);
+        ext_grab(slot, 1);                       /* always player 1, multiplayer or not */
+        return;
+    }
     if (!pad || !ph[0] || !strcmp(name, NAME) || has(keys, KEY_A)) { close(fd); return; }
     Ext *e = &ext[slot];
     memset(e, 0, sizeof *e);
@@ -622,6 +703,18 @@ static void ext_event(int i, const struct input_event *ev) {
     Ext *e = &ext[i];
     int bit = 2 << i;
     if (!e->grabbed) return;                     /* players 2+: RetroArch reads it */
+    if (e->kind == K_REMOTE) {
+        if (ev->type != EV_KEY || ev->value == 2) return;    /* (the launcher repeats held keys itself) */
+        int v = ev->value != 0;
+        if (ev->code == KEY_STOP) { if (v) leave_game(); return; }
+        int code = map_remote(ev->code);
+        if (code < 0) return;
+        int d = dir_of(code);
+        if (d >= 0) { e->dbtn[d] = v; ext_dirs(i); return; }
+        if (code == BTN_EAST || code == BTN_SOUTH) { remote_hold(bit, code, v); return; }
+        key_in(bit, code, v);
+        return;
+    }
     if (ev->type == EV_KEY) {
         if (ev->value == 2) return;
         int code = map_key(e->kind, ev->code), v = ev->value != 0;
@@ -721,6 +814,7 @@ int main(int argc, char **argv) {
         if (lost) break;
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         m_tick();
+        remote_tick();
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         if (rw_held && now() >= next_rw) { ra_cmd("REWIND"); next_rw = now() + 0.008; }   /* rewinds while held */
         if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); scan_at = 0; next_scan = now() + 10; }
@@ -733,7 +827,7 @@ int main(int argc, char **argv) {
             if (sep != separate) {
                 separate = sep;
                 fprintf(stderr, "padd: other controllers are %s\n", sep ? "players 2+" : "player 1");
-                for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0) ext_grab(i, !sep);
+                for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0 && ext[i].kind != K_REMOTE) ext_grab(i, !sep);
             }
             next_touch_check = now() + 0.5;
         }

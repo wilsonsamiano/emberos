@@ -7,9 +7,10 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
   scan    writes /roms/.ember/media/<system>.tsv from, in this order of trust:
             gamelist.xml next to the games (Knulli, Batocera, ROCKNIX, ES)
-            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees}
+            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia}
             muOS's MUOS/info/catalogue/<System>/{box,preview,text}
-            EmberOS's own downloaded box art (DATA/boxart/<system>)
+            EmberOS's own downloaded box art (DATA/boxart/<system>) and
+            cartridge pictures (DATA/cartart/<system>)
   export  the other way round: box art EmberOS downloaded is copied to
           <system folder>/images/<game>-image.png and listed in gamelist.xml
           (a backup gamelist.xml.ember-bak is kept), so another OS on the same
@@ -17,7 +18,8 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
 Index columns (tab-separated, one game per line, \\n and \\t escaped):
   path name image thumbnail marquee video desc year genre developer publisher
-  players rating playcount gametime lastplayed favorite
+  players rating playcount gametime lastplayed favorite cartridge
+  (cartridge: a picture of the cartridge or disc itself, for the Cartridges view)
 """
 import hashlib, os, sys, re, shutil, time
 import xml.etree.ElementTree as ET
@@ -28,7 +30,8 @@ ROOTS = os.environ.get("EMBER_ROOTS", "/roms /sd2").split()
 OUT = os.path.join(DATA, "media")
 STATUS = os.environ.get("EMBER_MEDIA_STATUS", "/tmp/ember-media.status")
 COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
-        "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite"]
+        "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite", "cartridge"]
+INDEX_VERSION = "2"   # (changing it rescans every system once: new columns)
 IMG = (".png", ".jpg", ".jpeg")
 
 
@@ -148,7 +151,7 @@ def read_gamelist(d):
         rd = (g.findtext("releasedate") or "").strip()
         if len(rd) >= 4 and rd[:4].isdigit():
             info["year"] = rd[:4]
-        for k in ("image", "thumbnail", "marquee", "video"):
+        for k in ("image", "thumbnail", "marquee", "video", "cartridge"):
             v = (g.findtext(k) or "").strip()
             if v:
                 mp = tidy(os.path.join(d, v))
@@ -205,7 +208,11 @@ def signature(sysd, dirs):
                     parts.append(f"{e.name}:{e.stat(follow_symlinks=False).st_mtime_ns}")
         except OSError:
             pass
-    for extra in esde_dirs(sysd) + muos_dirs(sysd) + [os.path.join(DATA, "boxart", sysd["id"])]:
+    parts.append("index:" + INDEX_VERSION)
+    extras = [os.path.join(e, "physicalmedia") for e in esde_dirs(sysd)]
+    for d in dirs:
+        extras.append(os.path.join(d, "images"))
+    for extra in esde_dirs(sysd) + muos_dirs(sysd) + extras + [os.path.join(DATA, "boxart", sysd["id"]), os.path.join(DATA, "cartart", sysd["id"])]:
         try:
             parts.append(f"{extra}:{os.stat(extra).st_mtime_ns}")
         except OSError:
@@ -252,7 +259,7 @@ def scan(force=False):
             folder = os.path.dirname(g)
             # pictures/videos next to the game with Batocera's names, even without a gamelist
             for sub in (folder, os.path.dirname(folder)):
-                for k, suf in (("image", "-image"), ("thumbnail", "-thumb"), ("marquee", "-marquee")):
+                for k, suf in (("image", "-image"), ("thumbnail", "-thumb"), ("marquee", "-marquee"), ("cartridge", "-cartridge")):
                     if k not in info:
                         p = find_named(os.path.join(sub, "images"), n + suf, IMG)
                         if p:
@@ -268,6 +275,7 @@ def scan(force=False):
                 put("image", find_named(os.path.join(e, "covers"), n, IMG) or find_named(os.path.join(e, "miximages"), n, IMG))
                 put("thumbnail", find_named(os.path.join(e, "screenshots"), n, IMG))
                 put("marquee", find_named(os.path.join(e, "marquees"), n, IMG))
+                put("cartridge", find_named(os.path.join(e, "physicalmedia"), n, IMG))
                 put("video", find_named(os.path.join(e, "videos"), n, (".mp4", ".mkv")))
             for m in md:
                 put("image", find_named(os.path.join(m, "box"), n, IMG))
@@ -283,6 +291,10 @@ def scan(force=False):
                 p = find_named(own, n, IMG)
                 if p:
                     info["image"] = p
+            if not info.get("cartridge"):
+                p = find_named(os.path.join(DATA, "cartart", sysd["id"]), n, IMG)
+                if p:
+                    info["cartridge"] = p
             info = {k: v for k, v in info.items() if v}
             total += 1
             if any(k in info for k in ("image", "video", "desc")):

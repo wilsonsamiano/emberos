@@ -55,3 +55,14 @@ CONFIG_HARDLOCKUP_DETECTOR=y
 CONFIG_DETECT_HUNG_TASK=y
 CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=120
 CONFIG_STACKTRACE=y
+# HDMI-CEC: a TV's remote control works the device over HDMI (ember-cec
+# sets it up, ember-padd turns the remote's keys into gamepad buttons). The
+# CEC part of the H700's HDMI block, and remote keys as input events; no IR
+# receivers, decoders or extra keymaps (the CEC keymap comes with MEDIA_CEC_RC)
+CONFIG_DRM_DW_HDMI_CEC=y
+CONFIG_RC_CORE=y
+CONFIG_MEDIA_CEC_RC=y
+# CONFIG_LIRC is not set
+# CONFIG_RC_MAP is not set
+# CONFIG_RC_DECODERS is not set
+# CONFIG_RC_DEVICES is not set

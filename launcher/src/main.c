@@ -107,6 +107,9 @@ typedef struct {
     char dir[256];       /* its folder under ROMS/themes (themes made in the companion app) */
 } Theme;
 static float ui_round = 1.0f;          /* the theme's roundness */
+static int no_resume;                  /* the next game starts from its beginning, not its resume point */
+static int wrap_center;                /* draw_wrapped: centre each line in its width */
+static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, int lh, int skip, int max, Col c);
 static Theme THEMES[MAX_THEMES];
 static int NTHEMES;
 static Col C_BG, C_PANEL, C_ACCENT, C_ACCENT2, C_TEXT, C_DIM, C_DARK, C_ACCENT_DIM;
@@ -163,9 +166,9 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL };
-enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_QUIT };
+enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
     SDL_Window *win;
@@ -867,7 +870,7 @@ static void players_check(void) {
 /* ---------- game media index (ember-media): pictures, videos and info that
    Knulli/Batocera/ES-DE/muOS already put on the cards, DATA/media/<system>.tsv ---------- */
 enum { MF_NAME, MF_IMAGE, MF_THUMB, MF_MARQUEE, MF_VIDEO, MF_DESC, MF_YEAR, MF_GENRE, MF_DEV, MF_PUB,
-       MF_PLAYERS, MF_RATING, MF_PLAYCOUNT, MF_GAMETIME, MF_LASTPLAYED, MF_FAV, MF_N };
+       MF_PLAYERS, MF_RATING, MF_PLAYCOUNT, MF_GAMETIME, MF_LASTPLAYED, MF_FAV, MF_CART, MF_N };   /* MF_CART: a picture of the cartridge or disc itself */
 typedef struct { char *path; char *f[MF_N]; } MEnt;
 static struct { int loaded, n; MEnt *e; } mtab[MAX_SYSTEMS];
 static time_t media_mtime;
@@ -1551,6 +1554,7 @@ static enum Action key_action(SDL_Keycode k) {
     case SDLK_v: return A_Y;
     case SDLK_s: return A_CANCEL;
     case SDLK_f: return A_SEARCH;
+    case SDLK_o: return A_OPTS;        /* what a TV remote's held OK does */
     default: return A_NONE;
     }
 }
@@ -1575,6 +1579,7 @@ static enum Action evdev_action_raw(int code) {
     case BTN_TL: return A_PGUP;
     case BTN_TR: return A_PGDN;
     case BTN_TR2: return A_SEARCH;     /* R2: search */
+    case BTN_TRIGGER_HAPPY6: return A_OPTS;   /* a TV remote's OK held (ember-padd) */
     case BTN_NORTH: return A_X;        /* RG34XX "X" (top) */
     case BTN_WEST: return A_Y;         /* RG34XX "Y" (left) */
     case BTN_SELECT: return A_CANCEL;
@@ -2282,9 +2287,31 @@ static const char *swap_ab_hint(const char *h) {
 }
 
 static const char *tr(const char *s);
+/* a line that must be read whole (button hints): when it is too wide, the
+   wide gaps between hints narrow first, then the text is squeezed a little
+   sideways, never cut off */
+static void draw_text_whole(TTF_Font *font, const char *s, int x, int y, Col c, int maxw) {
+    int w = 0;
+    text_size(font, s, &w);
+    if (w <= maxw) { draw_text(font, s, x, y, c, 0, 0); return; }
+    char t[600];
+    size_t n = 0;
+    for (const char *p = s; *p && n < sizeof t - 1; p++) {
+        if (*p == ' ' && n >= 3 && t[n - 1] == ' ' && t[n - 2] == ' ' && t[n - 3] == ' ') continue;   /* gaps between hints: 3 spaces */
+        t[n++] = *p;
+    }
+    t[n] = 0;
+    text_size(font, t, &w);
+    if (w <= maxw) { draw_text(font, t, x, y, c, 0, 0); return; }
+    TEntry *e = text_tex(font, t, c);
+    if (!e) return;
+    SDL_FRect d = {(float)x, (float)y, (float)maxw, e->h / ui_scale};
+    SDL_RenderCopyF(G.ren, e->tex, NULL, &d);
+}
+
 static void draw_footer(const char *hints) {
     fill(0, SCREEN_H - 34, SCREEN_W, 34, C_PANEL);
-    draw_text(G.f_small, swap_ab_hint(tr(hints)), 18, SCREEN_H - 27, C_DIM, 0, SCREEN_W - 36);
+    draw_text_whole(G.f_small, swap_ab_hint(tr(hints)), 18, SCREEN_H - 27, C_DIM, SCREEN_W - 36);
 }
 
 /* notifications: centred above the footer, word-wrapped to the screen width
@@ -3169,7 +3196,8 @@ static void wifi_refresh(int with_list) {
 
 static void wifi_poll(void) {
     Uint32 now = SDL_GetTicks();
-    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS) return;
+    /* (the companion app's QR screen too: its code follows the address) */
+    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR) return;
     if (now < G.wifi_poll_at) return;
     G.wifi_poll_at = now + (G.screen == SCR_WIFI ? 2000 : 4000);
     wifi_refresh(G.screen == SCR_WIFI);
@@ -4318,9 +4346,12 @@ static int ffrw_plain(const System *s) {
 }
 
 /* heavy systems where rewind would slow the game down */
+/* consoles where rewind's saving of the whole game every frame costs too
+   much: on the GBA it takes ~7 ms of each 16.7 ms frame, enough for the sound
+   to run dry now and then (measured with Final Fantasy IV Advance) */
 static int rewind_ok(const System *s) {
     static const char *heavy[] = {"psx", "n64", "nds", "psp", "dreamcast", "naomi", "mame", "fbneo", "neogeo",
-                                  "segacd", "pcenginecd", "sega32x", "port", NULL};
+                                  "segacd", "pcenginecd", "sega32x", "port", "gba", NULL};
     for (int i = 0; heavy[i]; i++) if (!strcmp(s->id, heavy[i]) || !strcmp(s->core, heavy[i])) return 0;
     return 1;
 }
@@ -4657,7 +4688,7 @@ static void draw_bathist(void) {
     FILE *f = fopen(p, "r");
     int n = 0, lowest = 101, last_pc = -1, last_pl = 0, last_ch = 0;
     long plug_s = 0, total_s = 0;
-    static struct { short x, y; char join, plug; } *pt;
+    static struct { short x, y; char join, plug, gap; } *pt;
     static int cap;
     if (f) {
         char line[96];
@@ -4670,6 +4701,7 @@ static void draw_bathist(void) {
             pt[n].x = (short)(X0 + (int)(((double)(t < t0 ? t0 : t) - t0) * (X1 - X0) / span));
             pt[n].y = (short)(Y1 - (Y1 - Y0) * pc / 100);
             pt[n].join = n && t - prev_t < 1200;
+            pt[n].gap = n && !pt[n].join;          /* asleep or off in between: still drawn, fainter */
             pt[n].plug = (char)pl;
             if (pt[n].join) { total_s += t - prev_t; if (pt[n - 1].plug) plug_s += t - prev_t; }
             prev_t = t;
@@ -4679,7 +4711,11 @@ static void draw_bathist(void) {
         }
         fclose(f);
     }
-    /* plugged-in time as a soft band behind the line, then the line (gaps = off or asleep) */
+    /* the stretches asleep or off: a faint line from before to after */
+    SDL_SetRenderDrawColor(G.ren, C_DIM.r, C_DIM.g, C_DIM.b, 255);
+    for (int i = 1; i < n; i++)
+        if (pt[i].gap) SDL_RenderDrawLine(G.ren, pt[i - 1].x, pt[i - 1].y, pt[i].x, pt[i].y);
+    /* plugged-in time as a soft band behind the line, then the line */
     SDL_SetRenderDrawColor(G.ren, C_PANEL.r, C_PANEL.g, C_PANEL.b, 255);
     for (int i = 1; i < n; i++)
         if (pt[i].join && pt[i - 1].plug) {
@@ -4732,8 +4768,10 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
      {SET_CONFIRM, SET_PADS, SET_DPAD, SET_REWIND, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
-    {"Battery & power", "Performance, charge limit, battery history", "battery",
-     {SET_PERF, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF, -1}},
+    {"Sleep", "When the screen goes off, and when it turns off", "sleep",
+     {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
+    {"Battery & charging", "Performance, charge limit, battery history", "battery",
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
     {"System", "Language, time zone, updates, about", "system",
      {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
@@ -4765,13 +4803,84 @@ static void draw_set_cats(void) {
     draw_footer("A  open     B  back");
 }
 
+/* ---------- Settings > Network > Companion app: its address as a QR code,
+   so a phone's camera opens it. libqrencode makes the code; it is drawn black
+   on white with a quiet border, as scanners expect, whatever the theme. ---------- */
+#ifdef HAVE_QRENCODE
+#include <qrencode.h>
+#endif
+static SDL_Texture *qr_tex;
+static SDL_Renderer *qr_ren;
+static char qr_for[96];
+static SDL_Texture *qr_texture(const char *text) {
+    if (qr_tex && qr_ren == G.ren && !strcmp(qr_for, text)) return qr_tex;
+    if (qr_tex && qr_ren == G.ren) SDL_DestroyTexture(qr_tex);
+    qr_tex = NULL;
+    qr_ren = G.ren;
+    snprintf(qr_for, sizeof qr_for, "%s", text);
+#ifdef HAVE_QRENCODE
+    QRcode *q = QRcode_encodeString(text, 0, QR_ECLEVEL_M, QR_MODE_8, 1);
+    if (!q) return NULL;
+    int quiet = 4, n = q->width + 2 * quiet;
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, n, n, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (sf) {
+        SDL_FillRect(sf, NULL, SDL_MapRGB(sf->format, 255, 255, 255));
+        Uint32 black = SDL_MapRGB(sf->format, 0, 0, 0);
+        for (int y = 0; y < q->width; y++)
+            for (int x = 0; x < q->width; x++)
+                if (q->data[y * q->width + x] & 1) {
+                    SDL_Rect r = {x + quiet, y + quiet, 1, 1};
+                    SDL_FillRect(sf, &r, black);
+                }
+        qr_tex = SDL_CreateTextureFromSurface(G.ren, sf);
+        if (qr_tex) SDL_SetTextureScaleMode(qr_tex, SDL_ScaleModeNearest);     /* sharp squares */
+        SDL_FreeSurface(sf);
+    }
+    QRcode_free(q);
+#endif
+    return qr_tex;
+}
+
+static void draw_webqr(void) {
+    draw_header("Companion app");
+    int on = pref_int("webshare", 0);
+    if (!G.wip[0]) {
+        draw_text(G.f_med, "Connect to Wi-Fi first", SCREEN_W / 2, 170, C_TEXT, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "Settings > Network > Wi-Fi. Then come back here for the code to scan.", SCREEN_W / 2, 210, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("X  turn off     B  back");
+        return;
+    }
+    char url[96];
+    snprintf(url, sizeof url, "http://%s/", G.wip);
+    SDL_Texture *t = qr_texture(url);
+    int qs = 300, qx = 36, qy = 66;
+    fill_round(qx - 12, qy - 12, qs + 24, qs + 24, 16, (Col){255, 255, 255, 255});
+    if (t) {
+        int tw, th;
+        SDL_QueryTexture(t, NULL, NULL, &tw, &th);
+        int k = qs / tw;                    /* whole pixels per square: crisp */
+        int d = tw * k;
+        SDL_Rect r = {qx + (qs - d) / 2, qy + (qs - d) / 2, d, d};
+        SDL_RenderCopy(G.ren, t, NULL, &r);
+    } else draw_text(G.f_small, "(no QR code in this build)", qx + qs / 2, qy + qs / 2 - 10, (Col){60, 60, 60, 255}, 1, qs - 20);
+    int tx = qx + qs + 44, tw2 = SCREEN_W - tx - 24;
+    draw_text(G.f_med, "Scan with your phone", tx, 78, C_TEXT, 0, tw2);
+    wrap_center = 0;
+    draw_wrapped(G.f_small, tr("Point the camera at the code, then tap the link. Your phone needs to be on the same Wi-Fi."), tx, 118, tw2, 24, 0, 5, C_DIM);
+    draw_text(G.f_small, "Or open in a browser:", tx, 262, C_DIM, 0, tw2);
+    draw_text_fit(url, tx, 288, C_ACCENT2, 0, tw2);
+    draw_text(G.f_small, "http://emberos.local/", tx, 322, C_DIM, 0, tw2);
+    (void)on;
+    draw_footer("X  turn off     B  back");
+}
+
 static void draw_settings(void) {
     if (G.set_cat < 0 || G.set_cat >= NSET_CATS) { draw_set_cats(); return; }
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Power off when asleep",
+                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "Idle sleep on battery", "Idle sleep plugged in", "Game list view"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -4856,14 +4965,14 @@ static void draw_settings(void) {
         }
         case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: {
             int m = i == SET_AUTOSLEEP ? pref_int("ember/auto_sleep", 10) : pref_int("ember/auto_sleep_ac", 0);
-            if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< After %d min >", m);
+            if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d min >", m);
             break;
         }
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 60);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
-            else if (m < 60) snprintf(val, sizeof val, "< After %d min >", m);
-            else snprintf(val, sizeof val, "< After %d h >", m / 60);
+            else if (m < 60) snprintf(val, sizeof val, "< %d min on battery >", m);
+            else snprintf(val, sizeof val, "< %d h on battery >", m / 60);
             break;
         }
         case SET_NICK: netplay_name(val, sizeof val); break;
@@ -4898,7 +5007,7 @@ static void draw_settings(void) {
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE) hint = "LEFT/RIGHT  change     B  back";
-    else if (G.set_sel == SET_WEB) hint = "A  turn on/off     B  back";
+    else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     draw_footer(hint);
 }
 
@@ -5399,6 +5508,9 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     if (on && DESKTOP) fprintf(f, "video_driver = \"gl\"\n");               /* the filters are GLSL */
     fprintf(f, "video_shader_enable = \"%s\"\n", on ? "true" : "false");
     fprintf(f, "rewind_enable = \"%s\"\n", pref_int("ember/rewind", 1) && rewind_ok(sy) ? "true" : "false");
+    /* X > Start over: from the game's beginning (the in-game saves are kept;
+       closing it makes a new resume point as usual) */
+    if (no_resume) { fprintf(f, "savestate_auto_load = \"false\"\n"); no_resume = 0; }
     /* fast-forward at 2x; its sound (Settings > Fast-forward sound): 0 normal pitch
        (RetroArch skips bits to keep up), 1 sped up (higher and faster), 2 muted */
     int ffs = pref_int("ember/ff_sound", 0) % 3;
@@ -5656,7 +5768,22 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH };
+
+/* where RetroArch keeps a game's resume point (savestate_auto_save):
+   /roms/saves/<the game's folder>/<game>.state.auto */
+static void resume_path(const char *rom, char *p, size_t n) {
+    char dir[PATH_LEN], base[512];
+    snprintf(dir, sizeof dir, "%s", rom);
+    char *sl = strrchr(dir, '/');
+    snprintf(base, sizeof base, "%s", sl ? sl + 1 : rom);
+    if (sl) *sl = 0;
+    char *dot = strrchr(base, '.');
+    if (dot) *dot = 0;
+    const char *folder = strrchr(dir, '/');
+    folder = folder ? folder + 1 : dir;
+    snprintf(p, n, "%s/saves/%s/%s.state.auto", G.roms_dir, folder, base);
+}
 
 static void gmenu_open(int sys, const char *path) {
     G.gm_sys = sys;
@@ -5664,13 +5791,17 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
     int port = own_program(sys);          /* no netplay or filter */
     MEnt *me = media_get(sys, path);
     int has_info = me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME]);
+    char rp[PATH_LEN + 600];
+    resume_path(path, rp, sizeof rp);
+    int has_resume = !port && file_exists(rp);
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
+        else if (items[i] == GM_FRESH && !has_resume) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
@@ -5759,6 +5890,7 @@ static const char *gm_name(int item) {
     case GM_PERF: return "Performance";
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
     case GM_VIEW: return "View";
+    case GM_FRESH: return "Start over";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
     return "";
@@ -5784,6 +5916,7 @@ static void draw_gmenu(void) {
         if (val[0]) draw_text(G.f_med, val, x + w - 30, ty, sel ? C_DARK : C_DIM, 2, 300);
     }
     int it = G.gm_items[G.gm_sel];
+    if (it == GM_FRESH) { draw_footer("Not from where you left off. In-game saves stay.   A  start   B  close"); return; }
     if (it == GM_DELETE && G.gm_del_armed) {
         draw_footer(DESKTOP ? "Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel"
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
@@ -6056,6 +6189,7 @@ static void gm_select(void) {
     snprintf(path, sizeof path, "%s", G.gm_path);
     switch (it) {
     case GM_PLAY: G.screen = G.gm_ret; launch(G.gm_sys, path); break;
+    case GM_FRESH: G.screen = G.gm_ret; no_resume = 1; launch(G.gm_sys, path); break;
     case GM_INFO: G.info_scroll = 0; G.screen = SCR_INFO; break;
     case GM_CONTROLS: G.ctl_sel = 0; G.ctl_scope = 0; G.screen = SCR_CONTROLS; break;
     case GM_FAV:
@@ -6411,6 +6545,8 @@ static void settings_change(int d) {
         int cur = pref_int(key, G.set_sel == SET_AUTOSLEEP ? 10 : 0), k = 0;
         for (int i = 0; i < NAUTOSLEEP; i++) if (AUTOSLEEP_MIN[i] == cur) k = i;
         pref_set_int(key, AUTOSLEEP_MIN[(k + NAUTOSLEEP + d) % NAUTOSLEEP]);
+        toast(G.set_sel == SET_AUTOSLEEP ? "Unplugged and left alone, it sleeps after this long. Alarms still ring."
+                                         : "Plugged in and left alone, it sleeps after this long. Alarms still ring.");
         break;
     }
     case SET_SLEEPOFF: {
@@ -6418,6 +6554,7 @@ static void settings_change(int d) {
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
         k = (k + NSLEEP_OFF + d) % NSLEEP_OFF;
         pref_set_int("sleep_poweroff", SLEEP_OFF_MIN[k]);
+        toast("Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.");
         break;
     }
     case SET_DPAD: {
@@ -6443,15 +6580,16 @@ static void settings_select(void) {
     switch (G.set_sel) {
     case SET_WIFI: open_wifi(); break;
     case SET_BT: open_bt(); break;
-    case SET_WEB: {
-        int on = !pref_int("webshare", 0);
-        char *argv[] = {"ember-webshare", on ? "on" : "off", NULL};
-        run_quiet(argv);
-        pref_set_int("webshare", on);
-        if (on && !G.wip[0]) toast("Turn on Wi-Fi to use the companion app");
-        else if (on) { char m[96]; snprintf(m, sizeof m, "Open http://%s in a browser", G.wip); toast(m); }
+    case SET_WEB:
+        /* on (if it was off), and its address as a QR code for the phone */
+        if (!pref_int("webshare", 0)) {
+            char *argv[] = {"ember-webshare", "on", NULL};
+            run_quiet(argv);
+            pref_set_int("webshare", 1);
+        }
+        G.screen = SCR_WEBQR;
+        G.wifi_poll_at = 0;                  /* the address as it is now */
         break;
-    }
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: settings_change(1); break;
@@ -6649,7 +6787,9 @@ static void draw_stream(void) {
     else if (!strncmp(line, "paired", 6)) snprintf(msg, sizeof msg, "Paired. Choose what to stream.");
     else if (!strncmp(line, "failed", 6)) snprintf(msg, sizeof msg, "Pairing failed: %s", line[6] ? line + 7 : "check the address");
     else snprintf(msg, sizeof msg, "Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.");
-    draw_text(G.f_small, msg, SCREEN_W / 2, 330, C_TEXT, 1, SCREEN_W - 40);
+    wrap_center = 1;
+    draw_wrapped(G.f_small, tr(msg), 20, 322, SCREEN_W - 40, 24, 0, 3, C_TEXT);
+    wrap_center = 0;
     draw_footer("A  choose     B  back");
 }
 
@@ -7391,6 +7531,18 @@ static void saver_next_game(void) {
 }
 
 static void idle_sleep_check(void);
+/* just woken from sleep (the boot clock ran on while the other one stood
+   still): the idle time starts again, or the device would go straight back
+   to sleep, or start the screensaver, as soon as it wakes */
+static void resume_check(void) {
+    struct timespec b, m;
+    clock_gettime(CLOCK_BOOTTIME, &b);
+    clock_gettime(CLOCK_MONOTONIC, &m);
+    static double last_gap = -1;
+    double gap = (b.tv_sec - m.tv_sec) + (b.tv_nsec - m.tv_nsec) / 1e9;
+    if (last_gap >= 0 && gap - last_gap > 1.0) G.last_input = SDL_GetTicks();
+    last_gap = gap;
+}
 static void saver_check(void) {
     int mins = pref_int("ember/saver", 5);
     if (mins <= 0 || G.screen == SCR_SAVER || G.chg_until) return;
@@ -7563,12 +7715,14 @@ static void controls_input(enum Action a) {
    returns how many lines the whole text has */
 static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, int lh, int skip, int max, Col c) {
     int lines = 0;
+    if (wrap_center) { x += w / 2; }
+#define WRAP_LINE(s, yy) draw_text(font, s, x, yy, c, wrap_center ? 1 : 0, w)
     char line[512] = "";
     const char *p = text;
     while (*p) {
         /* next word (or a newline) */
         if (*p == '\n') {
-            if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+            if (lines >= skip && lines - skip < max) WRAP_LINE(line, y + (lines - skip) * lh);
             lines++; line[0] = 0; p++;
             continue;
         }
@@ -7581,16 +7735,17 @@ static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, i
         int tw = 0;
         text_size(font, test, &tw);
         if (tw > w && line[0]) {
-            if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+            if (lines >= skip && lines - skip < max) WRAP_LINE(line, y + (lines - skip) * lh);
             lines++;
             snprintf(line, sizeof line, "%s", word);
         } else snprintf(line, sizeof line, "%s", test);
         p = *e == ' ' ? e + 1 : e;
     }
     if (line[0]) {
-        if (lines >= skip && lines - skip < max) draw_text(font, line, x, y + (lines - skip) * lh, c, 0, w);
+        if (lines >= skip && lines - skip < max) WRAP_LINE(line, y + (lines - skip) * lh);
         lines++;
     }
+#undef WRAP_LINE
     return lines;
 }
 
@@ -7694,6 +7849,7 @@ static void draw_chg(void) {
 #include "calendar.h"
 #include "photos.h"
 #include "views.h"
+#include "opts.h"
 
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
    or "ember/auto_sleep_ac" with a charger connected (default 0 = never), the
@@ -7759,6 +7915,8 @@ static void handle(enum Action a) {
     if (a == A_QUIT) { G.running = 0; return; }
     G.last_input = SDL_GetTicks();
     if (ring_input(a)) return;
+    if (opt_on) { opts_input(a); return; }
+    if (a == A_OPTS) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
@@ -7877,6 +8035,16 @@ static void handle(enum Action a) {
             }
         }
         if (a == A_BACK) G.screen = SCR_GMENU;
+        break;
+    case SCR_WEBQR:
+        if (a == A_X) {                     /* turn the companion app off */
+            char *argv[] = {"ember-webshare", "off", NULL};
+            run_quiet(argv);
+            pref_set_int("webshare", 0);
+            toast("Companion app turned off");
+            G.screen = SCR_SETTINGS;
+        }
+        if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_BATHIST:
         if (a == A_LEFT) bathist_days = bathist_days == 1 ? 30 : bathist_days == 7 ? 1 : 7;
@@ -8098,6 +8266,7 @@ static void render(void) {
     case SCR_JOIN: draw_join(); break;
     case SCR_HOMESET: draw_homeset(); break;
     case SCR_BATHIST: draw_bathist(); break;
+    case SCR_WEBQR: draw_webqr(); break;
     case SCR_STREAM: draw_stream(); break;
     case SCR_MUSIC: draw_music(); break;
     case SCR_CLOCK: draw_clock(); break;
@@ -8159,6 +8328,7 @@ static void render(void) {
         }
     }
     draw_osd();
+    draw_opts();
     draw_ring();
     draw_chg();
     draw_toast();
@@ -8331,8 +8501,8 @@ int main(int argc, char **argv) {
     G.last_input = SDL_GetTicks();
     G.set_cat = -1;                       /* Settings opens on its list of sections */
     for (const char *k = env_or("EMBER_KEYS", ""); *k; k++) {
-        const char *m = "UDLRABMXYlrSF";
-        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL, A_SEARCH};
+        const char *m = "UDLRABMXYlrSFO";
+        enum Action map[] = {A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_X, A_Y, A_PGUP, A_PGDN, A_CANCEL, A_SEARCH, A_OPTS};
         const char *f = strchr(m, *k);
         if (f) handle(map[f - m]);
     }
@@ -8426,7 +8596,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

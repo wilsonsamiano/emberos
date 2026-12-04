@@ -254,6 +254,7 @@ static struct { const char *path, *tag; long long at; } TAILS[] = {
     {"/tmp/ember.log", "launcher", 0},
     {"/tmp/ember-hwd.log", "hwd", 0},
     {"/tmp/ember-padd.log", "padd", 0},
+    {"/tmp/ember-cec.log", "cec", 0},
     {"/tmp/ember-port.log", "port", 0},
 };
 static void tails(void) {

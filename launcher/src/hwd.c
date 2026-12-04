@@ -335,6 +335,8 @@ static void radios_on(void) {
     nrfk = 0;
 }
 
+static int history_force;
+static void history_log(void);
 static void go_to_sleep(void) {
     char blp[256] = "", bp[300];
     glob_t g;
@@ -360,27 +362,46 @@ static void go_to_sleep(void) {
     radios_off();
     sync();
 
+    history_force = 1;
+    history_log();
+
+    /* Asleep until the power key (or the lid), an alarm or timer of the Clock
+       (the launcher writes when), or "Turn off after sleeping": that one only
+       on battery, and never while an alarm or timer is set (unless the battery
+       is nearly empty), or the alarm could not ring. Plugged in, it only wakes
+       now and then (unseen) to check whether it still is. */
     int limit = sleep_limit_s();
     time_t slept_at = time(NULL);
     double slept_mono = now();
-    /* an alarm or timer of the Clock (the launcher writes when): wake for it,
-       if that comes before the power-off */
-    int wake_in = 0;
-    {
+    int ok = 1, first = 1;
+    for (;;) {
+        time_t t = time(NULL);
         long at = 0;
         FILE *wf = fopen("/run/ember-wake-at", "r");
         if (wf) { if (fscanf(wf, "%ld", &at) != 1) at = 0; fclose(wf); }
-        if (at > slept_at) wake_in = (int)(at - slept_at);
-    }
-    int for_clock = wake_in > 0 && (!limit || wake_in < limit);
-    int alarm_s = for_clock ? wake_in : limit;
-    if (alarm_s) rtc_alarm(alarm_s);
-    if (for_clock) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
-    int ok = try_suspend("mem") == 0 || try_suspend("freeze") == 0;
-    if (ok && alarm_s) {
-        rtc_alarm(0);
-        /* woken by the power-off alarm rather than the power key or the Clock */
-        if (!for_clock && limit && time(NULL) - slept_at >= limit - 5) power_off_saving();
+        int wake_in = at > t ? (int)(at - t) : 0;
+        int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+        int cap = read_int("/sys/class/power_supply/battery/capacity", 100);
+        int keep = plugged || (wake_in > 0 && cap >= 15);     /* no power-off now */
+        int left = limit ? limit - (int)(t - slept_at) : 0;   /* until the power-off */
+        if (limit && left < 10) left = 10;
+        int alarm_s, for_clock = 0;
+        if (wake_in > 0 && (keep || !limit || wake_in < left)) { alarm_s = wake_in; for_clock = 1; }
+        else alarm_s = limit ? left : 0;
+        if (plugged && !for_clock) alarm_s = limit;            /* plugged in: just look again now and then */
+        if (alarm_s) rtc_alarm(alarm_s);
+        if (for_clock && first) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
+        time_t before = time(NULL);
+        ok = try_suspend("mem") == 0 || try_suspend("freeze") == 0;
+        first = 0;
+        if (!ok) break;
+        if (alarm_s) rtc_alarm(0);
+        int by_timer = alarm_s && time(NULL) - before >= alarm_s - 5;
+        if (!by_timer || for_clock) break;                    /* the power key, or the Clock: wake up */
+        /* the power-off time came: keep sleeping while plugged in or an alarm waits */
+        plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+        if (plugged || (wake_in > 0 && read_int("/sys/class/power_supply/battery/capacity", 100) >= 15)) continue;
+        power_off_saving();
     }
     if (!ok) {
         /* no kernel sleep: screen stays off until the power key is pressed again */
@@ -408,15 +429,44 @@ static void go_to_sleep(void) {
     }
 
     if (blp[0]) {
+        /* the brightness from before sleep, or (if the screen was already dark
+           then) the one saved in Settings; applied again a moment later too,
+           in case the display driver sets its own while it wakes */
+        if (bright <= 0) {
+            char sp[300];
+            snprintf(sp, sizeof sp, "%s/brightness", DATA);
+            bright = read_int(sp, 0);
+            if (bright <= 0) {
+                snprintf(sp, sizeof sp, "%s/max_brightness", blp);
+                bright = read_int(sp, 100) / 2;
+            }
+        }
         snprintf(bp, sizeof bp, "%s/bl_power", blp);
         write_str(bp, "0");
-        if (bright > 0) {
-            char v[16];
-            snprintf(v, sizeof v, "%d", bright);
-            snprintf(bp, sizeof bp, "%s/brightness", blp);
-            write_str(bp, v);
+        char v[16];
+        snprintf(v, sizeof v, "%d", bright);
+        snprintf(bp, sizeof bp, "%s/brightness", blp);
+        write_str(bp, v);
+        pid_t bk = fork();
+        if (bk == 0) {
+            if (fork() == 0) {
+                for (int i = 0; i < 2; i++) {
+                    usleep(i ? 2500 * 1000 : 800 * 1000);
+                    char pw[300];
+                    snprintf(pw, sizeof pw, "%s/bl_power", blp);
+                    if (read_int(bp, -1) == 0 && read_int(pw, 0) == 0) {
+                        write_str(bp, v);
+                        fprintf(stderr, "hwd: the screen was dark after waking: brightness put back\n");
+                    }
+                }
+                _exit(0);
+            }
+            _exit(0);
         }
+        if (bk > 0) waitpid(bk, NULL, 0);
     }
+    history_force = 1;
+    history_log();
     radios_on();
     signal_procs("retroarch", SIGCONT);
     drain_devices();                        /* the wake-up press must not re-sleep */
@@ -512,6 +562,7 @@ static void charge_check(void) {
 /* ---- charge history: DATA/battery-history.csv, "time,percent,plugged,charging"
    every 5 minutes and whenever the charger or charging changes; about the last
    5 weeks are kept. Shown in Settings > Battery history and the companion app. ---- */
+static int history_force;          /* a sample now: going to sleep or just woken */
 static void history_log(void) {
     static int last_plugged = -1, last_charging = -1;
     static time_t last_at;
@@ -524,7 +575,8 @@ static void history_log(void) {
     FILE *f = fopen("/sys/class/power_supply/battery/status", "r");
     if (f) { if (!fgets(st, sizeof st, f)) st[0] = 0; fclose(f); }
     int charging = !strncmp(st, "Charging", 8) || !strncmp(st, "Full", 4);
-    if (t - last_at < 300 && plugged == last_plugged && charging == last_charging) return;
+    if (!history_force && t - last_at < 300 && plugged == last_plugged && charging == last_charging) return;
+    history_force = 0;
     last_at = t; last_plugged = plugged; last_charging = charging;
     snprintf(p, sizeof p, "%s/battery-history.csv", DATA);
     struct stat sb;

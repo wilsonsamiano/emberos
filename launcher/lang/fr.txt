@@ -29,6 +29,7 @@
 < Whole pixels >	< Pixels entiers >
 A  Install now	A  Installer
 A  choose     B  back	A  choisir     B  retour
+A  choose     B  close	A  choisir     B  fermer
 A  connect     X  forget     Y  rescan     B  back	A  connecter     X  oublier     Y  rechercher     B  retour
 A  connect     Y  rescan     B  back	A  connecter     Y  rechercher     B  retour
 A  connect/disconnect     X  forget     Y  search     B  back	A  connecter/déconnecter     X  oublier     Y  rechercher     B  retour
@@ -38,6 +39,7 @@ A  next     B  back	A  suivant     B  retour
 A  open     B  back	A  ouvrir     B  retour
 A  open     L/R  page     B  back	A  ouvrir     L/R  page     B  retour
 A  open     L/R  page     START  menu	A  ouvrir     L/R  page     START  menu
+A  open (QR code to scan)     B  back	A  ouvrir (code QR)     B  retour
 A  pair     Y  search     B  back	A  associer     Y  rechercher     B  retour
 A  pair a controller     Y  skip     B  back	A  appairer une manette     Y  passer     B  retour
 A  play     B  back	A  jouer     B  retour
@@ -67,10 +69,12 @@ About	À propos
 About this device	À propos de l'appareil
 About this game	À propos du jeu
 Achievements	Succès
+Add a minute	Ajouter une minute
 Add to Favorites	Ajouter aux favoris
 Added to Favorites	Ajouté aux favoris
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Ask each time	Demander à chaque fois
+Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Après ce délai en veille sur batterie, il s'éteint pour l'économiser. Jamais branché ni avec une alarme.
 Auto	Auto
 Auto (max when plugged in)	Auto (max. sur secteur)
 Auto: Maximum while plugged in, Balanced on battery	Auto : maximum sur secteur, équilibré sur batterie
@@ -79,6 +83,7 @@ B now confirms and A cancels, in menus and games	B valide et A annule désormais
 Balanced	Équilibré
 Balanced: full speed when a game needs it	Équilibré : pleine vitesse quand le jeu en a besoin
 Battery	Batterie
+Battery & charging	Batterie et charge
 Battery & power	Batterie et alimentation
 Battery health	État de la batterie
 Battery history	Historique de la batterie
@@ -110,7 +115,9 @@ Charge the battery	Charger la batterie
 Charger connected	Chargeur branché
 Charging	En charge
 Charging the battery	Charge de la batterie
+Clock on or off	Horloge oui ou non
 Companion app	Appli compagnon
+Companion app turned off	Application compagnon désactivée
 Confirm button	Bouton de validation
 Confirm button, controllers, d-pad, rewind	Bouton de validation, manettes, croix, retour arrière
 Connect	Connecter
@@ -130,14 +137,18 @@ D-pad filter	Filtre de croix
 D-pad filter off	Filtre de croix désactivé
 D-pad only	Croix seule
 Delete game	Supprimer le jeu
+Delete this alarm	Supprimer cette alarme
+Delete this event	Supprimer cet événement
 Device forgotten	Appareil oublié
 Discover	Découvrir
 Discover suggests well-rated games you haven't played, like the ones you play most.	Découvrir propose des jeux bien notés que vous n'avez pas joués, proches de ceux que vous préférez.
 Display	Affichage
+Display mode (the screen stays on)	Mode affichage (l'écran reste allumé)
 Don't turn the device off. It restarts by itself.	N'éteignez pas l'appareil. Il redémarre tout seul.
 Download	Télécharger
 Downloading PortMaster	Téléchargement de PortMaster
 Downloading box art	Téléchargement des jaquettes
+Edit this event	Modifier cet événement
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS est gratuit. S'il vous plaît, vous pouvez m'offrir un café.
 Emulator exited with an error	L'émulateur s'est arrêté sur une erreur
 Enter an address...	Saisir une adresse...
@@ -153,6 +164,8 @@ Fast-forward keeps the music at its normal pitch (with small skips)	En accélér
 Fast-forward plays the sound faster and higher	En accéléré, le son est plus rapide et plus aigu
 Fast-forward sound	Son en accéléré
 Favorites	Favoris
+Fill the screen: off (turn on)	Remplir l'écran : non (activer)
+Fill the screen: on (turn off)	Remplir l'écran : oui (désactiver)
 Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachievements.org. Wi-Fi requis.
 Full-charge voltage	Tension de charge complète
 Game Boy green	Vert Game Boy
@@ -167,6 +180,7 @@ Games you marked with Y.	Les jeux marqués avec Y.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Jeux, sauvegardes, réglages et appairages sont conservés.
 Genres	Genres
 Get it	Installer
+Go to today	Aller à aujourd'hui
 Got a Bluetooth controller? Xbox, PlayStation	Une manette Bluetooth ? Celles d'Xbox, PlayStation
 Handheld games get a border in the theme's colours	Les jeux de console portable ont une bordure aux couleurs du thème
 Hardcore mode	Mode hardcore
@@ -202,8 +216,11 @@ LEFT/RIGHT  adjust (hold to go faster)     B  back	GAUCHE/DROITE  régler (maint
 LEFT/RIGHT  change     B  back	GAUCHE/DROITE  changer     B  retour
 LEFT/RIGHT  change     B  close	GAUCHE/DROITE  changer     B  fermer
 LEFT/RIGHT  change     Y  this game/all games     X  reset     B  back	GAUCHE/DROITE  changer     Y  ce jeu/tous     X  réinitialiser     B  retour
+LEFT/RIGHT  tab     DOWN  back to the clock     B  back	GAUCHE/DROITE  onglet     BAS  retour à l'horloge     B  retour
+LEFT/RIGHT  view     DOWN  back to the calendar     B  back	GAUCHE/DROITE  vue     BAS  retour au calendrier     B  retour
 Language	Langue
 Language, time zone, updates, about	Langue, fuseau horaire, mises à jour, à propos
+Lap	Tour
 Later: Settings > Network > Bluetooth	Plus tard : Réglages > Réseau > Bluetooth
 Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
 Library	Bibliothèque
@@ -221,6 +238,9 @@ Muted	Muet
 Netplay name	Nom en ligne
 Network	Réseau
 Network forgotten	Réseau oublié
+New event	Nouvel événement
+Next tab	Onglet suivant
+Next view (Day, Week, Month, Year, Agenda)	Vue suivante (jour, semaine, mois, année, agenda)
 No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
@@ -229,6 +249,7 @@ No picture yet: it's saved the next time you close this game	Pas encore d'image 
 Not available	Indisponible
 Not charging	Pas en charge
 Not connected	Non connecté
+Not from where you left off. In-game saves stay.   A  start   B  close	Pas là où vous vous êtes arrêté. Les sauvegardes restent.   A  lancer   B  fermer
 Not set	Non défini
 Nothing here yet	Rien pour l'instant
 Off	Non
@@ -237,7 +258,9 @@ On  (see About)	Oui  (voir À propos)
 On (SELECT+L2)	Oui (SELECT+L2)
 On (needs Wi-Fi)	Oui (Wi-Fi requis)
 On (no save states)	Oui (sans sauvegardes instantanées)
+On battery, sleep after	Sur batterie, veille après
 Open	Ouvrir
+Or open in a browser:	Ou ouvrez dans un navigateur :
 Other controllers	Autres manettes
 Ozone dark	Ozone sombre
 Ozone light	Ozone clair
@@ -259,9 +282,12 @@ Play	Jouer
 Play a game and it shows up here	Jouez à un jeu et il apparaîtra ici
 Players	Joueurs
 Playing:	Lecture :
+Plugged in and left alone, it sleeps after this long. Alarms still ring.	Branché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
+Plugged in, sleep after	Branché, veille après
 Plugged in: asks whether to charge or run from the charger	Branché : demande s'il faut charger ou fonctionner sur secteur
 Plugged in: charges the battery	Branché : charge la batterie
 Plugged in: runs from the charger, battery rests	Branché : fonctionne sur secteur, la batterie se repose
+Point the camera at the code, then tap the link. Your phone needs to be on the same Wi-Fi.	Visez le code avec l'appareil photo, puis touchez le lien. Le téléphone doit être sur le même Wi-Fi.
 PortMaster download failed	Échec du téléchargement de PortMaster
 PortMaster is ready under Ports	PortMaster est prêt dans Ports
 Power off	Éteindre
@@ -269,17 +295,22 @@ Power off when asleep	Éteindre après la veille
 Press A again to delete	Appuyez à nouveau sur A pour supprimer
 Press Y on any game to add it here	Appuyez sur Y sur un jeu pour l'ajouter ici
 Press Y to search	Appuyez sur Y pour rechercher
+Previous tab	Onglet précédent
+Previous view	Vue précédente
 Problem report	Rapport de problème
 Put MP3, OGG or FLAC files in the music folder on your games card	Mettez des fichiers MP3, OGG ou FLAC dans le dossier music de la carte de jeux
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Mettez bootlogo.png ou bootlogo.jpg sur la carte de jeux (ROMS)
 Put games in ROMS/<console>/ on the card,	Placez les jeux dans ROMS/<console>/ sur la carte,
 Put your controller in pairing mode	Mettez votre manette en mode association
+Quick times (1, 3, 5, 10 min...)	Durées rapides (1, 3, 5, 10 min...)
 Ready to receive an update	Prêt à recevoir une mise à jour
 Reboot	Redémarrer
 Recent	Récents
 Remove from Favorites	Retirer des favoris
+Remove this city	Retirer cette ville
 Removed from Favorites	Retiré des favoris
 Rescan games	Réanalyser les jeux
+Reset	Remettre à zéro
 Resume	Reprendre
 RetroAchievements password	Mot de passe RetroAchievements
 RetroAchievements username	Identifiant RetroAchievements
@@ -303,6 +334,7 @@ Saved login	Identifiants enregistrés
 Saving the problem report...	Enregistrement du rapport...
 Saving...	Enregistrement...
 Scan it with your phone's camera. Thank you!	Scannez-le avec l'appareil photo du téléphone. Merci !
+Scan with your phone	Scannez avec votre téléphone
 Scanlines	Lignes de balayage
 Scanning	Recherche
 Screen filter	Filtre d'écran
@@ -319,6 +351,7 @@ Secured	Sécurisé
 Settings	Réglages
 Settings > Box art & players finds out each game's genre	Réglages > Jaquettes et joueurs trouve le genre de chaque jeu
 Settings > Box art & players finds out which games are multiplayer	Réglages > Jaquettes et joueurs trouve les jeux multijoueurs
+Settings > Network > Wi-Fi. Then come back here for the code to scan.	Réglages > Réseau > Wi-Fi. Puis revenez ici pour scanner le code.
 Share art with other systems	Partager les jaquettes avec d'autres systèmes
 Sharing box art with other systems on this card	Partage des jaquettes avec les autres systèmes de la carte
 Sharp pixels	Pixels nets
@@ -326,19 +359,27 @@ Show	Afficher
 Showing on the TV	Affichage sur la TV
 Showing on the built-in screen	Affichage sur l'écran intégré
 Shown	Affiché
+Shuffle: off (turn on)	Aléatoire : non (activer)
+Shuffle: on (turn off)	Aléatoire : oui (désactiver)
 Signed in: achievements pop up while you play.	Connecté : les succès s'affichent pendant le jeu.
 Sleep	Veille
+Sleep, restart, power off	Veille, redémarrer, éteindre
 Sound	Son
 Space	Espace
+Start over	Recommencer
+Start the photo frame	Lancer le cadre photo
+Start the photo frame from this photo	Lancer le cadre photo à partir de cette photo
 Start-up sound	Son de démarrage
 Starting	Démarrage
 Starting...	Démarrage...
+Stop the timer	Arrêter le minuteur
 Stream Steam Big Picture	Diffuser Steam Big Picture
 Stream the desktop	Diffuser le bureau
 Streaming	Diffusion
 Strong	Fort
 Strong: diagonals must be held a moment	Fort : les diagonales doivent être tenues un instant
 Support Ember OS	Soutenir Ember OS
+Switch to a recent game	Passer à un jeu récent
 System	Système
 System partition	Partition système
 Takes about a minute and restarts. Don't turn the device off.	Prend environ une minute puis redémarre. N'éteignez pas l'appareil.
@@ -358,13 +399,16 @@ Theme	Thème
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
 They need the same game file. Press START + M to stop.	Il leur faut le même fichier de jeu. START + M pour arrêter.
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Cela supprime le jeu, ses sauvegardes, sa jaquette et sa vidéo de la carte. C'est irréversible.
+Time per photo	Durée par photo
 Time zone	Fuseau horaire
 To stop: hold SELECT + START for 2 seconds	Pour arrêter : maintenez SELECT + START 2 secondes
 To stop: press START + M	Pour arrêter : START + M
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Écran tactile : maintenez L2, déplacez le stylet avec la croix, touchez avec A.
 Turn Bluetooth on to add a controller	Activez le Bluetooth pour ajouter une manette
 Turn Wi-Fi on to see networks	Activez le Wi-Fi pour voir les réseaux
+Turn off after sleeping	Éteindre après la veille
 Turn on Wi-Fi to use the companion app	Activez le Wi-Fi pour utiliser l'appli compagnon
+Turn this alarm on or off	Activer ou désactiver cette alarme
 Turning Wi-Fi on	Activation du Wi-Fi
 Turning off...	Arrêt...
 Turning on	Activation
@@ -374,22 +418,29 @@ Type something first	Saisissez d'abord du texte
 UP/DOWN  choose     A  next     B  back	HAUT/BAS  choisir     A  suivant     B  retour
 UP/DOWN  scroll     A  play     B  back	HAUT/BAS  défiler     A  jouer     B  retour
 UP/DOWN  scroll     B  back	HAUT/BAS  défiler     B  retour
+Unplugged and left alone, it sleeps after this long. Alarms still ring.	Débranché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
 Update Ember OS	Mettre à jour Ember OS
 Update ready: Settings > Update Ember OS	Mise à jour prête : Réglages > Mettre à jour Ember OS
 Update received - checking it...	Mise à jour reçue, vérification...
+Use a 12-hour clock	Utiliser l'heure sur 12 heures
+Use a 24-hour clock	Utiliser l'heure sur 24 heures
 Username	Identifiant
 Using the default name	Nom par défaut utilisé
 Video previews	Aperçus vidéo
 View	Affichage
 Volume	Volume
 Volume, music, fast-forward and screensaver sound	Volume, musique, son de l'avance rapide et de l'économiseur
+Weeks start on Monday	Les semaines commencent le lundi
+Weeks start on Sunday	Les semaines commencent le dimanche
 Welcome! Let's get you set up.	Bienvenue ! Configurons tout ça.
 Well-rated games you haven't played, like the ones you play most.	Des jeux bien notés jamais joués, proches de ceux que vous préférez.
 When plugged in	Une fois branché
+When the screen goes off, and when it turns off	Quand l'écran s'éteint, et quand l'appareil s'éteint
 Whole-pixel scaling	Mise à l'échelle entière
 Wi-Fi off	Wi-Fi désactivé
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, appli compagnon, synchro des sauvegardes
 Working...	En cours...
+X  turn off     B  back	X  désactiver     B  retour
 You'll be signed in when you start your next game.	Vous serez connecté au prochain lancement d'un jeu.
 You're all set	Tout est prêt
 You're connected.	Vous êtes connecté.

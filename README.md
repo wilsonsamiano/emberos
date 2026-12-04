@@ -57,6 +57,13 @@ built with Buildroot from open-source parts, with its own launcher.
 - **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
   in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games
   fill the screen, and N64 and Dreamcast games use their widescreen modes.
+  The TV's own remote works Ember OS over HDMI-CEC, when the TV has it switched on
+  (Anynet+, Bravia Sync, SimpLink...): arrows, OK (A) and Back (B), channel up/down for
+  L/R (the Calendar's views, pages), Play for START, the colour keys for X, Y, SELECT and
+  M, and Stop to leave a game. Plugging in wakes the TV and switches it to the device.
+  A remote with only arrows, OK and Back reaches everything: hold OK for the screen's
+  options (new event, today, display mode, a game's menu...), hold Back for the sleep and
+  power menu, and press up from the top of the Calendar or Clock to switch views or tabs.
 - **D-pad filter** for the RG34XX's false diagonals (Light, Strong, or 4-way only), set
   globally or per game.
 - **Battery care**: a charge limit (60-90%). When you plug in, it asks whether to charge or

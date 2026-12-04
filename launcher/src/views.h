@@ -10,7 +10,7 @@
 /* -- many covers at once: a small cache, filled a couple per frame so moving
    through a big list never waits on the card -- */
 #define VA_N 48
-static struct { char path[PATH_LEN]; SDL_Texture *t; int none; Uint32 used; } va[VA_N];
+static struct { char path[PATH_LEN]; int kind; SDL_Texture *t; int none; Uint32 used; } va[VA_N];   /* kind 0 cover, 1 cartridge */
 static SDL_Renderer *va_ren;
 static int va_loads;                    /* pictures loaded this frame */
 
@@ -22,12 +22,13 @@ static void va_frame(void) {
     }
 }
 
-/* the ROM's cover, NULL while it loads or when it has none (*none says which) */
-static SDL_Texture *view_art(int ri, int *none) {
+/* the ROM's cover (kind 0) or a picture of its cartridge or disc (kind 1),
+   NULL while it loads or when it has none (*none says which) */
+static SDL_Texture *view_pic(int ri, int kind, int *none) {
     Rom *r = &G.roms[ri];
     int slot = -1, old = 0;
     for (int i = 0; i < VA_N; i++) {
-        if (va[i].path[0] && !strcmp(va[i].path, r->path)) {
+        if (va[i].path[0] && va[i].kind == kind && !strcmp(va[i].path, r->path)) {
             va[i].used = SDL_GetTicks();
             if (none) *none = va[i].none;
             return va[i].t;
@@ -44,9 +45,15 @@ static SDL_Texture *view_art(int ri, int *none) {
     }
     memset(&va[slot], 0, sizeof va[slot]);
     snprintf(va[slot].path, sizeof va[slot].path, "%s", r->path);
+    va[slot].kind = kind;
     va[slot].used = SDL_GetTicks();
     char p[PATH_LEN + 600];
-    SDL_Surface *sf = art_find(G.systems[r->sys].id, r->path, p, sizeof p) ? load_art_cached(p) : NULL;
+    SDL_Surface *sf = NULL;
+    if (kind == 0) sf = art_find(G.systems[r->sys].id, r->path, p, sizeof p) ? load_art_cached(p) : NULL;
+    else {
+        MEnt *m = media_get(r->sys, r->path);
+        if (m && m->f[MF_CART] && file_exists(m->f[MF_CART])) sf = load_art_cached(m->f[MF_CART]);
+    }
     if (sf) {
         va[slot].t = SDL_CreateTextureFromSurface(G.ren, sf);
         SDL_FreeSurface(sf);
@@ -55,6 +62,8 @@ static SDL_Texture *view_art(int ri, int *none) {
     if (none) *none = va[slot].none;
     return va[slot].t;
 }
+static SDL_Texture *view_art(int ri, int *none) { return view_pic(ri, 0, none); }
+
 
 /* a picture filling a rectangle (the overflow cropped evenly) */
 static void art_fill(SDL_Texture *t, int x, int y, int w, int h, float dim) {
@@ -80,6 +89,25 @@ static void fav_star(int x, int y, int sz, Col c) {
     draw_art(st, x, y, sz, sz);
 }
 
+/* a cover on a cartridge's label: filling it when the shapes nearly match;
+   otherwise all of it, centred, over a darkened, filled copy of itself (so
+   nothing of the cover is cut off, and the label has no plain bars) */
+static void art_label(SDL_Texture *t, int x, int y, int w, int h, float dim) {
+    int tw, th;
+    if (!t || SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0 || w <= 0 || h <= 0) return;
+    double at = (double)tw / th, al = (double)w / h;
+    double kept = at < al ? at / al : al / at;           /* how much of the cover filling would keep */
+    if (kept >= 0.88) { art_fill(t, x, y, w, h, dim); return; }
+    art_fill(t, x, y, w, h, dim * 0.32f);
+    double k = SDL_min((double)w / tw, (double)h / th);
+    int dw = (int)(tw * k), dh = (int)(th * k);
+    Uint8 m = (Uint8)(255 * dim);
+    SDL_SetTextureColorMod(t, m, m, m);
+    SDL_Rect d = {x + (w - dw) / 2, y + (h - dh) / 2, dw, dh};
+    SDL_RenderCopy(G.ren, t, NULL, &d);
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+}
+
 static Col shade(Col c, float k) {
     return (Col){(Uint8)SDL_min(255, c.r * k), (Uint8)SDL_min(255, c.g * k), (Uint8)SDL_min(255, c.b * k), c.a};
 }
@@ -98,6 +126,40 @@ static void blank_label(const char *title, int x, int y, int w, int h, float dim
     TTF_Font *f = w > 150 ? G.f_med : G.f_small;
     int lh = w > 150 ? 30 : 22;
     draw_wrapped(f, title, x + 8, y + h / 2 - lh, w - 16, lh, 0, h / lh >= 3 ? 3 : 2, shade(C_TEXT, dim));
+}
+
+/* a picture of the real cartridge (or disc): the whole of it, standing on the
+   shelf, with a shadow under it */
+static void draw_cart_photo(SDL_Texture *t, int x, int y, int w, int h, float dim) {
+    int tw, th;
+    if (SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    double k = SDL_min((double)w / tw, (double)h / th);
+    int dw = (int)(tw * k), dh = (int)(th * k);
+    int dx = x + (w - dw) / 2, dy = y + h - dh;
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill_round(dx + dw / 10, y + h - 4, dw * 8 / 10, 8, 4, (Col){0, 0, 0, 90});
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+    Uint8 m = (Uint8)(255 * dim);
+    SDL_SetTextureColorMod(t, m, m, m);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    SDL_Rect d = {dx, dy, dw, dh};
+    SDL_RenderCopy(G.ren, t, NULL, &d);
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+}
+
+/* the game's box: its whole cover at its own shape, with a little depth */
+static void draw_box_cover(SDL_Texture *t, int x, int y, int w, int h, float dim) {
+    int tw, th;
+    if (SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    double k = SDL_min((double)(w - 5) / tw, (double)h / th);
+    int dw = (int)(tw * k), dh = (int)(th * k);
+    int dx = x + (w - 5 - dw) / 2, dy = y + h - dh;
+    soft_shadow(dx, dy, dw + 5, dh, 3);
+    fill(dx + dw, dy + 3, 5, dh - 3, shade((Col){24, 24, 28, 255}, dim));     /* the box's side */
+    art_fill(t, dx, dy, dw, dh, dim);
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill(dx, dy, dw, dh / 3, (Col){255, 255, 255, 12});                       /* a soft shine */
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
 }
 
 /* -- cartridge shapes, by console -- */
@@ -187,7 +249,7 @@ static void draw_cart(int st, SDL_Texture *art, const char *title, int x, int y,
         lx = cx; ly = cy; lw = cw - 2; lh = ch;
         break;
     }
-    if (art) art_fill(art, lx, ly, lw, lh, dim);
+    if (art) art_label(art, lx, ly, lw, lh, dim);
     else blank_label(title, lx, ly, lw, lh, dim);
     if (st == CS_DISC || st == CS_BOX) {
         /* a soft shine across the top (plastic or a glossy box) */
@@ -219,8 +281,17 @@ static void view_caption(int y) {
     draw_text(G.f_small, sub, SCREEN_W / 2, y + 32, C_DIM, 1, SCREEN_W - 40);
 }
 
+/* the grid's caption: name and console on one line, to leave the covers room */
+static void view_caption_line(int y) {
+    if (!G.nroms) return;
+    Rom *r = &G.roms[G.game_sel];
+    char line[340];
+    snprintf(line, sizeof line, "%s  \xC2\xB7  %s", r->label, G.systems[r->sys].name);
+    draw_text(G.f_med, line, SCREEN_W / 2, y, C_TEXT, 1, SCREEN_W - 40);
+}
+
 /* -- Box art: a grid of covers -- */
-#define GRID_COLS 5
+#define GRID_COLS 4
 #define GRID_ROWS 2
 static void draw_grid(void) {
     int top = G.game_top - G.game_top % GRID_COLS;
@@ -229,15 +300,15 @@ static void draw_grid(void) {
     if (sel_row >= top / GRID_COLS + GRID_ROWS) top = (sel_row - GRID_ROWS + 1) * GRID_COLS;
     if (top < 0) top = 0;
     G.game_top = top;
-    int gx = 16, gy = 58, cw = (SCREEN_W - 2 * gx) / GRID_COLS, ch = 160;
+    int gx = 12, gy = 52, cw = (SCREEN_W - 2 * gx) / GRID_COLS, ch = 182;
     for (int k = 0; k < GRID_COLS * GRID_ROWS && top + k < G.nroms; k++) {
         int i = top + k, col = k % GRID_COLS, row = k / GRID_COLS;
         int x = gx + col * cw, y = gy + row * ch, sel = i == G.game_sel;
         hot_add(x, y, cw, ch, i, G.game_sel, A_RIGHT, A_LEFT, 0);
-        int px = x + 8, py = y + 6, pw = cw - 16, ph = ch - 14;
+        int px = x + 6, py = y + 5, pw = cw - 12, ph = ch - 10;
         int none = 0;
         SDL_Texture *t = view_art(i, &none);
-        if (sel) fill_round(px - 5, py - 5, pw + 10, ph + 10, 12, C_ACCENT);
+        int sx = px, sy = py, sw = pw;            /* where the cover ends up (for the star) */
         if (t) {
             /* the whole cover, at its own shape */
             int tw, th;
@@ -245,15 +316,18 @@ static void draw_grid(void) {
             double k2 = SDL_min((double)pw / tw, (double)ph / th);
             int dw = (int)(tw * k2), dh = (int)(th * k2);
             int dx = px + (pw - dw) / 2, dy = py + ph - dh;
-            if (!sel) soft_shadow(dx, dy, dw, dh, 4);
+            if (sel) fill_round(dx - 5, dy - 5, dw + 10, dh + 10, 10, C_ACCENT);    /* the outline hugs the cover */
+            else soft_shadow(dx, dy, dw, dh, 4);
             art_fill(t, dx, dy, dw, dh, sel ? 1.0f : 0.86f);
+            sx = dx; sy = dy; sw = dw;
         } else {
             char lab[256];
             snprintf(lab, sizeof lab, "%s", G.roms[i].label);
-            if (!sel) soft_shadow(px, py, pw, ph, 8);
+            if (sel) fill_round(px - 5, py - 5, pw + 10, ph + 10, 12, C_ACCENT);
+            else soft_shadow(px, py, pw, ph, 8);
             blank_label(none ? lab : "", px, py, pw, ph, sel ? 1.0f : 0.86f);
         }
-        if (G.roms[i].fav) fav_star(px + pw - 26, py + 4, 22, C_ACCENT2);
+        if (G.roms[i].fav) fav_star(sx + sw - 26, sy + 4, 22, C_ACCENT2);
     }
     if (G.nroms > GRID_COLS * GRID_ROWS) {
         int rows = (G.nroms + GRID_COLS - 1) / GRID_COLS, track = GRID_ROWS * ch - 10;
@@ -262,7 +336,7 @@ static void draw_grid(void) {
         fill_round(SCREEN_W - 8, gy, 4, track, 2, C_PANEL);
         fill_round(SCREEN_W - 8, by, 4, bar, 2, C_ACCENT2);
     }
-    view_caption(gy + GRID_ROWS * ch + 4);
+    view_caption_line(gy + GRID_ROWS * ch + 2);
 }
 
 /* -- Cartridges: a shelf that slides, the selected game in front -- */
@@ -301,7 +375,13 @@ static void draw_shelf(void) {
         Rom *r = &G.roms[i];
         SDL_Texture *t = view_art(i, NULL);
         hot_add(cx, floor_y - bh, bw, bh, i, G.game_sel, A_RIGHT, A_LEFT, 0);
-        draw_cart(cart_style(G.systems[r->sys].id), t, r->label, cx, floor_y - bh, bw, bh, dim);
+        /* the real cartridge when there is a picture of it; else the game's
+           box; else a plain cartridge of its console with its name on it */
+        int no_cart = 0;
+        SDL_Texture *ct = view_pic(i, 1, &no_cart);
+        if (ct) draw_cart_photo(ct, cx, floor_y - bh, bw, bh, dim);
+        else if (t) draw_box_cover(t, cx, floor_y - bh, bw, bh, dim);
+        else draw_cart(cart_style(G.systems[r->sys].id), NULL, r->label, cx, floor_y - bh, bw, bh, dim);
     }
     view_caption(floor_y + 22);
 }

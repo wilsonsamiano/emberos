@@ -5,4 +5,9 @@ export EMBER_ROMS=/roms
 export EMBER_DATA=/roms/.ember
 export SDL_VIDEODRIVER=kmsdrm
 export SDL_AUDIODRIVER=alsa
+# The power and volume buttons also reach this text console, which would echo
+# them ("^[[26~") and show it for a moment between a game and the launcher:
+# no echo, and a clean, cursorless screen to start from.
+stty -echo -icanon 2>/dev/null
+printf '\033[2J\033[H\033[?25l' 2>/dev/null
 exec /usr/bin/ember >> /tmp/ember.log 2>&1

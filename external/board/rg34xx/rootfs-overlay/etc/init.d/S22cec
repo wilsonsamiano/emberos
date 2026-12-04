@@ -1,0 +1,12 @@
+#!/bin/sh
+# HDMI-CEC: a TV's remote works the device (see ember-cec; ember-padd plays
+# the remote's keys as the built-in pad). Restarted if it stops; not on a
+# device or kernel without CEC (it exits 0 then).
+case "$1" in
+start)
+	pidof ember-cec >/dev/null && exit 0
+	setsid sh -c 'echo $$ > /run/ember-cec.loop; while :; do /usr/bin/ember-cec && break; sleep 3; done' >>/tmp/ember-cec.log 2>&1 </dev/null & ;;
+stop)
+	[ -f /run/ember-cec.loop ] && kill "$(cat /run/ember-cec.loop)" 2>/dev/null
+	killall ember-cec 2>/dev/null ;;
+esac

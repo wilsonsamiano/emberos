@@ -49,6 +49,7 @@ static double tm_end, tm_left;                     /* boot-clock end; seconds le
 static int tm_total;
 
 static int sw_state;                               /* 0 reset, 1 running, 2 stopped */
+static int clk_tabf;                               /* the tabs have the focus: LEFT/RIGHT switch tabs (a TV remote's way) */
 static double sw_start, sw_acc, laps[MAX_LAPS];
 static int nlaps;
 
@@ -342,6 +343,7 @@ static void clock_open(void) {
     clk_edit = -1;
     world_pick = -1;
     clk_sel = clk_top = 0;
+    clk_tabf = 0;
 }
 
 /* ---- drawing ---- */
@@ -350,6 +352,7 @@ static void draw_clk_tabs(void) {
     for (int i = 0; i < 4; i++) {
         int x = 20 + i * w, sel = i == clk_tab;
         hot_add(x + 4, 52, w - 8, 34, i, clk_tab, A_PGDN, A_PGUP, 2);
+        if (sel && clk_tabf) fill_round(x + 1, 49, w - 2, 40, 15, C_TEXT);    /* focus ring */
         if (sel) fill_round(x + 4, 52, w - 8, 34, 12, C_ACCENT);
         draw_text(G.f_small, CLK_TABS[i], x + w / 2, 58, sel ? C_DARK : C_DIM, 1, w - 12);
     }
@@ -603,6 +606,7 @@ static void draw_clock(void) {
     case 2: draw_timer(); break;
     default: draw_stopwatch(); break;
     }
+    if (clk_tabf) draw_footer("LEFT/RIGHT  tab     DOWN  back to the clock     B  back");
 }
 
 /* drawn over every screen while an alarm or the timer rings */
@@ -758,6 +762,14 @@ static void clock_input(enum Action a) {
         return;
     }
     if (clk_edit >= 0) { alarm_edit_input(a); return; }
+    if (clk_tabf) {                               /* on the tabs */
+        if (a == A_LEFT || a == A_RIGHT) { clk_tab = (clk_tab + 4 + (a == A_RIGHT ? 1 : -1)) % 4; clk_sel = clk_top = 0; return; }
+        if (a == A_DOWN || a == A_OK) { clk_tabf = 0; return; }
+        if (a != A_BACK && a != A_PGUP && a != A_PGDN) return;
+        clk_tabf = 0;
+    }
+    /* up past the top of a tab: the tabs */
+    if (a == A_UP && ((clk_tab <= 1 && clk_sel == 0) || (clk_tab == 2 && tm_state != 0) || clk_tab == 3)) { clk_tabf = 1; return; }
     if (a == A_BACK) { G.screen = clk_ret; return; }
     if (a == A_PGUP || a == A_PGDN) {
         clk_tab = (clk_tab + 4 + (a == A_PGDN ? 1 : -1)) % 4;

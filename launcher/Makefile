@@ -4,8 +4,13 @@ CFLAGS  ?= -O2
 WARN    = -std=gnu11 -Wall -Wextra -Wno-format-truncation
 EMBER_CFLAGS = $(WARN) $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 EMBER_LIBS   = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
+# QR codes (the companion app's address): with libqrencode when it is there
+ifneq ($(shell $(PKG_CONFIG) --exists libqrencode && echo y),)
+EMBER_CFLAGS += -DHAVE_QRENCODE $(shell $(PKG_CONFIG) --cflags libqrencode)
+EMBER_LIBS   += $(shell $(PKG_CONFIG) --libs libqrencode)
+endif
 
-all: ember ember-hwd ember-web ember-flash ember-padd ember-logd
+all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec
 
 ember: src/main.c
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
@@ -41,6 +46,9 @@ ember-hwd: src/hwd.c
 ember-padd: src/padd.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
+ember-cec: src/cec.c
+	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
 ember-logd: src/logd.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
@@ -52,7 +60,7 @@ ember-flash: src/flash.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -static -o $@ $<
 
 clean:
-	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd
+	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec
 
 .PHONY: all clean install-desktop
 

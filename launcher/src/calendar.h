@@ -50,6 +50,7 @@ static CalEv cal_ed;
 static int cal_ed_idx = -1, cal_ed_open, cal_ed_field, cal_ed_new;
 static int cal_kb_field;
 static int cal_detail = -1;            /* showing one event (index into cal_ev) */
+static int cal_tabf;                   /* the view tabs have the focus: LEFT/RIGHT switch views (a TV remote's way) */
 static time_t cal_detail_s;
 
 static const Col CAL_COLORS[8] = {
@@ -468,6 +469,7 @@ static void calendar_open(void) {
     if (!cal_day) cal_day = cal_midnight(time(NULL));
     cal_sel_occ = -1;
     cal_detail = -1;
+    cal_tabf = 0;
     cal_fetch_next = 0;
 }
 
@@ -529,6 +531,7 @@ static void cal_header(void) {
         int w = v == 4 ? 80 : v == 2 ? 70 : 58;
         x -= w;
         int sel = v == cal_view;
+        if (sel && cal_tabf) fill_round(x - 1, 47, w + 2, 32, 13, C_TEXT);     /* focus ring */
         if (sel) fill_round(x + 2, 50, w - 4, 26, 10, C_ACCENT);
         draw_text(G.f_small, CAL_VIEWS[v], x + w / 2, 52, sel ? C_DARK : C_DIM, 1, w - 6);
     }
@@ -866,7 +869,7 @@ static void draw_calendar(void) {
         "D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back",
         "D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back",
         "UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back"};
-    draw_footer(hints[cal_view]);
+    draw_footer(cal_tabf ? "LEFT/RIGHT  view     DOWN  back to the calendar     B  back" : hints[cal_view]);
 }
 
 /* ---- buttons ---- */
@@ -958,6 +961,14 @@ static void cal_delete(int i) {
     toast("Deleted");
 }
 
+/* two days in the same month (year = 0) or the same year (year = 1) */
+static int cal_same(time_t a, time_t b, int year) {
+    struct tm x, y;
+    localtime_r(&a, &x);
+    localtime_r(&b, &y);
+    return x.tm_year == y.tm_year && (year || x.tm_mon == y.tm_mon);
+}
+
 static void calendar_input(enum Action a) {
     if (cal_ed_open) { cal_edit_input(a); return; }
     if (cal_detail >= 0) {
@@ -975,6 +986,12 @@ static void calendar_input(enum Action a) {
         frame_night_check(0);
         return;
     }
+    if (cal_tabf) {                            /* on the view tabs */
+        if (a == A_LEFT || a == A_RIGHT) { cal_view = (cal_view + 5 + (a == A_RIGHT ? 1 : -1)) % 5; cal_sel_occ = -1; return; }
+        if (a == A_DOWN || a == A_OK) { cal_tabf = 0; return; }
+        if (a != A_BACK && a != A_MENU && a != A_X && a != A_Y && a != A_PGUP && a != A_PGDN && a != A_SEARCH) return;
+        cal_tabf = 0;
+    }
     if (a == A_MENU) { cal_display = 1; toast("Display mode: the screen stays on. Any button to leave"); return; }
     if (a == A_BACK) { G.screen = cal_ret; return; }
     if (a == A_PGUP || a == A_PGDN) { cal_view = (cal_view + 5 + (a == A_PGDN ? 1 : -1)) % 5; cal_sel_occ = -1; return; }
@@ -986,7 +1003,8 @@ static void calendar_input(enum Action a) {
         static CalOcc occ[CAL_MAX_OCC];
         int n = cal_occurrences(cal_day, cal_add_days(cal_day, 1), occ, CAL_MAX_OCC);
         if (a == A_LEFT || a == A_RIGHT) { cal_day = cal_add_days(cal_day, a == A_RIGHT ? 1 : -1); cal_sel_occ = -1; }
-        if (a == A_UP && n) cal_sel_occ = cal_sel_occ <= 0 ? n - 1 : cal_sel_occ - 1;
+        if (a == A_UP && cal_sel_occ <= 0) { cal_tabf = 1; cal_sel_occ = -1; return; }   /* up past the first: the tabs */
+        if (a == A_UP && n) cal_sel_occ--;
         if (a == A_DOWN && n) cal_sel_occ = (cal_sel_occ + 1) % n;
         if (cal_sel_occ >= 0 && cal_sel_occ < n) {
             struct tm st;
@@ -998,16 +1016,19 @@ static void calendar_input(enum Action a) {
     }
     case 1:
         if (a == A_LEFT || a == A_RIGHT) cal_day = cal_add_days(cal_day, a == A_RIGHT ? 1 : -1);
+        if (a == A_UP && cal_scroll_hour == 0) { cal_tabf = 1; return; }
         if (a == A_UP && cal_scroll_hour > 0) cal_scroll_hour--;
         if (a == A_DOWN && cal_scroll_hour < 12) cal_scroll_hour++;
         if (a == A_OK) { cal_view = 0; cal_sel_occ = -1; }
         break;
     case 2:
+        if (a == A_UP && !cal_same(cal_day, cal_add_days(cal_day, -7), 0)) { cal_tabf = 1; return; }   /* the first week: the tabs */
         if (a == A_LEFT || a == A_RIGHT) cal_day = cal_add_days(cal_day, a == A_RIGHT ? 1 : -1);
         if (a == A_UP || a == A_DOWN) cal_day = cal_add_days(cal_day, a == A_DOWN ? 7 : -7);
         if (a == A_OK) { cal_view = 0; cal_sel_occ = -1; }
         break;
     case 3:
+        if (a == A_UP && !cal_same(cal_day, cal_add_days(cal_day, -7), 1)) { cal_tabf = 1; return; }   /* the first week of the year */
         if (a == A_LEFT || a == A_RIGHT) cal_day = cal_add_days(cal_day, a == A_RIGHT ? 1 : -1);
         if (a == A_UP || a == A_DOWN) cal_day = cal_add_days(cal_day, a == A_DOWN ? 7 : -7);
         if (a == A_OK) cal_view = 2;
@@ -1015,7 +1036,8 @@ static void calendar_input(enum Action a) {
     default: {
         static CalOcc occ[CAL_MAX_OCC];
         int n = cal_agenda_occ(occ, CAL_MAX_OCC);
-        if (a == A_UP && n) cal_sel_occ = cal_sel_occ <= 0 ? 0 : cal_sel_occ - 1;
+        if (a == A_UP && cal_sel_occ <= 0) { cal_tabf = 1; return; }
+        if (a == A_UP && n) cal_sel_occ--;
         if (a == A_DOWN && n) cal_sel_occ = cal_sel_occ + 1 < n ? cal_sel_occ + 1 : n - 1;
         if (a == A_LEFT || a == A_RIGHT) { cal_day = cal_add_days(cal_day, a == A_RIGHT ? 7 : -7); cal_sel_occ = 0; }
         if (a == A_OK && cal_sel_occ >= 0 && cal_sel_occ < n) { cal_detail = occ[cal_sel_occ].ev; cal_detail_s = occ[cal_sel_occ].s; }
