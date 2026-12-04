@@ -33,7 +33,7 @@ built with Buildroot from open-source parts, with its own launcher.
 - **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own, made with a live
   preview in the companion app's Themes tab: colours, wallpaper, font, corner roundness,
   flat/glass/gloss style, console pictures, a start-up picture and sound. Game lists show as a
-  list, a grid of box art or a shelf of cartridges. RetroArch's in-game menu can match
+  list, a grid of covers or a shelf of game boxes. RetroArch's in-game menu can match
   the theme. There's also a custom boot logo and 5 languages (English, Español, Português,
   Français, Deutsch).
 - **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), a picture
@@ -44,8 +44,10 @@ built with Buildroot from open-source parts, with its own launcher.
   controls, so you can carry on a single-player game with it. Xbox and PlayStation pads
   work by their labels (A or Cross confirms), and the on-screen hints use that pad's
   button names.
-- **Multiplayer**: in multiplayer games on the built-in screen, Bluetooth and USB controllers are players 2-5
-  (Settings › Other controllers). Multitap and 4-player
+- **Multiplayer**: Switch-style. Bluetooth and USB controllers each play as their own player in games
+  for two or more, on the built-in screen or a TV. Before such a game, "Who's playing?" shows the
+  players; press A on each controller to join in order (B leaves), or Y to pair a new controller
+  right there. Also in Settings › Controls › Controllers & players. Multitap and 4-player
   adapters are switched on automatically. You can also play online through RetroArch's
   relay and lobby, or on your own Wi-Fi.
 - **Ports**: PortMaster runs here, with decomp and PC games such as Super Mario 64, Sonic,

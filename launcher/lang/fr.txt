@@ -15,6 +15,7 @@
 < B confirms, A cancels >	< B valide, A annule >
 < Box art >	< Jaquettes >
 < Cartridges >	< Cartouches >
+< Grid >	< Grille >
 < List >	< Liste >
 < Muted >	< Muet >
 < Never >	< Jamais >
@@ -59,6 +60,7 @@ A  turn on/off     B  back	A  activer/désactiver     B  retour
 A  turn on/off     Y  rescan     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  turn on/off     Y  search     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  taper   B  effacer   X  maj   Y  espace   START  chercher   SELECT  annuler
+A again	A pour relancer
 A button is	Le bouton A est
 A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A valide et B annule (Croix ou Rond selon le jeu). La croix sert aussi de stick analogique.
 A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A valide et B annule : A est Croix, ou Rond pour les jeux Square et japonais (X sur un jeu > Le bouton A est).
@@ -76,8 +78,10 @@ Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, 
 Ask each time	Demander à chaque fois
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Après ce délai en veille sur batterie, il s'éteint pour l'économiser. Jamais branché ni avec une alarme.
 Auto	Auto
+Auto (R2 alone on older consoles)	Auto (R2 seul sur les anciennes consoles)
 Auto (max when plugged in)	Auto (max. sur secteur)
 Auto: Maximum while plugged in, Balanced on battery	Auto : maximum sur secteur, équilibré sur batterie
+Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 elsewhere	Auto : R2 / L2 seuls là où les jeux ne s'en servent pas (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 ailleurs
 B  back	B  retour
 B now confirms and A cancels, in menus and games	B valide et A annule désormais, dans les menus et les jeux
 Balanced	Équilibré
@@ -99,10 +103,13 @@ Bluetooth/USB controllers are always player 2 and up	Les manettes Bluetooth/USB 
 Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)	Les manettes Bluetooth/USB sont le joueur 1 (joueurs 2 et suivants dans les jeux multijoueurs sur l'écran de la console)
 Boot logo	Logo de démarrage
 Borders	Bordures
+Box art	Jaquettes
 Box art & players	Jaquettes et joueurs
 Box art updated	Jaquettes mises à jour
 Brightness	Luminosité
 Brightness, theme, picture size, filters	Luminosité, thème, taille de l'image, filtres
+Built-in	Intégrée
+Built-in controls	Commandes intégrées
 Buttons	Boutons
 Buttons reset for this console	Boutons réinitialisés pour cette console
 Buttons reset for this game	Boutons réinitialisés pour ce jeu
@@ -120,12 +127,16 @@ Companion app	Appli compagnon
 Companion app turned off	Application compagnon désactivée
 Confirm button	Bouton de validation
 Confirm button, controllers, d-pad, rewind	Bouton de validation, manettes, croix, retour arrière
+Confirm button, fast-forward, rewind	Bouton de validation, avance rapide, retour arrière
 Connect	Connecter
 Connect to Wi-Fi first	Connectez-vous d'abord au Wi-Fi
 Connect to Wi-Fi for updates, box art,	Connectez-vous au Wi-Fi pour les mises à jour, jaquettes,
 Connected	Connecté
 Connecting...	Connexion...
+Controller	Manette
 Controllers	Manettes
+Controllers & players	Manettes et joueurs
+Controllers, fast-forward, rewind, d-pad	Manettes, avance rapide, retour arrière, croix
 Controls	Commandes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not start the emulator	Impossible de lancer l'émulateur
@@ -148,6 +159,7 @@ Don't turn the device off. It restarts by itself.	N'éteignez pas l'appareil. Il
 Download	Télécharger
 Downloading PortMaster	Téléchargement de PortMaster
 Downloading box art	Téléchargement des jaquettes
+Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Téléchargement des jaquettes. Quelques minutes : vous pouvez continuer à utiliser Ember
 Edit this event	Modifier cet événement
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS est gratuit. S'il vous plaît, vous pouvez m'offrir un café.
 Emulator exited with an error	L'émulateur s'est arrêté sur une erreur
@@ -159,6 +171,7 @@ Every console's games grouped by kind: platform, RPG, racing...	Les jeux de chaq
 Every game three or four people can play together.	Tous les jeux jouables à trois ou quatre.
 Every game two or more people can play together.	Tous les jeux jouables à deux ou plus.
 Failed	Échec
+Fast-forward & rewind	Avance rapide et retour arrière
 Fast-forward is silent	Accéléré sans son
 Fast-forward keeps the music at its normal pitch (with small skips)	En accéléré, la musique garde sa hauteur normale (avec de petits sauts)
 Fast-forward plays the sound faster and higher	En accéléré, le son est plus rapide et plus aigu
@@ -166,6 +179,8 @@ Fast-forward sound	Son en accéléré
 Favorites	Favoris
 Fill the screen: off (turn on)	Remplir l'écran : non (activer)
 Fill the screen: on (turn off)	Remplir l'écran : oui (désactiver)
+Finding your games on the cards...	Recherche de vos jeux sur les cartes...
+Finding your games...	Recherche de vos jeux...
 Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachievements.org. Wi-Fi requis.
 Full-charge voltage	Tension de charge complète
 Game Boy green	Vert Game Boy
@@ -182,6 +197,7 @@ Genres	Genres
 Get it	Installer
 Go to today	Aller à aujourd'hui
 Got a Bluetooth controller? Xbox, PlayStation	Une manette Bluetooth ? Celles d'Xbox, PlayStation
+Grid	Grille
 Handheld games get a border in the theme's colours	Les jeux de console portable ont une bordure aux couleurs du thème
 Hardcore mode	Mode hardcore
 Have fun!	Amusez-vous bien !
@@ -226,8 +242,10 @@ Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
 Library	Bibliothèque
 Light	Léger
 Light: ignores brief false diagonals	Léger : ignore les fausses diagonales brèves
+List	Liste
 Look through every console by name.	Cherchez par nom dans toutes les consoles.
 Looking for people hosting this game...	Recherche de parties de ce jeu...
+Looking up:	Recherche :
 Matches theme	Assorti au thème
 Maximum	Maximum
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Maximum : processeur toujours à 1,5 GHz, consomme plus
@@ -245,6 +263,7 @@ No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
 No one is hosting this game online right now. Press Y to look again.	Personne n'héberge ce jeu pour le moment. Appuyez sur Y pour réessayer.
+No other controllers yet: Y pairs a Bluetooth one, or plug one in	Pas d'autre manette : Y en appaire une en Bluetooth, ou branchez-en une
 No picture yet: it's saved the next time you close this game	Pas encore d'image : elle sera enregistrée à la prochaine fermeture du jeu
 Not available	Indisponible
 Not charging	Pas en charge
@@ -265,6 +284,8 @@ Other controllers	Autres manettes
 Ozone dark	Ozone sombre
 Ozone light	Ozone clair
 PC address	Adresse du PC
+Pair controllers in your computer's Bluetooth settings	Appairez les manettes dans les réglages Bluetooth de l'ordinateur
+Pair or choose players	Appairer ou choisir les joueurs
 Pair with the PC first	Associez d'abord le PC
 Pair with this PC	Associer ce PC
 Paired	Associé
@@ -280,6 +301,8 @@ Performance, charge limit, battery history	Performances, limite de charge, histo
 Picture size	Taille de l'image
 Play	Jouer
 Play a game and it shows up here	Jouez à un jeu et il apparaîtra ici
+Player	Joueur
+Player counts...	Nombre de joueurs...
 Players	Joueurs
 Playing:	Lecture :
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Branché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
@@ -292,7 +315,9 @@ PortMaster download failed	Échec du téléchargement de PortMaster
 PortMaster is ready under Ports	PortMaster est prêt dans Ports
 Power off	Éteindre
 Power off when asleep	Éteindre après la veille
+Press A	Appuyez sur A
 Press A again to delete	Appuyez à nouveau sur A pour supprimer
+Press A on each controller to join, in player order. B leaves.	Appuyez sur A sur chaque manette pour rejoindre, dans l'ordre des joueurs. B pour partir.
 Press Y on any game to add it here	Appuyez sur Y sur un jeu pour l'ajouter ici
 Press Y to search	Appuyez sur Y pour rechercher
 Previous tab	Onglet précédent
@@ -303,6 +328,8 @@ Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Mettez bootlogo.png ou
 Put games in ROMS/<console>/ on the card,	Placez les jeux dans ROMS/<console>/ sur la carte,
 Put your controller in pairing mode	Mettez votre manette en mode association
 Quick times (1, 3, 5, 10 min...)	Durées rapides (1, 3, 5, 10 min...)
+R2 / L2 alone	R2 / L2 seuls
+R2 / L2 alone on every console: hold R2 to fast-forward, L2 to rewind. Games lose L2 and R2 (PlayStation, N64...)	R2 / L2 seuls sur toutes les consoles : maintenez R2 pour l'avance rapide, L2 pour revenir en arrière. Les jeux perdent L2 et R2 (PlayStation, N64...)
 Ready to receive an update	Prêt à recevoir une mise à jour
 Reboot	Redémarrer
 Recent	Récents
@@ -315,11 +342,17 @@ Resume	Reprendre
 RetroAchievements password	Mot de passe RetroAchievements
 RetroAchievements username	Identifiant RetroAchievements
 Rewind	Retour arrière
+Rewind off: fast-forward still works	Retour arrière désactivé : l'avance rapide fonctionne toujours
+Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Retour arrière activé : maintenez L2 (ou SELECT + L2). Pas sur GBA, PlayStation et autres consoles exigeantes, où il ralentit les jeux
 Run from charger	Sur secteur
 Run from the charger	Fonctionner sur secteur
 Running for	Allumé depuis
 Running from charger	Sur secteur
 Running from the charger, battery resting	Sur secteur, la batterie se repose
+SELECT + R2 / L2	SELECT + R2 / L2
+SELECT + R2 / L2 on every console: R2 and L2 stay game buttons everywhere	SELECT + R2 / L2 sur toutes les consoles : R2 et L2 restent des boutons du jeu
+START  done     Y  pair a controller     X  usual order     B  back	START  terminé     Y  appairer une manette     X  ordre habituel     B  retour
+START  play     Y  pair a controller     X  usual order     B  back	START  jouer     Y  appairer une manette     X  ordre habituel     B  retour
 Save	Enregistrer
 Save sync	Synchro des sauvegardes
 Save sync device ID	ID de synchro
@@ -346,6 +379,7 @@ Search every console	Rechercher dans toutes les consoles
 Searching for 20 seconds	Recherche pendant 20 secondes
 Searching for networks...	Recherche de réseaux...
 Searching...	Recherche...
+Searching: put a controller in pairing mode now	Recherche : mettez une manette en mode d'appairage
 Second SD card	Deuxième carte SD
 Secured	Sécurisé
 Settings	Réglages
@@ -395,6 +429,7 @@ The screensaver leans toward the kinds of games you play	L'économiseur privilé
 The screensaver shows any game in your library	L'économiseur montre n'importe quel jeu de votre bibliothèque
 The screensaver shows games you haven't played yet	L'économiseur montre des jeux pas encore joués
 The update couldn't be used	La mise à jour est inutilisable
+The usual order: the built-in first, then the others as they connected	Ordre habituel : d'abord l'intégrée, puis les autres dans l'ordre de connexion
 Theme	Thème
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
 They need the same game file. Press START + M to stop.	Il leur faut le même fichier de jeu. START + M pour arrêter.
@@ -436,6 +471,7 @@ Welcome! Let's get you set up.	Bienvenue ! Configurons tout ça.
 Well-rated games you haven't played, like the ones you play most.	Des jeux bien notés jamais joués, proches de ceux que vous préférez.
 When plugged in	Une fois branché
 When the screen goes off, and when it turns off	Quand l'écran s'éteint, et quand l'appareil s'éteint
+Who's playing?	Qui joue ?
 Whole-pixel scaling	Mise à l'échelle entière
 Wi-Fi off	Wi-Fi désactivé
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, appli compagnon, synchro des sauvegardes
@@ -451,20 +487,29 @@ and Switch pads play as player 1, on a TV too.	et Switch sont le joueur 1, même
 back	retour
 brightness, volume, power	luminosité, volume, alimentation
 brightness; M alone in a game: RetroArch menu	luminosité ; M seul en jeu : menu RetroArch
+controller not playing: press A on it to join	manette ne joue pas : appuyez sur A dessus
+controllers not playing: press A on them to join	manettes ne jouent pas : appuyez sur A dessus
 every console	toutes les consoles
 favorite	favori
 game options: controls, delete...	options du jeu : commandes, supprimer...
+games have none online	jeux n'en ont aucune en ligne
+have art	avec jaquette
 in a game: RetroArch menu	en jeu : menu RetroArch
 in a game: back to Ember OS	en jeu : retour à Ember OS
 in a game: fast-forward / rewind	en jeu : avance rapide / retour arrière
 menu: sleep, power off	menu : veille, éteindre
+new	nouvelles
+new pictures	nouvelles images
 none found yet	aucun pour l'instant
 none inserted	aucune insérée
 not found	introuvable
 not set	non défini
+nothing new	rien de nouveau
 on battery	sur batterie
 open, play	ouvrir, jouer
 or use your Knulli, Batocera or muOS card in slot 2.	ou utilisez votre carte Knulli, Batocera ou muOS dans le port 2.
+other controller	autre manette
+other controllers	autres manettes
 picked for you today	choisis pour vous aujourd'hui
 platform, RPG, racing...	plateforme, RPG, course...
 plugged in	branché
@@ -473,3 +518,4 @@ search	rechercher
 starting...	démarrage...
 switch between recent games	passer d'un jeu récent à l'autre
 the companion app and online play.	l'appli compagnon et le jeu en ligne.
+to join	pour rejoindre

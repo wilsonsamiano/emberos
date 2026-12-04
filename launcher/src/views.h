@@ -1,7 +1,8 @@
-/* ---------- Game list views: List (the classic list with art beside it), Box
-   art (a grid of covers) and Cartridges (a shelf of game cartridges, each
-   shaped like its console's, with the cover as the label). "ember/game_view"
-   0, 1 or 2; changed in a game's X menu or Settings > Library. ----------
+/* ---------- Game list views: List (the classic list with art beside it), Grid
+   (many covers at once) and Box art (a shelf of game boxes, the selected one
+   in front). "ember/game_view" 0, 1 or 2; changed in a game's X menu or
+   Settings > Library. (The shelf once showed cartridges: too few games have
+   pictures of theirs, so it shows the boxes.) ----------
 
    Included into main.c (one program, one file of state), after the apps. */
 
@@ -37,7 +38,7 @@ static SDL_Texture *view_pic(int ri, int kind, int *none) {
         if (va[i].used < va[old].used) old = i;
     }
     if (none) *none = 0;
-    if (va_loads >= 2) return NULL;     /* the rest next frame */
+    if (va_loads >= (G.held ? 1 : 2)) return NULL;     /* the rest next frame (one a frame while scrolling) */
     va_loads++;
     if (slot < 0) {
         slot = old;
@@ -128,25 +129,6 @@ static void blank_label(const char *title, int x, int y, int w, int h, float dim
     draw_wrapped(f, title, x + 8, y + h / 2 - lh, w - 16, lh, 0, h / lh >= 3 ? 3 : 2, shade(C_TEXT, dim));
 }
 
-/* a picture of the real cartridge (or disc): the whole of it, standing on the
-   shelf, with a shadow under it */
-static void draw_cart_photo(SDL_Texture *t, int x, int y, int w, int h, float dim) {
-    int tw, th;
-    if (SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
-    double k = SDL_min((double)w / tw, (double)h / th);
-    int dw = (int)(tw * k), dh = (int)(th * k);
-    int dx = x + (w - dw) / 2, dy = y + h - dh;
-    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
-    fill_round(dx + dw / 10, y + h - 4, dw * 8 / 10, 8, 4, (Col){0, 0, 0, 90});
-    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
-    Uint8 m = (Uint8)(255 * dim);
-    SDL_SetTextureColorMod(t, m, m, m);
-    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-    SDL_Rect d = {dx, dy, dw, dh};
-    SDL_RenderCopy(G.ren, t, NULL, &d);
-    SDL_SetTextureColorMod(t, 255, 255, 255);
-}
-
 /* the game's box: its whole cover at its own shape, with a little depth */
 static void draw_box_cover(SDL_Texture *t, int x, int y, int w, int h, float dim) {
     int tw, th;
@@ -164,19 +146,6 @@ static void draw_box_cover(SDL_Texture *t, int x, int y, int w, int h, float dim
 
 /* -- cartridge shapes, by console -- */
 enum { CS_BOX, CS_GB, CS_GBA, CS_NES, CS_SNES, CS_N64, CS_SEGA, CS_DS, CS_DISC };
-static int cart_style(const char *id) {
-    static const struct { const char *ids; int st; } map[] = {
-        {" gb gbc pokemini ", CS_GB}, {" gba ", CS_GBA}, {" nes ", CS_NES}, {" snes sfc satellaview ", CS_SNES},
-        {" n64 64dd ", CS_N64}, {" md genesis megadrive sms sg1000 gg gamegear sega32x mastersystem ", CS_SEGA},
-        {" nds ", CS_DS},
-        {" psx ps1 psp segacd megacd dreamcast saturn pcenginecd tg16cd 3do neogeocd pcfx cdi ", CS_DISC},
-    };
-    char k[40];
-    snprintf(k, sizeof k, " %s ", id);
-    for (size_t i = 0; i < sizeof map / sizeof *map; i++)
-        if (strstr(map[i].ids, k)) return map[i].st;
-    return CS_BOX;
-}
 /* width / height of each shape */
 static const float CART_ASPECT[] = {0.72f, 0.90f, 1.45f, 0.92f, 1.22f, 1.18f, 1.10f, 1.00f, 1.00f};
 
@@ -339,7 +308,7 @@ static void draw_grid(void) {
     view_caption_line(gy + GRID_ROWS * ch + 2);
 }
 
-/* -- Cartridges: a shelf that slides, the selected game in front -- */
+/* -- Box art: a shelf of boxes that slides, the selected game in front -- */
 static float shelf_pos = -1;
 static Uint32 shelf_last;
 static const void *shelf_key;
@@ -375,13 +344,9 @@ static void draw_shelf(void) {
         Rom *r = &G.roms[i];
         SDL_Texture *t = view_art(i, NULL);
         hot_add(cx, floor_y - bh, bw, bh, i, G.game_sel, A_RIGHT, A_LEFT, 0);
-        /* the real cartridge when there is a picture of it; else the game's
-           box; else a plain cartridge of its console with its name on it */
-        int no_cart = 0;
-        SDL_Texture *ct = view_pic(i, 1, &no_cart);
-        if (ct) draw_cart_photo(ct, cx, floor_y - bh, bw, bh, dim);
-        else if (t) draw_box_cover(t, cx, floor_y - bh, bw, bh, dim);
-        else draw_cart(cart_style(G.systems[r->sys].id), NULL, r->label, cx, floor_y - bh, bw, bh, dim);
+        /* the game's box; without a picture, a plain box with its name */
+        if (t) draw_box_cover(t, cx, floor_y - bh, bw, bh, dim);
+        else draw_cart(CS_BOX, NULL, r->label, cx, floor_y - bh, bw, bh, dim);
     }
     view_caption(floor_y + 22);
 }

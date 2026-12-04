@@ -39,6 +39,15 @@
  * (builtin, xbox, playstation, nintendo, generic) is written to
  * /run/ember-pad-kind for the launcher's on-screen button names.
  *
+ * Players (Switch-like): in a game for two or more (/run/ember-pad-separate)
+ * each controller plays as its own player, on a virtual pad of its own: the
+ * same buttons and name as the built-in pad, product id + 1, + 2, + 3 for
+ * players 2-4 (the launcher reserves them in RetroArch by those ids, so the
+ * order holds). The order: the built-in first (not on a TV), then the others
+ * as they connected; or, after the Controllers screen (/run/ember-pads-join
+ * present while it is open), the order they pressed A in (B leaves).
+ * /run/ember-pads lists them for the launcher: player|id|name|kind.
+ *
  * A TV remote (HDMI-CEC, see ember-cec): its keys arrive as an input device
  * of their own and are played as the built-in pad, always player 1: arrows the
  * d-pad, OK A, Back/Exit B, channel up/down (and fast-forward/rewind) R and L,
@@ -105,10 +114,26 @@ enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE };
 static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote"};
 static int last_kind = -1;
 
+#define MAXP 4
+/* a controller playing as player 2+ on a virtual pad of its own */
+typedef struct {
+    int dir[NDIR], dbtn[NDIR], hat[2], stick[2], trig_on[2];
+    unsigned char down[KEY_MAX + 1];
+    int mdown, player;
+} Direct;
+static int pfd[MAXP + 1];              /* the virtual pads of players 1-4 (pfd[1] is out_fd) */
+static unsigned short pad_vid, pad_pid;
+static Direct bdir;                    /* the built-in, when it is player 2+ */
+static char order[MAXP][64];           /* who is player 1..4, when set on the Controllers screen */
+static int norder, order_set, join_mode, join_fresh, on_tv, conn_seq, pads_dirty = 1;
+
 #define MAXEXT 4
 typedef struct {
     int fd, kind;
     char path[64];
+    char id[64], name[64];             /* who it is (Bluetooth address, or where it is plugged) */
+    int seq;                           /* when it connected */
+    Direct dr;
     int grabbed;
     int hat[2], stick[2];             /* -1/0/1 on x and y */
     int smin[2], smax[2];             /* left stick ranges, max <= min: none */
@@ -303,7 +328,7 @@ static int find_device(void) {
     return fd;
 }
 
-static int make_uinput(int src) {
+static int make_uinput(int src, int k) {
     int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) { perror("padd: /dev/uinput"); return -1; }
     unsigned long keys[KEY_MAX / (8 * sizeof(unsigned long)) + 1];
@@ -334,6 +359,8 @@ static int make_uinput(int src) {
     struct uinput_setup us;
     memset(&us, 0, sizeof us);
     ioctl(src, EVIOCGID, &us.id);
+    if (!k) { pad_vid = us.id.vendor; pad_pid = us.id.product; }
+    us.id.product = (unsigned short)(pad_pid + k);    /* players 2-4: their own id, for RetroArch */
     snprintf(us.name, sizeof us.name, "%s", NAME);
     if (ioctl(fd, UI_DEV_SETUP, &us) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
         perror("padd: uinput create");
@@ -614,8 +641,12 @@ static void ext_release(int i) {
     ext_dirs(i);
 }
 
+static void direct_release(Direct *d);
+static void players_changed(void);
 static void ext_close(int i) {
     ext_release(i);
+    direct_release(&ext[i].dr);
+    pads_dirty = 1;
     if (last_kind == ext[i].kind) note_kind(K_BUILTIN);
     fprintf(stderr, "padd: %s gone\n", ext[i].path);
     close(ext[i].fd);
@@ -635,6 +666,184 @@ static int abs_range(int fd, int code, int *mn, int *mx) {
     *mn = ai.minimum;
     *mx = ai.maximum;
     return ai.maximum > ai.minimum;
+}
+
+/* ---------- players (see the top): who plays as whom in a game for two or
+   more, and their own virtual pads for players 2-4 ---------- */
+static void emit_to(int fd, int type, int code, int value) {
+    if (fd < 0) return;
+    struct input_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = type;
+    ev.code = code;
+    ev.value = value;
+    if (write(fd, &ev, sizeof ev) < 0) { /* nothing useful to do */ }
+}
+
+/* let go of all a player 2+ controller holds on its virtual pad */
+static void direct_release(Direct *d) {
+    if (d->player >= 2 && d->player <= MAXP) {
+        int fd = pfd[d->player];
+        for (int k = 0; k <= KEY_MAX; k++) if (d->down[k]) emit_to(fd, EV_KEY, k, 0);
+        for (int i = 0; i < NDIR; i++) if (d->dir[i]) emit_to(fd, EV_KEY, DIR_CODE[i], 0);
+        emit_to(fd, EV_SYN, SYN_REPORT, 0);
+    }
+    memset(d, 0, sizeof *d);
+}
+
+static void direct_dirs(Direct *d) {
+    int fd = pfd[d->player], want[NDIR];
+    want[UP] = d->dbtn[UP] || d->hat[1] < 0 || d->stick[1] < 0;
+    want[DOWN] = d->dbtn[DOWN] || d->hat[1] > 0 || d->stick[1] > 0;
+    want[LEFT] = d->dbtn[LEFT] || d->hat[0] < 0 || d->stick[0] < 0;
+    want[RIGHT] = d->dbtn[RIGHT] || d->hat[0] > 0 || d->stick[0] > 0;
+    for (int i = 0; i < NDIR; i++)
+        if (want[i] != d->dir[i]) { d->dir[i] = want[i]; emit_to(fd, EV_KEY, DIR_CODE[i], want[i]); }
+}
+
+/* a button of a player 2+ controller, in the built-in pad's codes */
+static void direct_key(Direct *d, int code, int v) {
+    int i = dir_of(code);
+    if (i >= 0) { d->dbtn[i] = v; direct_dirs(d); return; }
+    if (code == BTN_MODE) d->mdown = v;
+    if (code == BTN_START && v && d->mdown) { leave_game(); return; }    /* M + START: any player can leave */
+    if (code < 0 || code > KEY_MAX || d->down[code] == v) return;
+    d->down[code] = (unsigned char)v;
+    emit_to(pfd[d->player], EV_KEY, code, v);
+}
+
+/* the order when nobody has chosen one: the built-in first (not on a TV,
+   where it is usually put aside), then the others as they connected */
+static int default_order(const char *ids[MAXP]) {
+    int n = 0;
+    if (!on_tv) ids[n++] = "builtin";
+    int used[MAXEXT] = {0};
+    while (n < MAXP) {
+        int best = -1;
+        for (int i = 0; i < MAXEXT; i++)
+            if (ext[i].fd >= 0 && !used[i] && ext[i].kind != K_REMOTE && (best < 0 || ext[i].seq < ext[best].seq)) best = i;
+        if (best < 0) break;
+        used[best] = 1;
+        ids[n++] = ext[best].id;
+    }
+    return n;
+}
+
+/* 1-4, or 0: not playing */
+static int player_of(const char *id) {
+    if (order_set) {
+        for (int i = 0; i < norder; i++) if (!strcmp(order[i], id)) return i + 1;
+        return 0;
+    }
+    const char *ids[MAXP];
+    int n = default_order(ids);
+    for (int i = 0; i < n; i++) if (!strcmp(ids[i], id)) return i + 1;
+    return 0;
+}
+
+/* where a controller's presses go now: 1 the merged player 1 pad (always,
+   outside games for two or more), 2-4 a virtual pad of its own, 0 nowhere
+   (left out on the Controllers screen) */
+static int route_player(const char *id) {
+    if (!separate) return 1;
+    int p = player_of(id);
+    if (p) return p;
+    return order_set ? 0 : 1;
+}
+
+static void players_write(void) {
+    FILE *f = fopen("/run/ember-pads.tmp", "w");
+    if (!f) return;
+    fprintf(f, "%d|builtin|Built-in controls|builtin\n", player_of("builtin"));
+    for (int i = 0; i < MAXEXT; i++)
+        if (ext[i].fd >= 0 && ext[i].kind != K_REMOTE)
+            fprintf(f, "%d|%s|%s|%s\n", player_of(ext[i].id), ext[i].id, ext[i].name, KIND_NAME[ext[i].kind]);
+    fclose(f);
+    rename("/run/ember-pads.tmp", "/run/ember-pads");
+}
+
+/* the players changed: everything held is let go, so nothing sticks */
+static void players_changed(void) {
+    for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0) { ext_release(i); direct_release(&ext[i].dr); }
+    direct_release(&bdir);
+    pads_dirty = 1;
+}
+
+static void join(const char *id) {
+    if (join_fresh) { order_set = 1; norder = 0; join_fresh = 0; }    /* the first A: a new order, as everyone presses A */
+    for (int i = 0; i < norder; i++) if (!strcmp(order[i], id)) return;
+    if (norder >= MAXP) return;
+    snprintf(order[norder++], sizeof order[0], "%s", id);
+    fprintf(stderr, "padd: %s joins as player %d\n", id, norder);
+    players_changed();
+}
+
+static void leave(const char *id) {
+    if (!order_set) {                        /* the usual order so far: it becomes the chosen one, less this one */
+        const char *ids[MAXP];
+        int n = default_order(ids);
+        for (int i = 0; i < n; i++) snprintf(order[i], sizeof order[0], "%s", ids[i]);
+        norder = n;
+        order_set = 1;
+        join_fresh = 0;
+    }
+    for (int i = 0; i < norder; i++)
+        if (!strcmp(order[i], id)) {
+            memmove(order[i], order[i + 1], (size_t)(norder - i - 1) * sizeof order[0]);
+            norder--;
+            fprintf(stderr, "padd: %s leaves\n", id);
+            players_changed();
+            return;
+        }
+}
+
+/* on the Controllers screen: A joins as the next player, B leaves; used up
+   here, their release too. which: 0 the built-in, 1 + i external pad i */
+static unsigned char join_held[1 + MAXEXT][2];
+static int join_key(int which, const char *id, int code, int v) {
+    int k = code == BTN_EAST ? 0 : code == BTN_SOUTH ? 1 : -1;
+    if (k < 0) return 0;
+    if (!v) {
+        if (join_held[which][k]) { join_held[which][k] = 0; return 1; }
+        return 0;
+    }
+    if (!join_mode) return 0;
+    if (k == 1) {                                /* B: leaves, if it was playing; else it is B (back) */
+        if (!player_of(id)) return 0;
+    }
+    join_held[which][k] = 1;
+    if (k == 0) join(id); else leave(id);
+    return 1;
+}
+
+static void ext_direct(int i, int p, const struct input_event *ev) {
+    Ext *e = &ext[i];
+    Direct *d = &e->dr;
+    if (d->player != p) { direct_release(d); d->player = p; }
+    if (ev->type == EV_KEY) {
+        if (ev->value == 2) return;
+        int code = map_key(e->kind, ev->code);
+        if (code >= 0) direct_key(d, code, ev->value != 0);
+    } else if (ev->type == EV_ABS) {
+        if (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y) {
+            d->hat[ev->code == ABS_HAT0Y] = ev->value < 0 ? -1 : ev->value > 0;
+            direct_dirs(d);
+        } else if ((ev->code == ABS_X || ev->code == ABS_Y) && e->smax[ev->code == ABS_Y] > e->smin[ev->code == ABS_Y]) {
+            int a = ev->code == ABS_Y;
+            int c = (e->smin[a] + e->smax[a]) / 2, half = (e->smax[a] - e->smin[a]) / 2;
+            d->stick[a] = ev->value < c - half / 2 ? -1 : ev->value > c + half / 2 ? 1 : 0;
+            direct_dirs(d);
+        } else {
+            for (int t = 0; t < 2; t++) {
+                if (ev->code != e->trig[t]) continue;
+                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                if (on == d->trig_on[t]) return;
+                d->trig_on[t] = on;
+                direct_key(d, t ? BTN_TR2 : BTN_TL2, on);
+            }
+        }
+    }
+    emit_to(pfd[p], EV_SYN, SYN_REPORT, 0);
 }
 
 static void ext_open(const char *path) {
@@ -676,6 +885,14 @@ static void ext_open(const char *path) {
     e->fd = fd;
     snprintf(e->path, sizeof e->path, "%s", path);
     e->kind = pad_kind(fd);
+    char uniq[64] = {0};
+    ioctl(fd, EVIOCGUNIQ(sizeof uniq - 1), uniq);
+    snprintf(e->id, sizeof e->id, "%s", uniq[0] ? uniq : ph);
+    for (char *c = e->id; *c; c++) if (*c == '|' || *c == '\n') *c = '_';
+    snprintf(e->name, sizeof e->name, "%s", name);
+    for (char *c = e->name; *c; c++) if (*c == '|' || *c == '\n') *c = ' ';
+    e->seq = ++conn_seq;
+    pads_dirty = 1;
     for (int a = 0; a < 2; a++)
         if (!has(abs, a ? ABS_Y : ABS_X) || !abs_range(fd, a ? ABS_Y : ABS_X, &e->smin[a], &e->smax[a])) e->smin[a] = e->smax[a] = 0;
     e->trig[0] = e->trig[1] = -1;
@@ -688,8 +905,8 @@ static void ext_open(const char *path) {
             e->trig[1] = r;
         }
     }
-    fprintf(stderr, "padd: %s \"%s\" (%s) joins player 1\n", path, name, KIND_NAME[e->kind]);
-    if (!separate) ext_grab(slot, 1);
+    fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, KIND_NAME[e->kind]);
+    ext_grab(slot, 1);                           /* always ours: players 2+ get their own virtual pads */
 }
 
 static void ext_scan(void) {
@@ -702,7 +919,16 @@ static void ext_scan(void) {
 static void ext_event(int i, const struct input_event *ev) {
     Ext *e = &ext[i];
     int bit = 2 << i;
-    if (!e->grabbed) return;                     /* players 2+: RetroArch reads it */
+    if (!e->grabbed) return;
+    if (e->kind != K_REMOTE) {
+        if (ev->type == EV_KEY && ev->value != 2) {
+            int code = map_key(e->kind, ev->code);
+            if (code >= 0 && join_key(1 + i, e->id, code, ev->value != 0)) return;
+        }
+        int p = route_player(e->id);
+        if (p == 0) return;                      /* not playing (Controllers screen) */
+        if (p >= 2) { ext_direct(i, p, ev); return; }
+    }
     if (e->kind == K_REMOTE) {
         if (ev->type != EV_KEY || ev->value == 2) return;    /* (the launcher repeats held keys itself) */
         int v = ev->value != 0;
@@ -761,7 +987,13 @@ int main(int argc, char **argv) {
         if (tries >= 30) { fprintf(stderr, "padd: no \"%s\" found\n", NAME); return 1; }
         sleep(1);
     }
-    if ((out_fd = make_uinput(in_fd)) < 0) return 1;
+    if ((out_fd = make_uinput(in_fd, 0)) < 0) return 1;
+    pfd[1] = out_fd;
+    for (int k = 1; k < MAXP; k++) pfd[k + 1] = make_uinput(in_fd, k);    /* players 2-4 */
+    {
+        FILE *f = fopen("/run/ember-pad-ids", "w");      /* for the launcher's RetroArch reservations */
+        if (f) { fprintf(f, "%04x %04x\n", pad_vid, pad_pid); fclose(f); }
+    }
     if (ioctl(in_fd, EVIOCGRAB, 1) < 0) { perror("padd: grab"); return 1; }
     mode = read_mode();
     separate = access("/run/ember-pad-separate", F_OK) == 0;
@@ -798,11 +1030,24 @@ int main(int argc, char **argv) {
             }
             if (map[k] == -1) {
                 if (p[k].revents & (POLLERR | POLLHUP | POLLNVAL)) { lost = 1; break; }
-                while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev)
+                while ((n = read(in_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) {
+                    int bp = route_player("builtin");
                     if (ev.type == EV_KEY && ev.value != 2) {
+                        if (join_key(0, "builtin", ev.code, ev.value != 0)) continue;
+                        if (bp == 0) continue;
+                        if (bp >= 2) {                   /* the built-in as player 2+ */
+                            if (bdir.player != bp) { direct_release(&bdir); bdir.player = bp; }
+                            direct_key(&bdir, ev.code, ev.value != 0);
+                            emit_to(pfd[bp], EV_SYN, SYN_REPORT, 0);
+                            continue;
+                        }
                         if (ev.value) note_kind(K_BUILTIN);
                         key_in(1, ev.code, ev.value != 0);
-                    } else if (ev.type == EV_ABS) emit(EV_ABS, ev.code, ev.value);   /* sticks pass through */
+                    } else if (ev.type == EV_ABS) {           /* sticks pass through */
+                        if (bp >= 2) { emit_to(pfd[bp], EV_ABS, ev.code, ev.value); emit_to(pfd[bp], EV_SYN, SYN_REPORT, 0); }
+                        else if (bp == 1) emit(EV_ABS, ev.code, ev.value);
+                    }
+                }
                 if (n < 0 && errno != EAGAIN && errno != EINTR) { lost = 1; break; }
                 continue;
             }
@@ -827,8 +1072,23 @@ int main(int argc, char **argv) {
             if (sep != separate) {
                 separate = sep;
                 fprintf(stderr, "padd: other controllers are %s\n", sep ? "players 2+" : "player 1");
-                for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0 && ext[i].kind != K_REMOTE) ext_grab(i, !sep);
+                players_changed();
             }
+            int jm = access("/run/ember-pads-join", F_OK) == 0;
+            if (jm != join_mode) {
+                join_mode = jm;
+                if (jm) { join_fresh = 1; fprintf(stderr, "padd: choosing players\n"); }
+                else if (order_set && !norder) order_set = 0;     /* nobody left: back to the usual order */
+                players_changed();
+            }
+            if (access("/run/ember-pads-reset", F_OK) == 0) {
+                unlink("/run/ember-pads-reset");
+                order_set = 0; norder = 0; join_fresh = 1;
+                players_changed();
+            }
+            int tv = read_file_int("/run/ember-hdmi", 0) == 1;
+            if (tv != on_tv) { on_tv = tv; players_changed(); }
+            if (pads_dirty) { pads_dirty = 0; players_write(); }
             next_touch_check = now() + 0.5;
         }
         if (now() >= next_mode) {

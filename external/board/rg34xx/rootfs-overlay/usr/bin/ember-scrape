@@ -64,8 +64,12 @@ fuzzy() {
 	END { if (best != "") print best }' "$2"
 }
 
-total=0; found=0; done_n=0
+total=0; found=0; done_n=0; new_n=0
 LIST=$(mktemp)
+status "listing 0"
+# every game, as "<system>\t<repo>\t<name>": one find and one awk per console
+# folder (a shell loop with a few small programs per file took minutes on a
+# full card, and looked like nothing was happening)
 grep -v '^#' "$CFG" | while IFS='|' read -r names name exts core repo; do
 	id=$(echo $names | awk '{print $1}'); repo=$(echo "$repo" | sed 's/^ *//; s/ *$//')
 	[ -n "$id" ] && [ -n "$repo" ] || continue
@@ -77,40 +81,69 @@ grep -v '^#' "$CFG" | while IFS='|' read -r names name exts core repo; do
 			for n in $names; do
 				d=$(ls -1 "$base" 2>/dev/null | grep -ix "$n" | head -1)
 				[ -n "$d" ] || continue
-				# games may sit in a folder of their own (PlayStation discs)
-				for f in "$base/$d"/* "$base/$d"/*/*; do
-					[ -f "$f" ] || continue
-					b=$(basename "$f"); e=$(echo "${b##*.}" | tr 'A-Z' 'a-z')
-					case " $exts " in *" $e "*) ;; *) continue ;; esac
-					case "$f" in */images/*|*/videos/*|*/manuals/*|*/media/*) continue ;; esac
-					# art another frontend already scraped (Knulli, Batocera, ES)
-					[ -f "$base/$d/images/${b%.*}-image.png" ] || [ -f "$base/$d/images/${b%.*}-thumb.png" ] && continue
-					printf '%s\t%s\t%s\n' "$id" "$repo" "${b%.*}"
-				done
+				# games may sit in a folder of their own (PlayStation discs);
+				# art another frontend already scraped (images/<name>-image.png
+				# or -thumb.png) is listed first, so those games are skipped
+				{ find "$base/$d/images" -maxdepth 1 \( -name '*-image.png' -o -name '*-thumb.png' \) 2>/dev/null | sed 's,^,HAVE ,'
+				  find "$base/$d" -mindepth 1 -maxdepth 2 -type f ! -path '*/images/*' ! -path '*/videos/*' ! -path '*/manuals/*' ! -path '*/media/*' 2>/dev/null
+				} | awk -v id="$id" -v repo="$repo" -v exts=" $exts " '
+					/^HAVE / { b = $0; sub(/^HAVE .*\//, "", b); sub(/-(image|thumb)\.png$/, "", b); have[b] = 1; next }
+					{
+						b = $0; sub(/.*\//, "", b)
+						e = b; if (!sub(/.*\./, "", e)) next
+						if (index(exts, " " tolower(e) " ") == 0) next
+						sub(/\.[^.]*$/, "", b)
+						if (b in have) next
+						printf "%s\t%s\t%s\n", id, repo, b
+					}'
 			done
 		done
 	done
-done | sort -u > "$LIST"
+done | tee "$LIST.part" | awk 'NR % 50 == 0 { printf "listing %d\n", NR > "'"$STATUS"'.tmp"; close("'"$STATUS"'.tmp"); system("mv '"$STATUS"'.tmp '"$STATUS"'") }' 
+# (the awk above writes "listing N" every 50 games, for the launcher)
+sort -u "$LIST.part" > "$LIST"; rm -f "$LIST.part"
 total=$(wc -l < "$LIST")
-status "running 0/$total 0"
+status "running 0/$total 0 0"
+
+# a picture's first bytes: PNG pictures start with \211PNG
+is_png() { [ "$(head -c 4 "$1" 2>/dev/null | tail -c 3)" = "PNG" ]; }
+
+# fetch Named_Boxarts/<name>.png into $2. Some files there are git links to
+# another picture (the same box under another name): fetched raw, they hold
+# just that name ("Legend of Zelda, The - A Link to the Past (USA).png"), so
+# follow it (twice at most) instead of saving the name as the picture
+fetch_box() {
+	_n="$1" _hops=0
+	while [ $_hops -lt 3 ]; do
+		$CURL -o "$2" "$RAW/$repo_path/master/Named_Boxarts/$(urlenc "$_n").png" || return 1
+		is_png "$2" && return 0
+		[ "$(wc -c < "$2")" -lt 300 ] || return 1
+		_n=$(head -c 300 "$2" | sed -n '1s,^.*/,,;1s/\.png$//p')
+		[ -n "$_n" ] || return 1
+		_hops=$((_hops + 1))
+	done
+	return 1
+}
 
 while IFS="$(printf '\t')" read -r id repo label; do
 	done_n=$((done_n + 1))
 	out="$ART/$id/$label.png"
 	mkdir -p "$ART/$id"
+	# an earlier download that saved such a link's name instead of a picture
+	[ -s "$out" ] && ! is_png "$out" && rm -f "$out"
 	if [ -s "$out" ]; then found=$((found + 1))
 	elif [ ! -e "$ART/$id/.miss-$label" ]; then
 		repo_path=$(echo "$repo" | tr ' ' '_')
 		name=$(thumbname "$label")
-		if $CURL -o "$out.part" "$RAW/$repo_path/master/Named_Boxarts/$(urlenc "$name").png"; then
-			mv "$out.part" "$out"; found=$((found + 1))
+		if fetch_box "$name" "$out.part"; then
+			mv "$out.part" "$out"; found=$((found + 1)); new_n=$((new_n + 1))
 		else
 			rm -f "$out.part"
 			idx=$(index_for "$id" "$repo_path")
 			alt=""
 			[ -n "$idx" ] && alt=$(fuzzy "$label" "$idx")
-			if [ -n "$alt" ] && $CURL -o "$out.part" "$RAW/$repo_path/master/Named_Boxarts/$(urlenc "$alt").png"; then
-				mv "$out.part" "$out"; found=$((found + 1))
+			if [ -n "$alt" ] && fetch_box "$alt" "$out.part"; then
+				mv "$out.part" "$out"; found=$((found + 1)); new_n=$((new_n + 1))
 			else
 				rm -f "$out.part"
 				# remember misses for a while (only if the network worked)
@@ -118,9 +151,10 @@ while IFS="$(printf '\t')" read -r id repo label; do
 			fi
 		fi
 	fi
-	status "running $done_n/$total $found"
+	status "running $done_n/$total $found $new_n $label"
 done < "$LIST"
 rm -f "$LIST"
 # while online anyway: how many players each game supports (2 / 3-4 Players lists)
+status "players $total/$total $found $new_n"
 ember-players --online >/dev/null 2>&1
-status "done $total/$total $found"
+status "done $total/$total $found $new_n"

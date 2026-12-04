@@ -849,7 +849,7 @@ function tmRender() {
         const y = y0 + 56 + i * 42;
         if (i === 5) h += tmBox(72, y, 576, 38, 10, c.accent);
         h += tmText(90, y + 6, r, 20, i === 5 ? hl : c.text, 'left', 300);
-        if (i === 4 || i === 5) h += tmText(630, y + 6, i === 4 ? '< Default: Off >' : '< Cartridges >', 20, i === 5 ? hl : c.dim, 'right', 300);
+        if (i === 4 || i === 5) h += tmText(630, y + 6, i === 4 ? '< Default: Off >' : '< Box art >', 20, i === 5 ? hl : c.dim, 'right', 300);
       });
       h += footer('LEFT/RIGHT  change     B  close');
     }
