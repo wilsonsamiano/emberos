@@ -1,0 +1,188 @@
+# Ember OS test checklist
+
+A manual pass on real hardware before each release. Copy the parts you're testing
+into the release's tracking issue, tick what passes, and file an issue for each
+failure with a problem report attached (Settings › System › Problem report, or
+`ember-diag report` over `make ssh`).
+
+Write down for each run: build version, device (`ember-device name`), card size,
+and the controllers and TV used.
+
+Sections are in priority order. Before a release, do at least sections 1–4.
+
+---
+
+## 1. Before committing: in-game controller pairing (M + Y)
+
+- [ ] In a 2-player game with Bluetooth **off**: M + Y says "Turning on Bluetooth...", then
+      "Looking for controllers".
+- [ ] With a controller in pairing mode: "Pairing <name>...", then "<name> is ready to play",
+      and it joins as **player 2** without restarting the game.
+- [ ] With no controller in pairing mode: after about 30 s, "No controller found..." and the game is unaffected.
+- [ ] Pressing M + Y twice quickly starts only one search (`/run/ember-bt-autopair` lock).
+- [ ] M + Y in the launcher (not in a game) does nothing.
+- [ ] Pairing fails once (controller leaves pairing mode): "Couldn't pair... still looking"
+      and the search continues.
+- [ ] The paired controller reconnects by itself after a reboot.
+- [ ] **Who's playing?** opens for every 2+ player game, including with only the
+      built-in controls connected.
+- [ ] On Who's playing?, START starts the game (it doesn't open the power menu).
+- [ ] Y on Who's playing? pairs a controller.
+- [ ] A 2-player game played alone with the built-in controls: the built-in controls are player 1
+      and everything works.
+- [ ] A 1-player game with an external controller: the controller is still player 1
+      alongside the built-in controls (not separated).
+- [ ] Settings › Controls › Controllers & players on "Always player 1": no Who's playing?,
+      and pads are not separated. On "Player 2 and up": separated even in 1-player games.
+
+## 2. Updates
+
+- [ ] Update from the previous release to this one over Wi-Fi (Settings › Update).
+      ROMS, saves, settings, themes and Bluetooth pairings are kept.
+- [ ] Installing needs a press on the device. The companion app cannot install without it.
+- [ ] Wi-Fi drops during the download: an error, no partial install, and a retry works.
+- [ ] Not enough free space: a clear message, nothing written.
+- [ ] An update that's ready to install is still offered after a reboot.
+- [ ] `make push` from a PC (`ember-update listen`) installs a dev build.
+- [ ] **Power loss during install** (pull the battery or hold power): the device still boots,
+      or the card can be reflashed with ROMS untouched. Write down what happened.
+
+## 3. Sleep, power and battery
+
+- [ ] Short power press: sleep and wake 20 times in a row in the launcher; the screen
+      and sound come back each time.
+- [ ] Sleep and wake during a game (RetroArch and a port): the game carries on, sound included.
+- [ ] Sleep with Wi-Fi and a Bluetooth pad connected: both come back after waking.
+- [ ] Overnight sleep: battery drop measured. Write it down (the baseline for deeper sleep).
+- [ ] Auto power-off after a long sleep saves the game first; quick resume restores it.
+- [ ] Battery percentage tracks a full discharge from 100% to shutdown without jumps.
+- [ ] Charge limit (e.g. 80%) holds, also after a reboot.
+- [ ] Plugging in asks "charge or run from the charger"; no answer means it charges.
+- [ ] Running from the charger below 50% charges back to the limit first.
+- [ ] Performance modes (saver, balanced, maximum, per game) change the clock speed and
+      a heavy game (N64, PSP, Dreamcast) stays playable on balanced.
+- [ ] Brightness never ends at 0 (M + DOWN to the bottom, reboot).
+- [ ] Watchdog: a frozen launcher (`kill -STOP` the launcher) resets the device, and the
+      problem report shows it.
+
+## 4. Other handhelds
+
+For each experimental image, flashed fresh. Ask owners to run this list and attach a
+photo of Settings › System › About.
+
+| Device | Boots | Screen right way up | Buttons and d-pad | Sound | Wi-Fi | Sleep | HDMI |
+|---|---|---|---|---|---|---|---|
+| RG34XX | | | | | | | |
+| RG34XX-SP | | | | | | | |
+| RG34XX-SP (v2 panel) | | | | | | | |
+| RG35XX Plus | | | | | | | |
+| RG35XX H | | | | | | | |
+| RG35XX SP | | | | | | | |
+| RG35XX 2024 | | | | | | | |
+
+- [ ] `ember-device` prints the right id on each.
+- [ ] The analog sticks (RG35XX H) work in N64/PSP games and in the menus.
+- [ ] Lid closing (SP models) puts the device to sleep and opening wakes it.
+
+## 5. Controllers
+
+- [ ] Xbox pad (Bluetooth): A/B by label, triggers as L2/R2, Menu = START, View = SELECT,
+      Xbox button = M.
+- [ ] PlayStation pad (Bluetooth and USB): Cross confirms, on-screen hints show its button names.
+- [ ] Switch Pro and Joy-Cons (single and paired).
+- [ ] A generic or 8BitDo pad in each of its modes.
+- [ ] Two external pads plus the built-in controls in a 4-player game (multitap switched on automatically).
+- [ ] Pairing from Settings › Controls › Controllers & players; Forget works.
+- [ ] A pad disconnecting mid-game and reconnecting goes back to the same player.
+- [ ] In-game shortcuts (START + M quit, SELECT + R1/L1 states, hold R2/L2) work on each pad.
+- [ ] D-pad filter: Light, Strong and 4-way only, globally and per game.
+
+## 6. TV out and HDMI-CEC
+
+- [ ] Plugging in HDMI moves picture and sound to the TV; unplugging moves them back
+      (`ember-volume route`).
+- [ ] The launcher is laid out wide; text is sharp at 720p.
+- [ ] Games keep their shape; PSP fills the screen; N64 and Dreamcast widescreen modes are used.
+- [ ] Plugging in wakes the TV and switches its input (Samsung, LG, Sony if possible).
+- [ ] TV remote: arrows, OK, Back, channel up/down = L/R, Play = START, colour keys = X/Y/SELECT/M,
+      Stop leaves a game.
+- [ ] Hold OK for options, hold Back for the power menu, up from the top of the Calendar or
+      Clock switches views.
+- [ ] Sleep and wake with HDMI plugged in.
+
+## 7. Night light, alarms, Clock, Calendar, Photos
+
+- [ ] Night light warms the launcher and games, and follows its schedule.
+- [ ] Overnight alarm: rings while asleep, starts quiet and rises to full volume, stops
+      with a press; snooze works.
+- [ ] An alarm while a game is running.
+- [ ] Clock, Calendar (new event, today, display modes) and Photos with a large folder.
+- [ ] Mouse input in the launcher and apps.
+
+## 8. Launcher and library
+
+- [ ] First boot: welcome, language, Wi-Fi.
+- [ ] Each of the 5 languages: no text cut off on the built-in screen or the TV.
+- [ ] Home tiles, Favorites, Recent, 2 Players and 3-4 Players lists, each switched off and on.
+- [ ] Game switcher (SELECT) shows where each game was left off.
+- [ ] Search from Home (R2) and inside a console.
+- [ ] Discover changes daily; video previews play when resting on a game.
+- [ ] Screensaver plays footage; A starts that game.
+- [ ] List, Grid, Box art and cartridge views with 1000+ games: scrolling stays smooth.
+- [ ] Box art download (`ember-scrape`) for a full console; missing art shows a fallback.
+- [ ] Every built-in theme, all 3 styles (Flat, Glass, Gloss), RGUI themes, frame-style themes.
+- [ ] A theme made in the companion app's theme maker appears and applies on the device.
+- [ ] Music player during browsing; it stops for a game.
+- [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
+
+## 9. Second SD card
+
+- [ ] A Knulli card, a Batocera card and a muOS card in slot 2: games, box art, videos,
+      descriptions, player counts and play time all show up.
+- [ ] Multi-disc `.m3u` games and disc switching.
+- [ ] exFAT, FAT32, ext4 and NTFS cards all mount.
+- [ ] Removing the card while in the launcher, and inserting it later.
+- [ ] Afterwards, the card still works in the other OS.
+
+## 10. Games and emulators
+
+One known-good game per system: it starts, has sound, saves, loads a state and quits back
+to the launcher.
+
+- [ ] Game Boy / Color / Advance, NES, SNES, N64, DS (stylus with L2), Virtual Boy
+- [ ] Mega Drive, Master System, Game Gear, SG-1000, Sega CD, 32X, Dreamcast, NAOMI/Atomiswave
+- [ ] PlayStation (multi-disc), PSP
+- [ ] FBNeo, MAME 2003-Plus, Neo Geo
+- [ ] Neo Geo Pocket/Color, PC Engine/CD, WonderSwan/Color
+- [ ] Atari 2600/7800/Lynx, MSX
+- [ ] Screen filters and picture sizes, also per game.
+- [ ] Fast-forward, rewind, screenshots, cheats, RetroAchievements login.
+- [ ] Missing BIOS: a clear message, not a black screen.
+
+## 11. Ports
+
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake and Honey Ace: start, play, and
+      quit cleanly (START + M and their own quit).
+- [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
+      (Super Mario 64, Sonic, Doom, Cave Story).
+- [ ] A port that runs out of memory comes back to the launcher.
+
+## 12. Network features
+
+- [ ] Wi-Fi: scan, join with a password, forget, reconnect after sleep and reboot.
+- [ ] Play together on your own Wi-Fi with two devices: the tile appears on the second
+      device and joins; leaving works on both.
+- [ ] Netplay through RetroArch's relay and the lobby list.
+- [ ] Moonlight: pair with a PIN, stream, START + M ends the stream.
+- [ ] Syncthing: pair, a save made on the device appears on the PC and the other way.
+- [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
+      change a setting (the launcher picks it up); battery chart; diagnostics.
+- [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
+      accounts or game names in it.
+
+## 13. Linux app (`make launcher`)
+
+- [ ] Starts in a window and full screen at 1080p and 4K.
+- [ ] Real games through its own RetroArch; the newer-console emulators with real games.
+- [ ] Xbox, PlayStation and Switch pads; the same in-game shortcuts as on the handheld.
+- [ ] AppImage on at least two other distributions (e.g. Ubuntu LTS and Fedora).
