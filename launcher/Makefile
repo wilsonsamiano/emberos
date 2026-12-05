@@ -10,7 +10,7 @@ EMBER_CFLAGS += -DHAVE_QRENCODE $(shell $(PKG_CONFIG) --cflags libqrencode)
 EMBER_LIBS   += $(shell $(PKG_CONFIG) --libs libqrencode)
 endif
 
-all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec
+all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
 
 ember: src/main.c
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
@@ -23,8 +23,10 @@ ember-desktop: src/main.c src/desktop.h src/emus.h
 # install DESTDIR/PREFIX (the app and what it needs, without the games)
 PREFIX ?= /usr/local
 OVL     = ../external/board/rg34xx/rootfs-overlay
-install-desktop: ember-desktop
+install-desktop: ember-desktop ember-players ember-scrape
 	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
+	install -Dm755 ember-players $(DESTDIR)$(PREFIX)/bin/ember-players
+	install -Dm755 ember-scrape $(DESTDIR)$(PREFIX)/bin/ember-scrape
 	install -d $(addprefix $(DESTDIR)$(PREFIX)/share/ember/,icons lang sounds themes bin)
 	install -m644 icons/png/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/icons/hd
@@ -36,7 +38,9 @@ install-desktop: ember-desktop
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
-	for p in ember-media ember-players ember-scrape ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
+	for p in ember-media ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
 	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
 	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
 
@@ -59,8 +63,14 @@ ember-web: src/web.c
 ember-flash: src/flash.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -static -o $@ $<
 
+ember-players: src/players.c
+	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
+ember-scrape: src/scrape.c
+	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
+
 clean:
-	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec
+	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
 
 .PHONY: all clean install-desktop
 

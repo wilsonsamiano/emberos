@@ -96,14 +96,23 @@
 <section id="pc" class="alt">
   <div class="wrap split">
     <div>
-      <div class="eyebrow">Coming next</div>
-      <h2>Ember on your computer.</h2>
-      <p class="dim">The same launcher as a Linux app, in a window or full screen up to 4K, with its own RetroArch and newer consoles played by their own emulators. It isn't available yet: a first public preview is planned for early 2027, followed by Windows and macOS.</p>
-      <p class="dim">Want it sooner? <a href="https://github.com/wilsonsamiano/emberos/issues">Tell us</a> what you'd play on it.</p>
+      <div class="eyebrow">Alpha Preview</div>
+      <h2>Ember on your computer &amp; handhelds.</h2>
+      <p class="dim">The same launcher for Linux PCs, macOS, and portable gaming devices, in a window or full screen up to 4K. With its own RetroArch, built-in games, and plug-and-play microSD card detection: remove the card from your handheld and plug it into your computer or tablet to keep playing with the same games and saves.</p>
+      <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap">
+        <a class="btn" href="https://github.com/wilsonsamiano/emberos/releases/tag/v0.3.0-alpha" style="display:inline-block;padding:10px 18px;background:var(--orange,#ff5722);color:#fff;border-radius:6px;font-weight:600;text-decoration:none">Download 0.3.0 Alpha</a>
+        <a class="btn" href="https://github.com/wilsonsamiano/emberos/releases/tag/v0.3.0-alpha" style="display:inline-block;padding:10px 18px;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:6px;text-decoration:none">Release Notes</a>
+      </div>
     </div>
     <div class="card" style="text-align:center;padding:40px 24px">
-      <div style="font-size:15px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;font-weight:700">Roadmap</div>
-      <p style="margin:14px 0 0;font-size:19px;line-height:1.9">Linux preview <span class="pill soon">Early 2027</span><br>Windows &amp; macOS <span class="pill soon">Late 2027</span></p>
+      <div style="font-size:15px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;font-weight:700">Available Platforms</div>
+      <p style="margin:14px 0 0;font-size:18px;line-height:1.9">
+        Linux (Portable &amp; AppImage) <span class="pill ok">Alpha</span><br>
+        macOS (.app bundle) <span class="pill ok">Alpha</span><br>
+        Steam Deck &amp; Linux Handhelds <span class="pill ok">Alpha</span><br>
+        Android (Retroid, AYN, Anbernic) <span class="pill exp">Preview</span><br>
+        Windows <span class="pill soon">In Progress</span>
+      </p>
     </div>
   </div>
 </section>
@@ -208,19 +217,20 @@
   <div class="wrap">
     <div class="center">
       <div class="eyebrow">Devices</div>
-      <h2>Supported handhelds</h2>
-      <p class="lead">Ember OS is built and tested on the RG34XX. Builds for more Allwinner H700 handhelds are here as experimental: they should work, but nobody has tested them yet. Tried one? Please <a href="https://github.com/wilsonsamiano/emberos/issues">tell us how it went</a>.</p>
+      <h2>Supported handhelds &amp; devices</h2>
+      <p class="lead">Ember runs as a bootable OS on Linux handhelds, a dedicated launcher on Android handhelds, and a native app on PC handhelds.</p>
     </div>
     <table>
-      <thead><tr><th>Device</th><th>Status</th><th>Notes</th></tr></thead>
+      <thead><tr><th>Device</th><th>Status</th><th>Type &amp; Notes</th></tr></thead>
       <tbody>
-        <tr><td>Anbernic RG34XX</td><td><span class="pill ok">Supported</span></td><td>Tested every day.</td></tr>
-        <tr><td>Anbernic RG34XX-SP</td><td><span class="pill exp">Experimental</span></td><td><code>emberos-rg34xx-sp-…</code>; the newer screen version: <code>emberos-rg34xx-sp-v2-panel-…</code></td></tr>
-        <tr><td>Anbernic RG35XX Plus</td><td><span class="pill exp">Experimental</span></td><td><code>emberos-rg35xx-plus-…</code></td></tr>
-        <tr><td>Anbernic RG35XX H</td><td><span class="pill exp">Experimental</span></td><td><code>emberos-rg35xx-h-…</code> (analog sticks supported)</td></tr>
-        <tr><td>Anbernic RG35XX SP</td><td><span class="pill exp">Experimental</span></td><td><code>emberos-rg35xx-sp-…</code> (closing the lid sleeps)</td></tr>
-        <tr><td>Anbernic RG35XX 2024</td><td><span class="pill exp">Experimental</span></td><td><code>emberos-rg35xx-2024-…</code></td></tr>
-        <tr><td>Anbernic RG40XX H / V, RG CubeXX, RG28XX</td><td><span class="pill soon">Planned</span></td><td>Next.</td></tr>
+        <tr><td>Anbernic RG34XX</td><td><span class="pill ok">Supported</span></td><td>Bootable OS. Tested every day.</td></tr>
+        <tr><td>Anbernic RG34XX-SP</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Screen v1 &amp; v2 panel builds.</td></tr>
+        <tr><td>Anbernic RG35XX Plus / H / SP / 2024</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Lid sleep, analog sticks, and HDMI supported.</td></tr>
+        <tr><td>Anbernic RG40XX H / V, RG CubeXX, RG28XX</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Allwinner H700 images.</td></tr>
+        <tr><td>Steam Deck, ROG Ally, Legion Go</td><td><span class="pill ok">Supported</span></td><td>Native App. 1-click install into Steam Game Mode via <code>tools/steamdeck-install.sh</code>.</td></tr>
+        <tr><td>Retroid Pocket (2S, 3, 4, 5, Mini)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Boots to Ember with physical controls.</td></tr>
+        <tr><td>AYN (Odin, Odin 2, Odin 2 Mini, Portal)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Android home screen with gamepad navigation.</td></tr>
+        <tr><td>Anbernic Android (RG556, RG Cube, RG405M)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Auto-detects microSD ROMs.</td></tr>
       </tbody>
     </table>
   </div>
@@ -231,10 +241,11 @@
     <div class="center"><div class="eyebrow">FAQ</div><h2>Questions</h2></div>
     <details><summary>Is it free?</summary><p>Yes. Ember OS is free and open source. If you enjoy it, you can <a href="https://buymeacoffee.com/wilsonsamiano">buy the developer a coffee</a>.</p></details>
     <details><summary>Will it erase my games?</summary><p>Ember OS goes on its own card in slot TF1. Your existing games card goes in TF2 and is read as it is; nothing on it is moved or changed.</p></details>
+    <details><summary>Can I move my microSD card to my PC or tablet?</summary><p>Yes! Remove the microSD card from your handheld and insert it into your computer or tablet. Ember automatically detects the <code>ROMS</code> partition, finds your games and box art, and keeps your save files and states in sync in <code>ROMS/saves/</code>.</p></details>
     <details><summary>Does it come with games or BIOS files?</summary><p>No. Use your own legally made copies.</p></details>
     <details><summary>Can I go back to my old OS?</summary><p>Yes. Swap the card in TF1 back. Your TF2 card keeps working in Knulli, Batocera or muOS.</p></details>
     <details><summary>Which controllers work?</summary><p>Bluetooth and USB pads, including Xbox, PlayStation and Switch Pro controllers. They play as player 1 alongside the built-in controls, or as their own players in multiplayer games. From 0.2.2, “Who's playing?” lets each controller join before a game, and M + Y pairs one in the middle of a game.</p></details>
-    <details><summary>Is there a version for PC?</summary><p>Not yet. A Linux app is in the works, with a first public preview planned for early 2027, then Windows and macOS. See <a href="https://github.com/wilsonsamiano/emberos/blob/main/ROADMAP.md">the roadmap</a>.</p></details>
+    <details><summary>Is there a version for PC?</summary><p>Yes! The 0.3.0 Alpha preview is now available for Linux and macOS, with Windows support in development. You can download the portable Linux bundle or macOS app directly from the <a href="https://github.com/wilsonsamiano/emberos/releases/tag/v0.3.0-alpha">0.3.0 Alpha release</a>.</p></details>
     <details><summary>It's a beta. What does that mean?</summary><p>It's used every day, but expect rough edges. Keep a copy of your saves, and please report anything odd on <a href="https://github.com/wilsonsamiano/emberos/issues">GitHub</a>.</p></details>
   </div>
 </section>

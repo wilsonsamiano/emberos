@@ -54,16 +54,58 @@ static const char *dk_rp(const char *p) {
 }
 static const char *dk_share(const char *sub) { return dk_intern(dk_share_dir, sub); }
 
+#ifdef _WIN32
+#define CORE_EXT ".dll"
+static int safe_setenv(const char *name, const char *val, int overwrite) {
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, val);
+}
+#define setenv safe_setenv
+#elif defined(__APPLE__)
+#define CORE_EXT ".dylib"
+#else
+#define CORE_EXT ".so"
+#endif
+
+static const char *dk_detect_card(void) {
+    static char found[PATH_LEN];
+    const char *user = env_or("USER", "");
+    char path[PATH_LEN];
+
+#ifdef __APPLE__
+    if (file_exists("/Volumes/ROMS")) return "/Volumes/ROMS";
+#elif defined(_WIN32)
+    for (char d = 'D'; d <= 'Z'; d++) {
+        snprintf(path, sizeof path, "%c:/saves", d);
+        if (file_exists(path)) { snprintf(found, sizeof found, "%c:/", d); return found; }
+    }
+#elif defined(__ANDROID__)
+    if (file_exists("/storage/ROMS")) return "/storage/ROMS";
+#else
+    const char *prefixes[] = {"/run/media", "/media", "/mnt", NULL};
+    for (int p = 0; prefixes[p]; p++) {
+        if (user[0]) {
+            snprintf(path, sizeof path, "%s/%s/ROMS", prefixes[p], user);
+            if (file_exists(path)) { snprintf(found, sizeof found, "%s", path); return found; }
+        }
+        snprintf(path, sizeof path, "%s/ROMS", prefixes[p]);
+        if (file_exists(path)) { snprintf(found, sizeof found, "%s", path); return found; }
+    }
+#endif
+    return NULL;
+}
+
 static void dk_systems_merge(void);
 static void dk_init(int argc, char **argv) {
-    const char *home = env_or("HOME", "/tmp"), *x;
+    const char *home = env_or("HOME", env_or("USERPROFILE", "/tmp")), *x;
     char p[PATH_LEN * 2];
-    /* next to the program (bin/ember, share/ember), else the system's */
+    /* next to the program (bin/ember, share/ember), macOS bundle Resources, else the system's */
     char *base = SDL_GetBasePath();
-    const char *tries[] = {getenv("EMBER_SHARE"), NULL, "/usr/local/share/ember", "/usr/share/ember"};
+    char p_res[PATH_LEN * 2];
     snprintf(p, sizeof p, "%s../share/ember", base ? base : "./");
-    tries[1] = p;
-    for (int i = 0; i < 4 && !dk_share_dir[0]; i++) {
+    snprintf(p_res, sizeof p_res, "%s../Resources/share/ember", base ? base : "./");
+    const char *tries[] = {getenv("EMBER_SHARE"), p, p_res, "/usr/local/share/ember", "/usr/share/ember"};
+    for (int i = 0; i < 5 && !dk_share_dir[0]; i++) {
         char c[PATH_LEN * 2 + 16];
         if (!tries[i]) continue;
         snprintf(c, sizeof c, "%s/systems.cfg", tries[i]);
@@ -73,24 +115,45 @@ static void dk_init(int argc, char **argv) {
     {
         char l[PATH_LEN * 2];
         snprintf(l, sizeof l, "%s", env_or("EMBER_LIB", ""));
-        if (!l[0]) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
+        if (!l[0]) {
+            snprintf(l, sizeof l, "%s../Frameworks/ember", base ? base : "./");
+            if (!file_exists(l)) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
+        }
         if (!realpath(l, dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
     }
     SDL_free(base);
 
+#ifdef __ANDROID__
+    const char *internal = SDL_AndroidGetInternalStoragePath();
+    const char *external = SDL_AndroidGetExternalStoragePath();
+    if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
+    else snprintf(dk_data_dir, sizeof dk_data_dir, "%s", internal ? internal : "/data/data/org.emberos.launcher/files");
+    snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+#elif defined(_WIN32)
+    const char *appdata = getenv("APPDATA");
+    if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
+    else if (appdata && *appdata) snprintf(dk_data_dir, sizeof dk_data_dir, "%s/Ember", appdata);
+    else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/.ember", home);
+    snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+#elif defined(__APPLE__)
+    if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
+    else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/Library/Application Support/Ember", home);
+    snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+#else
     x = getenv("XDG_DATA_HOME");
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else if (x && *x) snprintf(dk_data_dir, sizeof dk_data_dir, "%s/ember", x);
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/.local/share/ember", home);
-    snprintf(p, sizeof p, "%s/ember", dk_data_dir);
-    dk_mkdirs(p);
 
     x = getenv("XDG_RUNTIME_DIR");
     if (x && *x) snprintf(dk_run_dir, sizeof dk_run_dir, "%s/ember", x);
     else snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+#endif
+    snprintf(p, sizeof p, "%s/ember", dk_data_dir);
+    dk_mkdirs(p);
     dk_mkdirs(dk_run_dir);
 
-    /* where the games are: --roms DIR is remembered */
+    /* where the games are: --roms DIR is remembered, or auto-detected microSD */
     char conf[PATH_LEN + 32], line[PATH_LEN] = "";
     snprintf(conf, sizeof conf, "%s/ember/roms_dir", dk_data_dir);
     FILE *f = fopen(conf, "r");
@@ -100,9 +163,17 @@ static void dk_init(int argc, char **argv) {
             if (!realpath(argv[i + 1], line)) { dk_mkdirs(argv[i + 1]); if (!realpath(argv[i + 1], line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
             if ((f = fopen(conf, "w"))) { fprintf(f, "%s\n", line); fclose(f); }
         }
+    const char *card = dk_detect_card();
     if (getenv("EMBER_ROMS")) snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s", getenv("EMBER_ROMS"));
+    else if (card) snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s", card);
     else if (line[0]) snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s", line);
+#ifdef __ANDROID__
+    else snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s/ROMs", external ? external : "/sdcard/Ember");
+#elif defined(_WIN32)
+    else snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s/Documents/Ember", home);
+#else
     else snprintf(dk_roms_dir, sizeof dk_roms_dir, "%s/Ember", home);
+#endif
 
     /* the library helpers (box art, players, media) and our games */
     char path[PATH_LEN * 8];
@@ -165,6 +236,15 @@ static int dk_find_retroarch(char *out, size_t n) {
     if (e && *e) { snprintf(out, n, "%s", e); return access(out, X_OK) == 0; }
     snprintf(out, n, "%s/retroarch", dk_lib_dir);
     if (access(out, X_OK) == 0) return dk_bundled = 1;
+#ifdef _WIN32
+    snprintf(out, n, "%s/retroarch.exe", dk_lib_dir);
+    if (access(out, F_OK) == 0) return dk_bundled = 1;
+    if (dk_in_path("retroarch.exe", out, n)) return 1;
+#endif
+#ifdef __APPLE__
+    snprintf(out, n, "/Applications/RetroArch.app/Contents/MacOS/RetroArch");
+    if (access(out, X_OK) == 0) return 1;
+#endif
     if (dk_in_path("retroarch", out, n)) return 1;
     char a[PATH_LEN];
     snprintf(a, sizeof a, "%s/.local/share/flatpak/app/org.libretro.RetroArch", env_or("HOME", ""));
@@ -174,17 +254,23 @@ static int dk_find_retroarch(char *out, size_t n) {
 
 static int dk_core_path(const char *core, char *out, size_t n) {
     const char *home = env_or("HOME", "");
-    char dirs[10][PATH_LEN];
+    char dirs[12][PATH_LEN];
     int nd = 0;
     if (getenv("EMBER_CORES")) snprintf(dirs[nd++], PATH_LEN, "%s", getenv("EMBER_CORES"));
     snprintf(dirs[nd++], PATH_LEN, "%s", dk_intern(dk_lib_dir, "cores"));
+#ifdef __APPLE__
+    snprintf(dirs[nd++], PATH_LEN, "%s/Library/Application Support/RetroArch/cores", home);
+#endif
+#ifdef _WIN32
+    if (getenv("APPDATA")) snprintf(dirs[nd++], PATH_LEN, "%s/RetroArch/cores", getenv("APPDATA"));
+#endif
     if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
     snprintf(dirs[nd++], PATH_LEN, "%s/retroarch/cores", env_or("XDG_CONFIG_HOME", dk_intern(home, ".config")));
     static const char *sysd[] = {"/usr/lib/libretro", "/usr/lib64/libretro", "/usr/lib/x86_64-linux-gnu/libretro",
                                  "/usr/lib/aarch64-linux-gnu/libretro", "/usr/local/lib/libretro"};
     for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s", sysd[i]);
     for (int i = 0; i < nd; i++) {
-        snprintf(out, n, "%s/%s_libretro.so", dirs[i], core);
+        snprintf(out, n, "%s/%s_libretro" CORE_EXT, dirs[i], core);
         if (file_exists(out)) return 1;
     }
     return 0;
@@ -303,9 +389,15 @@ static void dk_ppsspp_files(void) {
     snprintf(mark, sizeof mark, "%s/ppge_atlas.zim", to);
     if (file_exists(mark) || !file_exists(from)) return;
     dk_mkdirs(to);
+#ifdef _WIN32
+    char cmd[PATH_LEN * 2 + 32];
+    snprintf(cmd, sizeof cmd, "xcopy /E /I /Y \"%s\" \"%s\" >nul 2>&1", from, to);
+    system(cmd);
+#else
     pid_t pid = fork();
     if (pid == 0) { execlp("cp", "cp", "-r", from, to, (char *)NULL); _exit(127); }
     if (pid > 0) waitpid(pid, NULL, 0);
+#endif
 }
 
 /* written for each game, as the games folder can change */
@@ -341,8 +433,13 @@ static const char *dk_missing(System *s, int netplay, char *ra, size_t rn, char 
 /* the child process: never returns. extra: --appendconfig and netplay options */
 static void dk_exec(const System *s, const char *rom, const char *ra, const char *core, char *const *extra) {
     if (!strcmp(s->core, "port")) {
+#ifdef _WIN32
+        _spawnlp(_P_OVERLAY, "cmd.exe", "cmd.exe", "/c", rom, (char *)NULL);
+        _exit(127);
+#else
         execlp("sh", "sh", rom, (char *)NULL);
         _exit(127);
+#endif
     }
     if (dk_is_app(s)) dk_emu_exec(s, dk_emu(s), rom);
     char log[PATH_LEN + 32];
@@ -360,7 +457,11 @@ static void dk_exec(const System *s, const char *rom, const char *ra, const char
     argv[a++] = (char *)core;
     argv[a++] = (char *)rom;
     argv[a] = NULL;
+#ifdef _WIN32
+    _spawnv(_P_OVERLAY, ra, (const char *const *)argv);
+#else
     execv(ra, argv);
+#endif
     _exit(127);
 }
 
@@ -455,10 +556,20 @@ static Uint32 dk_next_rw, dk_next_scan;
    socket rather than a pipe, so a write after RetroArch is gone is an error
    (MSG_NOSIGNAL) and not a SIGPIPE; 0 when there is none */
 static int dk_cmd_open(int fds[2]) {
+#ifdef _WIN32
+    HANDLE hRead, hWrite;
+    SECURITY_ATTRIBUTES sa = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
+    if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return 0;
+    SetHandleInformation(hWrite, HANDLE_FLAG_INHERIT, 0);
+    fds[0] = _open_osfhandle((intptr_t)hRead, 0);
+    fds[1] = _open_osfhandle((intptr_t)hWrite, 0);
+    return 1;
+#else
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return 0;
     shutdown(fds[0], SHUT_WR);
     fcntl(fds[1], F_SETFL, O_NONBLOCK);  /* never wait on a busy RetroArch */
     return 1;
+#endif
 }
 
 /* the game started (fd: the pipe's end Ember writes to) or ended (-1) */
@@ -474,7 +585,11 @@ static void dk_cmd(const char *c) {
     if (dk_cmd_fd < 0) return;
     char line[64];
     int n = snprintf(line, sizeof line, "%s\n", c);
+#ifdef _WIN32
+    write(dk_cmd_fd, line, (unsigned int)n);
+#else
     if (send(dk_cmd_fd, line, (size_t)n, MSG_NOSIGNAL) < 0) { /* full or closed: skip it */ }
+#endif
 }
 
 enum { GB_SEL, GB_START, GB_HOME, GB_L1, GB_R1, GB_L2, GB_R2, GB_TOP, GB_LEFT, GB_RIGHT, NGB };

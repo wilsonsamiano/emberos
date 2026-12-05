@@ -8,3 +8,7 @@ rg35xx-plus        | Anbernic RG35XX Plus             | experimental
 rg35xx-h           | Anbernic RG35XX H                | experimental
 rg35xx-sp          | Anbernic RG35XX SP               | experimental
 rg35xx-2024        | Anbernic RG35XX 2024             | experimental
+rg28xx             | Anbernic RG28XX                  | experimental
+rg40xx-h           | Anbernic RG40XX H                | experimental
+rg40xx-v           | Anbernic RG40XX V                | experimental
+rg-cube-xx         | Anbernic RG CubeXX               | experimental
