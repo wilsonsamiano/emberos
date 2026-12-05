@@ -430,6 +430,111 @@ static int dk_dir_held(int a) {
     return 0;
 }
 
+/* ---------- in a game: the console's shortcuts on every controller ----------
+   RetroArch knows a pad by its own button numbers, and those differ from one
+   kind of controller to the next, so a hotkey set in its settings works on one
+   pad and not on another. Instead, while a RetroArch game runs, Ember reads the
+   controllers itself (SDL names every pad's buttons the same way, by where
+   they sit) and sends the shortcuts down RetroArch's stdin, the same ones the
+   console has:
+     Home (Xbox, PS, Home button) alone      RetroArch menu
+     Home + START, SELECT + START            back to Ember
+     SELECT + R1 / L1                        save / load state
+     SELECT + RIGHT / LEFT                   next / previous state slot
+     SELECT + top button                     screenshot
+     hold R2 / L2 (older consoles)           fast-forward / rewind
+     SELECT + R2, hold SELECT + L2 (others)  fast-forward on/off, rewind
+   Settings > Controls > Fast-forward & rewind picks between the last two, as on
+   the console. */
+static int dk_cmd_fd = -1;               /* RetroArch's stdin, while a game runs */
+static unsigned dk_gb_was;               /* GB_ buttons held at the last look */
+static int dk_home_used, dk_ff_held;
+static Uint32 dk_next_rw, dk_next_scan;
+
+/* RetroArch's stdin (fds[0] goes to the game, Ember writes to fds[1]): a
+   socket rather than a pipe, so a write after RetroArch is gone is an error
+   (MSG_NOSIGNAL) and not a SIGPIPE; 0 when there is none */
+static int dk_cmd_open(int fds[2]) {
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return 0;
+    shutdown(fds[0], SHUT_WR);
+    fcntl(fds[1], F_SETFL, O_NONBLOCK);  /* never wait on a busy RetroArch */
+    return 1;
+}
+
+/* the game started (fd: the pipe's end Ember writes to) or ended (-1) */
+static void dk_game_cmds(int fd) {
+    if (dk_cmd_fd >= 0) close(dk_cmd_fd);
+    dk_cmd_fd = fd;
+    dk_gb_was = 0;
+    dk_home_used = dk_ff_held = 0;
+    dk_next_rw = dk_next_scan = 0;
+}
+
+static void dk_cmd(const char *c) {
+    if (dk_cmd_fd < 0) return;
+    char line[64];
+    int n = snprintf(line, sizeof line, "%s\n", c);
+    if (send(dk_cmd_fd, line, (size_t)n, MSG_NOSIGNAL) < 0) { /* full or closed: skip it */ }
+}
+
+enum { GB_SEL, GB_START, GB_HOME, GB_L1, GB_R1, GB_L2, GB_R2, GB_TOP, GB_LEFT, GB_RIGHT, NGB };
+
+/* the buttons held on any controller, as GB_ bits */
+static unsigned dk_game_buttons(void) {
+    static const int map[NGB] = {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_GUIDE,
+                                 SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1, -1, -1,
+                                 SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT};
+    static unsigned trig;                /* L2/R2 as last seen, for a little give either side */
+    unsigned b = 0;
+    int l2 = 0, r2 = 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        SDL_GameController *c = dk_pads[i];
+        if (!c) continue;
+        for (int k = 0; k < NGB; k++)
+            if (map[k] >= 0 && SDL_GameControllerGetButton(c, map[k])) b |= 1u << k;
+        /* the top button: Y on Xbox and PlayStation pads (Triangle), X on Nintendo ones */
+        if (SDL_GameControllerGetButton(c, dk_pad_kind(c) == 3 ? SDL_CONTROLLER_BUTTON_X : SDL_CONTROLLER_BUTTON_Y)) b |= 1u << GB_TOP;
+        int lv = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+        int rv = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+        if (lv > (trig & 1u << GB_L2 ? 8000 : 16000)) l2 = 1;
+        if (rv > (trig & 1u << GB_R2 ? 8000 : 16000)) r2 = 1;
+    }
+    trig = (l2 ? 1u << GB_L2 : 0) | (r2 ? 1u << GB_R2 : 0);
+    return b | trig;
+}
+
+/* called every few ms while a RetroArch game runs. plain: R2/L2 alone
+   fast-forward and rewind; else SELECT + R2/L2 */
+static void dk_game_tick(int plain) {
+    Uint32 now = SDL_GetTicks();
+    if (dk_cmd_fd < 0) return;
+    if (!SDL_TICKS_PASSED(now, dk_next_scan)) SDL_GameControllerUpdate();
+    else { SDL_PumpEvents(); dk_open_pads(); dk_next_scan = now + 1000; }   /* pads plugged in or taken out */
+    unsigned b = dk_game_buttons(), down = b & ~dk_gb_was;
+#define ON(k) (b & 1u << (k))
+#define PRESSED(k) (down & 1u << (k))
+    if (ON(GB_HOME)) {
+        if (PRESSED(GB_HOME)) dk_home_used = 0;
+        else if (down) dk_home_used = 1;     /* Home + another button: not a menu tap */
+        if (PRESSED(GB_START)) dk_cmd("QUIT");
+    } else if (dk_gb_was & 1u << GB_HOME && !dk_home_used) dk_cmd("MENU_TOGGLE");
+    if (ON(GB_SEL)) {
+        if (PRESSED(GB_START)) dk_cmd("QUIT");
+        if (PRESSED(GB_R1)) dk_cmd("SAVE_STATE");
+        if (PRESSED(GB_L1)) dk_cmd("LOAD_STATE");
+        if (PRESSED(GB_RIGHT)) dk_cmd("STATE_SLOT_PLUS");
+        if (PRESSED(GB_LEFT)) dk_cmd("STATE_SLOT_MINUS");
+        if (PRESSED(GB_TOP)) dk_cmd("SCREENSHOT");
+        if (!plain && PRESSED(GB_R2)) dk_cmd("FAST_FORWARD");
+    }
+    if (plain && !ON(GB_R2) != !dk_ff_held) { dk_ff_held = !dk_ff_held; dk_cmd("FAST_FORWARD"); }   /* on while held */
+    /* rewind goes one step for each command: sent while it is held */
+    if (ON(GB_L2) && (plain || ON(GB_SEL)) && SDL_TICKS_PASSED(now, dk_next_rw)) { dk_cmd("REWIND"); dk_next_rw = now + 8; }
+#undef ON
+#undef PRESSED
+    dk_gb_was = b;
+}
+
 static enum Action dk_pad_event(const SDL_Event *e) {
     static signed char stick[2];          /* left stick: -1, 0, 1 on x and y */
     static int r2;

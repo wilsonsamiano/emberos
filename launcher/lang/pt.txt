@@ -76,6 +76,7 @@ Achievements	Conquistas
 Add a minute	Adicionar um minuto
 Add to Favorites	Adicionar aos favoritos
 Added to Favorites	Adicionado aos favoritos
+Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Ask each time	Perguntar sempre
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Após esse tempo em suspensão na bateria, desliga para poupá-la. Nunca na tomada nem com alarme ativo.
@@ -206,7 +207,7 @@ Have fun!	Divirta-se!
 Hidden	Oculto
 Hide	Ocultar
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Segure L2 no jogo para voltar e R2 para acelerar (consoles 8/16 bits)
-Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. SELECT+START sair, F menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
+Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Segure SELECT + L2 no jogo para voltar no tempo (sistemas 8/16 bits)
 Home screen	Tela inicial

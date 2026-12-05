@@ -4723,6 +4723,12 @@ static void write_remap(int sys, const char *rom) {
         for (size_t r = 0; r < sizeof RID / sizeof *RID; r++) if (!strcmp(RID[r].key, PADB[i].key)) target[phys] = RID[r].id;
         changed = 1;
     }
+    /* on a computer, where R2/L2 alone fast-forward and rewind (desktop.h) the
+       game doesn't get them (on the console ember-padd keeps them back) */
+    if (DESKTOP && ffrw_plain(&G.systems[sys])) {
+        target[padb_find("l2")] = target[padb_find("r2")] = -1;      /* -1: RetroArch's "not mapped" */
+        changed = 1;
+    }
     char dir[PATH_LEN + 128], file[PATH_LEN + 256];
     snprintf(dir, sizeof dir, "%s/remaps", G.ra_config_dir);
     mkdir(G.ra_config_dir, 0755);
@@ -5658,7 +5664,12 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     write_menu_cfg(f);
     write_msg_cfg(f);
     fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
-    if (!DESKTOP) fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd */
+    fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
+    /* on a computer Ember sends the Home button's "menu" itself (desktop.h),
+       for every kind of pad alike: the button RetroArch's own pad profiles give
+       it (most of them do) is moved out of reach, or the menu would open and
+       close again on the same press */
+    if (DESKTOP) fprintf(f, "input_menu_toggle_btn = \"999\"\ninput_menu_toggle_axis = \"nul\"\nquit_press_twice = \"false\"\n");
     write_binds(f, sys, rom);
     if (!strcmp(G.systems[sys].core, "desmume2015")) {
         /* the stylus: an on-screen pointer moved by the (d-pad driven) right stick */
@@ -5821,9 +5832,15 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     }
     argv[ac] = NULL;
 
+#ifdef EMBER_DESKTOP
+    /* RetroArch games: the controller shortcuts go to its stdin (desktop.h) */
+    int cmdfd[2] = {-1, -1};
+    if (!dk_is_app(s) && strcmp(s->core, "port") && !dk_cmd_open(cmdfd)) cmdfd[0] = cmdfd[1] = -1;
+#endif
     pid_t pid = fork();
     if (pid == 0) {
 #ifdef EMBER_DESKTOP
+        if (cmdfd[0] >= 0) dup2(cmdfd[0], 0);           /* no longer close-on-exec */
         setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);
         if (!getenv("EMBER_RUN")) dk_exec(s, rom, ra, corep, argv + 4);      /* after core, rom and system */
 #endif
@@ -5835,6 +5852,9 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 #ifdef EMBER_DESKTOP
     Emu *emu = getenv("EMBER_RUN") ? NULL : dk_emu(s);
     int closed = 0;
+    if (cmdfd[0] >= 0) close(cmdfd[0]);
+    if (pid > 0 && cmdfd[1] >= 0) { dk_game_cmds(cmdfd[1]); dk_open_pads(); }
+    else if (cmdfd[1] >= 0) close(cmdfd[1]);
     if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &status);
     else
 #endif
@@ -5842,9 +5862,25 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         /* alarms and the timer still go off (as a message in the game) */
         /* hosting: devices on this Wi-Fi hear of it (netnear.h) */
         if (net && (net->mode == NET_HOST_LAN || net->mode == NET_HOST_INTERNET)) near_host_begin(sys_idx, rom, net->port);
-        while (waitpid(pid, &status, WNOHANG) == 0) { clk_check(1); near_host_tick(); SDL_Delay(250); }
+        int plain = ffrw_plain(s);
+        Uint32 next_clk = 0;
+        while (waitpid(pid, &status, WNOHANG) == 0) {
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); next_clk = SDL_GetTicks() + 250; }
+#ifdef EMBER_DESKTOP
+            if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
+#endif
+            (void)plain;
+            SDL_Delay(250);
+        }
         near_host_end();
     }
+#ifdef EMBER_DESKTOP
+    if (dk_cmd_fd >= 0) {
+        dk_game_cmds(-1);
+        dk_close_pads();
+        SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_CONTROLLERDEVICEREMAPPED);   /* the game's presses aren't the launcher's */
+    }
+#endif
     unlink(dpad_run);
     unlink(perf_run);
     unlink(touch_run);
@@ -7890,9 +7926,9 @@ static void draw_controls(void) {
     if (c >= 0 && CTRL[c].note) y += 24 * draw_wrapped(G.f_small, CTRL[c].note, 20, y, SCREEN_W - 40, 24, 0, 3, C_ACCENT2);
     if (y < SCREEN_H - 90)
         draw_wrapped(G.f_small, ffrw_plain(&G.systems[G.gm_sys])
-                         ? (DESKTOP ? "Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot."
+                         ? (DESKTOP ? "Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot."
                                     : "Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.")
-                         : (DESKTOP ? "Any game: SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot."
+                         : (DESKTOP ? "Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot."
                                     : "Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot."),
                      20, y, SCREEN_W - 40, 22, 0, 2, C_DIM);
     draw_footer("LEFT/RIGHT  change     Y  this game/all games     X  reset     B  back");

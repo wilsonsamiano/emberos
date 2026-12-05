@@ -76,6 +76,7 @@ Achievements	Erfolge
 Add a minute	Eine Minute dazu
 Add to Favorites	Zu Favoriten
 Added to Favorites	Zu Favoriten hinzugefügt
+Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Ask each time	Jedes Mal fragen
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Nach dieser Zeit im Ruhezustand mit Akku schaltet es sich aus. Nie am Netz oder mit gestelltem Wecker.
@@ -206,7 +207,7 @@ Have fun!	Viel Spaß!
 Hidden	Versteckt
 Hide	Verbergen
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
-Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, F menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, F Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
+Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	SELECT + L2 im Spiel halten zum Zurückspulen (8/16-Bit)
 Home screen	Startbildschirm
