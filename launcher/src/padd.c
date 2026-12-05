@@ -551,6 +551,7 @@ static int map_key(int kind, int code) {
         return code;
     case KEY_BACK: return BTN_SELECT;               /* some Xbox firmware: View */
     case KEY_HOMEPAGE: return BTN_MODE;             /* and the Xbox button */
+    case KEY_MENU: return BTN_START;                /* and Menu (≡) over Bluetooth, on newer firmware */
     /* generic USB/Bluetooth joysticks number their buttons instead */
     case BTN_TRIGGER: return BTN_WEST;
     case BTN_THUMB: return BTN_EAST;
@@ -921,6 +922,9 @@ static void ext_event(int i, const struct input_event *ev) {
     int bit = 2 << i;
     if (!e->grabbed) return;
     if (e->kind != K_REMOTE) {
+        /* a button we don't translate does nothing: say so, so it can be added */
+        if (ev->type == EV_KEY && ev->value == 1 && map_key(e->kind, ev->code) < 0)
+            fprintf(stderr, "padd: %s \"%s\": button code %d isn't mapped, ignored\n", e->path, e->name, ev->code);
         if (ev->type == EV_KEY && ev->value != 2) {
             int code = map_key(e->kind, ev->code);
             if (code >= 0 && join_key(1 + i, e->id, code, ev->value != 0)) return;
