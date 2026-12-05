@@ -54,6 +54,9 @@ desktop:
 launcher: desktop
 	$(OUT)/desktop/bin/ember
 
+package-desktop: desktop
+	tools/desktop-package.sh
+
 flash: $(IMAGE)
 	@test -n "$(DEV)" || { echo "usage: make flash DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
 	@lsblk -no NAME,SIZE,MODEL,TRAN $(DEV)
@@ -96,4 +99,4 @@ release:
 	EMBER_RELEASE=1 $(MAKE) all
 	python3 tools/ember-release.py
 
-.PHONY: all defconfig savedefconfig desktop launcher flash update push ssh release
+.PHONY: all defconfig savedefconfig desktop launcher package-desktop flash update push ssh release
