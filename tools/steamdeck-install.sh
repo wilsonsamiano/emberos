@@ -40,6 +40,22 @@ StartupWMClass=ember
 EOF
 chmod +x "$DESKTOP_DIR/ember.desktop"
 
+# Add "Return to Gaming Mode" shortcut on Desktop
+if [ -d "${HOME}/Desktop" ]; then
+    cat > "${HOME}/Desktop/Return to Gaming Mode.desktop" << EOF
+[Desktop Entry]
+Name=Return to Gaming Mode
+Comment=Launch Ember Console
+Exec=${BIN_DIR}/ember
+Icon=ember
+Terminal=false
+Type=Application
+Categories=Game;
+StartupWMClass=ember
+EOF
+    chmod +x "${HOME}/Desktop/Return to Gaming Mode.desktop"
+fi
+
 echo "==> Ember installed successfully!"
 echo "    Executable: ${BIN_DIR}/ember"
 echo "    Desktop File: ${DESKTOP_DIR}/ember.desktop"
