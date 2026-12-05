@@ -1,4 +1,4 @@
-**Ember OS 0.2.1 beta** adds **experimental builds for more Allwinner H700 handhelds**, and everything from the first beta. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.2 beta**: multiplayer with your own controllers, Play together on Wi-Fi, your TV's remote, Clock, Calendar & Photos, new views and styles, and five games built in. Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -11,6 +11,17 @@
 | Anbernic RG35XX 2024 | `emberos-rg35xx-2024-*.img.xz` | Experimental |
 
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
+
+### New in 0.2.2
+- **Who's playing?** Before a game for two or more, each connected Bluetooth or USB controller joins as its own player, up to four, on the built-in screen or a TV.
+- **Play together on Wi-Fi**: host a game and every other Ember device on the same Wi-Fi shows a Play together tile on Home. One press joins.
+- **Your TV's remote** over HDMI-CEC: arrows, OK, Back and Play drive Ember, and plugging in wakes the TV and switches its input. Tested with Samsung (Anynet+).
+- **Clock, Calendar & Photos**: world clock, alarms that wake the device and start quietly, a timer and stopwatch, a family calendar that can follow Google or Apple calendars, and a photo frame.
+- **Grid and Box art views** for game lists, with video previews in the grid.
+- **Glass and Gloss styles**, and a theme maker in the companion app.
+- **Games built in** under Ports: Apotris, Honey Ace, Aetherwake, Felt Solitaire and Tic Tac Toe.
+- **Night light**: warmer colours in Ember and in games, on a schedule if you like.
+- **Steadier**: battery percentage that no longer drifts, the clock (and battery history) kept after a restart, volume in even 5% steps, Xbox triggers and Menu button over Bluetooth, the screen lighting up after sleep, box art that stays after a game, a freeze watchdog and private problem reports. Clock, Calendar and Photos speak all five languages.
 
 ### New in 0.2.1
 - **More handhelds** (above): 640×480 screens, analog sticks on the RG35XX H and RG34XX-SP, and on the clamshell models closing the lid sleeps and opening it wakes.
