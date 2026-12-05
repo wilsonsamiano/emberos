@@ -98,7 +98,7 @@
     <div>
       <div class="eyebrow">Alpha Preview</div>
       <h2>Ember on your computer &amp; handhelds.</h2>
-      <p class="dim">The same launcher for Linux PCs, macOS, and portable gaming devices, in a window or full screen up to 4K. With its own RetroArch, built-in games, and plug-and-play microSD card detection: remove the card from your handheld and plug it into your computer or tablet to keep playing with the same games and saves.</p>
+      <p class="dim">The same launcher for Linux PCs, macOS, and portable gaming devices, in a window or full screen up to 4K. With its own RetroArch, built-in games, and plug-and-play microSD card detection: remove the card from your handheld and plug it into your computer to keep playing with the same games and saves.</p>
       <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap">
         <a class="btn" href="https://github.com/wilsonsamiano/emberos/releases/tag/v0.3.0-alpha" style="display:inline-block;padding:10px 18px;background:var(--orange,#ff5722);color:#fff;border-radius:6px;font-weight:600;text-decoration:none">Download 0.3.0 Alpha</a>
         <a class="btn" href="https://github.com/wilsonsamiano/emberos/releases/tag/v0.3.0-alpha" style="display:inline-block;padding:10px 18px;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:6px;text-decoration:none">Release Notes</a>
@@ -110,7 +110,7 @@
         Linux (Portable &amp; AppImage) <span class="pill ok">Alpha</span><br>
         macOS (.app bundle) <span class="pill ok">Alpha</span><br>
         Steam Deck &amp; Linux Handhelds <span class="pill ok">Alpha</span><br>
-        Android (Retroid, AYN, Anbernic) <span class="pill exp">Preview</span><br>
+        Android (Retroid, AYN, Anbernic) <span class="pill soon">Planned</span><br>
         Windows <span class="pill soon">In Progress</span>
       </p>
     </div>
@@ -218,7 +218,7 @@
     <div class="center">
       <div class="eyebrow">Devices</div>
       <h2>Supported handhelds &amp; devices</h2>
-      <p class="lead">Ember runs as a bootable OS on Linux handhelds, a dedicated launcher on Android handhelds, and a native app on PC handhelds.</p>
+      <p class="lead">Ember runs as a bootable OS on Linux handhelds and as a native app on PC handhelds. An Android app is planned.</p>
     </div>
     <table>
       <thead><tr><th>Device</th><th>Status</th><th>Type &amp; Notes</th></tr></thead>
@@ -227,11 +227,10 @@
         <tr><td>Anbernic RG34XX-SP</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Screen v1 &amp; v2 panel builds.</td></tr>
         <tr><td>Anbernic RG35XX Plus / H / SP / 2024</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Lid sleep, analog sticks, and HDMI supported.</td></tr>
         <tr><td>Anbernic RG40XX H / V, RG CubeXX, RG28XX</td><td><span class="pill exp">Experimental</span></td><td>Bootable OS. Allwinner H700 images.</td></tr>
-        <tr><td>Steam Deck, ROG Ally, Legion Go</td><td><span class="pill ok">Supported</span></td><td>Native App. 1-click install into Steam Game Mode via <code>tools/steamdeck-install.sh</code>.</td></tr>
-        <tr><td>Dual-Screen Handhelds (AYANEO Flip DS, Surface Duo)</td><td><span class="pill ok">Supported</span></td><td>Dual-display rendering: top screen gameplay + bottom touch display for DS/3DS.</td></tr>
-        <tr><td>Retroid Pocket (Flip / Flip 2, 5, Mini, 4 / 4 Pro, 3 / 3+, 2S, 6 / Nova)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Full Android home console mode with built-in gamepad navigation.</td></tr>
-        <tr><td>AYN (Odin, Odin 2, Odin 2 Mini, Portal)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Android home screen with gamepad navigation.</td></tr>
-        <tr><td>Anbernic Android (RG556, RG Cube, RG405M)</td><td><span class="pill exp">Preview</span></td><td>Dedicated Launcher. Auto-detects microSD ROMs.</td></tr>
+        <tr><td>Steam Deck, ROG Ally, Legion Go</td><td><span class="pill exp">Experimental</span></td><td>Linux app, on SteamOS or Bazzite. Installed with <code>tools/steamdeck-install.sh</code>, then added to Steam as a non-Steam game.</td></tr>
+        <tr><td>Retroid Pocket (Flip / Flip 2, 5, Mini, 4 / 4 Pro, 3 / 3+, 2S, 6 / Nova)</td><td><span class="pill soon">Planned</span></td><td>Android app. Not available yet.</td></tr>
+        <tr><td>AYN (Odin, Odin 2, Odin 2 Mini, Portal)</td><td><span class="pill soon">Planned</span></td><td>Android app. Not available yet.</td></tr>
+        <tr><td>Anbernic Android (RG556, RG Cube, RG405M)</td><td><span class="pill soon">Planned</span></td><td>Android app. Not available yet.</td></tr>
       </tbody>
     </table>
   </div>
@@ -242,8 +241,8 @@
     <div class="center"><div class="eyebrow">FAQ</div><h2>Questions</h2></div>
     <details><summary>Is it free?</summary><p>Yes. Ember OS is free and open source. If you enjoy it, you can <a href="https://buymeacoffee.com/wilsonsamiano">buy the developer a coffee</a>.</p></details>
     <details><summary>Will it erase my games?</summary><p>Ember OS goes on its own card in slot TF1. Your existing games card goes in TF2 and is read as it is; nothing on it is moved or changed.</p></details>
-    <details><summary>Can I move my microSD card to my PC or tablet?</summary><p>Yes! Remove the microSD card from your handheld and insert it into your computer or tablet. Ember automatically detects the <code>ROMS</code> partition, finds your games and box art, and keeps your save files and states in sync in <code>ROMS/saves/</code>.</p></details>
-    <details><summary>How does Ember work on dual-screen devices and clamshells?</summary><p>On single-screen clamshells (like the Anbernic RG35XX-SP / RG34XX-SP), closing the lid triggers hardware sleep and opening it instantly wakes the system. On true dual-display hardware (such as the AYANEO Flip DS or Surface Duo), Ember and its emulators support multi-window display modes, showing top-screen gameplay on the primary screen and bottom touch controls on the secondary display.</p></details>
+    <details><summary>Can I move my microSD card to my PC?</summary><p>Yes! Remove the microSD card from your handheld and insert it into your computer. Ember automatically detects the <code>ROMS</code> partition, finds your games and box art, and keeps your save files and states in sync in <code>ROMS/saves/</code>.</p></details>
+    <details><summary>How does Ember work on clamshells?</summary><p>On clamshells like the Anbernic RG35XX-SP and RG34XX-SP, closing the lid puts the handheld to sleep and opening it wakes it right away. Handhelds with two screens, like the AYANEO Flip DS, aren't supported yet.</p></details>
     <details><summary>Does it come with games or BIOS files?</summary><p>No. Use your own legally made copies.</p></details>
     <details><summary>Can I go back to my old OS?</summary><p>Yes. Swap the card in TF1 back. Your TF2 card keeps working in Knulli, Batocera or muOS.</p></details>
     <details><summary>Which controllers work?</summary><p>Bluetooth and USB pads, including Xbox, PlayStation and Switch Pro controllers. They play as player 1 alongside the built-in controls, or as their own players in multiplayer games. From 0.2.2, “Who's playing?” lets each controller join before a game, and M + Y pairs one in the middle of a game.</p></details>
