@@ -14,6 +14,8 @@
 #define MAX_LAPS 99
 #define MAX_WORLD 4
 #define RING_MAX_S 600                 /* an alarm nobody stops ends after 10 minutes */
+#define RAMP_FROM 15                   /* an alarm starts quiet (volume %)... */
+#define RAMP_S 90.0                    /* ...and gets to 100% over this many seconds */
 
 typedef struct {
     int on, h, m;
@@ -57,6 +59,7 @@ static int ring_kind;                              /* 0 none, 1 alarm, 2 timer *
 static int ring_alarm = -1;
 static double ring_since, ring_next_sound;
 static int ring_prev_vol = -1;
+static int ring_ramp_vol = -1;                      /* the level the rise set last; -1 not rising */
 static time_t clk_last_check;
 static char clk_ingame_msg[96];
 static double clk_ingame_until, clk_ingame_next;
@@ -209,7 +212,14 @@ static void ring_start(int kind, int idx) {
     ring_next_sound = 0;
     G.last_input = SDL_GetTicks();
     if (G.screen == SCR_SAVER) { preview_stop(); saver_free_pics(); G.screen = G.saver_ret; }
-    if (!DESKTOP && G.volume < 50 && ring_prev_vol < 0) { ring_prev_vol = G.volume; volume_set(50); }
+    ring_ramp_vol = -1;
+    if (!DESKTOP && ring_prev_vol < 0) {
+        if (kind == 1) {                            /* an alarm: quiet first, rising to full volume */
+            ring_prev_vol = G.volume;
+            ring_ramp_vol = RAMP_FROM;
+            volume_set(RAMP_FROM);
+        } else if (G.volume < 50) { ring_prev_vol = G.volume; volume_set(50); }   /* the timer: loud enough */
+    }
     fprintf(stderr, "ember: %s ringing\n", kind == 1 ? "alarm" : "timer");
 }
 
@@ -217,6 +227,7 @@ static void ring_stop(void) {
     if (!ring_kind) return;
     ring_kind = 0;
     ring_alarm = -1;
+    ring_ramp_vol = -1;
     if (ring_prev_vol >= 0) { volume_set(ring_prev_vol); ring_prev_vol = -1; }
     clk_write_wake();
 }
@@ -279,7 +290,16 @@ static void clk_check(int ingame) {
     if (ring_kind) {
         double t = boot_now();
         if (t - ring_since > RING_MAX_S) ring_stop();
-        else if (t >= ring_next_sound) {
+        if (ring_kind && ring_ramp_vol >= 0) {
+            if (G.volume != ring_ramp_vol) ring_ramp_vol = -1;        /* changed by hand: theirs now */
+            else {
+                double k = (t - ring_since) / RAMP_S;
+                int v = RAMP_FROM + (int)((100 - RAMP_FROM) * (k > 1 ? 1 : k));
+                if (v != ring_ramp_vol) { ring_ramp_vol = v; volume_set(v); }
+                if (v >= 100) ring_ramp_vol = -1;
+            }
+        }
+        if (ring_kind && t >= ring_next_sound) {
             int snd = ring_kind == 1 && ring_alarm >= 0 && ring_alarm < nalarms ? alarms[ring_alarm].sound : 0;
             play_sound(ALARM_SOUNDS[snd]);
             ring_next_sound = t + 2.5;
