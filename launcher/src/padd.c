@@ -301,6 +301,17 @@ static void end_port(void) {
     kill(pid, SIGKILL);
 }
 
+/* in a RetroArch game: its command pipe is open at the other end. The pipe
+   itself stays in /run after a game ends (ember-run execs RetroArch), so
+   "it exists" isn't enough: opening it without blocking only works while
+   RetroArch is reading it */
+static int in_game(void) {
+    int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return 0;
+    close(fd);
+    return 1;
+}
+
 static void ra_cmd(const char *cmd) {
     int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
     if (fd < 0) return;
@@ -422,7 +433,7 @@ static void bright_step(int d) {
    on the way out) or a port / stream */
 static void end_port(void);
 static void leave_game(void) {
-    if (access("/run/ember-ra.cmd", F_OK) == 0) {
+    if (in_game()) {
         fprintf(stderr, "padd: M + START: leaving the game\n");
         ra_cmd("QUIT");
     } else end_port();
