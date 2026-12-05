@@ -165,6 +165,11 @@ I["xbox360"] = icon('<path d="M30,4h40c-8,30-8,62,0,92h-40c8-30 8-62 0-92z"/>', 
 I["psvita"] = icon(rect(2, 28, 96, 44, 22), rect(28, 34, 44, 32, 2) + dpad(15, 42, 12) + circ(17, 58, 4.6) + circ(83, 58, 4.6) + circ(85, 36, 2.6) + circ(85, 48, 2.6) + circ(79, 42, 2.6) + circ(91, 42, 2.6))
 I["ps3"] = icon('<path d="M8,40c24-14 60-14 84,0v28a6,6 0 0 1-6,6h-72a6,6 0 0 1-6-6z"/>', rect(18, 48, 50, 4, 2) + circ(80, 50, 3.4) + rect(8, 60, 84, 3))
 I["ps4"] = icon('<path d="M14,30h80l-8,18h-80zM6,52h80l8,18h-80z"/>', rect(56, 36, 22, 4, 2))
+# Steam: iconic logo
+I["steam"] = icon(
+    '<path d="M50,8 A42,42 0 1,0 92,50 A42,42 0 0,0 50,8 Z"/>',
+    '<circle cx="68" cy="32" r="14"/><circle cx="35" cy="65" r="12"/><path d="M35,65 L68,32" stroke="#000" stroke-width="12" stroke-linecap="round"/>'
+    + '</g><g fill="#fff">' + '<circle cx="68" cy="32" r="6.5"/><circle cx="35" cy="65" r="5"/>' + '</g><g fill="#000">')
 I["music"] = icon('<path d="M38,14l50-10v60a12,12 0 1 1-8-11v-33l-34,7v47a12,12 0 1 1-8-11z"/>', "")
 
 # Discover: compass
