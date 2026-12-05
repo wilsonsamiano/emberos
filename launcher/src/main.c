@@ -5306,15 +5306,15 @@ static void osd_poll(void) {
     if (b >= 1 && b <= 100 && G.bright >= 1 && b != G.bright) { G.bright = b; G.osd_kind = 2; G.osd_until = SDL_GetTicks() + 1500; }
 }
 
-/* the START menu; a desktop app must not turn the computer off */
-#define NPOWER (DESKTOP ? 3 : 4)
+/* the START menu */
+#define NPOWER 4
 static void draw_power(void) {
     /* dim whatever is behind */
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 170});
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
     static const char *opts[] = {"Resume", "Sleep", "Reboot", "Power off"};
-    static const char *dopts[] = {"Resume", "Full screen on/off", "Quit Ember"};
+    static const char *dopts[] = {"Resume", "Switch to Desktop", "Full screen on/off", "Quit Ember"};
     int w = 320, h = 60 + NPOWER * 52, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2;
     fill_round(x, y, w, h, 20, C_PANEL);
     draw_text(G.f_med, "Menu", SCREEN_W / 2, y + 14, C_ACCENT2, 1, 0);
@@ -6724,8 +6724,16 @@ static void homeset_toggle(int i) {
 static void power_action(int which) {
     if (which == 0) { G.screen = SCR_HOME; return; }
 #ifdef EMBER_DESKTOP
-    if (which == 1) fullscreen_set(G.windowed);
-    else G.running = 0;
+    if (which == 1) {
+        /* Switch to Desktop: if SteamOS, trigger session switch; else exit fullscreen/ember to return to desktop */
+        if (access("/usr/bin/steamos-session-select", X_OK) == 0) {
+            system("steamos-session-select plasma || steamos-session-select desktop");
+        }
+        G.running = 0;
+        return;
+    }
+    if (which == 2) { fullscreen_set(G.windowed); return; }
+    G.running = 0;
     return;
 #else
     if (which == 1) {                       /* sleep: ember-hwd does the work */
