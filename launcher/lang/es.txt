@@ -637,6 +637,7 @@ That game isn't on the card any more	Ese juego ya no está en la tarjeta
 That game needs a password	Esa partida necesita contraseña
 That host can't be reached from the internet	Ese anfitrión no es accesible desde internet
 The calendar could not be saved	No se pudo guardar el calendario
+The clock isn't set: connect to Wi-Fi and the history comes back.	El reloj no está en hora: conéctate al Wi-Fi y el historial vuelve.
 The d-pad also works as the analog stick.	La cruceta también funciona como stick analógico.
 The games you played last.	Los últimos juegos que jugaste.
 The other device uses a different emulator for this console: it may not connect	El otro dispositivo usa otro emulador para esta consola: puede que no conecte

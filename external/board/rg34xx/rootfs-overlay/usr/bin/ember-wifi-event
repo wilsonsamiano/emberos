@@ -8,8 +8,8 @@ CONNECTED)
 	iw dev "$1" set power_save off 2>/dev/null
 	killall udhcpc 2>/dev/null
 	udhcpc -i "$1" -b -q -t 6 -T 2 >/dev/null 2>&1
-	# set the clock once we're online (no RTC battery guarantee)
-	( sleep 2; ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 ) &
+	# set the clock once we're online: see ember-clock
+	( sleep 2; /usr/bin/ember-clock sync >>/tmp/ember-clock.log 2>&1 ) &
 	;;
 DISCONNECTED)
 	# the RTL8821CS dozes off when power saving and sometimes doesn't wake up

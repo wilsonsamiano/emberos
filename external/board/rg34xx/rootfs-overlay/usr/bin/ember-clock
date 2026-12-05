@@ -1,0 +1,48 @@
+#!/bin/sh
+# The clock. The board's RTC (PCF8563) loses its time when the battery runs
+# flat ("low voltage detected, date/time is not reliable") and then the kernel
+# can't set the clock at boot: it starts at 1970, and everything that needs
+# the date (battery history, Clock alarms, the calendar) goes wrong.
+#
+#   ember-clock restore   at boot, before ember-hwd: if the clock is not set,
+#                         start from the last time Ember noted (the newest line
+#                         of the battery history) instead of 1970
+#   ember-clock sync      once online: the time from the network, retried until
+#                         it works, then written to the RTC (which also clears
+#                         its low-voltage flag, so the next boot has it)
+
+DATA=/roms/.ember
+SET_AFTER=1700000000        # anything earlier is "not set"
+
+now() { date +%s; }
+
+case "$1" in
+restore)
+	[ "$(now)" -ge $SET_AFTER ] && exit 0
+	t=$(tail -n 1 "$DATA/battery-history.csv" 2>/dev/null | cut -d, -f1)
+	case "$t" in ''|*[!0-9]*) exit 0 ;; esac
+	[ "$t" -ge $SET_AFTER ] || exit 0
+	date -u -s "@$t" >/dev/null && echo "ember-clock: RTC not set, starting from the last time noted ($t)"
+	;;
+sync)
+	exec 9>/run/ember-clock.lock
+	flock -n 9 || exit 0                   # one at a time
+	# the DHCP lease and DNS may still be on their way: keep trying for ~5 min
+	i=0
+	while [ $i -lt 30 ]; do
+		if timeout 20 ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && [ "$(now)" -ge $SET_AFTER ]; then
+			hwclock -w -u 2>/dev/null
+			echo "ember-clock: set from the network"
+			exit 0
+		fi
+		i=$((i + 1))
+		sleep 10
+	done
+	echo "ember-clock: no time from the network"
+	exit 1
+	;;
+*)
+	echo "usage: ember-clock restore|sync" >&2
+	exit 2
+	;;
+esac

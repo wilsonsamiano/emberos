@@ -4977,7 +4977,8 @@ static void draw_bathist(void) {
         }
     if (n) fill_round(pt[n - 1].x - 4, pt[n - 1].y - 4, 9, 9, 4, C_ACCENT);
     char sum[160];
-    if (!n) snprintf(sum, sizeof sum, "No history yet: the battery is noted every 5 minutes while the device is on.");
+    if (now < 1700000000) snprintf(sum, sizeof sum, "The clock isn't set: connect to Wi-Fi and the history comes back.");
+    else if (!n) snprintf(sum, sizeof sum, "No history yet: the battery is noted every 5 minutes while the device is on.");
     else snprintf(sum, sizeof sum, "Now %d%%, %s  ·  lowest %d%%  ·  plugged in %ld%% of the time", last_pc,
                   last_ch ? "charging" : last_pl ? "plugged in" : "on battery", lowest, total_s ? plug_s * 100 / total_s : 0);
     draw_text(G.f_small, sum, SCREEN_W / 2, 60, C_TEXT, 1, SCREEN_W - 40);
