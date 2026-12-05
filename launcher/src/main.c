@@ -118,6 +118,11 @@ static int pads_others(void);
 static int pads_players(void);
 static void pads_open(int sys, const char *rom);
 static int pads_skip_once;
+/* which renderer this is: goes up each time it is destroyed (around every
+   game). Texture caches compare this, not the renderer's address: a new
+   renderer is often allocated where the old one was, and its textures are
+   gone all the same */
+static unsigned ren_gen = 1;
 static Theme THEMES[MAX_THEMES];
 static int NTHEMES;
 static Col C_BG, C_PANEL, C_ACCENT, C_ACCENT2, C_TEXT, C_DIM, C_DARK, C_ACCENT_DIM;
@@ -5054,13 +5059,13 @@ static void draw_set_cats(void) {
 #include <qrencode.h>
 #endif
 static SDL_Texture *qr_tex;
-static SDL_Renderer *qr_ren;
+static unsigned qr_gen;
 static char qr_for[96];
 static SDL_Texture *qr_texture(const char *text) {
-    if (qr_tex && qr_ren == G.ren && !strcmp(qr_for, text)) return qr_tex;
-    if (qr_tex && qr_ren == G.ren) SDL_DestroyTexture(qr_tex);
+    if (qr_tex && qr_gen == ren_gen && !strcmp(qr_for, text)) return qr_tex;
+    if (qr_tex && qr_gen == ren_gen) SDL_DestroyTexture(qr_tex);
     qr_tex = NULL;
-    qr_ren = G.ren;
+    qr_gen = ren_gen;
     snprintf(qr_for, sizeof qr_for, "%s", text);
 #ifdef HAVE_QRENCODE
     QRcode *q = QRcode_encodeString(text, 0, QR_ECLEVEL_M, QR_MODE_8, 1);
@@ -5469,6 +5474,7 @@ static void video_down(void) {
     if (G.wall) SDL_DestroyTexture(G.wall);
     G.wall = NULL;
     if (G.ren) SDL_DestroyRenderer(G.ren);
+    ren_gen++;                           /* every texture went with it */
     if (G.win) SDL_DestroyWindow(G.win);
     G.ren = NULL;
     G.win = NULL;
@@ -7423,8 +7429,8 @@ static void play_sound(const char *name) {
 /* ---------- the logo: flame mark and lettering (icons/brand-*.png) ---------- */
 static SDL_Texture *brand_tex(int word) {
     static SDL_Texture *t[2];
-    static SDL_Renderer *r;
-    if (r != G.ren) { t[0] = t[1] = NULL; r = G.ren; }
+    static unsigned r;
+    if (r != ren_gen) { t[0] = t[1] = NULL; r = ren_gen; }
     if (!t[word]) {
         char p[PATH_LEN + 32];
         snprintf(p, sizeof p, "%s/%s", G.icon_dir, word ? "brand-wordmark.png" : "brand-mark.png");
@@ -7630,10 +7636,10 @@ static void welcome_input(enum Action a) {
 /* ---------- Support EmberOS: a QR code for the developer's Buy Me a Coffee page ---------- */
 static void draw_support(void) {
     static SDL_Texture *qr;
-    static SDL_Renderer *qr_ren;
-    if (qr_ren != G.ren) {            /* textures die with the renderer (games restart it) */
+    static unsigned qr_gen;
+    if (qr_gen != ren_gen) {          /* textures die with the renderer (games restart it) */
         qr = NULL;
-        qr_ren = G.ren;
+        qr_gen = ren_gen;
         char p[PATH_LEN + 32];
         snprintf(p, sizeof p, "%s/support-qr.png", G.icon_dir);
         SDL_Surface *sf = file_exists(p) ? IMG_Load(p) : NULL;
@@ -7788,17 +7794,17 @@ static SDL_Texture *preview_for(int sys, const char *path) { return preview_for_
 #define SAVER_PIC_MS 20000
 #define SAVER_FADE_MS 2000
 static SDL_Texture *sv_pic, *sv_prev;     /* picture mode: current and fading-out picture */
-static SDL_Renderer *sv_ren;
+static unsigned sv_gen;
 static Uint32 sv_shown;                    /* when the current game appeared */
 static int sv_video;                       /* current game is a video */
 
 static void saver_free_pics(void) {
-    if (sv_ren == G.ren) {
+    if (sv_gen == ren_gen) {
         if (sv_pic) SDL_DestroyTexture(sv_pic);
         if (sv_prev) SDL_DestroyTexture(sv_prev);
     }
     sv_pic = sv_prev = NULL;
-    sv_ren = G.ren;
+    sv_gen = ren_gen;
 }
 
 /* Settings > Library > Screensaver picks: 0 any game, 1 picked for you (the
@@ -7869,7 +7875,7 @@ static int saver_pick(int want_video) {
         G.saver_sys = sys;
         snprintf(G.saver_path, sizeof G.saver_path, "%s", m->path);
         preview_stop();
-        if (sv_ren != G.ren) { sv_pic = sv_prev = NULL; sv_ren = G.ren; }
+        if (sv_gen != ren_gen) { sv_pic = sv_prev = NULL; sv_gen = ren_gen; }
         if (sv_prev) SDL_DestroyTexture(sv_prev);
         sv_prev = sv_pic;                      /* fades out under the new one */
         sv_pic = NULL;

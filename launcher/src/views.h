@@ -12,14 +12,14 @@
    through a big list never waits on the card -- */
 #define VA_N 48
 static struct { char path[PATH_LEN]; int kind; SDL_Texture *t; int none; Uint32 used; } va[VA_N];   /* kind 0 cover, 1 cartridge */
-static SDL_Renderer *va_ren;
+static unsigned va_gen;
 static int va_loads;                    /* pictures loaded this frame */
 
 static void va_frame(void) {
     va_loads = 0;
-    if (va_ren != G.ren) {              /* the renderer was remade (after a game): textures went with it */
+    if (va_gen != ren_gen) {            /* the renderer was remade (after a game): textures went with it */
         memset(va, 0, sizeof va);
-        va_ren = G.ren;
+        va_gen = ren_gen;
     }
 }
 

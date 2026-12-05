@@ -32,7 +32,7 @@ static const int PH_INTERVALS[] = {5, 10, 20, 30, 60, 300};
 /* pictures loaded as textures, by path; the oldest is dropped */
 typedef struct { char path[PATH_LEN]; SDL_Texture *t; int w, h; Uint32 used; } PhTex;
 static PhTex ph_cache[PH_CACHE];
-static SDL_Renderer *ph_cache_ren;
+static unsigned ph_cache_gen;
 
 static int ph_ext(const char *n) {
     const char *d = strrchr(n, '.');
@@ -118,7 +118,7 @@ static void ph_thumb_work(void) {
 
 static void ph_cache_clear(void) {
     for (int i = 0; i < PH_CACHE; i++) {
-        if (ph_cache[i].t && ph_cache_ren == G.ren) SDL_DestroyTexture(ph_cache[i].t);
+        if (ph_cache[i].t && ph_cache_gen == ren_gen) SDL_DestroyTexture(ph_cache[i].t);
         ph_cache[i].t = NULL;
         ph_cache[i].path[0] = 0;
     }
@@ -126,7 +126,7 @@ static void ph_cache_clear(void) {
 
 /* a picture as a texture; big ones are made screen-sized first */
 static SDL_Texture *ph_tex(const char *path, int *w, int *h) {
-    if (ph_cache_ren != G.ren) { for (int i = 0; i < PH_CACHE; i++) { ph_cache[i].t = NULL; ph_cache[i].path[0] = 0; } ph_cache_ren = G.ren; }
+    if (ph_cache_gen != ren_gen) { for (int i = 0; i < PH_CACHE; i++) { ph_cache[i].t = NULL; ph_cache[i].path[0] = 0; } ph_cache_gen = ren_gen; }
     int old = 0;
     for (int i = 0; i < PH_CACHE; i++) {
         if (ph_cache[i].t && !strcmp(ph_cache[i].path, path)) {
