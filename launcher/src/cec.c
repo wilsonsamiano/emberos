@@ -8,7 +8,9 @@
  *   - when a TV appears on the HDMI port: wakes it and asks it to show us
  *     (Image View On + Active Source)
  *   - answers "are you on?", "who is showing?", "is your menu open?" (some TVs
- *     only pass on remote keys once a device says its menu is active)
+ *     only pass on remote keys once a device says its menu is active), and
+ *     says "not supported" to anything else asked of it, as CEC requires
+ *     (Samsung TVs wait on an answer before they treat a device as working)
  * Its state goes to /run/ember-cec: "tv" (a TV answered), "no tv" or "none"
  * (no CEC on this device).
  *
@@ -44,6 +46,24 @@ static int send(struct cec_msg *m) {
     return 0;
 }
 
+/* Sent until it gets through. Right after we announce ourselves a TV (Samsung
+ * especially) fills the bus with questions about us, and the HDMI block then
+ * fails a send at once; the kernel's own retries come within a millisecond
+ * and fail the same way. A TV that is not there does not acknowledge (NACK):
+ * no point going on then. Returns 1 if the TV took it. */
+static int send_sure(const struct cec_msg *msg) {
+    int nacks = 0;
+    for (int tries = 0; tries < 8; tries++) {
+        struct cec_msg m = *msg;
+        if (send(&m) == 0) {
+            if (m.tx_status & CEC_TX_STATUS_OK) return 1;
+            if ((m.tx_status & CEC_TX_STATUS_NACK) && ++nacks >= 2) return 0;
+        }
+        usleep(250000);
+    }
+    return 0;
+}
+
 static int my_la(void) {
     struct cec_log_addrs la;
     memset(&la, 0, sizeof la);
@@ -58,10 +78,10 @@ static void show_us(void) {
     if (la < 0 || my_pa == CEC_PHYS_ADDR_INVALID) return;
     cec_msg_init(&m, la, CEC_LOG_ADDR_TV);
     cec_msg_image_view_on(&m);
-    int tv = send(&m) == 0 && (m.tx_status & CEC_TX_STATUS_OK);
+    int tv = send_sure(&m);
     cec_msg_init(&m, la, CEC_LOG_ADDR_BROADCAST);
     cec_msg_active_source(&m, my_pa);
-    send(&m);
+    send_sure(&m);
     active = 1;
     state(tv ? "tv" : "no tv");
     fprintf(stderr, "cec: %s (address %x.%x.%x.%x, device %d)\n", tv ? "TV answered, asked it to show us" : "no TV answered",
@@ -126,7 +146,27 @@ static void on_message(struct cec_msg *in) {
         cec_msg_menu_status(&m, CEC_OP_MENU_STATE_ACTIVATED);
         send(&m);
         break;
+    case CEC_MSG_USER_CONTROL_PRESSED:        /* the kernel makes these key events */
+    case CEC_MSG_USER_CONTROL_RELEASED:
+    case CEC_MSG_FEATURE_ABORT:
+    case CEC_MSG_STANDBY:                     /* (and answers to questions: never aborted) */
+    case CEC_MSG_REPORT_POWER_STATUS:
+    case CEC_MSG_SET_OSD_NAME:
+    case CEC_MSG_CEC_VERSION:
+    case CEC_MSG_MENU_STATUS:
+    case CEC_MSG_DECK_STATUS:
+    case CEC_MSG_REPORT_AUDIO_STATUS:
+    case CEC_MSG_SET_SYSTEM_AUDIO_MODE:
+    case CEC_MSG_SYSTEM_AUDIO_MODE_STATUS:
+        break;
     default:
+        /* asked something we do not do: say so, as CEC requires (never to a
+         * broadcast, a reply, or from "unregistered") */
+        if (cec_msg_is_broadcast(in) || (in->flags & CEC_MSG_FL_REPLY_TO_FOLLOWERS) || from == CEC_LOG_ADDR_UNREGISTERED) break;
+        if (in->sequence) break;                  /* a reply to something we sent */
+        cec_msg_init(&m, la, from);
+        cec_msg_feature_abort(&m, cec_msg_opcode(in), CEC_OP_ABORT_UNRECOGNIZED_OP);
+        send(&m);
         break;
     }
 }
@@ -150,7 +190,10 @@ int main(int argc, char **argv) {
         if (p.revents & POLLPRI) {
             struct cec_event ev;
             memset(&ev, 0, sizeof ev);
-            while (ioctl(fd, CEC_DQEVENT, &ev) == 0) {
+            /* the device is opened blocking (sends wait for their result), so
+             * only take an event while one is waiting: a blocking DQEVENT on
+             * an empty queue would stop us reading the TV's messages */
+            for (struct pollfd q = {fd, POLLPRI, 0}; poll(&q, 1, 0) > 0 && (q.revents & POLLPRI) && ioctl(fd, CEC_DQEVENT, &ev) == 0;) {
                 if (ev.event != CEC_EVENT_STATE_CHANGE) continue;
                 __u16 pa = ev.state_change.phys_addr;
                 int configured = ev.state_change.log_addr_mask != 0;
