@@ -211,8 +211,12 @@ static void dk_emu_exec(const System *s, Emu *e, const char *rom) {
     snprintf(args, sizeof args, "%s", rom ? e->args : "");
     for (char *t = strtok_r(args, " ", &save); t && a < 39; t = strtok_r(NULL, " ", &save)) {
         size_t l = strlen(t);
-        if (!strcmp(t, "{rom}")) argv[a++] = file;
-        else if (!strcmp(t, "{id}")) argv[a++] = id;
+        char *id_pos = strstr(t, "{id}");
+        if (id_pos) {
+            static char expanded[PATH_LEN * 2];
+            snprintf(expanded, sizeof expanded, "%.*s%s%s", (int)(id_pos - t), t, id, id_pos + 4);
+            argv[a++] = expanded;
+        } else if (!strcmp(t, "{rom}")) argv[a++] = file;
         else if (!strcmp(t, "{full}")) argv[a++] = G.windowed ? "false" : "true";
         else if (!strncmp(t, "{fs:", 4) && l > 5 && t[l - 1] == '}') { if (!G.windowed) { t[l - 1] = 0; argv[a++] = t + 4; } }
         else argv[a++] = t;

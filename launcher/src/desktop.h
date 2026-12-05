@@ -95,6 +95,7 @@ static const char *dk_detect_card(void) {
     return NULL;
 }
 
+#include "steam.h"
 static void dk_systems_merge(void);
 static void dk_init(int argc, char **argv) {
     const char *home = env_or("HOME", env_or("USERPROFILE", "/tmp")), *x;
@@ -191,6 +192,7 @@ static void dk_init(int argc, char **argv) {
     setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
+    dk_steam_scan();
 }
 
 /* a folder for each console, so it is clear where games go */
