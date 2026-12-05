@@ -897,10 +897,14 @@ static void ext_open(const char *path) {
     for (int a = 0; a < 2; a++)
         if (!has(abs, a ? ABS_Y : ABS_X) || !abs_range(fd, a ? ABS_Y : ABS_X, &e->smin[a], &e->smax[a])) e->smin[a] = e->smax[a] = 0;
     e->trig[0] = e->trig[1] = -1;
-    if (!has(keys, BTN_TL2)) {                   /* analog-only triggers */
+    /* analog triggers. Brake/gas are always the triggers, even when the pad
+       also lists BTN_TL2/TR2: an Xbox pad over Bluetooth does, for button
+       slots it never presses, and its triggers then did nothing. Z/RZ only
+       when there are no trigger buttons (on some pads they are the right stick) */
+    {
         int l = -1, r = -1;
         if (has(abs, ABS_BRAKE) && has(abs, ABS_GAS)) { l = ABS_BRAKE; r = ABS_GAS; }
-        else if (has(abs, ABS_Z) && has(abs, ABS_RZ) && has(abs, ABS_RX)) { l = ABS_Z; r = ABS_RZ; }
+        else if (!has(keys, BTN_TL2) && has(abs, ABS_Z) && has(abs, ABS_RZ) && has(abs, ABS_RX)) { l = ABS_Z; r = ABS_RZ; }
         if (l >= 0 && abs_range(fd, l, &e->tmin[0], &e->tmax[0]) && abs_range(fd, r, &e->tmin[1], &e->tmax[1])) {
             e->trig[0] = l;
             e->trig[1] = r;
