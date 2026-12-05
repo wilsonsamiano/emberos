@@ -61,7 +61,7 @@ static double ring_since, ring_next_sound;
 static int ring_prev_vol = -1;
 static int ring_ramp_vol = -1;                      /* the level the rise set last; -1 not rising */
 static time_t clk_last_check;
-static char clk_ingame_msg[96];
+static char clk_ingame_msg[160];
 static double clk_ingame_until, clk_ingame_next;
 
 /* seconds since boot, counting time asleep (the timer and stopwatch keep going) */
@@ -94,15 +94,15 @@ static void clk_fmt_dur(double s, char *buf, size_t n, int tenths) {
 }
 
 static void clk_days_text(int days, char *buf, size_t n) {
-    if (!days) { snprintf(buf, n, "Once"); return; }
-    if (days == 0x7f) { snprintf(buf, n, "Every day"); return; }
-    if (days == 0x3e) { snprintf(buf, n, "Weekdays"); return; }
-    if (days == 0x41) { snprintf(buf, n, "Weekends"); return; }
+    if (!days) { snprintf(buf, n, "%s", tr("Once")); return; }
+    if (days == 0x7f) { snprintf(buf, n, "%s", tr("Every day")); return; }
+    if (days == 0x3e) { snprintf(buf, n, "%s", tr("Weekdays")); return; }
+    if (days == 0x41) { snprintf(buf, n, "%s", tr("Weekends")); return; }
     buf[0] = 0;
     for (int d = 0; d < 7; d++)
         if (days & (1 << d)) {
             size_t l = strlen(buf);
-            snprintf(buf + l, n - l, "%s%s", l ? " " : "", DAY_SHORT[d]);
+            snprintf(buf + l, n - l, "%s%s", l ? " " : "", tr(DAY_SHORT[d]));
         }
 }
 
@@ -273,7 +273,7 @@ static void clk_check(int ingame) {
         clk_fmt_hm(a->h, a->m, hm, sizeof hm);
         alarm_fired(i);
         if (ingame) {
-            snprintf(clk_ingame_msg, sizeof clk_ingame_msg, "Alarm %s%s%s  -  START + M leaves the game", hm, a->label[0] ? ": " : "", a->label);
+            snprintf(clk_ingame_msg, sizeof clk_ingame_msg, "%s %s%s%s  -  %s", tr("Alarm"), hm, a->label[0] ? ": " : "", a->label, tr("START + M leaves the game"));
             clk_ingame_until = boot_now() + 120;
             clk_ingame_next = 0;
         } else if (!ring_kind) ring_start(1, idx);
@@ -282,7 +282,7 @@ static void clk_check(int ingame) {
     if (tm_state == 1 && boot_now() >= tm_end) {
         tm_state = 0;
         if (ingame) {
-            snprintf(clk_ingame_msg, sizeof clk_ingame_msg, "Timer done  -  START + M leaves the game");
+            snprintf(clk_ingame_msg, sizeof clk_ingame_msg, "%s", tr("Timer done  -  START + M leaves the game"));
             clk_ingame_until = boot_now() + 60;
             clk_ingame_next = 0;
         } else if (!ring_kind) ring_start(2, -1);
@@ -309,7 +309,7 @@ static void clk_check(int ingame) {
         double t = boot_now();
         if (t > clk_ingame_until) clk_ingame_until = 0;
         else if (t >= clk_ingame_next) {
-            char cmd[128];
+            char cmd[192];
             snprintf(cmd, sizeof cmd, "SHOW_MSG %s\n", clk_ingame_msg);
             int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
             if (fd >= 0) { if (write(fd, cmd, strlen(cmd)) < 0) { } close(fd); }
@@ -458,7 +458,7 @@ static void draw_alarm_list(void) {
         char hm[16], days[64], sub[120];
         clk_fmt_hm(a->h, a->m, hm, sizeof hm);
         clk_days_text(a->days, days, sizeof days);
-        snprintf(sub, sizeof sub, "%s%s%s%s", days, a->label[0] ? "  -  " : "", a->label, a->snooze_at > now ? "  -  snoozing" : "");
+        snprintf(sub, sizeof sub, "%s%s%s%s%s", days, a->label[0] ? "  -  " : "", a->label, a->snooze_at > now ? "  -  " : "", a->snooze_at > now ? tr("snoozing") : "");
         Col c = sel ? C_DARK : a->on ? C_TEXT : C_DIM;
         draw_text(G.f_med, hm, 34, y + 4, c, 0, 0);
         draw_text(G.f_small, sub, 34, y + 30, sel ? C_DARK : C_DIM, 0, SCREEN_W - 200);
