@@ -537,6 +537,16 @@ T = {
 "This device doesn't have that game: copy the same file to its card first": ("Este dispositivo no tiene ese juego: copia antes el mismo archivo a su tarjeta", "Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão", "Cet appareil n'a pas ce jeu : copiez d'abord le même fichier sur sa carte", "Dieses Gerät hat das Spiel nicht: kopiere zuerst dieselbe Datei auf seine Karte"),
 "The other device uses a different emulator for this console: it may not connect": ("El otro dispositivo usa otro emulador para esta consola: puede que no conecte", "O outro aparelho usa outro emulador para este console: pode não conectar", "L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer", "Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht"),
 "on your Wi-Fi": ("en tu Wi-Fi", "no seu Wi-Fi", "sur votre Wi-Fi", "in deinem WLAN"),
+"Night light": ("Luz nocturna", "Luz noturna", "Éclairage nocturne", "Nachtlicht"),
+"Night light warmth": ("Calidez de la luz nocturna", "Intensidade da luz noturna", "Chaleur de l'éclairage nocturne", "Nachtlicht-Wärme"),
+"< On >": ("< Sí >", "< Ligado >", "< Oui >", "< An >"),
+"< 8 PM to 7 AM >": ("< De 20:00 a 7:00 >", "< Das 20h às 7h >", "< De 20 h à 7 h >", "< 20 bis 7 Uhr >"),
+"< Soft >": ("< Suave >", "< Suave >", "< Douce >", "< Leicht >"),
+"< Warm >": ("< Cálida >", "< Quente >", "< Chaude >", "< Warm >"),
+"< Warmest >": ("< Muy cálida >", "< Muito quente >", "< Très chaude >", "< Sehr warm >"),
+"Night light on: warmer colours here and in games (not in ports)": ("Luz nocturna activada: colores más cálidos aquí y en los juegos (no en los ports)", "Luz noturna ligada: cores mais quentes aqui e nos jogos (não nos ports)", "Éclairage nocturne activé : couleurs plus chaudes ici et dans les jeux (pas les ports)", "Nachtlicht an: wärmere Farben hier und in Spielen (nicht in Ports)"),
+"Night light comes on by itself from 8 PM to 7 AM": ("La luz nocturna se activa sola de 20:00 a 7:00", "A luz noturna liga sozinha das 20h às 7h", "L'éclairage nocturne s'allume tout seul de 20 h à 7 h", "Das Nachtlicht geht von 20 bis 7 Uhr von selbst an"),
+"Turn Night light on to see it": ("Activa la luz nocturna para verlo", "Ligue a luz noturna para ver", "Activez l'éclairage nocturne pour le voir", "Schalte das Nachtlicht ein, um es zu sehen"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

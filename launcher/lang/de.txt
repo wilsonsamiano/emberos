@@ -8,6 +8,7 @@
 4-way: no diagonals at all	4-Wege: keine Diagonalen
 7 days	7 Tage
 8-63 characters	8-63 Zeichen
+< 8 PM to 7 AM >	< 20 bis 7 Uhr >
 < A confirms, B cancels >	< A bestätigt, B bricht ab >
 < Always player 1 >	< Immer Spieler 1 >
 < Any game >	< Beliebiges Spiel >
@@ -22,11 +23,15 @@
 < New to you >	< Neu für dich >
 < Normal pitch >	< Normale Tonhöhe >
 < Off >	< Aus >
+< On >	< An >
 < Original shape >	< Originalformat >
 < Picked for you >	< Für dich ausgewählt >
 < Player 2 and up >	< Ab Spieler 2 >
+< Soft >	< Leicht >
 < Sped up >	< Beschleunigt >
 < Stretch to fill >	< Auf Vollbild strecken >
+< Warm >	< Warm >
+< Warmest >	< Sehr warm >
 < Whole pixels >	< Ganze Pixel >
 A  Install now	A  Jetzt installieren
 A  choose     B  back	A  wählen     B  zurück
@@ -262,6 +267,10 @@ Network forgotten	Netzwerk vergessen
 New event	Neuer Termin
 Next tab	Nächster Reiter
 Next view (Day, Week, Month, Year, Agenda)	Nächste Ansicht (Tag, Woche, Monat, Jahr, Agenda)
+Night light	Nachtlicht
+Night light comes on by itself from 8 PM to 7 AM	Das Nachtlicht geht von 20 bis 7 Uhr von selbst an
+Night light on: warmer colours here and in games (not in ports)	Nachtlicht an: wärmere Farben hier und in Spielen (nicht in Ports)
+Night light warmth	Nachtlicht-Wärme
 No description for this game	Keine Beschreibung für dieses Spiel
 No games found. Press R2 to search again.	Keine Spiele gefunden. R2 drücken, um erneut zu suchen.
 No history yet: the battery is noted every 5 minutes while the device is on.	Noch kein Verlauf: der Akku wird alle 5 Minuten notiert, solange das Gerät an ist.
@@ -449,6 +458,7 @@ To stop: hold SELECT + START for 2 seconds	Beenden: SELECT + START 2 Sekunden ha
 To stop: press START + M	Beenden: START + M drücken
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Touchscreen: L2 halten, Stift mit dem Steuerkreuz bewegen, mit A tippen.
 Turn Bluetooth on to add a controller	Bluetooth einschalten, um einen Controller hinzuzufügen
+Turn Night light on to see it	Schalte das Nachtlicht ein, um es zu sehen
 Turn Wi-Fi on to see networks	WLAN einschalten, um Netzwerke zu sehen
 Turn off after sleeping	Nach Ruhezustand ausschalten
 Turn on Wi-Fi to use the companion app	WLAN einschalten, um die Begleit-App zu nutzen

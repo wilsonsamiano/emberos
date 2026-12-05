@@ -8,6 +8,7 @@
 4-way: no diagonals at all	4 direcciones: sin diagonales
 7 days	7 días
 8-63 characters	8-63 caracteres
+< 8 PM to 7 AM >	< De 20:00 a 7:00 >
 < A confirms, B cancels >	< A confirma, B cancela >
 < Always player 1 >	< Siempre jugador 1 >
 < Any game >	< Cualquier juego >
@@ -22,11 +23,15 @@
 < New to you >	< Nuevos para ti >
 < Normal pitch >	< Tono normal >
 < Off >	< No >
+< On >	< Sí >
 < Original shape >	< Forma original >
 < Picked for you >	< Elegidos para ti >
 < Player 2 and up >	< Jugador 2 en adelante >
+< Soft >	< Suave >
 < Sped up >	< Acelerado >
 < Stretch to fill >	< Estirar a pantalla completa >
+< Warm >	< Cálida >
+< Warmest >	< Muy cálida >
 < Whole pixels >	< Píxeles enteros >
 A  Install now	A  Instalar ahora
 A  choose     B  back	A  elegir     B  volver
@@ -262,6 +267,10 @@ Network forgotten	Red olvidada
 New event	Nuevo evento
 Next tab	Pestaña siguiente
 Next view (Day, Week, Month, Year, Agenda)	Vista siguiente (día, semana, mes, año, agenda)
+Night light	Luz nocturna
+Night light comes on by itself from 8 PM to 7 AM	La luz nocturna se activa sola de 20:00 a 7:00
+Night light on: warmer colours here and in games (not in ports)	Luz nocturna activada: colores más cálidos aquí y en los juegos (no en los ports)
+Night light warmth	Calidez de la luz nocturna
 No description for this game	Este juego no tiene descripción
 No games found. Press R2 to search again.	No se encontraron juegos. Pulsa R2 para buscar de nuevo.
 No history yet: the battery is noted every 5 minutes while the device is on.	Aún no hay historial: la batería se anota cada 5 minutos con el dispositivo encendido.
@@ -449,6 +458,7 @@ To stop: hold SELECT + START for 2 seconds	Para parar: mantén SELECT + START 2 
 To stop: press START + M	Para parar: pulsa START + M
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Pantalla táctil: mantén L2, mueve el lápiz con la cruceta y toca con A.
 Turn Bluetooth on to add a controller	Activa el Bluetooth para añadir un mando
+Turn Night light on to see it	Activa la luz nocturna para verlo
 Turn Wi-Fi on to see networks	Activa el Wi-Fi para ver redes
 Turn off after sleeping	Apagar tras suspender
 Turn on Wi-Fi to use the companion app	Activa el Wi-Fi para usar la app complementaria

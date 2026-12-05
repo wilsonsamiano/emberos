@@ -8,6 +8,7 @@
 4-way: no diagonals at all	4 directions : aucune diagonale
 7 days	7 jours
 8-63 characters	8-63 caractères
+< 8 PM to 7 AM >	< De 20 h à 7 h >
 < A confirms, B cancels >	< A valide, B annule >
 < Always player 1 >	< Toujours joueur 1 >
 < Any game >	< N'importe quel jeu >
@@ -22,11 +23,15 @@
 < New to you >	< Nouveaux pour vous >
 < Normal pitch >	< Hauteur normale >
 < Off >	< Non >
+< On >	< Oui >
 < Original shape >	< Format d'origine >
 < Picked for you >	< Choisis pour vous >
 < Player 2 and up >	< Joueur 2 et suivants >
+< Soft >	< Douce >
 < Sped up >	< Accéléré >
 < Stretch to fill >	< Étirer en plein écran >
+< Warm >	< Chaude >
+< Warmest >	< Très chaude >
 < Whole pixels >	< Pixels entiers >
 A  Install now	A  Installer
 A  choose     B  back	A  choisir     B  retour
@@ -262,6 +267,10 @@ Network forgotten	Réseau oublié
 New event	Nouvel événement
 Next tab	Onglet suivant
 Next view (Day, Week, Month, Year, Agenda)	Vue suivante (jour, semaine, mois, année, agenda)
+Night light	Éclairage nocturne
+Night light comes on by itself from 8 PM to 7 AM	L'éclairage nocturne s'allume tout seul de 20 h à 7 h
+Night light on: warmer colours here and in games (not in ports)	Éclairage nocturne activé : couleurs plus chaudes ici et dans les jeux (pas les ports)
+Night light warmth	Chaleur de l'éclairage nocturne
 No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
@@ -449,6 +458,7 @@ To stop: hold SELECT + START for 2 seconds	Pour arrêter : maintenez SELECT + ST
 To stop: press START + M	Pour arrêter : START + M
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Écran tactile : maintenez L2, déplacez le stylet avec la croix, touchez avec A.
 Turn Bluetooth on to add a controller	Activez le Bluetooth pour ajouter une manette
+Turn Night light on to see it	Activez l'éclairage nocturne pour le voir
 Turn Wi-Fi on to see networks	Activez le Wi-Fi pour voir les réseaux
 Turn off after sleeping	Éteindre après la veille
 Turn on Wi-Fi to use the companion app	Activez le Wi-Fi pour utiliser l'appli compagnon

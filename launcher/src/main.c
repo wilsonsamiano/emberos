@@ -4458,6 +4458,101 @@ static const struct { const char *name, *shader; } FILTERS[] = {
 };
 #define NFILTERS ((int)(sizeof FILTERS / sizeof FILTERS[0]))
 static const char *BOOTLOGO_NAMES[3] = {"Theme", "Your picture", "Off"};
+
+/* Night light: warmer, less blue colours, easier on the eyes in the dark.
+   The display hardware has no colour control the kernel offers, so Ember's
+   own screens get a multiply tint on every frame, and RetroArch games get the
+   same tint as a last shader pass (after any screen filter). Ports and the
+   newer consoles' own emulators aren't tinted. */
+static const char *NIGHT_NAMES[3] = {"< Off >", "< On >", "< 8 PM to 7 AM >"};
+static const char *WARMTH_NAMES[3] = {"< Soft >", "< Warm >", "< Warmest >"};
+static const float NIGHT_GB[3][2] = {{0.90f, 0.76f}, {0.80f, 0.58f}, {0.70f, 0.42f}};   /* green, blue kept */
+
+static int night_on(void) {
+    int m = pref_int("ember/night", 0) % 3;
+    if (m != 2) return m == 1;
+    time_t t = time(NULL);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    return lt.tm_hour >= 20 || lt.tm_hour < 7;
+}
+
+static void night_tint(void) {
+    if (!night_on()) return;
+    const float *gb = NIGHT_GB[pref_int("ember/night_warmth", 1) % 3];
+    SDL_BlendMode bm;
+    SDL_GetRenderDrawBlendMode(G.ren, &bm);
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_MOD);            /* screen x colour */
+    SDL_SetRenderDrawColor(G.ren, 255, (Uint8)(gb[0] * 255), (Uint8)(gb[1] * 255), 255);
+    SDL_RenderFillRect(G.ren, NULL);
+    SDL_SetRenderDrawBlendMode(G.ren, bm);
+}
+
+/* the games' half: a GLSL pass that does the same multiply */
+static int night_shader(char *out, size_t n) {
+    const float *gb = NIGHT_GB[pref_int("ember/night_warmth", 1) % 3];
+    snprintf(out, n, "%s", RP("/tmp/ember-night.glsl"));
+    FILE *f = fopen(out, "w");
+    if (!f) return 0;
+    fprintf(f,
+        "#if defined(VERTEX)\n"
+        "#if __VERSION__ >= 130\n#define COMPAT_VARYING out\n#define COMPAT_ATTRIBUTE in\n"
+        "#else\n#define COMPAT_VARYING varying\n#define COMPAT_ATTRIBUTE attribute\n#endif\n"
+        "COMPAT_ATTRIBUTE vec4 VertexCoord;\nCOMPAT_ATTRIBUTE vec4 TexCoord;\nCOMPAT_VARYING vec4 TEX0;\n"
+        "uniform mat4 MVPMatrix;\n"
+        "void main() { gl_Position = MVPMatrix * VertexCoord; TEX0.xy = TexCoord.xy; }\n"
+        "#elif defined(FRAGMENT)\n"
+        "#ifdef GL_ES\nprecision mediump float;\n#endif\n"
+        "#if __VERSION__ >= 130\n#define COMPAT_VARYING in\n#define COMPAT_TEXTURE texture\nout vec4 FragColor;\n"
+        "#else\n#define COMPAT_VARYING varying\n#define FragColor gl_FragColor\n#define COMPAT_TEXTURE texture2D\n#endif\n"
+        "uniform sampler2D Texture;\nCOMPAT_VARYING vec4 TEX0;\n"
+        "void main() { FragColor = vec4(COMPAT_TEXTURE(Texture, TEX0.xy).rgb * vec3(1.0, %.3f, %.3f), 1.0); }\n"
+        "#endif\n", gb[0], gb[1]);
+    fclose(f);
+    return 1;
+}
+
+/* a preset: the screen filter's passes (paths made absolute), then the tint */
+static int night_preset(const char *base, char *out, size_t n) {
+    char glsl[PATH_LEN];
+    if (!night_shader(glsl, sizeof glsl)) return 0;
+    snprintf(out, n, "%s", RP("/tmp/ember-night.glslp"));
+    FILE *o = fopen(out, "w");
+    if (!o) return 0;
+    int passes = 0, last_scaled = 0;
+    FILE *b = base[0] ? fopen(base, "r") : NULL;
+    if (b) {
+        char dir[PATH_LEN];
+        snprintf(dir, sizeof dir, "%s", base);
+        char *sl = strrchr(dir, '/');
+        if (sl) *sl = 0;
+        char line[1024], lines[64][1024];
+        int nl = 0;
+        while (fgets(line, sizeof line, b) && nl < 64) snprintf(lines[nl++], sizeof lines[0], "%s", line);
+        fclose(b);
+        for (int i = 0; i < nl; i++)
+            if (sscanf(lines[i], " shaders = \"%d\"", &passes) == 1 || sscanf(lines[i], " shaders = %d", &passes) == 1) break;
+        for (int i = 0; i < nl; i++) {
+            char key[128], val[900];
+            int k;
+            if (sscanf(lines[i], " %127[^= \t]", key) == 1 && !strcmp(key, "shaders")) continue;   /* written below */
+            if ((sscanf(lines[i], " scale_type%d", &k) == 1 || sscanf(lines[i], " scale_type_x%d", &k) == 1) && k == passes - 1) last_scaled = 1;
+            if (sscanf(lines[i], " %127[^= \t] = \"%899[^\"]\"", key, val) == 2 || sscanf(lines[i], " %127[^= \t] = %899[^ \t\r\n]", key, val) == 2) {
+                char abs[PATH_LEN * 2];
+                snprintf(abs, sizeof abs, "%s/%s", dir, val);
+                if (val[0] != '/' && strchr(val, '.') && file_exists(abs)) { fprintf(o, "%s = \"%s\"\n", key, abs); continue; }
+            }
+            fputs(lines[i], o);
+            if (!strchr(lines[i], '\n')) fputc('\n', o);
+        }
+    }
+    if (passes > 0 && !last_scaled) fprintf(o, "scale_type%d = \"viewport\"\n", passes - 1);   /* it stays full size */
+    fprintf(o, "shader%d = \"%s\"\n", passes, glsl);
+    if (passes > 0) fprintf(o, "filter_linear%d = \"false\"\n", passes);
+    fprintf(o, "shaders = \"%d\"\n", passes + 1);
+    fclose(o);
+    return 1;
+}
 static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
@@ -4888,13 +4983,13 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
 #ifdef EMBER_DESKTOP
     {"Display", "Theme, picture size, filters", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
+     {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
@@ -4907,7 +5002,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Network", "Wi-Fi, Bluetooth, companion app, save sync", "wifi",
      {SET_WIFI, SET_BT, SET_WEB, SET_SYNC, SET_STREAM, SET_NICK, -1}},
     {"Display", "Brightness, theme, picture size, filters", "display",
-     {SET_BRIGHT, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
@@ -5029,7 +5124,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -5139,6 +5234,8 @@ static void draw_settings(void) {
         case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
         case SET_CONFIRM: snprintf(val, sizeof val, "%s", confirm_b ? "< B confirms, A cancels >" : "< A confirms, B cancels >"); break;
         case SET_BOOTLOGO: snprintf(val, sizeof val, "< %s >", BOOTLOGO_NAMES[pref_int("ember/bootlogo", 0) % 3]); break;
+        case SET_NIGHT: snprintf(val, sizeof val, "%s", NIGHT_NAMES[pref_int("ember/night", 0) % 3]); break;
+        case SET_WARMTH: snprintf(val, sizeof val, "%s", WARMTH_NAMES[pref_int("ember/night_warmth", 1) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
@@ -5163,7 +5260,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -5560,13 +5657,24 @@ static int filter_path(int sys, const char *rom, char *out, size_t n) {
     int flt = gopt_int(rom, "filter", -1);
     if (flt < 0 || flt >= NFILTERS) flt = pref_int("ember/filter", 0) % NFILTERS;
     out[0] = 0;
-    if (flt <= 0 || own_program(sys)) return 0;
+    if (own_program(sys)) return 0;
+    int have = 0;
+    if (flt > 0) {
 #ifdef EMBER_DESKTOP
-    return dk_shader(FILTERS[flt].shader, out, n);
+        have = dk_shader(FILTERS[flt].shader, out, n);
 #else
-    snprintf(out, n, "/usr/share/retroarch/shaders/%s", FILTERS[flt].shader);
-    return file_exists(out);
+        snprintf(out, n, "/usr/share/retroarch/shaders/%s", FILTERS[flt].shader);
+        have = file_exists(out);
 #endif
+        if (!have) out[0] = 0;
+    }
+    if (night_on()) {                                   /* the filter, then the night light */
+        char base[PATH_LEN * 2];
+        snprintf(base, sizeof base, "%s", out);
+        if (night_preset(base, out, n)) return 1;
+        snprintf(out, n, "%s", base);
+    }
+    return have;
 }
 
 static void write_launch_cfg(int sys, const char *rom, const Net *net, const char *cfg) {
@@ -6779,6 +6887,18 @@ static void settings_change(int d) {
         if (m == 1) toast("Put bootlogo.png or bootlogo.jpg on the games card (ROMS)");
         break;
     }
+    case SET_NIGHT: {
+        int m = (pref_int("ember/night", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/night", m);
+        if (m == 1) toast("Night light on: warmer colours here and in games (not in ports)");
+        if (m == 2) toast("Night light comes on by itself from 8 PM to 7 AM");
+        break;
+    }
+    case SET_WARMTH: {
+        pref_set_int("ember/night_warmth", (pref_int("ember/night_warmth", 1) % 3 + 3 + d) % 3);
+        if (!night_on()) toast("Turn Night light on to see it");
+        break;
+    }
     case SET_GAMEVIEW: pref_set_int("ember/game_view", ((pref_int("ember/game_view", 0) % 3) + 3 + d) % 3); break;
     case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: {
         const char *key = G.set_sel == SET_AUTOSLEEP ? "ember/auto_sleep" : "ember/auto_sleep_ac";
@@ -6833,7 +6953,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: settings_change(1); break;
+    case SET_REWIND: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8594,6 +8714,7 @@ static void render(void) {
     draw_chg();
     draw_toast();
 shot:
+    night_tint();
     if (G.shot && !G.shot_done && SDL_GetTicks() >= (Uint32)atoi(env_or("EMBER_SHOT_DELAY", "0"))) {
         int ow = SCREEN_W, oh = SCREEN_H;
         SDL_GetRendererOutputSize(G.ren, &ow, &oh);
