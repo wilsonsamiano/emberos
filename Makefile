@@ -54,8 +54,10 @@ desktop:
 launcher: desktop
 	$(OUT)/desktop/bin/ember
 
-package-desktop: desktop
-	tools/desktop-package.sh
+# a package for other Linux computers (output/release), built in Debian 12 so it
+# runs on distributions from about 2022 on (needs podman or docker)
+package-desktop:
+	tools/desktop-container.sh
 
 flash: $(IMAGE)
 	@test -n "$(DEV)" || { echo "usage: make flash DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
