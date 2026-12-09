@@ -91,14 +91,14 @@ static double next_touch_check;
 static int ffrw_mode, ff_on, rw_held;   /* R2 = fast-forward, L2 = rewind */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
-/* M (the menu button, BTN_MODE) as a modifier: M + d-pad up/down = brightness,
-   M + START = leave the game or port. M on its own still opens the menu: it is
+/* M (the menu button, BTN_MODE) as a modifier: M + volume rocker = brightness
+   (ember-hwd leaves the volume alone while M is held), M + START = leave the
+   game or port. M on its own still opens the menu: it is
    held back and sent when it is let go without having been used with another
    button (pressed, then released a moment later so RetroArch sees it). */
 static int m_down, m_used, m_sent, m_bits;
 static double m_release_at;       /* tap in flight: release M at this time */
-static int bright_dir;            /* M + up/down held: +1 / -1, 0 = none */
-static double bright_next;
+static int rocker_fd = -1;        /* the volume rocker (gpio-keys), read alongside ember-hwd */
 static unsigned char swallowed[KEY_MAX + 1];   /* presses kept back: keep their release back too */
 static int dirty;                 /* something was sent since the last SYN */
 static unsigned long has_key[KEY_MAX / (8 * sizeof(unsigned long)) + 1];   /* keys the built-in pad has */
@@ -270,7 +270,7 @@ static int tick(void) {
 }
 
 static int next_timeout_ms(void) {
-    int ms = rw_held ? 8 : m_release_at || bright_dir ? 20 : 500;   /* also how often the mode is re-read */
+    int ms = rw_held ? 8 : m_release_at ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
     if (rh_code && !rh_fired) {
         int left = (int)((rh_since + HOLD_S - t) * 1000) + 1;
@@ -381,7 +381,7 @@ static int make_uinput(int src, int k) {
     return fd;
 }
 
-/* ---- M + up/down: brightness, the launcher's mapping (pct^2 from the
+/* ---- M + volume rocker: brightness, the launcher's mapping (pct^2 from the
    dimmest visible level), saved for the launcher and the next start ---- */
 static int read_file_int(const char *p, int def) {
     FILE *f = fopen(p, "r");
@@ -450,7 +450,6 @@ static int m_key(int bit, int code, int v) {
         m_bits &= ~bit;
         if (m_bits) return 1;
         m_down = 0;
-        bright_dir = 0;
         if (m_sent) press(BTN_MODE, 1, 0);
         else if (!m_used) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
         return 1;
@@ -458,18 +457,10 @@ static int m_key(int bit, int code, int v) {
     if (code < 0 || code > KEY_MAX) return 0;
     if (!v && swallowed[code]) {
         swallowed[code] = 0;
-        if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) bright_dir = 0;
         return 1;
     }
     if (!m_down || !v) return 0;
     m_used = 1;
-    if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
-        swallowed[code] = 1;
-        bright_dir = code == BTN_DPAD_UP ? 1 : -1;
-        bright_step(bright_dir);
-        bright_next = now() + 0.4;
-        return 1;
-    }
     if (code == BTN_START) {
         swallowed[code] = 1;
         leave_game();
@@ -480,10 +471,39 @@ static int m_key(int bit, int code, int v) {
     return 0;
 }
 
-/* timers: a tap's release, brightness repeat while held */
+/* timers: a tap's release */
 static void m_tick(void) {
     if (m_release_at && now() >= m_release_at) { m_release_at = 0; press(BTN_MODE, 1, 0); }
-    if (bright_dir && m_down && now() >= bright_next) { bright_step(bright_dir); bright_next = now() + 0.12; }
+}
+
+/* the volume rocker: not grabbed (ember-hwd sets the volume from it), only
+   watched for M + rocker = brightness. Held, the kernel repeats it (ember-hwd
+   sets 0.4 s, then every 90 ms), and each repeat is another step. */
+static void rocker_open(void) {
+    if (rocker_fd >= 0) return;
+    glob_t g;
+    if (glob("/dev/input/event*", 0, NULL, &g) != 0) return;
+    for (size_t i = 0; i < g.gl_pathc && rocker_fd < 0; i++) {
+        int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        unsigned long keys[KEY_MAX / (8 * sizeof(unsigned long)) + 1] = {0};
+        ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+#define RK(k) (keys[(k) / (8 * sizeof(unsigned long))] & (1UL << ((k) % (8 * sizeof(unsigned long)))))
+        char name[64] = "";
+        ioctl(fd, EVIOCGNAME(sizeof name), name);
+        /* the rocker's own keys: not the TV remote's (dw_hdmi CEC has them too) */
+        if (RK(KEY_VOLUMEUP) && !RK(BTN_SOUTH) && !RK(BTN_GAMEPAD) && !strncmp(name, "gpio-keys", 9)) rocker_fd = fd;
+        else close(fd);
+#undef RK
+    }
+    globfree(&g);
+}
+
+static void rocker_event(const struct input_event *ev) {
+    if (ev->type != EV_KEY || !ev->value || !m_down) return;
+    if (ev->code != KEY_VOLUMEUP && ev->code != KEY_VOLUMEDOWN) return;
+    m_used = 1;                       /* M is not a tap now: no menu on its release */
+    bright_step(ev->code == KEY_VOLUMEUP ? 1 : -1);
 }
 
 /* one key press or release, in the built-in pad's codes, from a source
@@ -1022,13 +1042,15 @@ int main(int argc, char **argv) {
     if (ino >= 0 && inotify_add_watch(ino, "/dev/input", IN_CREATE | IN_ATTRIB) < 0) { close(ino); ino = -1; }
     usleep(300 * 1000);                          /* our own virtual pad settles first */
     ext_scan();
+    rocker_open();
 
     double next_mode = now() + 0.5, next_scan = now() + 10, scan_at = 0;
     for (;;) {
-        struct pollfd p[2 + MAXEXT];
-        int np = 0, map[2 + MAXEXT];
+        struct pollfd p[3 + MAXEXT];
+        int np = 0, map[3 + MAXEXT];
         p[np].fd = in_fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -1;
         if (ino >= 0) { p[np].fd = ino; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -2; }
+        if (rocker_fd >= 0) { p[np].fd = rocker_fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -3; }
         for (int i = 0; i < MAXEXT; i++)
             if (ext[i].fd >= 0) { p[np].fd = ext[i].fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = i; }
         int to = next_timeout_ms();
@@ -1045,6 +1067,11 @@ int main(int argc, char **argv) {
                 char buf[4096];
                 while (read(ino, buf, sizeof buf) > 0) { }
                 scan_at = now() + 0.5;           /* once udev has set it up */
+                continue;
+            }
+            if (map[k] == -3) {
+                while ((n = read(rocker_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) rocker_event(&ev);
+                if ((p[k].revents & (POLLERR | POLLHUP | POLLNVAL)) || (n < 0 && errno != EAGAIN && errno != EINTR)) { close(rocker_fd); rocker_fd = -1; }
                 continue;
             }
             if (map[k] == -1) {
@@ -1081,7 +1108,7 @@ int main(int argc, char **argv) {
         remote_tick();
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         if (rw_held && now() >= next_rw) { ra_cmd("REWIND"); next_rw = now() + 0.008; }   /* rewinds while held */
-        if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); scan_at = 0; next_scan = now() + 10; }
+        if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); rocker_open(); scan_at = 0; next_scan = now() + 10; }
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
             int f = access("/run/ember-ffrw", F_OK) == 0;

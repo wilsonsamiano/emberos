@@ -88,15 +88,15 @@ Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.
 
 ## Ember on portable gaming handhelds
-Ember supports the popular portable gaming handhelds across three form factors:
+Ember is meant for three kinds of portable gaming handhelds:
 1. **Bootable OS (ARM Linux / Buildroot)**:
    - **Allwinner H700 Handhelds**: Anbernic RG34XX, RG34XX-SP, RG35XX Plus, RG35XX H, RG35XX SP, RG35XX 2024, RG28XX, RG40XX H, RG40XX V, and RG CubeXX.
    - **Rockchip RK3566 Handhelds**: Anbernic RG353 series (RG353P, RG353V, RG353M), Powkiddy (RGB30, RK2023, x55).
-2. **Dedicated Launcher & App (Android Handhelds)**:
-   - **Retroid Pocket**: Retroid Pocket 2S, 3, 3+, 4, 4 Pro, 5, and Mini.
-   - **AYN**: AYN Odin, Odin 2, Odin 2 Mini, and Portal.
-   - **Anbernic Android**: RG556, RG Cube, RG405M, RG405V.
-   - Configured with Android's `HOME` intent category so Ember acts as the primary device launcher on boot, supporting built-in gamepads, Leanback/TV mode, and SD card ROM auto-detection.
+2. **Android app (planned, not working yet)**, for Retroid Pocket, AYN Odin and Portal, and
+   Anbernic Android handhelds (RG556, RG Cube, RG405M, RG405V). Started: an outline of the
+   project in `android/`. It doesn't build yet (SDL for Android and the app's icons are
+   missing), can't start games (it needs to hand them to RetroArch for Android), can't find
+   ROMs on the SD card, and has no way out to other Android apps. See "Android app" below.
 3. **PC Handhelds (x86-64 Linux)**:
    - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` or portable bundle.
 

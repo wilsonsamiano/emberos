@@ -125,9 +125,9 @@ A  turn on/off     B  back	A  activer/désactiver     B  retour
 A  turn on/off     Y  rescan     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  turn on/off     Y  search     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  type     X  clear     B  cancel	A  taper     X  effacer tout     B  annuler
-A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel	A  taper   B  effacer   X  maj   Y  espace   START  connecter   SELECT  annuler
-A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel	A  taper   B  effacer   X  maj   Y  espace   START  enregistrer   SELECT  annuler
-A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  taper   B  effacer   X  maj   Y  espace   START  chercher   SELECT  annuler
+A  type   B  delete/back   X  shift   Y  space   START  connect   SELECT  cancel	A  taper   B  effacer/retour   X  maj   Y  espace   START  connecter   SELECT  annuler
+A  type   B  delete/back   X  shift   Y  space   START  save   SELECT  cancel	A  taper   B  effacer/retour   X  maj   Y  espace   START  enregistrer   SELECT  annuler
+A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel	A  taper   B  effacer/retour   X  maj   Y  espace   START  chercher   SELECT  annuler
 A  type a name     X  clear     B  save	A  taper un nom     X  effacer tout     B  enregistrer
 A again	A pour relancer
 A button is	Le bouton A est

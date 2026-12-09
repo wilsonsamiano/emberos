@@ -125,9 +125,9 @@ A  turn on/off     B  back	A  ligar/desligar     B  voltar
 A  turn on/off     Y  rescan     B  back	A  ligar/desligar     Y  procurar     B  voltar
 A  turn on/off     Y  search     B  back	A  ligar/desligar     Y  procurar     B  voltar
 A  type     X  clear     B  cancel	A  digitar     X  limpar     B  cancelar
-A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel	A  digitar   B  apagar   X  shift   Y  espaço   START  conectar   SELECT  cancelar
-A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel	A  digitar   B  apagar   X  shift   Y  espaço   START  salvar   SELECT  cancelar
-A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  digitar   B  apagar   X  shift   Y  espaço   START  buscar   SELECT  cancelar
+A  type   B  delete/back   X  shift   Y  space   START  connect   SELECT  cancel	A  digitar   B  apagar/voltar   X  shift   Y  espaço   START  conectar   SELECT  cancelar
+A  type   B  delete/back   X  shift   Y  space   START  save   SELECT  cancel	A  digitar   B  apagar/voltar   X  shift   Y  espaço   START  salvar   SELECT  cancelar
+A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel	A  digitar   B  apagar/voltar   X  shift   Y  espaço   START  buscar   SELECT  cancelar
 A  type a name     X  clear     B  save	A  digitar um nome     X  limpar     B  salvar
 A again	A de novo
 A button is	O botão A é

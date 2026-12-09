@@ -15,6 +15,11 @@ mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SHARE_DIR"
 
 # Build desktop release if needed
 if [ ! -f "$TOP/output/desktop/bin/ember" ]; then
+    if ! command -v cc >/dev/null && ! command -v gcc >/dev/null; then
+        echo "Ember isn't built yet, and this computer has no C compiler (a stock Steam Deck has none)." >&2
+        echo "Build it on another Linux PC with 'make desktop' and copy this folder over, or use the portable Linux bundle." >&2
+        exit 1
+    fi
     echo "==> Building Ember desktop binaries..."
     make -C "$TOP" desktop EMULATORS=no
 fi
@@ -40,20 +45,27 @@ StartupWMClass=ember
 EOF
 chmod +x "$DESKTOP_DIR/ember.desktop"
 
-# Add "Return to Gaming Mode" shortcut on Desktop
+# An Ember shortcut on the Desktop. SteamOS keeps its own "Return to Gaming Mode"
+# shortcut there; it is never touched.
 if [ -d "${HOME}/Desktop" ]; then
-    cat > "${HOME}/Desktop/Return to Gaming Mode.desktop" << EOF
+    cp "$DESKTOP_DIR/ember.desktop" "${HOME}/Desktop/Ember.desktop"
+    chmod +x "${HOME}/Desktop/Ember.desktop"
+
+    # An earlier version of this script replaced SteamOS's "Return to Gaming Mode"
+    # shortcut with one that opened Ember. Put SteamOS's command back in that one.
+    GM="${HOME}/Desktop/Return to Gaming Mode.desktop"
+    if [ -f "$GM" ] && grep -qx "Exec=${BIN_DIR}/ember" "$GM"; then
+        echo "==> Repairing the Return to Gaming Mode shortcut..."
+        cat > "$GM" << EOF
 [Desktop Entry]
 Name=Return to Gaming Mode
-Comment=Launch Ember Console
-Exec=${BIN_DIR}/ember
-Icon=ember
+Exec=steamos-session-select gamescope
+Icon=steamdeck-gaming-return
 Terminal=false
 Type=Application
-Categories=Game;
-StartupWMClass=ember
 EOF
-    chmod +x "${HOME}/Desktop/Return to Gaming Mode.desktop"
+        chmod +x "$GM"
+    fi
 fi
 
 echo "==> Ember installed successfully!"
