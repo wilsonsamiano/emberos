@@ -57,7 +57,8 @@ get)
 	byp=$(rd $DATA/charge_bypass); case "$byp" in 1|2) ;; *) byp=0 ;; esac
 	printf ',"timezone":%s,"charge_limit":%s,"charge_bypass":%s,"volume":%s,"brightness":%s,' "$(js "$tz")" "$lim" "$byp" "$vol" "$br"
 	dpad=$(rd $DATA/dpad_filter); case "$dpad" in [0-3]) ;; *) dpad=0 ;; esac
-	printf '"dpad_filter":%s,"netplay_name":%s,' "$dpad" "$(js "$(rd $DATA/ember/netplay_name)")"
+	rmb=$(rd $DATA/ember/rumble); case "$rmb" in [0-2]) ;; *) rmb=0 ;; esac
+	printf '"dpad_filter":%s,"rumble":%s,"netplay_name":%s,' "$dpad" "$rmb" "$(js "$(rd $DATA/ember/netplay_name)")"
 	for h in fav recent multi party; do
 		printf '"home_%s":%s,' $h "$([ "$(rd $DATA/ember/home_$h)" = 0 ] && echo false || echo true)"
 	done
@@ -102,6 +103,7 @@ set)
 			echo $raw > $b/brightness; echo $raw > $DATA/brightness; break
 		done ;;
 	dpad_filter) case "$v" in [0-3]) echo "$v" > $DATA/dpad_filter ;; *) exit 2 ;; esac ;;
+	rumble) case "$v" in [0-2]) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/rumble ;; *) exit 2 ;; esac ;;
 	home_fav|home_recent|home_multi|home_party|home_genres)
 		case "$v" in true|1) v=1 ;; false|0) v=0 ;; *) exit 2 ;; esac
 		mkdir -p $DATA/ember; echo "$v" > "$DATA/ember/$k" ;;

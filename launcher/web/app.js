@@ -296,6 +296,7 @@ async function loadSettings() {
   $('s-tz').value = s.timezone;
   $('s-limit').value = String(s.charge_limit);
   $('s-dpad').value = String(s.dpad_filter ?? 0);
+  if ($('s-rumble')) $('s-rumble').value = String(s.rumble ?? 0);
   if (document.activeElement !== $('s-nick')) $('s-nick').value = s.netplay_name || '';
   document.querySelectorAll('[data-home]').forEach(c => { c.checked = s[c.dataset.home] !== false; });
   $('s-bypass').value = String(s.charge_bypass ?? 0);
@@ -327,6 +328,7 @@ $('s-tz').addEventListener('change', e => setSetting('timezone', e.target.value)
 $('s-gmenu').addEventListener('change', e => setSetting('game_menu', e.target.value));
 $('s-limit').addEventListener('change', e => setSetting('charge_limit', e.target.value));
 $('s-dpad').addEventListener('change', e => setSetting('dpad_filter', e.target.value));
+if ($('s-rumble')) $('s-rumble').addEventListener('change', e => setSetting('rumble', e.target.value));
 $('s-nick').addEventListener('change', e => setSetting('netplay_name', e.target.value.trim()));
 document.querySelectorAll('[data-home]').forEach(c =>
   c.addEventListener('change', () => setSetting(c.dataset.home, c.checked ? '1' : '0')));

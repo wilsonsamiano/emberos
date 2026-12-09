@@ -57,6 +57,12 @@
  * 0.6 s they are "options" (BTN_TRIGGER_HAPPY6: the launcher lists what the
  * screen's other buttons do) and START (menu) instead.
  *
+ * Rumble: the virtual pads take force feedback (RetroArch's rumble, from games
+ * that have it and from Ember's rumble files for games that don't, see the
+ * launcher's rumble_prepare) and pass it on to the controller that player is
+ * using: the built-in motor or a Bluetooth/USB pad's, whichever was pressed
+ * last.
+ *
  * usage: ember-padd [DATA] [device name]
  */
 #define _GNU_SOURCE
@@ -113,8 +119,11 @@ static double rh_since;
 enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE };
 static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote"};
 static int last_kind = -1;
+static int rumble_dirty;              /* who rumbles may have changed: rumble_apply */
+static int rumble_next_ms(void);
 
 #define MAXP 4
+#define NFX 16                         /* rumble effects a virtual pad holds (RetroArch uses 2) */
 /* a controller playing as player 2+ on a virtual pad of its own */
 typedef struct {
     int dir[NDIR], dbtn[NDIR], hat[2], stick[2], trig_on[2];
@@ -122,6 +131,7 @@ typedef struct {
     int mdown, player;
 } Direct;
 static int pfd[MAXP + 1];              /* the virtual pads of players 1-4 (pfd[1] is out_fd) */
+static char own_sys[MAXP + 1][32];     /* their sysfs names ("input12"), see node_unsafe */
 static unsigned short pad_vid, pad_pid;
 static Direct bdir;                    /* the built-in, when it is player 2+ */
 static char order[MAXP][64];           /* who is player 1..4, when set on the Controllers screen */
@@ -141,6 +151,8 @@ typedef struct {
     int trig_on[2];
     int dbtn[NDIR];                   /* d-pad buttons */
     int dir[NDIR];                    /* combined direction state sent */
+    int ff, fx_id, fx_s, fx_w;        /* rumble: has a motor; its effect (id + 1) and what it plays */
+    double fx_at;                     /* when that was last sent */
 } Ext;
 static Ext ext[MAXEXT];
 static int separate;                 /* /run/ember-pad-separate: externals are players 2+ */
@@ -269,6 +281,8 @@ static int tick(void) {
     return sent;
 }
 
+static int kill_pid;               /* a port told to end: killed at kill_at if still there */
+static double kill_at;
 static int next_timeout_ms(void) {
     int ms = rw_held ? 8 : m_release_at ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
@@ -281,12 +295,20 @@ static int next_timeout_ms(void) {
             int left = (int)((pend[d] + hold_time() - t) * 1000) + 1;
             if (left < ms) ms = left < 0 ? 0 : left;
         }
+    int rl = rumble_next_ms();
+    if (rl < ms) ms = rl;
+    if (kill_pid) {
+        int left = (int)((kill_at - t) * 1000) + 1;
+        if (left < ms) ms = left < 0 ? 0 : left;
+    }
     return ms;
 }
 
 /* M + START ends a running port or stream (some PortMaster games have no
    quit option of their own); ember-port writes its pid */
+static void rumble_stop_all(void);
 static void end_port(void) {
+    rumble_stop_all();
     FILE *f = fopen("/run/ember-port.pid", "r");
     if (!f) { fprintf(stderr, "padd: no port running\n"); return; }
     int pid = 0;
@@ -296,9 +318,15 @@ static void end_port(void) {
     fprintf(stderr, "padd: ending port %d\n", pid);
     kill(-pid, SIGTERM);
     kill(pid, SIGTERM);
-    usleep(1500 * 1000);
-    kill(-pid, SIGKILL);
-    kill(pid, SIGKILL);
+    kill_pid = pid;                     /* not waited for here: we keep serving the pads meanwhile */
+    kill_at = now() + 1.5;
+}
+
+static void kill_tick(void) {
+    if (!kill_pid || now() < kill_at) return;
+    kill(-kill_pid, SIGKILL);
+    kill(kill_pid, SIGKILL);
+    kill_pid = 0;
 }
 
 /* in a RetroArch game: its command pipe is open at the other end. The pipe
@@ -321,12 +349,48 @@ static void ra_cmd(const char *cmd) {
     close(fd);
 }
 
+/* A /dev/input node that must not be opened from here: one of our own virtual
+   pads, or any other virtual (uinput, no phys) device with force feedback.
+   While a game uploads a rumble effect to such a pad (EVIOCSFF, every frame
+   in Apotris), the kernel holds that node's lock until the pad's owner
+   answers the upload, and for our own pads the owner is us: opening the node,
+   any ioctl on it, even closing it would wait for that lock, so we never
+   answered, the game froze and the buttons went dead (we were stuck), with
+   the motor left running, until uinput gave up 30 s later. Decided from
+   sysfs, without opening anything. */
+static int node_unsafe(const char *path) {
+    const char *ev = strrchr(path, '/');
+    ev = ev ? ev + 1 : path;
+    char p[160], link[256];
+    snprintf(p, sizeof p, "/sys/class/input/%s/device", ev);
+    ssize_t n = readlink(p, link, sizeof link - 1);
+    if (n > 0) {
+        link[n] = 0;
+        const char *b = strrchr(link, '/');
+        b = b ? b + 1 : link;
+        for (int k = 1; k <= MAXP; k++)
+            if (own_sys[k][0] && !strcmp(own_sys[k], b)) return 1;
+    }
+    char phys[128] = {0}, ff[256] = {0};
+    snprintf(p, sizeof p, "/sys/class/input/%s/device/phys", ev);
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(phys, sizeof phys, f)) phys[0] = 0; fclose(f); }
+    snprintf(p, sizeof p, "/sys/class/input/%s/device/capabilities/ff", ev);
+    f = fopen(p, "r");
+    if (f) { if (!fgets(ff, sizeof ff, f)) ff[0] = 0; fclose(f); }
+    int has_phys = phys[0] && phys[0] != '\n';
+    int has_ff = ff[0] && strspn(ff, "0 \n") != strlen(ff);
+    return !has_phys && has_ff;
+}
+
 static int find_device(void) {
     glob_t g;
     int fd = -1;
     if (glob("/dev/input/event*", 0, NULL, &g) != 0) return -1;
     for (size_t i = 0; i < g.gl_pathc && fd < 0; i++) {
-        int f = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (node_unsafe(g.gl_pathv[i])) continue;
+        int f = open(g.gl_pathv[i], O_RDWR | O_NONBLOCK | O_CLOEXEC);      /* write: rumble */
+        if (f < 0) f = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (f < 0) continue;
         char name[128] = {0}, phys_s[128] = {0};
         ioctl(f, EVIOCGNAME(sizeof name - 1), name);
@@ -340,7 +404,7 @@ static int find_device(void) {
 }
 
 static int make_uinput(int src, int k) {
-    int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    int fd = open("/dev/uinput", O_RDWR | O_NONBLOCK | O_CLOEXEC);   /* read: rumble requests */
     if (fd < 0) { perror("padd: /dev/uinput"); return -1; }
     unsigned long keys[KEY_MAX / (8 * sizeof(unsigned long)) + 1];
     memset(keys, 0, sizeof keys);
@@ -364,6 +428,9 @@ static int make_uinput(int src, int k) {
     }
     for (int i = 0; i < 5; i++) ioctl(fd, UI_SET_KEYBIT, TOUCH_KEY[i]);   /* DS stylus (after every real button) */
     ioctl(fd, UI_SET_KEYBIT, BTN_TRIGGER_HAPPY6);                          /* a TV remote's OK held: options */
+    ioctl(fd, UI_SET_EVBIT, EV_FF);                                        /* rumble, passed on (see rumble_apply) */
+    ioctl(fd, UI_SET_FFBIT, FF_RUMBLE);
+    ioctl(fd, UI_SET_FFBIT, FF_GAIN);
     for (int k = 0; k <= KEY_MAX; k++)
         if (keys[k / (8 * sizeof(unsigned long))] & (1UL << (k % (8 * sizeof(unsigned long)))))
             ioctl(fd, UI_SET_KEYBIT, k);
@@ -373,11 +440,14 @@ static int make_uinput(int src, int k) {
     if (!k) { pad_vid = us.id.vendor; pad_pid = us.id.product; }
     us.id.product = (unsigned short)(pad_pid + k);    /* players 2-4: their own id, for RetroArch */
     snprintf(us.name, sizeof us.name, "%s", NAME);
+    us.ff_effects_max = NFX;
     if (ioctl(fd, UI_DEV_SETUP, &us) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
         perror("padd: uinput create");
         close(fd);
         return -1;
     }
+    if (ioctl(fd, UI_GET_SYSNAME(sizeof own_sys[0]), own_sys[k + 1]) < 0) own_sys[k + 1][0] = 0;
+    own_sys[k + 1][sizeof own_sys[0] - 1] = 0;
     return fd;
 }
 
@@ -435,6 +505,7 @@ static void end_port(void);
 static void leave_game(void) {
     if (in_game()) {
         fprintf(stderr, "padd: M + START: leaving the game\n");
+        rumble_stop_all();
         ra_cmd("QUIT");
     } else end_port();
 }
@@ -508,7 +579,9 @@ static void rocker_event(const struct input_event *ev) {
 
 /* one key press or release, in the built-in pad's codes, from a source
    (bit 1 = built-in, 2/4/8/16 = external pads) */
+static int last_bit = 1;          /* the controller pressed last (rumble goes there) */
 static void key_in(int bit, int code, int v) {
+    if (v && bit != last_bit) { last_bit = bit; rumble_dirty = 1; }
     if (m_key(bit, code, v)) return;
     int d = dir_of(code);
     if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
@@ -678,11 +751,18 @@ static void players_changed(void);
 static void ext_close(int i) {
     ext_release(i);
     direct_release(&ext[i].dr);
+    for (int k = 0; k < norder; k++)
+        if (!strcmp(order[k], ext[i].id)) {
+            memmove(order[k], order[k + 1], (size_t)(norder - k - 1) * sizeof order[0]);
+            if (--norder == 0) order_set = 0;
+            break;
+        }
     pads_dirty = 1;
     if (last_kind == ext[i].kind) note_kind(K_BUILTIN);
     fprintf(stderr, "padd: %s gone\n", ext[i].path);
     close(ext[i].fd);
     ext[i].fd = -1;
+    rumble_dirty = 1;
 }
 
 static void ext_grab(int i, int on) {
@@ -799,6 +879,196 @@ static void players_changed(void) {
     for (int i = 0; i < MAXEXT; i++) if (ext[i].fd >= 0) { ext_release(i); direct_release(&ext[i].dr); }
     direct_release(&bdir);
     pads_dirty = 1;
+    rumble_dirty = 1;
+}
+
+/* ---------- rumble (see the top) ---------- */
+typedef struct { int used, playing; unsigned short strong, weak, len; double until; } Fx;
+static Fx vfx[MAXP + 1][NFX];          /* each virtual pad's effects, as the game set them */
+static unsigned vgain[MAXP + 1] = {0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
+static int b_ff, b_fx_id, b_fx_s, b_fx_w;   /* the built-in motor, as Ext's ff/fx_* */
+static double b_fx_at;
+static int rumble_on = 1;                    /* 0 when Rumble is Off (for this game or globally) */
+
+static int read_rumble_on(void) {
+    int r = read_file_int("/run/ember-rumble", -1);
+    if (r >= 0) return r != 0;
+    char p[512];
+    snprintf(p, sizeof p, "%s/ember/rumble", DATA);
+    return read_file_int(p, 0) != 2;
+}
+
+static int has_rumble(int fd) {
+    unsigned long ffb[FF_MAX / (8 * sizeof(unsigned long)) + 1];
+    memset(ffb, 0, sizeof ffb);
+    if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof ffb), ffb) < 0) return 0;
+    return (ffb[FF_RUMBLE / (8 * sizeof(unsigned long))] >> (FF_RUMBLE % (8 * sizeof(unsigned long)))) & 1;
+}
+
+static void ff_play(int fd, int id, int on) {
+    struct input_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = EV_FF;
+    ev.code = (unsigned short)id;
+    ev.value = on;
+    if (write(fd, &ev, sizeof ev) < 0) { /* gone: ext_close follows */ }
+}
+
+/* One controller's motor: strong/weak 0-65535.
+   A dead man's switch: what a motor is told runs out by itself after HW_LEN_MS
+   and is sent again every HW_REFRESH s while it should go on, so a motor can
+   never be left running for long, whatever happens to us or to the game.
+   Stopping is sent at once; changes of strength at most every HW_GAP s (games
+   such as Apotris change it every frame), the latest one wins. */
+#define HW_LEN_MS 1000
+#define HW_REFRESH 0.4
+#define HW_GAP 0.030
+static double rumble_due;               /* rumble_apply has to run again by then, 0 = no need */
+static void rumble_at(double t) { if (!rumble_due || t < rumble_due) rumble_due = t; }
+
+static void dev_rumble(int fd, int ff, int *id, int *cs, int *cw, double *at, int s, int w) {
+    if (fd < 0 || !ff) return;
+    double t = now();
+    if (!s && !w) {
+        if (*cs || *cw) {
+            if (*id) ff_play(fd, *id - 1, 0);
+            *cs = *cw = 0;
+            *at = t;
+        }
+        return;
+    }
+    if (s == *cs && w == *cw) {
+        if (t - *at < HW_REFRESH) { rumble_at(*at + HW_REFRESH); return; }
+    } else if ((*cs || *cw) && t - *at < HW_GAP) { rumble_at(*at + HW_GAP); return; }
+    *cs = s;
+    *cw = w;
+    *at = t;
+    rumble_at(t + HW_REFRESH);
+    struct ff_effect e;
+    memset(&e, 0, sizeof e);
+    e.type = FF_RUMBLE;
+    e.id = *id ? (short)(*id - 1) : -1;
+    e.u.rumble.strong_magnitude = (unsigned short)s;
+    e.u.rumble.weak_magnitude = (unsigned short)w;
+    e.replay.length = HW_LEN_MS;
+    if (ioctl(fd, EVIOCSFF, &e) < 0) {
+        e.id = -1;                               /* the effect was lost: a new one */
+        if (ioctl(fd, EVIOCSFF, &e) < 0) { *id = 0; return; }
+    }
+    *id = e.id + 1;
+    ff_play(fd, e.id, 1);
+}
+
+/* who gets player p's rumble: of the controllers playing as p, the one
+   pressed last, else the built-in, else the first. -1 built-in, i ext, -2 none */
+static int rumble_target(int p) {
+    int first = -2;
+    if (route_player("builtin") == p) {
+        if (last_bit == 1) return -1;
+        first = -1;
+    }
+    for (int i = 0; i < MAXEXT; i++) {
+        if (ext[i].fd < 0 || ext[i].kind == K_REMOTE || route_player(ext[i].id) != p) continue;
+        if (last_bit == 2 << i && ext[i].ff) return i;
+        if (first == -2 || (first >= 0 && !ext[first].ff)) first = i;
+    }
+    if (first >= 0 && !ext[first].ff && route_player("builtin") == p) return -1;
+    return first;
+}
+
+static void rumble_apply(void) {
+    rumble_dirty = 0;
+    rumble_due = 0;
+    int ts[MAXEXT + 1] = {0}, tw[MAXEXT + 1] = {0};     /* [0] built-in, [1+i] ext i */
+    double t = now();
+    for (int p = 1; p <= MAXP && rumble_on; p++) {
+        unsigned s = 0, w = 0;
+        for (int k = 0; k < NFX; k++) {
+            Fx *f = &vfx[p][k];
+            if (!f->used || !f->playing) continue;
+            if (f->until && t >= f->until) { f->playing = 0; continue; }
+            if (f->strong > s) s = f->strong;
+            if (f->weak > w) w = f->weak;
+        }
+        if (!s && !w) continue;
+        s = s * vgain[p] / 0xffff;
+        w = w * vgain[p] / 0xffff;
+        int d = rumble_target(p) + 1;
+        if (d < 0) continue;
+        if ((int)s > ts[d]) ts[d] = (int)s;
+        if ((int)w > tw[d]) tw[d] = (int)w;
+    }
+    /* the handheld has one PWM motor (rocknix-joypad ignores weak whenever strong > 0):
+       blend weak in at 60% so DualShock small-motor buzzes are felt without overpowering */
+    int bs = ts[0] > tw[0] * 3 / 5 ? ts[0] : tw[0] * 3 / 5;
+    dev_rumble(in_fd, b_ff, &b_fx_id, &b_fx_s, &b_fx_w, &b_fx_at, bs, tw[0]);
+    for (int i = 0; i < MAXEXT; i++)
+        if (ext[i].fd >= 0) dev_rumble(ext[i].fd, ext[i].ff, &ext[i].fx_id, &ext[i].fx_s, &ext[i].fx_w, &ext[i].fx_at, ts[i + 1], tw[i + 1]);
+}
+
+/* leaving a game: the motors stop now, not when the game gets round to it */
+static void rumble_stop_all(void) {
+    for (int p = 1; p <= MAXP; p++)
+        for (int k = 0; k < NFX; k++) vfx[p][k].playing = 0;
+    rumble_apply();
+}
+
+/* how soon a playing effect runs out (ms), for poll */
+static int rumble_next_ms(void) {
+    int ms = 1 << 30;
+    double t = now();
+    if (rumble_due) {
+        int left = (int)((rumble_due - t) * 1000) + 1;
+        ms = left < 0 ? 0 : left;
+    }
+    for (int p = 1; p <= MAXP; p++)
+        for (int k = 0; k < NFX; k++) {
+            Fx *f = &vfx[p][k];
+            if (!f->used || !f->playing || !f->until) continue;
+            int left = (int)((f->until - t) * 1000) + 1;
+            if (left < ms) ms = left < 0 ? 0 : left;
+        }
+    return ms;
+}
+
+/* a game (RetroArch) asks virtual pad p for rumble */
+static void ui_ff_read(int p) {
+    int fd = pfd[p];
+    struct input_event ev;
+    while (read(fd, &ev, sizeof ev) == (ssize_t)sizeof ev) {
+        if (ev.type == EV_UINPUT && ev.code == UI_FF_UPLOAD) {
+            struct uinput_ff_upload up;
+            memset(&up, 0, sizeof up);
+            up.request_id = (unsigned)ev.value;
+            if (ioctl(fd, UI_BEGIN_FF_UPLOAD, &up) < 0) continue;
+            int id = up.effect.id;
+            if (id >= 0 && id < NFX && up.effect.type == FF_RUMBLE) {
+                Fx *f = &vfx[p][id];
+                f->used = 1;
+                f->strong = up.effect.u.rumble.strong_magnitude;
+                f->weak = up.effect.u.rumble.weak_magnitude;
+                f->len = up.effect.replay.length;
+                up.retval = 0;
+            } else up.retval = -EINVAL;
+            ioctl(fd, UI_END_FF_UPLOAD, &up);
+        } else if (ev.type == EV_UINPUT && ev.code == UI_FF_ERASE) {
+            struct uinput_ff_erase er;
+            memset(&er, 0, sizeof er);
+            er.request_id = (unsigned)ev.value;
+            if (ioctl(fd, UI_BEGIN_FF_ERASE, &er) < 0) continue;
+            if (er.effect_id < NFX) memset(&vfx[p][er.effect_id], 0, sizeof(Fx));
+            er.retval = 0;
+            ioctl(fd, UI_END_FF_ERASE, &er);
+        } else if (ev.type == EV_FF) {
+            if (ev.code == FF_GAIN) vgain[p] = (unsigned)ev.value & 0xffff;
+            else if (ev.code < NFX) {
+                Fx *f = &vfx[p][ev.code];
+                f->playing = ev.value > 0;
+                f->until = f->playing && f->len ? now() + f->len / 1000.0 : 0;
+            }
+        }
+    }
+    rumble_dirty = 1;
 }
 
 static void join(const char *id) {
@@ -831,20 +1101,40 @@ static void leave(const char *id) {
 
 /* on the Controllers screen: A joins as the next player, B leaves; used up
    here, their release too. which: 0 the built-in, 1 + i external pad i */
+static int confirm_b;
 static unsigned char join_held[1 + MAXEXT][2];
+static void sync_join_mode(void) {
+    int jm = access("/run/ember-pads-join", F_OK) == 0;
+    if (jm == join_mode) return;
+    join_mode = jm;
+    if (jm) {
+        char p[256];
+        snprintf(p, sizeof p, "%s/ember/confirm_b", DATA);
+        confirm_b = read_file_int(p, 0) == 1;
+        join_fresh = 1;
+        fprintf(stderr, "padd: choosing players\n");
+    } else if (order_set && !norder) {
+        order_set = 0;                           /* nobody left: back to the usual order */
+    }
+    players_changed();
+}
 static int join_key(int which, const char *id, int code, int v) {
-    int k = code == BTN_EAST ? 0 : code == BTN_SOUTH ? 1 : -1;
-    if (k < 0) return 0;
+    if (code != BTN_EAST && code != BTN_SOUTH) return 0;
+    int k = code == (confirm_b ? BTN_SOUTH : BTN_EAST) ? 0 : 1;
     if (!v) {
         if (join_held[which][k]) { join_held[which][k] = 0; return 1; }
         return 0;
     }
+    sync_join_mode();
     if (!join_mode) return 0;
-    if (k == 1) {                                /* B: leaves, if it was playing; else it is B (back) */
-        if (!player_of(id)) return 0;
+    if (k == 1) {
+        /* B goes back before anyone starts picking, when this pad isn't
+           playing, or when only one player is left */
+        if (join_fresh || !player_of(id) || (order_set && norder <= 1)) return 0;
     }
     join_held[which][k] = 1;
     if (k == 0) join(id); else leave(id);
+    if (pads_dirty) { pads_dirty = 0; players_write(); }
     return 1;
 }
 
@@ -885,7 +1175,9 @@ static void ext_open(const char *path) {
         if (ext[i].fd < 0 && slot < 0) slot = i;
     }
     if (slot < 0) return;
-    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (node_unsafe(path)) return;                                   /* our own pads, see there */
+    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);           /* write: rumble */
+    if (fd < 0) fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return;
     char name[128] = {0}, ph[128] = {0};
     ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
@@ -924,6 +1216,7 @@ static void ext_open(const char *path) {
     snprintf(e->name, sizeof e->name, "%s", name);
     for (char *c = e->name; *c; c++) if (*c == '|' || *c == '\n') *c = ' ';
     e->seq = ++conn_seq;
+    e->ff = has_rumble(fd);
     pads_dirty = 1;
     for (int a = 0; a < 2; a++)
         if (!has(abs, a ? ABS_Y : ABS_X) || !abs_range(fd, a ? ABS_Y : ABS_X, &e->smin[a], &e->smax[a])) e->smin[a] = e->smax[a] = 0;
@@ -1034,6 +1327,8 @@ int main(int argc, char **argv) {
         if (f) { fprintf(f, "%04x %04x\n", pad_vid, pad_pid); fclose(f); }
     }
     if (ioctl(in_fd, EVIOCGRAB, 1) < 0) { perror("padd: grab"); return 1; }
+    b_ff = has_rumble(in_fd);
+    rumble_on = read_rumble_on();
     mode = read_mode();
     separate = access("/run/ember-pad-separate", F_OK) == 0;
     fprintf(stderr, "padd: filtering \"%s\", mode %d\n", NAME, mode);
@@ -1046,8 +1341,11 @@ int main(int argc, char **argv) {
 
     double next_mode = now() + 0.5, next_scan = now() + 10, scan_at = 0;
     for (;;) {
-        struct pollfd p[3 + MAXEXT];
-        int np = 0, map[3 + MAXEXT];
+        struct pollfd p[3 + MAXEXT + MAXP];
+        int np = 0, map[3 + MAXEXT + MAXP];
+        /* the virtual pads first: a game waits in its rumble upload until we answer */
+        for (int k = 1; k <= MAXP; k++)
+            if (pfd[k] >= 0) { p[np].fd = pfd[k]; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -10 - k; }
         p[np].fd = in_fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -1;
         if (ino >= 0) { p[np].fd = ino; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -2; }
         if (rocker_fd >= 0) { p[np].fd = rocker_fd; p[np].events = POLLIN; p[np].revents = 0; map[np++] = -3; }
@@ -1069,6 +1367,7 @@ int main(int argc, char **argv) {
                 scan_at = now() + 0.5;           /* once udev has set it up */
                 continue;
             }
+            if (map[k] <= -10) { ui_ff_read(-10 - map[k]); continue; }
             if (map[k] == -3) {
                 while ((n = read(rocker_fd, &ev, sizeof ev)) == (ssize_t)sizeof ev) rocker_event(&ev);
                 if ((p[k].revents & (POLLERR | POLLHUP | POLLNVAL)) || (n < 0 && errno != EAGAIN && errno != EINTR)) { close(rocker_fd); rocker_fd = -1; }
@@ -1103,6 +1402,8 @@ int main(int argc, char **argv) {
             if (n < 0 && errno != EAGAIN && errno != EINTR) ext_close(i);
         }
         if (lost) break;
+        kill_tick();
+        if (rumble_dirty || rumble_next_ms() == 0) rumble_apply();
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }
         m_tick();
         remote_tick();
@@ -1120,13 +1421,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "padd: other controllers are %s\n", sep ? "players 2+" : "player 1");
                 players_changed();
             }
-            int jm = access("/run/ember-pads-join", F_OK) == 0;
-            if (jm != join_mode) {
-                join_mode = jm;
-                if (jm) { join_fresh = 1; fprintf(stderr, "padd: choosing players\n"); }
-                else if (order_set && !norder) order_set = 0;     /* nobody left: back to the usual order */
-                players_changed();
-            }
+            sync_join_mode();
             if (access("/run/ember-pads-reset", F_OK) == 0) {
                 unlink("/run/ember-pads-reset");
                 order_set = 0; norder = 0; join_fresh = 1;
@@ -1140,6 +1435,8 @@ int main(int argc, char **argv) {
         if (now() >= next_mode) {
             int m = read_mode();
             if (m != mode) { mode = m; reset_filter(); fprintf(stderr, "padd: mode %d\n", mode); }
+            int ro = read_rumble_on();
+            if (ro != rumble_on) { rumble_on = ro; rumble_dirty = 1; }
             next_mode = now() + 0.5;
         }
         if (dirty) { emit(EV_SYN, SYN_REPORT, 0); dirty = 0; }

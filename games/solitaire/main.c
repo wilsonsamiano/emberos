@@ -152,7 +152,7 @@ static void do_move(int from, int n, int to) {
     else { int t = to - SL_T0; for (int i = 0; i < n; i++) S.tab[t][S.ntab[t]++] = cards[i] | 0x80; }
     S.moves++;
     flip_tops();
-    if (to >= SL_F0 && to < SL_T0) eg_tone(700 + RANK(cards[0]) * 40, 0.08f, EW_TRI, 0.3f, 300);
+    if (to >= SL_F0 && to < SL_T0) { eg_tone(700 + RANK(cards[0]) * 40, 0.08f, EW_TRI, 0.3f, 300); eg_rumble(0.28f, 0.38f, 40); }
     else eg_tone(420, 0.05f, EW_NOISE, 0.12f, 0);
     check_won();
     eg_save(&sv, sizeof sv);
@@ -228,6 +228,7 @@ static void check_won(void) {
         if (sv.daily_mode) sv.daily_done = sv.daily_day;
         float n[6] = {523, 659, 784, 1047, 1319, 1568};
         for (int k = 0; k < 6; k++) eg_tone_at(k * 0.12f, n[k], 0.4f, EW_TRI, 0.3f, 0);
+        eg_rumble(0.70f, 0.60f, 260);
         eg_save(&sv, sizeof sv);
     }
 }
@@ -487,7 +488,7 @@ static void action_a(void) {
     if (held_from >= 0) {
         if (cur == held_from) { held_from = -1; return; }
         if (legal(held_from, held_n, cur)) { do_move(held_from, held_n, cur); held_from = -1; depth = 1; }
-        else { eg_tone(120, 0.1f, EW_SQUARE, 0.2f, 0); say("That card can't go there"); }
+        else { eg_tone(120, 0.1f, EW_SQUARE, 0.2f, 0); eg_rumble(0.45f, 0.30f, 75); say("That card can't go there"); }
         return;
     }
     if (cur == SL_STOCK) { draw_stock(); return; }
@@ -504,7 +505,7 @@ static void action_auto(void) {
     if (movable(cur) < n) return;
     int to = best_target(cur, n);
     if (to >= 0) { do_move(cur, n, to); depth = 1; }
-    else { eg_tone(120, 0.08f, EW_SQUARE, 0.15f, 0); say("No move for that card"); }
+    else { eg_tone(120, 0.08f, EW_SQUARE, 0.15f, 0); eg_rumble(0.40f, 0.28f, 70); say("No move for that card"); }
 }
 
 int main(void) {

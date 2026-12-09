@@ -69,6 +69,13 @@ built with Buildroot from open-source parts, with its own launcher.
   power menu, and press up from the top of the Calendar or Clock to switch views or tabs.
 - **D-pad filter** for the RG34XX's false diagonals (Light, Strong, or 4-way only), set
   globally or per game.
+- **Rumble**: works across the built-in vibration motor and Bluetooth/USB controllers for
+  games made with rumble (PlayStation DualShock, N64 Rumble Pak with automatic Memory Pak
+  detection, Dreamcast Jump Pack, GBA Game Boy Player & rumble carts, GBC rumble carts,
+  arcade, ports, built-in games, and Moonlight streaming) — plus added memory-watch rumble
+  for over 4,100 classic games across SNES, NES, GBA, GB/GBC, Mega Drive, Master System,
+  Game Gear, pre-DualShock PS1, PSP, DS, PC Engine and more without altering gameplay or
+  affecting RetroAchievements hardcore mode. Configurable globally or per game.
 - **Battery care**: a charge limit (60-90%). When you plug in, it asks whether to charge or
   to run from the charger, and charges if you don't answer. While it runs from the charger, a battery
   below 50% is first charged back to your limit (or 80%). There's a battery history chart,

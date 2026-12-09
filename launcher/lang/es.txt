@@ -19,6 +19,8 @@
 < Ask each time >	< Preguntar siempre >
 < Auto (R2 alone on older consoles) >	< Auto (solo R2 en consolas antiguas) >
 < Auto >	< Automático >
+< Auto: Memory Pak >	< Auto: Memory Pak >
+< Auto: Rumble Pak >	< Auto: Rumble Pak >
 < B confirms, A cancels >	< B confirma, A cancela >
 < Balanced >	< Equilibrado >
 < Battery saver >	< Ahorro de batería >
@@ -31,6 +33,9 @@
 < Choose days >	< Elegir días >
 < D-pad + analog stick >	< Cruceta + stick analógico >
 < D-pad only >	< Solo cruceta >
+< Default: Off >	< Por defecto: No >
+< Default: On, added >	< Por defecto: Sí, añadida >
+< Default: Only built-in >	< Por defecto: Solo integrada >
 < Every day >	< Todos los días >
 < Every month >	< Cada mes >
 < Every week >	< Cada semana >
@@ -42,6 +47,7 @@
 < Grid >	< Cuadrícula >
 < List >	< Lista >
 < Maximum >	< Máximo >
+< Memory Pak >	< Memory Pak >
 < Muted >	< Silenciado >
 < Never >	< Nunca >
 < New to you >	< Nuevos para ti >
@@ -49,7 +55,11 @@
 < Normal pitch >	< Tono normal >
 < Off >	< No >
 < On >	< Sí >
+< On, added >	< Sí, añadida >
+< On, added to more games >	< Sí, también en más juegos >
 < Once >	< Una vez >
+< Only built-in >	< Solo integrada >
+< Only games with it >	< Solo juegos que la tienen >
 < Orange >	< Naranja >
 < Original shape >	< Forma original >
 < Picked for you >	< Elegidos para ti >
@@ -59,6 +69,7 @@
 < R2 / L2 alone >	< Solo R2 / L2 >
 < Red >	< Rojo >
 < Rising >	< Creciente >
+< Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Usar el cargador >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Suave >
@@ -67,6 +78,7 @@
 < Strong >	< Fuerte >
 < Teal >	< Verde azulado >
 < Theme >	< Tema >
+< Transfer Pak >	< Transfer Pak >
 < Warm >	< Cálida >
 < Warmest >	< Muy cálida >
 < Weekdays >	< Entre semana >
@@ -235,6 +247,7 @@ Connect to Wi-Fi for updates, box art,	Conéctate al Wi-Fi para actualizaciones,
 Connected	Conectado
 Connecting...	Conectando...
 Controller	Mando
+Controller Pak	Controller Pak
 Controllers	Mandos
 Controllers & players	Mandos y jugadores
 Controllers, fast-forward, rewind, d-pad	Mandos, avance rápido, rebobinar, cruceta
@@ -321,6 +334,7 @@ Games fill the whole screen (slightly stretched)	Los juegos llenan toda la panta
 Games folder	Carpeta de juegos
 Games keep their own shape, as large as the screen allows	Los juegos mantienen su forma, tan grandes como permite la pantalla
 Games rescanned	Juegos actualizados
+Games that have rumble, and some that don't (Final Fantasy VII...)	Juegos con vibración, y algunos sin ella (Final Fantasy VII...)
 Games you marked with Y.	Los juegos que marcaste con Y.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Se conservan juegos, partidas, ajustes y emparejamientos.
 Genres	Géneros
@@ -429,6 +443,7 @@ No one is hosting this game online right now. Press Y to look again.	Nadie juega
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Aún no hay otros mandos: Y empareja uno Bluetooth, o conecta uno
 No photos yet	Aún no hay fotos
 No picture yet: it's saved the next time you close this game	Aún sin imagen: se guarda la próxima vez que cierres el juego
+No rumble in games	Sin vibración en los juegos
 Not available	No disponible
 Not charging	Sin cargar
 Not connected	Sin conexión
@@ -448,6 +463,7 @@ On battery, sleep after	Con batería, suspender tras
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	En el otro dispositivo: abre el menú de un juego (X) y elige Alojar en esta Wi-Fi. Aparece aquí solo.
 On your PC, in the rg34xx-os folder, run:	En tu PC, en la carpeta rg34xx-os, ejecuta:
 Once	Una vez
+Only games made with rumble	Solo juegos hechos con vibración
 Open	Abrir
 Open a text box on the device first, then type	Abre primero un cuadro de texto en el dispositivo y luego escribe
 Or copy them to the photos folder on the games card.	O cópialas a la carpeta photos de la tarjeta de juegos.
@@ -542,6 +558,7 @@ Rewind off: fast-forward still works	Rebobinar desactivado: el avance rápido si
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Rebobinar activado: mantén L2 (o SELECT + L2). No en GBA, PlayStation y otras consolas exigentes, donde ralentiza los juegos
 Rising	Creciente
 Role-Playing	Rol
+Rumble	Vibración
 Run from charger	Usar el cargador
 Run from the charger	Funcionar con el cargador
 Run make push again to resend it.	Ejecuta make push otra vez para reenviarla.

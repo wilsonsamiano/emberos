@@ -27,13 +27,14 @@ install-desktop: ember-desktop ember-players ember-scrape
 	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
 	install -Dm755 ember-players $(DESTDIR)$(PREFIX)/bin/ember-players
 	install -Dm755 ember-scrape $(DESTDIR)$(PREFIX)/bin/ember-scrape
-	install -d $(addprefix $(DESTDIR)$(PREFIX)/share/ember/,icons lang sounds themes bin)
+	install -d $(addprefix $(DESTDIR)$(PREFIX)/share/ember/,icons lang sounds themes rumble bin)
 	install -m644 icons/png/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/icons/hd
 	install -m644 icons/png-hd/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/hd/
 	install -m644 lang/*.txt $(DESTDIR)$(PREFIX)/share/ember/lang/
 	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
 	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/
+	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg

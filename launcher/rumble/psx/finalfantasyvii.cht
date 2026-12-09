@@ -1,0 +1,48 @@
+# core: PCSX-ReARMed
+# regions: USA
+# Final Fantasy VII (USA) had no rumble: this adds it. A party member's HP
+# going down in battle (slots 1-3, from the GameShark "Battle - HP Modifier
+# Slot" codes) gives a short, strong buzz. Nothing is changed in the game.
+cheats = 3
+
+cheat0_desc = "Rumble: party slot 1 takes damage"
+cheat0_enable = true
+cheat0_handler = 1
+cheat0_address = 0x0F840C
+cheat0_memory_search_size = 4
+cheat0_big_endian = false
+cheat0_cheat_type = 0
+cheat0_rumble_type = 4
+cheat0_rumble_port = 0
+cheat0_rumble_primary_strength = 45000
+cheat0_rumble_primary_duration = 160
+cheat0_rumble_secondary_strength = 30000
+cheat0_rumble_secondary_duration = 260
+
+cheat1_desc = "Rumble: party slot 2 takes damage"
+cheat1_enable = true
+cheat1_handler = 1
+cheat1_address = 0x0F8474
+cheat1_memory_search_size = 4
+cheat1_big_endian = false
+cheat1_cheat_type = 0
+cheat1_rumble_type = 4
+cheat1_rumble_port = 0
+cheat1_rumble_primary_strength = 45000
+cheat1_rumble_primary_duration = 160
+cheat1_rumble_secondary_strength = 30000
+cheat1_rumble_secondary_duration = 260
+
+cheat2_desc = "Rumble: party slot 3 takes damage"
+cheat2_enable = true
+cheat2_handler = 1
+cheat2_address = 0x0F84DC
+cheat2_memory_search_size = 4
+cheat2_big_endian = false
+cheat2_cheat_type = 0
+cheat2_rumble_type = 4
+cheat2_rumble_port = 0
+cheat2_rumble_primary_strength = 45000
+cheat2_rumble_primary_duration = 160
+cheat2_rumble_secondary_strength = 30000
+cheat2_rumble_secondary_duration = 260

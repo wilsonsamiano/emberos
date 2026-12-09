@@ -224,7 +224,7 @@ static struct {
     char ra_config_dir[PATH_LEN];
 
     /* game options menu */
-    int gm_sys, gm_sel, gm_n, gm_items[16];
+    int gm_sys, gm_sel, gm_n, gm_items[20];
     int gm_del_armed;           /* Delete game pressed once: the next A deletes */
     char gm_path[PATH_LEN], gm_label[256];
     enum Screen gm_ret;
@@ -4989,7 +4989,7 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
@@ -5012,7 +5012,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_REWIND, SET_PADS, SET_DPAD, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -5027,6 +5027,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
 static int cat_count(int c) { int n = 0; while (n < 10 && SET_CATS[c].items[n] >= 0) n++; return n; }
 
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
+static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
 static const char *FIT_NAMES[3] = {"< Original shape >", "< Whole pixels >", "< Stretch to fill >"};
 static const char *PADS_NAMES[3] = {"< Auto >", "< Always player 1 >", "< Player 2 and up >"};
 #define NCHARGE 5
@@ -5130,7 +5131,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -5181,6 +5182,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_DPAD: snprintf(val, sizeof val, "< %s >", DPAD_NAMES[pref_int("dpad_filter", 0) & 3]); break;
+        case SET_RUMBLE: snprintf(val, sizeof val, "%s", RUMBLE_NAMES[pref_int("ember/rumble", 0) % 3]); break;
         case SET_GMENU: snprintf(val, sizeof val, "< %s >", GAME_MENUS[game_menu()].name); break;
         case SET_PREVIEWS: snprintf(val, sizeof val, "< %s >", pref_int("ember/previews", 1) ? "On" : "Off"); break;
         case SET_FFSOUND: {
@@ -5266,7 +5268,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -5684,9 +5686,302 @@ static int filter_path(int sys, const char *rom, char *out, size_t n) {
     return have;
 }
 
+/* ---------- rumble for games with and without it (Settings > Controls > Rumble) ----------
+   Native rumble: PlayStation uses DualShock (starts in digital mode for older
+   games), N64 inserts a Rumble Pak whenever the game saves on the cartridge
+   (or a Controller Pak for the ~220 games that save there; overridable per game
+   with X > Controller Pak), GBA turns on Game Boy Player rumble for games made
+   with it, and GBC/Dreamcast/Arcade enable their vibration options.
+   Added rumble: RetroArch can also rumble when a game's memory changes (the
+   rumble_* keys of its cheat files, with cheat_type = 0 so no cheat is applied
+   and RetroAchievements hardcore stays allowed). Ember's rumble files live in
+   SHARE("rumble/<system id>/<name>.cht"), with DATA/rumble/... checked first. */
+#define RUMBLE_OFF 2                    /* pref ember/rumble: 0 on + added, 1 only games with it, 2 off */
+static char rumble_db[PATH_LEN];        /* the cheat folder for RetroArch, "" = its own */
+
+static int rumble_eff(const char *rom) {
+    int g = rom ? gopt_int(rom, "rumble", -1) : -1;
+    int m = g >= 0 && g <= 2 ? g : pref_int("ember/rumble", 0);
+    return (m % 3 + 3) % 3;
+}
+
+/* N64 games from mupen64plus.ini with SaveType=None and Mempak=Yes: they need
+   a Controller Pak in port 1 to save in-game; all other N64 games save on the
+   cartridge (EEPROM/SRAM/FlashRAM) and get a Rumble Pak automatically. */
+static const char *const N64_MEMPAK_KEYS[] = {
+    "007theworldisnotenough", "64oozumou2", "abugslife", "aidynchroniclesthefirstmage", "allstarbaseball2000",
+    "allstarbaseball2001", "allstarbaseball99", "armorinesprojectswarm", "armymenaircombat", "armymensargesheroes",
+    "armymensargesheroes2", "asteroidshyper64", "automobililamborghini", "bassmasters2000", "battletanx",
+    "battletanxglobalassault", "battlezoneriseoftheblackdogs", "beetleadventureracing", "biofreaks",
+    "bluesbrothers2000", "bottomofthe9th", "brunswickcircuitprobowling", "buckbumble", "bugslifea",
+    "bustamove2arcadeedition", "bustamove3dx", "bustamove99", "californiaspeed", "carmageddon64", "castlevania",
+    "castlevanialegacyofdarkness", "chameleontwist2", "cybertiger", "deadlyarts", "destructionderby64",
+    "disneysdonaldduckgoinquackers", "disneystarzan", "donaldduckquackattack", "doom64", "doom64completeedition",
+    "dualheroes", "dukenukem64", "dukenukemzer0h0ur", "ecwhardcorerevolution", "eltalemonsters", "extremeg",
+    "extremegxg2", "f1poleposition64", "f1racingchampionship", "fifa99", "fifaroadtoworldcup98", "fifaroadtoworldcup98worldcuphenomichi",
+    "fifasoccer64", "fightingforce64", "flyingdragon", "forsaken64", "foxsportscollegehoops99", "ganbaregoemonneomomoyamabakufunoodori",
+    "gaspfightersnextream", "gauntletlegends", "gex3deepcovergecko", "gex64enterthegecko", "goemonsgreatadventure",
+    "goldennugget64", "herculesthelegendaryjourneys", "hexen", "hiryuunokentwin", "holymagiccentury",
+    "hotwheelsturboracing", "hsvadventureracing", "humangrandprixnewgeneration", "hybridheaven", "hydrothunder",
+    "hyperolympicsinnagano64", "iggykunnoburaburapoyon", "iggysreckinballs", "internationalsuperstarsoccer2000",
+    "internationalsuperstarsoccer64", "internationalsuperstarsoccer98", "internationaltrackandfield2000",
+    "internationaltrackandfieldsummergames", "internationaltrackfield2000", "internationaltrackfieldsummergames",
+    "jeremymcgrathsupercross2000", "johnromerosdaikatana", "kinghill64extremesnowboarding", "knockoutkings2000",
+    "legoracers", "maddenfootball64", "maddennfl2000", "maddennfl2001", "maddennfl2002", "maddennfl99",
+    "miahammsoccer64", "michaelowenswls2000", "micromachines64turbo", "midwaysgreatestarcadehitsvolume1",
+    "mikepiazzasstrikezone", "milosastrolanes", "mortalkombat4", "mortalkombatmythologiessubzero", "mspacmanmazemadness",
+    "mysticalninja2starringgoemon", "mysticalninjastarringgoemon", "naganowinterolympics98", "namcomuseum64",
+    "nascar2000", "nascar99", "nbahangtime", "nbainthezone2", "nbainthezone2000", "nbainthezone98",
+    "nbainthezone99", "nbajam2000", "nbajam99", "nbalive2000", "nbalive99", "nbapro98", "nbapro99",
+    "nbashowtimenbaonnbc", "nflblitz", "nflblitz2000", "nflblitz2001", "nflblitzspecialedition", "nflquarterbackclub2000",
+    "nflquarterbackclub2001", "nflquarterbackclub98", "nflquarterbackclub99", "nhl99", "nhlbladesofsteel99",
+    "nhlbreakaway98", "nhlbreakaway99", "nhlpro99", "nightmarecreatures", "nuclearstrike64", "offroadchallenge",
+    "olympichockeynagano98", "operationwinback", "paperboy", "polarissnocross", "powerrangerslightspeedrescue",
+    "puzzlebobble64", "quake64", "quakeii", "quest64", "racingsimulation2", "rampage2universaltour",
+    "rampageworldtour", "ratattack", "rayman2thegreatescape", "razorfreestylescooter", "ready2rumbleboxing",
+    "ready2rumbleboxinground2", "revolt", "roadrash64", "roadsterstrophy", "robotron64", "rugratsinparisthemovie",
+    "rush2extremeracingusa", "sanfranciscorush2049", "sanfranciscorushextremeracing", "scars", "scoobydooclassiccreepcapers",
+    "sdhiryuunokendensetsu", "shadowgate64trialsofthefourtowers", "shadowman", "snobowkids", "snowboardkids",
+    "southpark", "southparkrally", "spaceinvaders", "spiderman", "stuntracer64", "superbowling", "supercross2000",
+    "superman", "superspeedrace64", "tgrally2", "tokisorasenshiturok", "tomclancysrainbowsix", "tonictrouble",
+    "tonyhawksproskater", "tonyhawksproskater2", "tonyhawksproskater3", "topgearhyperbike", "topgearrally",
+    "topgearrally2", "toystory2buzzleclairalarescousse", "toystory2buzzlightyeartotherescue", "toystory2captainbuzzlightyearaufrettungsmission",
+    "tripleplay2000", "turok2seedsofevil", "turok3shadowofoblivion", "turokdinosaurhunter", "turoklegendendesverlorenenlandes",
+    "turokragewars", "twistededgeextremesnowboarding", "vigilante8", "vigilante82ndoffence", "vigilante82ndoffense",
+    "violencekillerturoknewgeneration", "virtualchess64", "virtualpool64", "vnes64galaga", "vnes64mario",
+    "waynegretzkys3dhockey", "waynegretzkys3dhockey98", "wcwbackstageassault", "wcwmayhem", "wcwnitro",
+    "wcwvsnwoworldtour", "wetrix", "winback", "winbackcovertoperations", "wipeout64", "wonderprojectj2koruronomorinojozet",
+    "worldcup98", "worlddriverchampionship", "wwfattitude", "wwfwarzone", "xenawarriorprincessthetalismanoffate",
+    "xenocrisis",
+};
+static int n64_needs_mempak(const char *rom) {
+    char key[128];
+    players_key(rom, key, sizeof key);
+    if (!key[0]) return 0;
+    int lo = 0, hi = (int)(sizeof N64_MEMPAK_KEYS / sizeof *N64_MEMPAK_KEYS) - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcmp(key, N64_MEMPAK_KEYS[mid]);
+        if (!c) return 1;
+        if (c < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+/* gopt "pak": 0 auto, 1 rumble, 2 memory, 3 transfer */
+static const char *n64_pak1(const char *rom, int rmb) {
+    int p = rom ? gopt_int(rom, "pak", 0) : 0;
+    if (p == 1) return rmb ? "rumble" : "none";
+    if (p == 2) return "memory";
+    if (p == 3) return "transfer";
+    if (n64_needs_mempak(rom)) return "memory";
+    return rmb ? "rumble" : "none";
+}
+
+/* GBA games built with Game Boy Player rumble (mgba_force_gbp = ON) */
+static int gba_has_gbp_rumble(const char *rom) {
+    static const char *const GBP[] = {
+        "apotris", "goodboygalaxy", "konjikinogashbellunareyuujounozakeru",
+        "marioandluigisuperstarsaga", "marioluigirpg", "marioluigisuperstarsaga",
+        "pokemonpinballrubyandsapphire", "pokemonpinballrubysapphire", "sennenkazoku",
+        "shikakuiatamoomarukusuruadvancekanjikeisan", "shikakuiatamoomarukusuruadvancekokugosansuurikahen",
+        "summonnightcraftswordmonogatari", "summonnightcraftswordmonogatari2",
+        "summonnightcraftswordmonogatarihajimarinishi", "summonnightswordcraftstory",
+        "summonnightswordcraftstory2", "supermarioadvance4", "supermarioadvance4supermariobros3",
+        "zatchbellelectricarena", NULL
+    };
+    char key[128];
+    players_key(rom, key, sizeof key);
+    for (int i = 0; GBP[i]; i++) if (!strcmp(key, GBP[i])) return 1;
+    return 0;
+}
+
+static const char *REGION_WORDS[] = {"USA", "Europe", "Japan", "World", "Asia", "Australia", "Korea", "Brazil", "Canada", "China",
+                                     "France", "Germany", "Italy", "Spain", "Netherlands", "Sweden", "UK", NULL};
+
+/* does the file's release (its "(USA)"-style tags) match "USA, Europe"? */
+static int rumble_region_ok(const char *base, const char *allowed) {
+    int tagged = 0;
+    for (const char *o = strchr(base, '('); o; o = strchr(o + 1, '(')) {
+        const char *c = strchr(o, ')');
+        if (!c) break;
+        char tag[128];
+        snprintf(tag, sizeof tag, "%.*s", (int)(c - o - 1), o + 1);
+        char *sv1 = NULL, *sv2 = NULL;
+        for (char *w = strtok_r(tag, ", ", &sv1); w; w = strtok_r(NULL, ", ", &sv1))
+            for (int k = 0; REGION_WORDS[k]; k++)
+                if (!strcmp(w, REGION_WORDS[k])) {
+                    tagged = 1;
+                    char a[160];
+                    snprintf(a, sizeof a, "%s", allowed);
+                    for (char *x = strtok_r(a, ", ", &sv2); x; x = strtok_r(NULL, ", ", &sv2)) if (!strcmp(x, w)) return 1;
+                }
+    }
+    return !tagged;
+}
+
+static int rumble_copy_for_core(FILE *in, const char *db, const char *core, const char *name) {
+    if (!core || !core[0] || strchr(core, '/')) return 0;
+    char p[PATH_LEN * 2];
+    snprintf(p, sizeof p, "%s/%s", db, core);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/%s/%s.cht", db, core, name);
+    FILE *out = fopen(p, "w");
+    if (!out) return 0;
+    rewind(in);
+    size_t n;
+    char buf[4096];
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(out);
+    return 1;
+}
+
+static int rumble_write_specs(const char *specs, const char *db, const char *core, const char *name) {
+    if (!core || !core[0] || strchr(core, '/')) return 0;
+    char p[PATH_LEN * 2];
+    snprintf(p, sizeof p, "%s/%s", db, core);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/%s/%s.cht", db, core, name);
+    FILE *out = fopen(p, "w");
+    if (!out) return 0;
+    char copy[2048];
+    snprintf(copy, sizeof copy, "%s", specs);
+    int count = 0;
+    for (const char *q = specs; *q; q++) if (*q == ';') count++;
+    count++;
+    fprintf(out, "cheats = %d\n", count);
+    int idx = 0;
+    char *sv = NULL;
+    for (char *tok = strtok_r(copy, ";", &sv); tok; tok = strtok_r(NULL, ";", &sv)) {
+        unsigned addr = 0, sz = 3, be = 0, rt = 4, pt = 0, ps = 42000, pd = 160, ss = 28000, sd = 240;
+        char desc[96] = "Rumble";
+        if (sscanf(tok, "%x:%u:%u:%u:%u:%u:%u:%u:%u:%95[^\r\n]", &addr, &sz, &be, &rt, &pt, &ps, &pd, &ss, &sd, desc) < 9) continue;
+        fprintf(out, "\ncheat%d_desc = \"%s\"\ncheat%d_enable = true\ncheat%d_handler = 1\n"
+                     "cheat%d_address = 0x%X\ncheat%d_memory_search_size = %u\ncheat%d_big_endian = %s\n"
+                     "cheat%d_cheat_type = 0\ncheat%d_rumble_type = %u\ncheat%d_rumble_port = %u\n"
+                     "cheat%d_rumble_primary_strength = %u\ncheat%d_rumble_primary_duration = %u\n"
+                     "cheat%d_rumble_secondary_strength = %u\ncheat%d_rumble_secondary_duration = %u\n",
+                idx, desc, idx, idx, idx, addr, idx, sz, idx, be ? "true" : "false",
+                idx, idx, rt, idx, pt, idx, ps, idx, pd, idx, ss, idx, sd);
+        idx++;
+    }
+    fclose(out);
+    if (!idx) { unlink(p); return 0; }
+    return 1;
+}
+
+static int rumble_find_tsv(const char *tsv, const char *key, const char *base, char *specs, size_t sn) {
+    FILE *f = fopen(tsv, "r");
+    if (!f) return 0;
+    size_t kl = strlen(key);
+    char line[2304];
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#' || strncmp(line, key, kl) || line[kl] != '\t') continue;
+        line[strcspn(line, "\r\n")] = 0;
+        char *r = line + kl + 1, *t = strchr(r, '\t');
+        if (!t) continue;
+        *t = 0;
+        if (r[0] && !rumble_region_ok(base, r)) continue;
+        snprintf(specs, sn, "%s", t + 1);
+        fclose(f);
+        return specs[0] != 0;
+    }
+    fclose(f);
+    return 0;
+}
+
+static void rumble_link_db(const char *db) {
+    const char *real = file_exists("/usr/share/retroarch/cheats") ? "/usr/share/retroarch/cheats" : "/usr/share/libretro/cheats";
+    mkdir(db, 0755);
+#ifndef _WIN32
+    DIR *d = opendir(real);
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            if (e->d_name[0] == '.') continue;
+            char from[PATH_LEN], to[PATH_LEN * 2];
+            snprintf(from, sizeof from, "%s/%s", real, e->d_name);
+            snprintf(to, sizeof to, "%s/%s", db, e->d_name);
+            if (symlink(from, to) < 0 && errno != EEXIST) { /* the database just isn't browsable */ }
+        }
+        closedir(d);
+    }
+#else
+    (void)real;
+#endif
+}
+
+static void rumble_prepare(int sys, const char *rom) {
+    rumble_db[0] = 0;
+    if (rumble_eff(rom) != 0) return;
+    const char *sid = G.systems[sys].id;
+    /* N64 games with a native Rumble Pak in port 1 already have built-in rumble */
+    if (!strcmp(sid, "n64") && !strcmp(n64_pak1(rom, 1), "rumble")) return;
+    char key[128], prof[PATH_LEN + 300];
+    players_key(rom, key, sizeof key);
+    if (!key[0]) return;
+    const char *base = strrchr(rom, '/');
+    base = base ? base + 1 : rom;
+    const char *sys_lib = core_libname(G.systems[sys].core);
+    char db_buf[PATH_LEN + 64], name[512];
+    const char *db = "/run/ember-cheats";
+    if (DESKTOP) {
+        char rdir[PATH_LEN + 32];
+        snprintf(rdir, sizeof rdir, "%s/retroarch", G.data_dir);
+        mkdir(G.data_dir, 0755);
+        mkdir(rdir, 0755);
+        snprintf(db_buf, sizeof db_buf, "%s/retroarch/cheats-rumble", G.data_dir);
+        db = db_buf;
+    }
+    snprintf(name, sizeof name, "%s", base);
+    char *dot = strrchr(name, '.');
+    if (dot) *dot = 0;
+
+    snprintf(prof, sizeof prof, "%s/rumble/%s/%s.cht", G.data_dir, sid, key);
+    if (!file_exists(prof)) snprintf(prof, sizeof prof, "%s%s/%s.cht", SHARE("rumble/"), sid, key);
+    FILE *in = fopen(prof, "r");
+    if (in) {
+        char line[512], core[128] = "", regions[160] = "";
+        while (fgets(line, sizeof line, in) && line[0] == '#') {
+            line[strcspn(line, "\r\n")] = 0;
+            if (!strncmp(line, "# core: ", 8)) snprintf(core, sizeof core, "%s", line + 8);
+            if (!strncmp(line, "# regions: ", 11)) snprintf(regions, sizeof regions, "%s", line + 11);
+        }
+        const char *use_core = core[0] ? core : sys_lib;
+        if (!use_core || strchr(use_core, '/') || (regions[0] && !rumble_region_ok(base, regions))) { fclose(in); return; }
+        rumble_link_db(db);
+        int ok = rumble_copy_for_core(in, db, use_core, name);
+        if (sys_lib && strcmp(sys_lib, use_core)) ok |= rumble_copy_for_core(in, db, sys_lib, name);
+        fclose(in);
+        if (!ok) return;
+        snprintf(rumble_db, sizeof rumble_db, "%s", db);
+        fprintf(stderr, "ember: rumble added from %s\n", prof);
+        return;
+    }
+
+    if (!sys_lib) return;
+    const char *alt = !strcmp(sid, "neogeo") || !strcmp(sid, "arcade") ? "fbneo" : !strcmp(sid, "ngp") ? "ngpc" : NULL;
+    char specs[2048] = "";
+    const char *ids[2] = {sid, alt};
+    for (int i = 0; i < 2 && ids[i] && !specs[0]; i++) {
+        snprintf(prof, sizeof prof, "%s/rumble/%s.tsv", G.data_dir, ids[i]);
+        if (!rumble_find_tsv(prof, key, base, specs, sizeof specs)) {
+            snprintf(prof, sizeof prof, "%s%s.tsv", SHARE("rumble/"), ids[i]);
+            rumble_find_tsv(prof, key, base, specs, sizeof specs);
+        }
+    }
+    if (!specs[0]) return;
+    rumble_link_db(db);
+    if (!rumble_write_specs(specs, db, sys_lib, name)) return;
+    snprintf(rumble_db, sizeof rumble_db, "%s", db);
+    fprintf(stderr, "ember: rumble added from %s (%s)\n", prof, key);
+}
+
 static void write_launch_cfg(int sys, const char *rom, const Net *net, const char *cfg) {
     int tap = tap_mode(sys, rom), kind = tap_kind(sys);
-    int p1 = 1, p2 = 1;                                   /* RETRO_DEVICE_JOYPAD */
+    int rmb = rumble_eff(rom) != RUMBLE_OFF;
+    int is_psx = !strcmp(G.systems[sys].core, "pcsx_rearmed") || !strncmp(G.systems[sys].core, "mednafen_psx", 12);
+    /* PlayStation DualShock (517) starts in digital mode so older PS1 games stay
+       happy while DualShock games get native vibration */
+    int p1 = is_psx ? 517 : 1, p2 = is_psx ? 517 : 1;     /* RETRO_DEVICE_JOYPAD or DualShock */
     if (kind == 1 && tap) p2 = (1 << 8) | 1;               /* SNES Multitap in port 2 */
     if (kind == 2 && tap == 1) p1 = (6 << 8) | 1;          /* Team Player in port 1 */
     if (kind == 2 && tap == 2) p1 = (4 << 8) | 1;          /* EA 4-Way Play */
@@ -5696,6 +5991,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         snprintf(opt, sizeof opt, "%s/Beetle PSX HW/Beetle PSX HW.opt", G.ra_config_dir);
         opt_file_set(opt, "beetle_psx_hw_enable_multitap_port1", tap ? "enabled" : "disabled", 1);
         opt_file_set(opt, "beetle_psx_hw_internal_resolution", dk_power() > 1 ? "4x" : "2x", 1);
+        opt_file_set(opt, "beetle_psx_hw_analog_toggle", "enabled", 1);
         kind = 0;
     }
     if (!strncmp(G.systems[sys].core, "melonds", 7)) {
@@ -5717,20 +6013,23 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         /* a game's own options file is used instead of the core's: same fix there */
         opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 0);
         opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 0);
+        opt_file_set(opt, "pcsx_rearmed_vibration", rmb ? "enabled" : "disabled", 0);
     }
-    if (!DESKTOP && (kind == 3 || !strcmp(G.systems[sys].core, "pcsx_rearmed"))) {
-        /* the emulator's GPU and dynarec threads never hand RetroArch a frame on
-           this device (the screen stays on the launcher): keep them off */
+    if (kind == 3 || !strcmp(G.systems[sys].core, "pcsx_rearmed")) {
         char opt[PATH_LEN + 64], dir[PATH_LEN + 32];
         snprintf(dir, sizeof dir, "%s/PCSX-ReARMed", G.ra_config_dir);
         mkdir(G.ra_config_dir, 0755);
         mkdir(dir, 0755);
         snprintf(opt, sizeof opt, "%s/PCSX-ReARMed.opt", dir);
-        opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 1);
-        opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 1);
+        if (!DESKTOP) {
+            /* the emulator's GPU and dynarec threads never hand RetroArch a frame on
+               this device (the screen stays on the launcher): keep them off */
+            opt_file_set(opt, "pcsx_rearmed_gpu_thread_rendering", "disabled", 1);
+            opt_file_set(opt, "pcsx_rearmed_drc_thread", "disabled", 1);
+        }
+        opt_file_set(opt, "pcsx_rearmed_vibration", rmb ? "enabled" : "disabled", 1);
     }
-    /* widescreen on a widescreen TV: N64 and Dreamcast draw a wider picture
-       (their widescreen hacks); PSP games are wide already */
+    /* widescreen on a widescreen TV, and native rumble paks/cartridges per core */
     {
         int tw = 0, th = 0;
         if (hdmi_active()) tv_mode(&tw, &th);
@@ -5740,10 +6039,28 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         if (!strcmp(core, "mupen64plus_next")) {
             snprintf(opt, sizeof opt, "%s/Mupen64Plus-Next/Mupen64Plus-Next.opt", G.ra_config_dir);
             opt_file_set(opt, "mupen64plus-aspect", wide ? "16:9 adjusted" : "4:3", 1);
+            opt_file_set(opt, "mupen64plus-pak1", n64_pak1(rom, rmb), 1);
+            const char *mpak = rmb ? "rumble" : "none";
+            opt_file_set(opt, "mupen64plus-pak2", mpak, 1);
+            opt_file_set(opt, "mupen64plus-pak3", mpak, 1);
+            opt_file_set(opt, "mupen64plus-pak4", mpak, 1);
         }
         if (!strcmp(core, "flycast")) {
             snprintf(opt, sizeof opt, "%s/Flycast/Flycast.opt", G.ra_config_dir);
             opt_file_set(opt, "reicast_widescreen_hack", wide ? "enabled" : "disabled", 1);
+            const char *dc_vib = rmb ? "Purupuru" : "None";
+            opt_file_set(opt, "reicast_device_port1_slot2", dc_vib, 1);
+            opt_file_set(opt, "reicast_device_port2_slot2", dc_vib, 1);
+            opt_file_set(opt, "reicast_device_port3_slot2", dc_vib, 1);
+            opt_file_set(opt, "reicast_device_port4_slot2", dc_vib, 1);
+        }
+        if (!strcmp(core, "mgba")) {
+            snprintf(opt, sizeof opt, "%s/mGBA/mGBA.opt", G.ra_config_dir);
+            opt_file_set(opt, "mgba_force_gbp", (rmb && gba_has_gbp_rumble(rom)) ? "ON" : "OFF", 1);
+        }
+        if (!strcmp(core, "gambatte")) {
+            snprintf(opt, sizeof opt, "%s/Gambatte/Gambatte.opt", G.ra_config_dir);
+            opt_file_set(opt, "gambatte_rumble_level", rmb ? "10" : "0", 1);
         }
     }
     char nick[64];
@@ -5770,15 +6087,25 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
                         "input_player1_reserved_device = \"H700 Gamepad\"\n");
     }
     fprintf(f, "input_libretro_device_p1 = \"%d\"\ninput_libretro_device_p2 = \"%d\"\n"
+               "input_libretro_device_p3 = \"%d\"\ninput_libretro_device_p4 = \"%d\"\n"
                "menu_swap_ok_cancel_buttons = \"%s\"\n"     /* same confirm button as the launcher */
                "netplay_nickname = \"%s\"\n"
                "netplay_public_announce = \"%s\"\n"
                "netplay_use_mitm_server = \"%s\"\n",
-            p1, p2, confirm_b ? "true" : "false", nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
+            p1, p2, is_psx ? 517 : 1, is_psx ? 517 : 1,
+            confirm_b ? "true" : "false", nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
     write_msg_cfg(f);
     fprintf(f, "user_language = \"%s\"\n", LANGS[lang_sel][2]);
+    {
+        /* rumble: off for this/every game, or this game's rumble file (rumble_prepare);
+           always write cheat_database_path so config_save_on_exit never leaves a stale one */
+        const char *def_db = !DESKTOP || file_exists("/usr/share/retroarch/cheats") ? "/usr/share/retroarch/cheats"
+                           : file_exists("/usr/share/libretro/cheats") ? "/usr/share/libretro/cheats" : ":/cheats";
+        fprintf(f, "input_rumble_gain = \"%d\"\ncheat_database_path = \"%s\"\n",
+                rmb ? 100 : 0, rumble_db[0] ? rumble_db : def_db);
+    }
     fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
     /* on a computer Ember sends the Home button's "menu" itself (desktop.h),
        for every kind of pad alike: the button RetroArch's own pad profiles give
@@ -5871,22 +6198,26 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     if (why) { toast(why); G.toast_until = SDL_GetTicks() + 6000; return; }
     dk_ra_setup();
 #endif
-    /* a game for two or more, with other controllers connected: who plays first */
+    /* a game for two or more, with two or more controllers in play: who plays first */
     if (!DESKTOP && !net && !pads_skip_once && pref_int("ember/pads", 0) % 3 != 1 && game_players(sys_idx, rom) >= 2) {
         pads_read();
-        if (pads_others() > 0) { pads_open(sys_idx, rom); return; }
+        if (pads_others() + !hdmi_active() >= 2) { pads_open(sys_idx, rom); return; }
     }
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
 
     const char *cfg = env_or("EMBER_LAUNCH_CFG", DESKTOP ? launch_cfg_desktop() : "/tmp/ember-launch.cfg");
+    rumble_db[0] = 0;
+    if (strncmp(s->core, "app:", 4) && !net) rumble_prepare(sys_idx, rom);   /* netplay: no cheats */
     if (strncmp(s->core, "app:", 4)) write_launch_cfg(sys_idx, rom, net, cfg);
-    /* d-pad filter for this game (ember-padd) */
+    /* d-pad filter and rumble switch for this game (ember-padd, built-in games) */
     const char *dpad_run = env_or("EMBER_DPAD_RUN", RP("/run/ember-dpad"));
     int dm = gopt_int(rom, "dpad", -1);
     if (dm < 0 || dm > 3) dm = pref_int("dpad_filter", 0);
     write_int_file(dpad_run, dm);
+    const char *rmb_run = env_or("EMBER_RUMBLE_RUN", RP("/run/ember-rumble"));
+    write_int_file(rmb_run, rumble_eff(rom) == RUMBLE_OFF ? 0 : 1);
     /* performance mode for this game (ember-hwd) */
     const char *perf_run = env_or("EMBER_PERF_RUN", RP("/run/ember-perf"));
     int pm = gopt_int(rom, "perf", -1);
@@ -5997,6 +6328,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     }
 #endif
     unlink(dpad_run);
+    unlink(rmb_run);
     unlink(perf_run);
     unlink(touch_run);
     unlink(ffrw_run);
@@ -6108,7 +6440,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -6131,9 +6463,10 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
     int port = own_program(sys);          /* no netplay or filter */
+    int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
     int has_info = me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME]);
     char rp[PATH_LEN + 600];
@@ -6144,6 +6477,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_FRESH && !has_resume) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
+        else if (items[i] == GM_PAK && !is_n64) continue;
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
@@ -6203,6 +6537,20 @@ static void gm_value(int item, char *out, size_t n) {
         else snprintf(out, n, "< %s >", DPAD_NAMES[m]);
         break;
     }
+    case GM_RUMBLE: {
+        static const char *RN[3] = {"On, added", "Only built-in", "Off"};
+        int m = gopt_int(G.gm_path, "rumble", -1);
+        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", RN[(pref_int("ember/rumble", 0) % 3 + 3) % 3]);
+        else snprintf(out, n, "< %s >", RN[m]);
+        break;
+    }
+    case GM_PAK: {
+        static const char *PK[4] = {"", "Rumble Pak", "Memory Pak", "Transfer Pak"};
+        int m = gopt_int(G.gm_path, "pak", 0);
+        if (m >= 1 && m <= 3) snprintf(out, n, "< %s >", PK[m]);
+        else snprintf(out, n, "< Auto: %s >", n64_needs_mempak(G.gm_path) ? "Memory Pak" : "Rumble Pak");
+        break;
+    }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
     case GM_TAP: {
         int k = tap_kind(G.gm_sys), m = gopt_int(G.gm_path, "tap", -1), eff = tap_mode(G.gm_sys, G.gm_path);
@@ -6226,6 +6574,8 @@ static const char *gm_name(int item) {
     case GM_CONFIRM: return "A button is";
     case GM_DPADMODE: return "D-pad acts as";
     case GM_DPAD: return "D-pad filter";
+    case GM_RUMBLE: return "Rumble";
+    case GM_PAK: return "Controller Pak";
     case GM_FILTER: return "Screen filter";
     case GM_PERF: return "Performance";
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
@@ -6262,7 +6612,7 @@ static void draw_gmenu(void) {
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
         return;
     }
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_TAP || it == GM_VIEW || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -6292,14 +6642,18 @@ static void gm_change(int item, int d) {
         int k = !v[0] ? 0 : !strcmp(v, "cross") ? 1 : 2;
         k = (k + (d > 0 ? 1 : 2)) % 3;
         gopt_set(G.gm_path, "confirm", k ? seq[k] : NULL);
-    } else if (item == GM_FILTER || item == GM_PERF || item == GM_DPADMODE) {
-        const char *key = item == GM_FILTER ? "filter" : item == GM_PERF ? "perf" : "dpadmode";
+    } else if (item == GM_FILTER || item == GM_PERF || item == GM_DPADMODE || item == GM_RUMBLE) {
+        const char *key = item == GM_FILTER ? "filter" : item == GM_PERF ? "perf" : item == GM_RUMBLE ? "rumble" : "dpadmode";
         int max = item == GM_FILTER ? NFILTERS - 1 : item == GM_DPADMODE ? 1 : 2;
         int m = gopt_int(G.gm_path, key, -1) + d;           /* -1 = default */
         if (m < -1) m = max;
         if (m > max) m = -1;
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, key, m >= 0 ? v : NULL);
+    } else if (item == GM_PAK) {
+        int m = (gopt_int(G.gm_path, "pak", 0) + 4 + d) % 4;
+        snprintf(v, sizeof v, "%d", m);
+        gopt_set(G.gm_path, "pak", m > 0 ? v : NULL);
     } else if (item == GM_VIEW) {
         pref_set_int("ember/game_view", (game_view() + NVIEWS + d) % NVIEWS);
     } else if (item == GM_TAP) {
@@ -6932,6 +7286,14 @@ static void settings_change(int d) {
         toast("Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.");
         break;
     }
+    case SET_RUMBLE: {
+        int m = (pref_int("ember/rumble", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/rumble", m);
+        static const char *what[3] = {"Games that have rumble, and some that don't (Final Fantasy VII...)",
+                                      "Only games made with rumble", "No rumble in games"};
+        toast(what[m]);
+        break;
+    }
     case SET_DPAD: {
         int m = ((pref_int("dpad_filter", 0) & 3) + 4 + d) % 4;
         pref_set_int("dpad_filter", m);
@@ -6968,7 +7330,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: settings_change(1); break;
+    case SET_REWIND: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8327,6 +8689,7 @@ static void handle(enum Action a) {
         return;
     }
     if (G.screen == SCR_KEYBOARD && a == A_MENU) { kb_done(); return; }
+    if (G.screen == SCR_PADS && a == A_MENU) { pads_input(a); return; }   /* START: play (or done), not the power menu */
     if (G.screen != SCR_POWER && a == A_MENU) {
         before_power = G.screen;
         G.screen = SCR_POWER;
@@ -8890,6 +9253,8 @@ int main(int argc, char **argv) {
     }
     if (video_up() != 0) return 1;
     bootlogo_write();
+    unlink(RP("/run/ember-pad-separate"));
+    unlink(RP("/run/ember-pads-join"));
     open_pads();
     /* start-up animation and chime (not for the dev screenshot mode) */
     if (!getenv("EMBER_SHOT") && !getenv("EMBER_NO_INTRO")) {

@@ -140,6 +140,11 @@ static float wrap(float a) { return atan2f(sinf(a), cosf(a)); }
 
 /* ---------- sound (the original's recipes on the shared synth) ---------- */
 static void sfx(const char *n) {
+    if (!strcmp(n, "hit")) eg_rumble(0.22f, 0.30f, 35);
+    else if (!strcmp(n, "explode")) eg_rumble(0.65f, 0.45f, 140);
+    else if (!strcmp(n, "hurt")) eg_rumble(0.90f, 0.70f, 220);
+    else if (!strcmp(n, "dash")) eg_rumble(0.35f, 0.50f, 70);
+    else if (!strcmp(n, "over")) eg_rumble(1.00f, 0.80f, 340);
     if (sv.mute) return;
     float r = 1 + (eg_rand() * 0.16f - 0.08f);
     if (!strcmp(n, "shoot")) eg_tone(680 * r, 0.06f, EW_SQUARE, 0.10f, -680 * r * 0.45f / 0.06f);
