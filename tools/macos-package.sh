@@ -9,6 +9,17 @@ RELEASE=${TOP}/output/release
 APP=${OUT}/Ember.app
 CONTENTS=${APP}/Contents
 
+# The bundle holds whatever output/desktop has. Built on Linux, that is a Linux
+# program that no Mac can run, so build and package on a Mac.
+if [ "$(uname -s)" != Darwin ]; then
+    echo "macos-package.sh must run on a Mac: output/desktop here holds a $(uname -s) build, not a macOS one." >&2
+    exit 1
+fi
+if ! file "$DESKTOP/bin/ember" 2>/dev/null | grep -q Mach-O; then
+    echo "$DESKTOP/bin/ember is missing or isn't a macOS program; run 'make desktop' on this Mac first." >&2
+    exit 1
+fi
+
 echo "==> Preparing macOS Ember.app bundle..."
 rm -rf "$APP"
 mkdir -p "$CONTENTS"/{MacOS,Resources/share/ember,Frameworks}
