@@ -137,13 +137,14 @@ static void place(int i) {
     placed_at[i] = t_now;
     fprintf(stderr, "tictactoe: %d placed at %d (mode %d, computer %d, t %.2f)\n", turn, i, sv.mode, ai_piece, t_now);
     eg_tone(turn == 1 ? 520 : 660, 0.09f, EW_TRI, 0.35f, -400);
+    eg_rumble(0.25f, 0.35f, 35);
     int which = -1, w = line_winner(board, &which);
     if (w) {
         over = 1; winner = w; win_line = w == 3 ? -1 : which; over_at = t_now;
         score_add(w);
-        if (w == 3) { eg_tone_at(0.1f, 330, 0.25f, EW_TRI, 0.3f, 0); eg_tone_at(0.3f, 294, 0.35f, EW_TRI, 0.3f, 0); }
-        else if (sv.mode == MODE_AI && w == ai_piece) { eg_tone_at(0.1f, 392, 0.2f, EW_SQUARE, 0.2f, 0); eg_tone_at(0.3f, 330, 0.2f, EW_SQUARE, 0.2f, 0); eg_tone_at(0.5f, 262, 0.45f, EW_SQUARE, 0.2f, -60); }
-        else { float n[4] = {523, 659, 784, 1047}; for (int k = 0; k < 4; k++) eg_tone_at(0.08f + k * 0.11f, n[k], 0.3f, EW_TRI, 0.32f, 0); }
+        if (w == 3) { eg_rumble(0.35f, 0.35f, 120); eg_tone_at(0.1f, 330, 0.25f, EW_TRI, 0.3f, 0); eg_tone_at(0.3f, 294, 0.35f, EW_TRI, 0.3f, 0); }
+        else if (sv.mode == MODE_AI && w == ai_piece) { eg_rumble(0.80f, 0.45f, 220); eg_tone_at(0.1f, 392, 0.2f, EW_SQUARE, 0.2f, 0); eg_tone_at(0.3f, 330, 0.2f, EW_SQUARE, 0.2f, 0); eg_tone_at(0.5f, 262, 0.45f, EW_SQUARE, 0.2f, -60); }
+        else { eg_rumble(0.65f, 0.55f, 200); float n[4] = {523, 659, 784, 1047}; for (int k = 0; k < 4; k++) eg_tone_at(0.08f + k * 0.11f, n[k], 0.3f, EW_TRI, 0.32f, 0); }
         return;
     }
     turn = 3 - turn;

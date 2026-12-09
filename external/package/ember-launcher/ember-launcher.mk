@@ -30,6 +30,9 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0644 $(@D)/sounds/*.wav $(TARGET_DIR)/usr/share/ember/sounds/
 	mkdir -p $(TARGET_DIR)/usr/share/ember/lang
 	$(INSTALL) -m 0644 $(@D)/lang/*.txt $(TARGET_DIR)/usr/share/ember/lang/
+	rm -rf $(TARGET_DIR)/usr/share/ember/rumble
+	mkdir -p $(TARGET_DIR)/usr/share/ember/rumble
+	cp -r $(@D)/rumble/. $(TARGET_DIR)/usr/share/ember/rumble/
 endef
 
 $(eval $(generic-package))

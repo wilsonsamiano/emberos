@@ -234,19 +234,19 @@ static void arp(const float *n, int k, float step, int w, float v) { for (int i 
 static float last_pew, last_pel, last_tick;
 static void sfx(const char *s) {
     if (!strcmp(s, "shoot")) { if (t_now - last_pew < 0.05f) return; last_pew = t_now; tone(980 + eg_rand() * 80, 0.06f, EW_SQUARE, 0.018f, 0, 620); tone(1480, 0.03f, EW_TRI, 0.01f, 0, 0); }
-    else if (!strcmp(s, "missile")) { tone(180, 0.16f, EW_SAW, 0.03f, 0, 420); tone(520, 0.08f, EW_SQUARE, 0.016f, 0.04f, 240); }
+    else if (!strcmp(s, "missile")) { eg_rumble(0.35f, 0.45f, 80); tone(180, 0.16f, EW_SAW, 0.03f, 0, 420); tone(520, 0.08f, EW_SQUARE, 0.016f, 0.04f, 240); }
     else if (!strcmp(s, "hit")) { if (t_now - last_tick < 0.03f) return; last_tick = t_now; tone(620 + eg_rand() * 80, 0.05f, EW_TRI, 0.028f, 0, 280); }
-    else if (!strcmp(s, "bosshit")) { tone(210, 0.07f, EW_SQUARE, 0.03f, 0, 0); tone(340, 0.05f, EW_TRI, 0.02f, 0.02f, 0); }
-    else if (!strcmp(s, "boom")) { tone(700, 0.18f, EW_NOISE, 0.08f, 0, 0); tone(160, 0.14f, EW_SAW, 0.03f, 0, 70); tone(90, 0.2f, EW_TRI, 0.022f, 0, 0); }
-    else if (!strcmp(s, "bossboom")) { tone(500, 0.42f, EW_NOISE, 0.11f, 0, 0); tone(140, 0.28f, EW_SAW, 0.04f, 0, 48); float n[4] = {392, 330, 262, 196}; arp(n, 4, 0.07f, EW_TRI, 0.024f); }
+    else if (!strcmp(s, "bosshit")) { eg_rumble(0.28f, 0.38f, 40); tone(210, 0.07f, EW_SQUARE, 0.03f, 0, 0); tone(340, 0.05f, EW_TRI, 0.02f, 0.02f, 0); }
+    else if (!strcmp(s, "boom")) { eg_rumble(0.55f, 0.40f, 130); tone(700, 0.18f, EW_NOISE, 0.08f, 0, 0); tone(160, 0.14f, EW_SAW, 0.03f, 0, 70); tone(90, 0.2f, EW_TRI, 0.022f, 0, 0); }
+    else if (!strcmp(s, "bossboom")) { eg_rumble(1.00f, 0.85f, 380); tone(500, 0.42f, EW_NOISE, 0.11f, 0, 0); tone(140, 0.28f, EW_SAW, 0.04f, 0, 48); float n[4] = {392, 330, 262, 196}; arp(n, 4, 0.07f, EW_TRI, 0.024f); }
     else if (!strcmp(s, "pellet")) { if (t_now - last_pel < 0.08f) return; last_pel = t_now; tone(280 + eg_rand() * 40, 0.05f, EW_SQUARE, 0.012f, 0, 160); }
     else if (!strcmp(s, "pop")) tone(740, 0.04f, EW_TRI, 0.016f, 0, 400);
     else if (!strcmp(s, "bell")) { float n[4] = {784, 988, 1175, 1568}; arp(n, 4, 0.055f, EW_SINE, 0.032f); }
-    else if (!strcmp(s, "hurt")) { tone(220, 0.12f, EW_SQUARE, 0.04f, 0, 90); tone(400, 0.12f, EW_NOISE, 0.04f, 0, 0); }
-    else if (!strcmp(s, "die")) { tone(330, 0.4f, EW_SAW, 0.04f, 0, 70); tone(196, 0.5f, EW_SQUARE, 0.03f, 0.05f, 50); tone(350, 0.35f, EW_NOISE, 0.07f, 0, 0); }
+    else if (!strcmp(s, "hurt")) { eg_rumble(0.85f, 0.65f, 200); tone(220, 0.12f, EW_SQUARE, 0.04f, 0, 90); tone(400, 0.12f, EW_NOISE, 0.04f, 0, 0); }
+    else if (!strcmp(s, "die")) { eg_rumble(1.00f, 0.85f, 380); tone(330, 0.4f, EW_SAW, 0.04f, 0, 70); tone(196, 0.5f, EW_SQUARE, 0.03f, 0.05f, 50); tone(350, 0.35f, EW_NOISE, 0.07f, 0, 0); }
     else if (!strcmp(s, "upgrade")) { float n[4] = {523, 659, 784, 1046}; arp(n, 4, 0.07f, EW_SINE, 0.034f); }
     else if (!strcmp(s, "twin")) { float n[4] = {659, 784, 988, 1318}; arp(n, 4, 0.06f, EW_TRI, 0.03f); }
-    else if (!strcmp(s, "warning")) { tone(392, 0.16f, EW_SQUARE, 0.036f, 0, 0); tone(262, 0.18f, EW_SQUARE, 0.03f, 0.16f, 0); tone(392, 0.16f, EW_SQUARE, 0.036f, 0.34f, 0); tone(196, 0.28f, EW_SAW, 0.024f, 0.5f, 0); }
+    else if (!strcmp(s, "warning")) { eg_rumble(0.50f, 0.50f, 200); tone(392, 0.16f, EW_SQUARE, 0.036f, 0, 0); tone(262, 0.18f, EW_SQUARE, 0.03f, 0.16f, 0); tone(392, 0.16f, EW_SQUARE, 0.036f, 0.34f, 0); tone(196, 0.28f, EW_SAW, 0.024f, 0.5f, 0); }
     else if (!strcmp(s, "clear")) { float n[5] = {523, 659, 784, 988, 1318}; arp(n, 5, 0.08f, EW_SINE, 0.03f); }
     else if (!strcmp(s, "start")) { float n[4] = {392, 523, 659, 784}; arp(n, 4, 0.07f, EW_TRI, 0.032f); }
     else if (!strcmp(s, "ui")) tone(880, 0.04f, EW_SINE, 0.02f, 0, 0);

@@ -19,6 +19,8 @@
 < Ask each time >	< Perguntar sempre >
 < Auto (R2 alone on older consoles) >	< Auto (só R2 em consoles antigos) >
 < Auto >	< Automático >
+< Auto: Memory Pak >	< Auto: Memory Pak >
+< Auto: Rumble Pak >	< Auto: Rumble Pak >
 < B confirms, A cancels >	< B confirma, A cancela >
 < Balanced >	< Equilibrado >
 < Battery saver >	< Economia de bateria >
@@ -31,6 +33,9 @@
 < Choose days >	< Escolher dias >
 < D-pad + analog stick >	< Direcional + analógico >
 < D-pad only >	< Só direcional >
+< Default: Off >	< Padrão: Desligada >
+< Default: On, added >	< Padrão: Ligada, adicionada >
+< Default: Only built-in >	< Padrão: Só nativa >
 < Every day >	< Todo dia >
 < Every month >	< Todo mês >
 < Every week >	< Toda semana >
@@ -42,6 +47,7 @@
 < Grid >	< Grade >
 < List >	< Lista >
 < Maximum >	< Máximo >
+< Memory Pak >	< Memory Pak >
 < Muted >	< Mudo >
 < Never >	< Nunca >
 < New to you >	< Novos para você >
@@ -49,7 +55,11 @@
 < Normal pitch >	< Tom normal >
 < Off >	< Desligado >
 < On >	< Ligado >
+< On, added >	< Ligada, adicionada >
+< On, added to more games >	< Ligada, em mais jogos >
 < Once >	< Uma vez >
+< Only built-in >	< Só nativa >
+< Only games with it >	< Só jogos que a têm >
 < Orange >	< Laranja >
 < Original shape >	< Formato original >
 < Picked for you >	< Escolhidos para você >
@@ -59,6 +69,7 @@
 < R2 / L2 alone >	< Só R2 / L2 >
 < Red >	< Vermelho >
 < Rising >	< Crescente >
+< Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Usar o carregador >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Suave >
@@ -67,6 +78,7 @@
 < Strong >	< Forte >
 < Teal >	< Verde-azulado >
 < Theme >	< Tema >
+< Transfer Pak >	< Transfer Pak >
 < Warm >	< Quente >
 < Warmest >	< Muito quente >
 < Weekdays >	< Dias úteis >
@@ -235,6 +247,7 @@ Connect to Wi-Fi for updates, box art,	Conecte ao Wi-Fi para atualizações, cap
 Connected	Conectado
 Connecting...	Conectando...
 Controller	Controle
+Controller Pak	Controller Pak
 Controllers	Controles
 Controllers & players	Controles e jogadores
 Controllers, fast-forward, rewind, d-pad	Controles, avanço rápido, voltar, direcional
@@ -321,6 +334,7 @@ Games fill the whole screen (slightly stretched)	Os jogos preenchem a tela toda 
 Games folder	Pasta de jogos
 Games keep their own shape, as large as the screen allows	Os jogos mantêm o formato, do maior tamanho que a tela permite
 Games rescanned	Jogos atualizados
+Games that have rumble, and some that don't (Final Fantasy VII...)	Jogos com vibração, e alguns sem (Final Fantasy VII...)
 Games you marked with Y.	Os jogos que você marcou com Y.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Jogos, saves, ajustes e pareamentos são mantidos.
 Genres	Gêneros
@@ -429,6 +443,7 @@ No one is hosting this game online right now. Press Y to look again.	Ninguém es
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Nenhum outro controle ainda: Y pareia um Bluetooth, ou conecte um
 No photos yet	Ainda não há fotos
 No picture yet: it's saved the next time you close this game	Ainda sem imagem: ela é salva quando você fechar este jogo
+No rumble in games	Sem vibração nos jogos
 Not available	Indisponível
 Not charging	Não carregando
 Not connected	Desconectado
@@ -448,6 +463,7 @@ On battery, sleep after	Na bateria, suspender após
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	No outro aparelho: abra o menu de um jogo (X) e escolha Hospedar neste Wi-Fi. Aparece aqui sozinho.
 On your PC, in the rg34xx-os folder, run:	No PC, na pasta rg34xx-os, execute:
 Once	Uma vez
+Only games made with rumble	Só jogos feitos com vibração
 Open	Abrir
 Open a text box on the device first, then type	Abra primeiro uma caixa de texto no aparelho e depois digite
 Or copy them to the photos folder on the games card.	Ou copie para a pasta photos no cartão de jogos.
@@ -542,6 +558,7 @@ Rewind off: fast-forward still works	Voltar desativado: o avanço rápido contin
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Voltar ativado: segure L2 (ou SELECT + L2). Não no GBA, PlayStation e outros consoles pesados, onde deixa os jogos lentos
 Rising	Crescente
 Role-Playing	RPG
+Rumble	Vibração
 Run from charger	Usar o carregador
 Run from the charger	Usar o carregador
 Run make push again to resend it.	Execute make push de novo para reenviar.

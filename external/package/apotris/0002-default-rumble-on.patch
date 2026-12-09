@@ -1,0 +1,23 @@
+From: Ember OS
+Subject: [PATCH] saving: enable default rumble strength on new saves
+
+Apotris originally defaulted rumbleStrength to 0 (for GBA cartridges without a
+rumble motor). Default new saves to 2 (scaled to 4/8 at depth < 9) so rumble
+works out of the box on devices with built-in or controller motors; Ember's
+system rumble setting still silences it when turned off.
+
+Upstream-Status: Inappropriate [Ember OS default]
+---
+diff --git a/source/saving.cpp b/source/saving.cpp
+index 1111111..2222222 100644
+--- a/source/saving.cpp
++++ b/source/saving.cpp
+@@ -423,7 +423,7 @@ void setDefaults(Save* save, int depth) {
+     }
+ 
+     if (depth < 4) {
+-        save->settings.rumbleStrength = 0;
++        save->settings.rumbleStrength = 2;
+     }
+ 
+     if (depth < 5) {

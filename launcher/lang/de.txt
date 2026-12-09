@@ -19,6 +19,8 @@
 < Ask each time >	< Jedes Mal fragen >
 < Auto (R2 alone on older consoles) >	< Auto (nur R2 bei älteren Konsolen) >
 < Auto >	< Automatisch >
+< Auto: Memory Pak >	< Auto: Memory Pak >
+< Auto: Rumble Pak >	< Auto: Rumble Pak >
 < B confirms, A cancels >	< B bestätigt, A bricht ab >
 < Balanced >	< Ausgewogen >
 < Battery saver >	< Energiesparen >
@@ -31,6 +33,9 @@
 < Choose days >	< Tage wählen >
 < D-pad + analog stick >	< Steuerkreuz + Analogstick >
 < D-pad only >	< Nur Steuerkreuz >
+< Default: Off >	< Standard: Aus >
+< Default: On, added >	< Standard: An, hinzugefügt >
+< Default: Only built-in >	< Standard: Nur eingebaut >
 < Every day >	< Jeden Tag >
 < Every month >	< Jeden Monat >
 < Every week >	< Jede Woche >
@@ -42,6 +47,7 @@
 < Grid >	< Raster >
 < List >	< Liste >
 < Maximum >	< Maximal >
+< Memory Pak >	< Memory Pak >
 < Muted >	< Stumm >
 < Never >	< Nie >
 < New to you >	< Neu für dich >
@@ -49,7 +55,11 @@
 < Normal pitch >	< Normale Tonhöhe >
 < Off >	< Aus >
 < On >	< An >
+< On, added >	< An, hinzugefügt >
+< On, added to more games >	< An, auch in mehr Spielen >
 < Once >	< Einmal >
+< Only built-in >	< Nur eingebaut >
+< Only games with it >	< Nur Spiele, die sie haben >
 < Orange >	< Orange >
 < Original shape >	< Originalformat >
 < Picked for you >	< Für dich ausgewählt >
@@ -59,6 +69,7 @@
 < R2 / L2 alone >	< Nur R2 / L2 >
 < Red >	< Rot >
 < Rising >	< Ansteigend >
+< Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Vom Netzteil >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Leicht >
@@ -67,6 +78,7 @@
 < Strong >	< Stark >
 < Teal >	< Petrol >
 < Theme >	< Theme >
+< Transfer Pak >	< Transfer Pak >
 < Warm >	< Warm >
 < Warmest >	< Sehr warm >
 < Weekdays >	< Werktags >
@@ -235,6 +247,7 @@ Connect to Wi-Fi for updates, box art,	Verbinde dich mit dem WLAN für Updates, 
 Connected	Verbunden
 Connecting...	Verbinde...
 Controller	Controller
+Controller Pak	Controller Pak
 Controllers	Controller
 Controllers & players	Controller & Spieler
 Controllers, fast-forward, rewind, d-pad	Controller, Vorspulen, Zurückspulen, Steuerkreuz
@@ -321,6 +334,7 @@ Games fill the whole screen (slightly stretched)	Spiele füllen den ganzen Bilds
 Games folder	Spieleordner
 Games keep their own shape, as large as the screen allows	Spiele behalten ihr Format, so groß wie der Bildschirm erlaubt
 Games rescanned	Spiele neu eingelesen
+Games that have rumble, and some that don't (Final Fantasy VII...)	Spiele mit Vibration und einige ohne (Final Fantasy VII...)
 Games you marked with Y.	Die Spiele, die du mit Y markiert hast.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Spiele, Spielstände, Einstellungen und Kopplungen bleiben erhalten.
 Genres	Genres
@@ -429,6 +443,7 @@ No one is hosting this game online right now. Press Y to look again.	Gerade host
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Noch keine anderen Controller: Y koppelt einen per Bluetooth, oder einen anstecken
 No photos yet	Noch keine Fotos
 No picture yet: it's saved the next time you close this game	Noch kein Bild: wird beim nächsten Beenden gespeichert
+No rumble in games	Keine Vibration in Spielen
 Not available	Nicht verfügbar
 Not charging	Lädt nicht
 Not connected	Nicht verbunden
@@ -448,6 +463,7 @@ On battery, sleep after	Im Akkubetrieb, Ruhezustand nach
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	Auf dem anderen Gerät: Spielmenü öffnen (X), dann In diesem WLAN hosten. Es erscheint hier von selbst.
 On your PC, in the rg34xx-os folder, run:	Auf dem PC im Ordner rg34xx-os ausführen:
 Once	Einmal
+Only games made with rumble	Nur Spiele, die mit Vibration gemacht sind
 Open	Öffnen
 Open a text box on the device first, then type	Öffne zuerst ein Textfeld auf dem Gerät, dann tippen
 Or copy them to the photos folder on the games card.	Oder kopiere sie in den Ordner photos auf der Spielekarte.
@@ -542,6 +558,7 @@ Rewind off: fast-forward still works	Zurückspulen aus: Vorspulen geht weiterhin
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Zurückspulen an: L2 halten (oder SELECT + L2). Nicht auf GBA, PlayStation und anderen anspruchsvollen Konsolen, wo es Spiele ruckeln lässt
 Rising	Ansteigend
 Role-Playing	Rollenspiel
+Rumble	Vibration
 Run from charger	Vom Netzteil
 Run from the charger	Vom Netzteil laufen
 Run make push again to resend it.	make push erneut ausführen, um es neu zu senden.

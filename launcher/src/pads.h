@@ -15,6 +15,7 @@ static int pads_ret = SCR_SETTINGS, pads_game_sys = -1, pads_pairing;
 static char pads_game_rom[PATH_LEN];
 static Uint32 pads_next_read, pads_pair_until, pads_pair_poll;
 static int pads_skip_once;                 /* the game asked for is starting now: don't ask again */
+static int pads_join_on;
 
 static void pads_read(void) {
     npinfo = 0;
@@ -51,18 +52,23 @@ static void pads_open(int sys, const char *rom) {
     snprintf(pads_game_rom, sizeof pads_game_rom, "%s", rom ? rom : "");
     pads_pairing = 0;
     write_int_file(RP("/run/ember-pads-join"), 1);
+    pads_join_on = 1;
     pads_next_read = 0;
     G.screen = SCR_PADS;
 }
 
 static void pads_close(void) {
     unlink(RP("/run/ember-pads-join"));
+    pads_join_on = 0;
     pads_pairing = 0;
     G.screen = pads_ret;
 }
 
 static void pads_tick(void) {
-    if (G.screen != SCR_PADS) return;
+    if (G.screen != SCR_PADS) {
+        if (pads_join_on) { unlink(RP("/run/ember-pads-join")); pads_join_on = 0; }
+        return;
+    }
     Uint32 t = SDL_GetTicks();
     if (t >= pads_next_read) { pads_read(); pads_next_read = t + 300; }
     if (!pads_pairing || DESKTOP) return;

@@ -57,6 +57,7 @@ typedef struct {
     float ax, ay;                   /* left stick (and d-pad), -1..1 */
     float rx, ry;                   /* right stick, -1..1 (0 on models without one) */
     int confirm_b;                  /* Settings: B (the bottom button) confirms */
+    int rumble_on;                  /* Settings > Controls > Rumble (1 on, 0 off) */
     int pad_kind;                   /* 0 built-in/other, 1 Xbox, 2 PlayStation */
     Uint32 quit_hold;
     SDL_GameController *pads[8];
@@ -89,10 +90,11 @@ int eg_text(TTF_Font *f, const char *s, int x, int y, Col c, int align);   /* al
 int eg_text_w(TTF_Font *f, const char *s);
 void eg_footer(const char *hint);
 void eg_blend(int on);
-/* sound */
+/* sound & rumble */
 enum { EW_SINE, EW_SQUARE, EW_TRI, EW_SAW, EW_NOISE };
 void eg_tone(float freq, float dur, int wave, float vol, float slide);   /* slide: Hz per second */
 void eg_tone_at(float delay, float freq, float dur, int wave, float vol, float slide);
+void eg_rumble(float strong, float weak, int ms);
 /* saves */
 int eg_load(void *data, size_t n);
 int eg_save(const void *data, size_t n);
@@ -155,6 +157,15 @@ void eg_tone_at(float delay, float freq, float dur, int wave, float vol, float s
     SDL_UnlockAudioDevice(eg_audio);
 }
 void eg_tone(float freq, float dur, int wave, float vol, float slide) { eg_tone_at(0, freq, dur, wave, vol, slide); }
+
+void eg_rumble(float strong, float weak, int ms) {
+    if (!eg.rumble_on || eg.script || ms <= 0) return;
+    if (strong < 0) strong = 0; else if (strong > 1) strong = 1;
+    if (weak < 0) weak = 0; else if (weak > 1) weak = 1;
+    Uint16 s = (Uint16)(strong * 65535.0f), w = (Uint16)(weak * 65535.0f);
+    for (int i = 0; i < 8; i++)
+        if (eg.pads[i]) SDL_GameControllerRumble(eg.pads[i], s, w, (Uint32)ms);
+}
 
 /* ---------- saves ---------- */
 #include <sys/stat.h>
@@ -275,6 +286,11 @@ int eg_init(const char *name, const char *title) {
     char p[512];
     snprintf(p, sizeof p, "%s/ember/confirm_b", home);
     eg.confirm_b = eg_read_int(p, 0) == 1;
+    {
+        int r = eg_read_int(eg_env("EMBER_RUMBLE_RUN", "/run/ember-rumble"), -1);
+        if (r >= 0) eg.rumble_on = r != 0;
+        else { snprintf(p, sizeof p, "%s/ember/rumble", home); eg.rumble_on = eg_read_int(p, 0) != 2; }
+    }
     /* sound */
     SDL_AudioSpec want, got;
     memset(&want, 0, sizeof want);
@@ -297,6 +313,7 @@ void eg_quit(void) {
     signal(SIGALRM, SIG_DFL);
     alarm(3);
     if (eg_audio) SDL_PauseAudioDevice(eg_audio, 1);
+    for (int i = 0; i < 8; i++) if (eg.pads[i]) SDL_GameControllerRumble(eg.pads[i], 0, 0, 1);
     sync();
     fprintf(stderr, "%s: bye\n", eg.name);
     if (!eg.script) _exit(0);

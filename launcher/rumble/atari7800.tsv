@@ -1,0 +1,22 @@
+# Ember OS added-rumble catalog for atari7800 (21 games)
+asteroids		2052:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1);2054:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Both Players Co-op)
+basketbrawl		2264:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health (Player 1)
+beefdrop		213a:3:0:4:0:18000:350:14000:350:(Rumble) on Pepper use (Player 1);213a:3:0:4:1:18000:350:14000:350:(Rumble) on Pepper use (Player 2)
+commando		27b4:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+darkchambers		1933:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health (Player 1)
+digdug		209e:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+doubledragon		190b:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1);1ffb:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health (Player 1)
+dualpacman		20a4:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Both Players)
+foodfight		2678:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+galaga		20b1:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+ikariwarriors		22a3:3:0:4:0:18000:300:14000:300:Rumble on Ammo Use (Player 1);22a4:3:0:4:1:18000:300:14000:300:Rumble on Ammo Use (Player 2)
+joust		208c:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+karateka		18bf:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health
+kungfumaster		20cb:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health (Both Players);209d:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (Player 1)
+midnightmutants		20c4:3:0:4:0:18000:300:14000:300:Rumble on Blood loss;20c5:3:0:4:0:18000:300:14000:300:Rumble on Health loss
+mspacman		20a4:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (All Players)
+ninjagolf		20ad:3:0:4:0:18000:350:14000:350:Rumble on Health loss
+pacmancollection		20a4:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives (All Players)
+planetsmashers		207e:3:0:4:0:18000:350:14000:350:Rumble On Shield Hit (Plyr 1);207e:3:0:4:1:18000:350:14000:350:Rumble On Shield Hit (Plyr 2)
+rampage		1bdd:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Health (Player 1)
+scrapyarddog		22af:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Lives;22b1:3:0:4:0:42000:160:28000:240:Rumble: Unlimited Shields
