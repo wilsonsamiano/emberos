@@ -111,7 +111,7 @@ are kept.
 
 | Where      | Button                                                                                      |
 |------------|---------------------------------------------------------------------------------------------|
-| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or M menu, M+UP/DOWN brightness |
+| Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or M menu, M+volume rocker brightness |
 | In a game  | START+M quit, M RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (music keeps its normal pitch; Settings › Fast-forward sound) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) it's SELECT+R2 / SELECT+L2 |
 | In a port or stream | the port's own quit, or START+M                               |
 

@@ -3,7 +3,8 @@
  *
  *  - volume rocker (gpio-keys KEY_VOLUMEUP/DOWN): 5% per click, on even steps;
  *    held, it repeats after 0.4 s (set here, so a tap is always one step and
- *    never sometimes several). Works in games too.
+ *    never sometimes several). Works in games too. With M held it is the
+ *    brightness instead: ember-padd does that, the volume stays as it is.
  *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
  *    clamshell models closing the lid sleeps and opening it wakes.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
@@ -196,6 +197,24 @@ static void volume_step(int d) {
     }
 }
 
+/* M (BTN_MODE) held on any controller? Read from the key state the kernel
+   keeps, which a grab (ember-padd holds every pad) does not hide. */
+static int m_held(void) {
+    glob_t g;
+    if (glob("/dev/input/event*", 0, NULL, &g) != 0) return 0;
+    int held = 0;
+    for (size_t i = 0; i < g.gl_pathc && !held; i++) {
+        int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        unsigned long bits[KEY_MAX / BITS_LONG + 1] = {0}, st[KEY_MAX / BITS_LONG + 1] = {0};
+        if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits) >= 0 && HAS(bits, BTN_MODE) &&
+            ioctl(fd, EVIOCGKEY(sizeof st), st) >= 0 && HAS(st, BTN_MODE)) held = 1;
+        close(fd);
+    }
+    globfree(&g);
+    return held;
+}
+
 static void reap(void) {
     int st;
     pid_t p;
@@ -265,8 +284,22 @@ static void rtc_alarm(int seconds) {
     globfree(&g);
 }
 
+/* ---- CPU cores 1-3 while asleep: s2idle keeps every core powered (no
+   deeper idle states on this firmware), so all but the first are switched
+   off (PSCI CPU_OFF cuts their power) and back on at wake ---- */
+static void cpus_online(int on) {
+    glob_t g;
+    if (glob("/sys/devices/system/cpu/cpu[1-9]*/online", 0, NULL, &g) != 0) return;
+    int n = 0;
+    for (size_t i = 0; i < g.gl_pathc; i++)
+        if (read_int(g.gl_pathv[i], on) != on) { write_str(g.gl_pathv[i], on ? "1" : "0"); n++; }
+    globfree(&g);
+    if (n) fprintf(stderr, "hwd: %d CPU core(s) %s\n", n, on ? "back on" : "off for sleep");
+}
+
 static void power_off_saving(void) {
     fprintf(stderr, "hwd: asleep too long, saving and powering off\n");
+    cpus_online(1);                          /* the game saves faster */
     signal_procs("retroarch", SIGCONT);
     signal_procs("retroarch", SIGTERM);      /* RetroArch writes its resume point on the way out */
     FILE *f = fopen("/run/ember-port.pid", "r");
@@ -335,6 +368,20 @@ static void radios_on(void) {
     nrfk = 0;
 }
 
+/* Waiting asleep for a Clock alarm on battery: is there charge enough to
+   still ring it? Sleep here costs several percent an hour, so a far-off alarm
+   could otherwise drain the battery flat (and lose the game's resume point).
+   No: under 15%, or when the drain so far says it will be under 10% then. */
+#define ALARM_CHECK_S 1800
+static int alarm_charge_ok(int cap, int cap0, long slept_s, int wake_in) {
+    if (cap < 15) return 0;
+    if (slept_s >= ALARM_CHECK_S / 2 && cap0 > cap) {
+        double per_s = (double)(cap0 - cap) / slept_s;
+        if (cap - per_s * wake_in < 10) return 0;
+    }
+    return 1;
+}
+
 static int history_force;
 static void history_log(void);
 static void go_to_sleep(void) {
@@ -361,19 +408,24 @@ static void go_to_sleep(void) {
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
     radios_off();
     sync();
+    cpus_online(0);
 
     history_force = 1;
     history_log();
 
     /* Asleep until the power key (or the lid), an alarm or timer of the Clock
        (the launcher writes when), or "Turn off after sleeping": that one only
-       on battery, and never while an alarm or timer is set (unless the battery
-       is nearly empty), or the alarm could not ring. Plugged in, it only wakes
-       now and then (unseen) to check whether it still is. */
+       on battery, and not while an alarm or timer is set, or it could not
+       ring. On battery with an alarm or timer set it wakes (unseen) every
+       half hour to check the battery will last until it, and turns off if it
+       won't, whatever "Turn off after sleeping" is set to. Plugged in, it only wakes now
+       and then (unseen) to check whether it still is. */
     int limit = sleep_limit_s();
     time_t slept_at = time(NULL);
+    time_t bat_since = slept_at;            /* on battery since, with cap0 then */
+    int cap0 = read_int("/sys/class/power_supply/battery/capacity", 100);
     double slept_mono = now();
-    int ok = 1, first = 1;
+    int ok = 1, first = 1, was_plugged = 0;
     for (;;) {
         time_t t = time(NULL);
         long at = 0;
@@ -381,14 +433,18 @@ static void go_to_sleep(void) {
         if (wf) { if (fscanf(wf, "%ld", &at) != 1) at = 0; fclose(wf); }
         int wake_in = at > t ? (int)(at - t) : 0;
         int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+        if (plugged) was_plugged = 1;
         int cap = read_int("/sys/class/power_supply/battery/capacity", 100);
-        int keep = plugged || (wake_in > 0 && cap >= 15);     /* no power-off now */
+        if (plugged) { bat_since = t; cap0 = cap; }
+        int alarm_ok = wake_in > 0 && alarm_charge_ok(cap, cap0, (long)(t - bat_since), wake_in);
+        int keep = plugged || alarm_ok;                       /* no power-off now */
         int left = limit ? limit - (int)(t - slept_at) : 0;   /* until the power-off */
         if (limit && left < 10) left = 10;
         int alarm_s, for_clock = 0;
         if (wake_in > 0 && (keep || !limit || wake_in < left)) { alarm_s = wake_in; for_clock = 1; }
         else alarm_s = limit ? left : 0;
         if (plugged && !for_clock) alarm_s = limit;            /* plugged in: just look again now and then */
+        if (for_clock && !plugged && wake_in > ALARM_CHECK_S) { alarm_s = ALARM_CHECK_S; for_clock = 0; }  /* battery check */
         if (alarm_s) rtc_alarm(alarm_s);
         if (for_clock && first) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
         time_t before = time(NULL);
@@ -400,7 +456,24 @@ static void go_to_sleep(void) {
         if (!by_timer || for_clock) break;                    /* the power key, or the Clock: wake up */
         /* the power-off time came: keep sleeping while plugged in or an alarm waits */
         plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
-        if (plugged || (wake_in > 0 && read_int("/sys/class/power_supply/battery/capacity", 100) >= 15)) continue;
+        /* The countdown is time asleep on battery: while plugged in it starts
+           over, and when the charger was taken off since the last look (when
+           is unknown) it starts over from now, so unplugging a console that
+           slept on the charger doesn't switch it off soon after. */
+        if (plugged || was_plugged) {
+            if (!plugged) fprintf(stderr, "hwd: charger taken off while asleep, power-off countdown starts now\n");
+            was_plugged = plugged;
+            slept_at = bat_since = time(NULL);
+            cap0 = read_int("/sys/class/power_supply/battery/capacity", 100);
+            continue;
+        }
+        if (wake_in > 0) {
+            time_t tn = time(NULL);
+            int c = read_int("/sys/class/power_supply/battery/capacity", 100);
+            int still = at > tn ? (int)(at - tn) : 0;
+            if (still <= 0 || alarm_charge_ok(c, cap0, (long)(tn - bat_since), still)) continue;
+            fprintf(stderr, "hwd: battery at %d%% won't last until the Clock's alarm in %d s\n", c, still);
+        }
         power_off_saving();
     }
     if (!ok) {
@@ -415,6 +488,7 @@ static void go_to_sleep(void) {
             struct timeval tv = {5, 0};
             int r = mx < 0 ? -1 : select(mx + 1, &rf, NULL, NULL, &tv);
             if (r < 0) { if (errno == EINTR) continue; break; }
+            if (read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1) slept_mono = now();   /* on battery only */
             if (limit && now() - slept_mono >= limit) { signal_procs("ember", SIGCONT); power_off_saving(); }
             if (r == 0) continue;
             struct input_event ev;
@@ -427,6 +501,7 @@ static void go_to_sleep(void) {
         }
         signal_procs("ember", SIGCONT);
     }
+    cpus_online(1);
 
     if (blp[0]) {
         /* the brightness from before sleep, or (if the screen was already dark
@@ -714,8 +789,9 @@ int main(int argc, char **argv) {
                 /* closing the lid (SP models) sleeps, like the power button */
                 if (ev.type == EV_SW && ev.code == SW_LID && ev.value == 1 && now() - resumed_at > 1.5) { want_sleep = 1; continue; }
                 if (ev.type != EV_KEY) continue;
-                if (ev.code == KEY_VOLUMEUP && ev.value) volume_step(+1);
-                else if (ev.code == KEY_VOLUMEDOWN && ev.value) volume_step(-1);
+                if ((ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN) && ev.value) {
+                    if (!m_held()) volume_step(ev.code == KEY_VOLUMEUP ? +1 : -1);   /* M + rocker: brightness, in ember-padd */
+                }
                 else if (ev.code == KEY_POWER) {
                     if (ev.value == 1) power_down_at = now();
                     else if (ev.value == 0 && power_down_at > 0) {

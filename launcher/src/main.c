@@ -5299,7 +5299,7 @@ static void osd_poll(void) {
     if (G.vol_pid > 0) return;              /* our own change is still being applied */
     int v = volume_read();
     if (v != G.volume) { G.volume = v; G.osd_kind = 1; G.osd_until = SDL_GetTicks() + 1500; }
-    /* M + up/down: ember-padd sets the brightness and saves it */
+    /* M + volume rocker: ember-padd sets the brightness and saves it */
     char p[PATH_LEN + 32];
     snprintf(p, sizeof p, "%s/brightness_pct", G.data_dir);
     int b = read_int_file(p, -1);
@@ -7591,7 +7591,7 @@ static void draw_welcome(void) {
         static const char *rows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: sleep, power off"}, {"R2", "search"},
-            {"START + M", "in a game: back to Ember OS"}, {"M + UP / DOWN", "brightness; M alone in a game: RetroArch menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
+            {"START + M", "in a game: back to Ember OS"}, {"M + VOLUME", "brightness; M alone in a game: RetroArch menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
         static const char *drows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: full screen, quit"}, {"R2", "search"},
