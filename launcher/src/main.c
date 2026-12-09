@@ -4450,9 +4450,9 @@ static void draw_keyboard(void) {
             draw_text(row < 4 ? G.f_med : G.f_small, lbl, r.x + r.w / 2, r.y + (row < 4 ? 9 : 13), s ? C_DARK : C_TEXT, 1, 0);
         }
     if (pad_kind_now() == 5) draw_footer("Type, then press Enter     Esc  cancel");
-    else draw_footer(G.kb_for == KB_WIFI ? "A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel"
-                                    : G.kb_for == KB_SEARCH ? "A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel"
-                                    : "A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel");
+    else draw_footer(G.kb_for == KB_WIFI ? "A  type   B  delete/back   X  shift   Y  space   START  connect   SELECT  cancel"
+                                    : G.kb_for == KB_SEARCH ? "A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel"
+                                    : "A  type   B  delete/back   X  shift   Y  space   START  save   SELECT  cancel");
 }
 
 /* Screen filters (RetroArch GLSL shaders, retroarch-shaders package) */
@@ -8581,7 +8581,9 @@ static void handle(enum Action a) {
         if (a == A_UP) kb_move_row((G.kb_row + 4) % 5);
         if (a == A_DOWN) kb_move_row((G.kb_row + 1) % 5);
         if (a == A_OK) kb_press();
-        if (a == A_BACK) kb_backspace();
+        /* B deletes a letter; with nothing left to delete it leaves, like B on
+           every other screen (a TV remote's Back has no SELECT to fall back on) */
+        if (a == A_BACK) { if (G.kb_text[0]) kb_backspace(); else { kb_close(); break; } }
         if (a == A_X || a == A_PGUP || a == A_PGDN) G.kb_layer = (G.kb_layer + 1) % 3;
         if (a == A_Y) kb_type(" ");
         if (a == A_CANCEL) kb_close();

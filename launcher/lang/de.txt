@@ -125,9 +125,9 @@ A  turn on/off     B  back	A  an/aus     B  zurück
 A  turn on/off     Y  rescan     B  back	A  an/aus     Y  suchen     B  zurück
 A  turn on/off     Y  search     B  back	A  an/aus     Y  suchen     B  zurück
 A  type     X  clear     B  cancel	A  tippen     X  leeren     B  abbrechen
-A  type   B  delete   X  shift   Y  space   START  connect   SELECT  cancel	A  tippen   B  löschen   X  Umschalt   Y  Leertaste   START  verbinden   SELECT  abbrechen
-A  type   B  delete   X  shift   Y  space   START  save   SELECT  cancel	A  tippen   B  löschen   X  Umschalt   Y  Leertaste   START  speichern   SELECT  abbrechen
-A  type   B  delete   X  shift   Y  space   START  search   SELECT  cancel	A  tippen   B  löschen   X  Umschalt   Y  Leertaste   START  suchen   SELECT  abbrechen
+A  type   B  delete/back   X  shift   Y  space   START  connect   SELECT  cancel	A  tippen   B  löschen/zurück   X  Umschalt   Y  Leertaste   START  verbinden   SELECT  abbrechen
+A  type   B  delete/back   X  shift   Y  space   START  save   SELECT  cancel	A  tippen   B  löschen/zurück   X  Umschalt   Y  Leertaste   START  speichern   SELECT  abbrechen
+A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel	A  tippen   B  löschen/zurück   X  Umschalt   Y  Leertaste   START  suchen   SELECT  abbrechen
 A  type a name     X  clear     B  save	A  Namen tippen     X  leeren     B  speichern
 A again	A erneut
 A button is	Taste A ist
