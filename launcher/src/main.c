@@ -8561,6 +8561,10 @@ static void chg_check(void) {
         G.chg_sel = 0;
     }
     if (!now) G.chg_until = 0;
+    /* plugging in or unplugging is using the device: a fresh idle count, or
+       unplugging after a while idle on the charger slept at once (the battery's
+       idle limit had long passed) */
+    if (was >= 0 && now != was) G.last_input = SDL_GetTicks();
     was = now;
     if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
 }
