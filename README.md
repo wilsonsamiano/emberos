@@ -3,9 +3,12 @@
 A small, fast retro-gaming OS for the **Anbernic RG34XX** (Allwinner H700),
 built with Buildroot from open-source parts, with its own launcher.
 
-> **Alpha.** Ember OS works day to day on the developer's own RG34XX, but expect
-> rough edges. Keep a copy of your saves. The RG34XX-SP and other H700 devices
-> are not supported yet.
+> **Beta.** Ember OS works day to day on the developer's own RG34XX, but expect
+> rough edges. Keep a copy of your saves. The RG34XX-SP (including the newer
+> v2 screen), RG35XX Plus, RG35XX H, RG35XX SP and RG35XX 2024 have experimental
+> builds: they should work, but nobody has reported back on them yet. See
+> [Which file is mine?](RELEASE_NOTES.md) and tell us how it went in
+> [Issues](https://github.com/wilsonsamiano/emberos/issues).
 
 ## Features
 
