@@ -1,0 +1,140 @@
+/*
+ * platform.h for Linux, and for now macOS and Android: fork() and exec().
+ *
+ * Android (GUESS): the app can start programs this way, but games there go to
+ * RetroArch for Android as an Android "intent" (ROADMAP "Android app"), which
+ * will need its own call next to pf_spawn rather than this.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
+
+/* in the child, between fork and exec; parent: the launcher's pid */
+PF_FN void pf_child_setup(int flags, pid_t parent) {
+    if (flags & (PF_QUIET | PF_NO_INPUT)) {
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) {
+            if (flags & PF_NO_INPUT) dup2(nul, 0);
+            if (flags & PF_QUIET) { dup2(nul, 1); dup2(nul, 2); }
+            if (nul > 2) close(nul);
+        }
+    }
+#ifdef __linux__
+    if (flags & PF_WITH_PARENT) {
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (getppid() != parent) _exit(0);      /* the launcher ended before that */
+    }
+#else
+    (void)parent;
+#endif
+    /* GUESS for macOS: no PR_SET_PDEATHSIG there, so these can outlive a
+       launcher that crashes; a kqueue NOTE_EXIT watcher would be the fix */
+    if (flags & PF_LOW_PRIORITY) { if (setpriority(PRIO_PROCESS, 0, 10) != 0) { /* still runs */ } }
+}
+
+PF_FN pf_pid pf_spawn(char *const argv[], int flags) {
+    pid_t self = getpid(), pid = fork();
+    if (pid != 0) {
+        if (pid > 0 && (flags & PF_DETACH)) { waitpid(pid, NULL, 0); return 1; }
+        return pid > 0 ? pid : -1;
+    }
+    /* PF_DETACH: a grandchild runs it, so nothing is left to wait for */
+    /* (PF_WITH_PARENT means nothing then: its parent is gone on purpose) */
+    if ((flags & PF_DETACH) && fork() != 0) _exit(0);
+    pf_child_setup(flags & PF_DETACH ? flags & ~PF_WITH_PARENT : flags, self);
+    execvp(argv[0], argv);
+    _exit(127);
+}
+
+PF_FN pf_pid pf_spawn_reader(char *const argv[], int flags, int *fd, size_t pipe_size, int nowait) {
+    int p[2];
+    *fd = -1;
+    if (pipe(p) != 0) return -1;
+#ifdef F_SETPIPE_SZ
+    if (pipe_size > 65536 && fcntl(p[1], F_SETPIPE_SZ, (int)pipe_size) < 0) fcntl(p[1], F_SETPIPE_SZ, 1 << 20);
+#else
+    (void)pipe_size;    /* macOS: pipes grow to 64 KB by themselves */
+#endif
+    pid_t self = getpid(), pid = fork();
+    if (pid == 0) {
+        pf_child_setup(flags, self);
+        dup2(p[1], 1);              /* after setup: the output goes to us, not away */
+        close(p[0]);
+        close(p[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(p[1]);
+    if (pid < 0) { close(p[0]); return -1; }
+    if (nowait) fcntl(p[0], F_SETFL, O_NONBLOCK);
+    *fd = p[0];
+    return pid;
+}
+
+PF_FN int pf_exit_code(int st) { return WIFEXITED(st) ? WEXITSTATUS(st) : -1; }
+
+PF_FN int pf_done(pf_pid pid, int *code) {
+    int st = 0;
+    if (pid <= 0 || waitpid(pid, &st, WNOHANG) != pid) return 0;
+    if (code) *code = pf_exit_code(st);
+    return 1;
+}
+
+PF_FN int pf_wait(pf_pid pid) {
+    int st = 0;
+    if (pid <= 0 || waitpid(pid, &st, 0) != pid) return -1;
+    return pf_exit_code(st);
+}
+
+PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
+    if (pid <= 0) return -1;
+    return kill(pid, sig == PF_KILL ? SIGKILL : sig == PF_PAUSE ? SIGSTOP : SIGCONT);
+}
+
+PF_FN long pf_read(int fd, void *buf, size_t n) { return (long)read(fd, buf, n); }
+PF_FN void pf_close(int fd) { if (fd >= 0) close(fd); }
+
+PF_FN int pf_exists(const char *path) { struct stat st; return stat(path, &st) == 0; }
+PF_FN int pf_mkdir(const char *dir) { return mkdir(dir, 0755); }
+
+PF_FN char *pf_realpath(const char *path, char *out, size_t n) {
+    char full[PATH_MAX];
+    if (!realpath(path, full)) return NULL;
+    if ((size_t)snprintf(out, n, "%s", full) >= n) return NULL;
+    return out;
+}
+
+PF_FN int pf_disk_space(const char *path, unsigned long long *free_b, unsigned long long *total_b) {
+    struct statvfs v;
+    if (statvfs(path, &v) != 0 || v.f_blocks == 0) return 0;
+    *free_b = (unsigned long long)v.f_bavail * v.f_frsize;
+    *total_b = (unsigned long long)v.f_blocks * v.f_frsize;
+    return 1;
+}
+
+PF_FN int pf_find_program(const char *name) {
+    if (strchr(name, '/')) return access(name, X_OK) == 0;
+    const char *path = getenv("PATH");
+    if (!path) path = "/usr/bin:/bin";
+    char p[PATH_MAX];
+    for (const char *d = path; ; ) {
+        size_t len = strcspn(d, ":");
+        snprintf(p, sizeof p, "%.*s/%s", (int)(len ? len : 1), len ? d : ".", name);
+        if (access(p, X_OK) == 0) return 1;
+        if (!d[len]) return 0;
+        d += len + 1;
+    }
+}

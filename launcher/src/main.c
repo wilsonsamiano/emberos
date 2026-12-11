@@ -42,6 +42,7 @@
 #ifdef __linux__
 #include <linux/input.h>
 #endif
+#include "platform.h"           /* starting programs, folders: per operating system */
 
 #ifdef EMBER_DESKTOP
 #define OS_NAME "Ember"
@@ -233,7 +234,7 @@ static struct {
     /* joining a netplay game */
     Host hosts[64];
     int nhosts, join_sel, join_top, join_state;  /* 0 loading, 1 done, -1 failed */
-    pid_t lobby_pid, players_pid;
+    pf_pid lobby_pid, players_pid;
 
     Recent recent[MAX_RECENT];
     int nrecent;
@@ -267,7 +268,7 @@ static struct {
     int volume, bright;
     Uint32 osd_until;
     int osd_kind;               /* 1 volume, 2 brightness */
-    pid_t vol_pid;
+    pf_pid vol_pid;
     int vol_pending;
 
     /* box art for the selected game */
@@ -292,7 +293,7 @@ static struct {
     struct { int paired, connected; char kind[12], mac[18], name[64]; } bts[24];
     int nbts, bt_sel, bt_top;
     Uint32 bt_poll_at;
-    pid_t bt_pid;
+    pf_pid bt_pid;
     char bt_busy[80];
 
     /* RetroAchievements */
@@ -300,8 +301,8 @@ static struct {
     int ra_on, ra_hardcore, ra_sel;
 
     /* box art download (ember-scrape) and system update (ember-update) */
-    pid_t scrape_pid, update_pid;
-    pid_t pm_pid;               /* ember-portmaster install */
+    pf_pid scrape_pid, update_pid;
+    pf_pid pm_pid;              /* ember-portmaster install */
     Uint32 chg_until;           /* charger popup open until (ticks), 0 = closed */
     int chg_sel;
     enum Screen sw_ret;         /* where the game switcher goes back to */
@@ -309,7 +310,7 @@ static struct {
     int info_scroll;            /* About this game: first line shown */
     int ctl_sel, ctl_scope;     /* Controls page: row; 0 = this game, 1 = every game of the console */
     Uint32 last_input;          /* for the screensaver */
-    pid_t report_pid;           /* problem report being saved */
+    pf_pid report_pid;          /* problem report being saved */
     enum Screen saver_ret;
     int saver_sys;
     char saver_path[PATH_LEN];
@@ -326,7 +327,7 @@ static struct {
     struct { int signal, secure, saved; char ssid[64]; } nets[32];
     int nnets, wifi_sel, wifi_top;
     Uint32 wifi_poll_at, wifi_scan_at;
-    pid_t bg_pid;               /* running on/off/connect, reaped in the main loop */
+    pf_pid bg_pid;              /* running on/off/connect, reaped in the main loop */
 
     /* on-screen keyboard (Wi-Fi passwords, RetroAchievements login) */
     char kb_text[64], kb_ssid[64];
@@ -357,7 +358,7 @@ static const char *env_or(const char *k, const char *d) {
     return (v && *v) ? v : d;
 }
 
-static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+static int file_exists(const char *p) { return pf_exists(p); }
 
 #ifdef EMBER_DESKTOP
 #include "desktop.h"
@@ -690,8 +691,8 @@ static void load_recent(void) {
 static void save_recent(void) {
     char p[PATH_LEN], dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    mkdir(G.data_dir, 0755);
-    mkdir(dir, 0755);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
     recent_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (!f) return;
@@ -749,8 +750,8 @@ static void gopt_load(void) {
 static void gopt_save(void) {
     char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    mkdir(G.data_dir, 0755);
-    mkdir(dir, 0755);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
     gopt_path(p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "w");
@@ -1449,13 +1450,8 @@ static int volume_get(void) { return G.volume; }
 static void volume_spawn(int v) {
     char arg[16];
     snprintf(arg, sizeof arg, "%d", v);
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-volume", "ember-volume", "set", arg, (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-volume", "set", arg, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     G.vol_pid = pid > 0 ? pid : 0;
 }
 
@@ -1470,7 +1466,7 @@ static void volume_set(int pct) {
 }
 
 static void volume_reap(void) {
-    if (G.vol_pid > 0 && waitpid(G.vol_pid, NULL, WNOHANG) == G.vol_pid) {
+    if (pf_done(G.vol_pid, NULL)) {
         G.vol_pid = 0;
         if (G.vol_pending >= 0) { int v = G.vol_pending; G.vol_pending = -1; volume_spawn(v); }
     }
@@ -2076,8 +2072,8 @@ static void tz_step(int d) {
     tz_apply();
     char p[PATH_LEN], dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    mkdir(G.data_dir, 0755);
-    mkdir(dir, 0755);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
     tz_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (f) { fprintf(f, "%s\n", TZONES[tz_sel]); fclose(f); }
@@ -3160,24 +3156,14 @@ static const char *recent_label(int i, char *b, size_t n) {
 
 /* ---------- running helper commands (no shell: SSIDs/passwords are argv) ---------- */
 static int cmd_capture(char *const argv[], char *out, size_t n) {
-    int fds[2];
+    int fd;
     if (out && n) out[0] = 0;
-    if (pipe(fds) != 0) return -1;
-    pid_t pid = fork();
-    if (pid == 0) {
-        dup2(fds[1], 1);
-        close(fds[0]);
-        close(fds[1]);
-        int nul = open("/dev/null", O_WRONLY);
-        if (nul >= 0) dup2(nul, 2);
-        execvp(argv[0], argv);
-        _exit(127);
-    }
-    close(fds[1]);
+    pf_pid pid = pf_spawn_reader(argv, PF_QUIET, &fd, 0, 0);
+    if (pid < 0) return -1;
     size_t len = 0;
     char tmp[512];
-    ssize_t r;
-    while ((r = read(fds[0], tmp, sizeof tmp)) > 0) {
+    long r;
+    while ((r = pf_read(fd, tmp, sizeof tmp)) > 0) {
         if (out && len + 1 < n) {
             size_t c = (size_t)r < n - 1 - len ? (size_t)r : n - 1 - len;
             memcpy(out + len, tmp, c);
@@ -3185,22 +3171,14 @@ static int cmd_capture(char *const argv[], char *out, size_t n) {
             out[len] = 0;
         }
     }
-    close(fds[0]);
-    int st = 0;
-    if (pid < 0 || waitpid(pid, &st, 0) < 0) return -1;
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    pf_close(fd);
+    return pf_wait(pid);
 }
 
 /* Fire-and-forget for slow commands (turning Wi-Fi on, connecting). */
 static void cmd_background(char *const argv[]) {
     if (G.bg_pid > 0) return;   /* one at a time */
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execvp(argv[0], argv);
-        _exit(127);
-    }
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) G.bg_pid = pid;
 }
 
@@ -3208,27 +3186,22 @@ static void cmd_background(char *const argv[]) {
    read and then attach to a bug report; nothing is sent from here */
 static void report_start(void) {
     if (G.report_pid > 0) return;
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-diag", "ember-diag", "report", (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-diag", "report", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT);
     if (pid > 0) { G.report_pid = pid; toast("Saving the problem report..."); }
 }
 
 static void report_reap(void) {
-    int st = 0;
-    if (G.report_pid <= 0 || waitpid(G.report_pid, &st, WNOHANG) != G.report_pid) return;
+    int code = -1;
+    if (!pf_done(G.report_pid, &code)) return;
     G.report_pid = 0;
-    int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    int ok = code == 0;
     toast(ok ? "Saved in problem-reports on the card" : "The report could not be saved");
     G.toast_until = SDL_GetTicks() + 6000;
 }
 
 static void reap_background(void) {
-    if (G.bg_pid > 0 && waitpid(G.bg_pid, NULL, WNOHANG) == G.bg_pid) {
+    if (pf_done(G.bg_pid, NULL)) {
         G.bg_pid = 0;
         G.wifi_poll_at = 0;     /* refresh status right away */
     }
@@ -3401,10 +3374,10 @@ static int pref_int(const char *name, int def) {
 static void pref_set_int(const char *name, int v) {
     char p[PATH_LEN + 64];
     pref_cache_clear();
-    mkdir(G.data_dir, 0755);
+    pf_mkdir(G.data_dir);
     snprintf(p, sizeof p, "%s/%s", G.data_dir, name);
     char *slash = strrchr(p, '/');
-    if (slash && slash > p + strlen(G.data_dir)) { *slash = 0; mkdir(p, 0755); *slash = '/'; }
+    if (slash && slash > p + strlen(G.data_dir)) { *slash = 0; pf_mkdir(p); *slash = '/'; }
     write_int_file(p, v);
 }
 
@@ -3560,20 +3533,15 @@ static void bt_refresh(int with_list) {
 
 static void bt_background(const char *what, const char *mac, const char *busy) {
     if (G.bt_pid > 0) { toast("Bluetooth is busy, one moment"); return; }
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp(G.bt_cmd, G.bt_cmd, what, mac, (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {G.bt_cmd, (char *)what, (char *)mac, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) { G.bt_pid = pid; snprintf(G.bt_busy, sizeof G.bt_busy, "%s", busy); }
 }
 
 static void bt_reap(void) {
-    int st;
-    if (G.bt_pid > 0 && waitpid(G.bt_pid, &st, WNOHANG) == G.bt_pid) {
-        int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    int code = -1;
+    if (pf_done(G.bt_pid, &code)) {
+        int ok = code == 0;
         if (!strncmp(G.bt_busy, "Pairing", 7)) toast(ok ? "Paired" : "Pairing failed - put the pad in pairing mode");
         else if (!strncmp(G.bt_busy, "Turning on", 10) && !ok) toast("Bluetooth not available");
         G.bt_pid = 0;
@@ -3763,9 +3731,9 @@ static SDL_Surface *load_art_cached(const char *path) {
     if (src && small && SDL_SoftStretchLinear(src, NULL, small, NULL) == 0) {
         char dir[PATH_LEN + 32];
         snprintf(dir, sizeof dir, "%s/cache", G.data_dir);
-        mkdir(dir, 0755);
+        pf_mkdir(dir);
         snprintf(dir, sizeof dir, "%s/cache/art", G.data_dir);
-        mkdir(dir, 0755);
+        pf_mkdir(dir);
         IMG_SavePNG(small, cp);
         SDL_FreeSurface(src);
         SDL_FreeSurface(sf);
@@ -3858,13 +3826,8 @@ static void draw_art(SDL_Texture *t, int x, int y, int w, int h) {
 static void scrape_start(void) {
     if (G.scrape_pid > 0) return;
     if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-scrape", "ember-scrape", (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-scrape", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) {
         unlink(RP("/tmp/ember-scrape.status"));     /* not the last run's "done" */
         G.scrape_pid = pid;
@@ -3908,7 +3871,7 @@ static void scrape_current(char *out, size_t n) {
 }
 
 static void scrape_reap(void) {
-    if (G.scrape_pid > 0 && waitpid(G.scrape_pid, NULL, WNOHANG) == G.scrape_pid) {
+    if (pf_done(G.scrape_pid, NULL)) {
         G.scrape_pid = 0;
         art_clear();
         char line[200] = "";
@@ -3929,13 +3892,8 @@ static void refresh_systems(void);
 static void pm_start(void) {
     if (G.pm_pid > 0) return;
     if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-portmaster", "ember-portmaster", "install", (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-portmaster", "install", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) { G.pm_pid = pid; unlink(RP("/tmp/ember-portmaster.status")); toast("Downloading PortMaster"); }
 }
 
@@ -3955,7 +3913,7 @@ static void pm_status(char *out, size_t n) {
 }
 
 static void pm_reap(void) {
-    if (G.pm_pid > 0 && waitpid(G.pm_pid, NULL, WNOHANG) == G.pm_pid) {
+    if (pf_done(G.pm_pid, NULL)) {
         G.pm_pid = 0;
         char st[96];
         pm_status(st, sizeof st);
@@ -3977,18 +3935,13 @@ static void os_version(char *out, size_t n) {
 
 static void update_run(const char *what) {
     if (G.update_pid > 0) return;
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-update", "ember-update", what, (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-update", (char *)what, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) G.update_pid = pid;
 }
 
 static void update_poll(void) {
-    if (G.update_pid > 0 && waitpid(G.update_pid, NULL, WNOHANG) == G.update_pid) G.update_pid = 0;
+    if (pf_done(G.update_pid, NULL)) G.update_pid = 0;
     if (G.screen != SCR_UPDATE || SDL_GetTicks() < G.upd_poll_at) return;
     G.upd_poll_at = SDL_GetTicks() + 500;
     char line[96] = "";
@@ -4092,11 +4045,11 @@ static void fmt_bytes(unsigned long long b, char *out, size_t n) {
 }
 
 static int storage_line(const char *path, char *out, size_t n) {
-    struct statvfs v;
-    if (statvfs(path, &v) != 0 || v.f_blocks == 0) return 0;
+    unsigned long long free_b, total_b;
+    if (!pf_disk_space(path, &free_b, &total_b)) return 0;
     char fr[32], tot[32];
-    fmt_bytes((unsigned long long)v.f_bavail * v.f_frsize, fr, sizeof fr);
-    fmt_bytes((unsigned long long)v.f_blocks * v.f_frsize, tot, sizeof tot);
+    fmt_bytes(free_b, fr, sizeof fr);
+    fmt_bytes(total_b, tot, sizeof tot);
     snprintf(out, n, "%s free of %s", fr, tot);
     return 1;
 }
@@ -4748,7 +4701,7 @@ static void padmap_put(int sys, const char *path, const PadMap *m) {
     char p[PATH_LEN + 64], tmp[PATH_LEN + 80], line[PATH_LEN + 300];
     char d[PATH_LEN + 32];
     snprintf(d, sizeof d, "%s/ember/maps", G.data_dir);
-    mkdir(d, 0755);
+    pf_mkdir(d);
     maps_path(sys, p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     const char *key = path ? path : "*";
@@ -4831,10 +4784,10 @@ static void write_remap(int sys, const char *rom) {
     }
     char dir[PATH_LEN + 128], file[PATH_LEN + 256];
     snprintf(dir, sizeof dir, "%s/remaps", G.ra_config_dir);
-    mkdir(G.ra_config_dir, 0755);
-    mkdir(dir, 0755);
+    pf_mkdir(G.ra_config_dir);
+    pf_mkdir(dir);
     snprintf(dir, sizeof dir, "%s/remaps/%s", G.ra_config_dir, lib);
-    mkdir(dir, 0755);
+    pf_mkdir(dir);
     snprintf(file, sizeof file, "%s/%s.rmp", dir, lib);
     FILE *old = fopen(file, "r");
     if (old) {
@@ -5535,7 +5488,7 @@ static void opt_file_set(const char *file, const char *key, const char *val, int
     char dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s", file);
     char *sl = strrchr(dir, '/');
-    if (sl) { *sl = 0; char *s2 = strrchr(dir, '/'); if (s2) { *s2 = 0; mkdir(dir, 0755); *s2 = '/'; } mkdir(dir, 0755); }
+    if (sl) { *sl = 0; char *s2 = strrchr(dir, '/'); if (s2) { *s2 = 0; pf_mkdir(dir); *s2 = '/'; } pf_mkdir(dir); }
     f = fopen(file, "w");
     if (f) {
         if (buf) fputs(buf, f);
@@ -5822,7 +5775,7 @@ static int rumble_copy_for_core(FILE *in, const char *db, const char *core, cons
     if (!core || !core[0] || strchr(core, '/')) return 0;
     char p[PATH_LEN * 2];
     snprintf(p, sizeof p, "%s/%s", db, core);
-    mkdir(p, 0755);
+    pf_mkdir(p);
     snprintf(p, sizeof p, "%s/%s/%s.cht", db, core, name);
     FILE *out = fopen(p, "w");
     if (!out) return 0;
@@ -5838,7 +5791,7 @@ static int rumble_write_specs(const char *specs, const char *db, const char *cor
     if (!core || !core[0] || strchr(core, '/')) return 0;
     char p[PATH_LEN * 2];
     snprintf(p, sizeof p, "%s/%s", db, core);
-    mkdir(p, 0755);
+    pf_mkdir(p);
     snprintf(p, sizeof p, "%s/%s/%s.cht", db, core, name);
     FILE *out = fopen(p, "w");
     if (!out) return 0;
@@ -5890,7 +5843,7 @@ static int rumble_find_tsv(const char *tsv, const char *key, const char *base, c
 
 static void rumble_link_db(const char *db) {
     const char *real = file_exists("/usr/share/retroarch/cheats") ? "/usr/share/retroarch/cheats" : "/usr/share/libretro/cheats";
-    mkdir(db, 0755);
+    pf_mkdir(db);
 #ifndef _WIN32
     DIR *d = opendir(real);
     if (d) {
@@ -5926,8 +5879,8 @@ static void rumble_prepare(int sys, const char *rom) {
     if (DESKTOP) {
         char rdir[PATH_LEN + 32];
         snprintf(rdir, sizeof rdir, "%s/retroarch", G.data_dir);
-        mkdir(G.data_dir, 0755);
-        mkdir(rdir, 0755);
+        pf_mkdir(G.data_dir);
+        pf_mkdir(rdir);
         snprintf(db_buf, sizeof db_buf, "%s/retroarch/cheats-rumble", G.data_dir);
         db = db_buf;
     }
@@ -6018,8 +5971,8 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     if (kind == 3 || !strcmp(G.systems[sys].core, "pcsx_rearmed")) {
         char opt[PATH_LEN + 64], dir[PATH_LEN + 32];
         snprintf(dir, sizeof dir, "%s/PCSX-ReARMed", G.ra_config_dir);
-        mkdir(G.ra_config_dir, 0755);
-        mkdir(dir, 0755);
+        pf_mkdir(G.ra_config_dir);
+        pf_mkdir(dir);
         snprintf(opt, sizeof opt, "%s/PCSX-ReARMed.opt", dir);
         if (!DESKTOP) {
             /* the emulator's GPU and dynarec threads never hand RetroArch a frame on
@@ -6119,8 +6072,8 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         snprintf(opt, sizeof opt, "%s/DeSmuME 2015/DeSmuME 2015.opt", G.ra_config_dir);
         char dir[PATH_LEN + 32];
         snprintf(dir, sizeof dir, "%s/DeSmuME 2015", G.ra_config_dir);
-        mkdir(G.ra_config_dir, 0755);
-        mkdir(dir, 0755);
+        pf_mkdir(G.ra_config_dir);
+        pf_mkdir(dir);
         opt_file_set(opt, "desmume_pointer_device_r", "emulated", 1);
         opt_file_set(opt, "desmume_pointer_colour", "white", 1);
     }
@@ -6390,21 +6343,17 @@ static void rescan(void) {
 /* re-read gamelist.xml player counts (and with online, libretro's lists) */
 static void players_refresh(int online) {
     if (G.players_pid > 0) return;
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        /* player counts, then the pictures/videos/info index */
-        /* lowest priority: the menus and games always come first */
-        if (online) execlp("nice", "nice", "-n", "19", "sh", "-c", "ember-players --online; ember-media scan", (char *)NULL);
-        else execlp("nice", "nice", "-n", "19", "sh", "-c", "ember-players; ember-media scan", (char *)NULL);
-        _exit(127);
-    }
+    /* player counts, then the pictures/videos/info index, at the lowest
+       priority: the menus and games always come first. GUESS: Windows has
+       no nice or sh; there it needs to run the two programs in turn itself. */
+    char *argv[] = {"nice", "-n", "19", "sh", "-c",
+                    online ? "ember-players --online; ember-media scan" : "ember-players; ember-media scan", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) G.players_pid = pid;
 }
 
 static void players_reap(void) {
-    if (G.players_pid > 0 && waitpid(G.players_pid, NULL, WNOHANG) == G.players_pid) {
+    if (pf_done(G.players_pid, NULL)) {
         G.players_pid = 0;
         players_check();
         media_index_check();
@@ -6929,13 +6878,8 @@ static void lobby_fetch(void) {
     if (G.lobby_pid > 0) return;
     G.join_state = 0;
     unlink(RP("/tmp/ember-lobby.tsv"));
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-netplay", "ember-netplay", "lobby", RP("/tmp/ember-lobby.tsv"), (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-netplay", "lobby", (char *)RP("/tmp/ember-lobby.tsv"), NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) G.lobby_pid = pid;
 }
 
@@ -6991,9 +6935,9 @@ static void lobby_load(void) {
 
 static void lobby_reap(void) {
     int st;
-    if (G.lobby_pid > 0 && waitpid(G.lobby_pid, &st, WNOHANG) == G.lobby_pid) {
+    if (pf_done(G.lobby_pid, &st)) {
         G.lobby_pid = 0;
-        if (WIFEXITED(st) && WEXITSTATUS(st) == 0) lobby_load();
+        if (st == 0) lobby_load();
         else G.join_state = -1;
     }
 }
@@ -7340,13 +7284,8 @@ static void settings_select(void) {
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
            so Knulli/Batocera/ES-DE on the same card see it too */
         if (G.players_pid <= 0) {
-            pid_t pid = fork();
-            if (pid == 0) {
-                int nul = open("/dev/null", O_RDWR);
-                if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-                execlp("ember-media", "ember-media", "export", (char *)NULL);
-                _exit(127);
-            }
+            char *argv[] = {"ember-media", "export", NULL};
+            pf_pid pid = pf_spawn(argv, PF_QUIET);
             if (pid > 0) { G.players_pid = pid; toast("Sharing box art with other systems on this card"); }
         }
         break;
@@ -7460,7 +7399,7 @@ static void switch_input(enum Action a) {
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
    PIN typed on the PC, then stream its desktop or Steam Big Picture. */
-static pid_t stream_pair_pid;
+static pf_pid stream_pair_pid;
 static const char *STREAM_ITEMS[4] = {"PC address", "Pair with this PC", "Stream the desktop", "Stream Steam Big Picture"};
 
 static void stream_run(const char *app) {
@@ -7472,19 +7411,15 @@ static void stream_run(const char *app) {
     music_stop();
     video_down();
     close_pads();
-    pid_t pid = fork();
-    if (pid == 0) {
-        execlp("ember-stream", "ember-stream", "stream", host, app, (char *)NULL);
-        _exit(127);
-    }
-    int st = 0;
-    if (pid > 0) waitpid(pid, &st, 0);
+    char *argv[] = {"ember-stream", "stream", host, (char *)app, NULL};
+    pf_pid pid = pf_spawn(argv, 0);
+    int st = pid > 0 ? pf_wait(pid) : -1;
     G.last_input = SDL_GetTicks();       /* streaming wasn't idling either */
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();
     G.held = A_NONE;
-    if (pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 2) toast("Pair with the PC first");
-    else if (pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) != 0) toast("Couldn't reach the PC (is Sunshine running?)");
+    if (st == 2) toast("Pair with the PC first");
+    else if (pid > 0 && st > 0) toast("Couldn't reach the PC (is Sunshine running?)");
 }
 
 static void stream_pair(void) {
@@ -7493,18 +7428,13 @@ static void stream_pair(void) {
     if (!host[0]) { toast("Enter your PC's address first"); return; }
     if (stream_pair_pid > 0) return;
     unlink(RP("/tmp/ember-stream.status"));
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-stream", "ember-stream", "pair", host, (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ember-stream", "pair", host, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
     stream_pair_pid = pid;
 }
 
 static void draw_stream(void) {
-    if (stream_pair_pid > 0 && waitpid(stream_pair_pid, NULL, WNOHANG) == stream_pair_pid) stream_pair_pid = 0;
+    if (pf_done(stream_pair_pid, NULL)) stream_pair_pid = 0;
     draw_header("Game streaming");
     char host[64], v[96];
     pref_str("ember/stream_host", host, sizeof host);
@@ -7556,7 +7486,7 @@ static void stream_input(enum Action a) {
 #define MAX_SONGS 1000
 static char (*songs)[PATH_LEN];
 static int nsongs, song_sel, song_top, song_cur = -1, song_paused;
-static pid_t song_pid;
+static pf_pid song_pid;
 
 static int song_ext(const char *n) {
     const char *d = strrchr(n, '.');
@@ -7605,8 +7535,8 @@ static int music_playing(void) { return song_pid > 0 && !song_paused; }
 
 static void music_stop(void) {
     if (song_pid > 0) {
-        kill(song_pid, SIGKILL);            /* never wait on a stuck player */
-        waitpid(song_pid, NULL, 0);
+        pf_signal(song_pid, PF_KILL);       /* never wait on a stuck player */
+        pf_wait(song_pid);
     }
     song_pid = 0;
     song_paused = 0;
@@ -7616,23 +7546,15 @@ static void music_play(int i) {
     music_stop();
     if (i < 0 || i >= nsongs) { song_cur = -1; return; }
     song_cur = i;
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-#ifdef __linux__
-        prctl(PR_SET_PDEATHSIG, SIGTERM);
-#endif
-        execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn",
-               "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", FF_AUDIO, "default", (char *)NULL);
-        _exit(127);
-    }
+    char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn",
+                    "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
     song_pid = pid > 0 ? pid : 0;
 }
 
 /* next song when one ends (called every second) */
 static void music_tick(void) {
-    if (song_pid > 0 && waitpid(song_pid, NULL, WNOHANG) == song_pid) {
+    if (pf_done(song_pid, NULL)) {
         song_pid = 0;
         if (song_cur >= 0 && nsongs) music_play((song_cur + 1) % nsongs);
     }
@@ -7687,7 +7609,7 @@ static void music_input(enum Action a) {
     if (a == A_DOWN) song_sel = (song_sel + 1) % nsongs;
     if (a == A_OK) music_play(song_sel);
     if (a == A_Y) { music_stop(); song_cur = -1; }
-    if (a == A_X && song_pid > 0) { song_paused = !song_paused; kill(song_pid, song_paused ? SIGSTOP : SIGCONT); }
+    if (a == A_X && song_pid > 0) { song_paused = !song_paused; pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME); }
     if (a == A_PGUP && song_cur >= 0) music_play((song_cur + nsongs - 1) % nsongs);
     if (a == A_PGDN && song_cur >= 0) music_play((song_cur + 1) % nsongs);
 }
@@ -7782,19 +7704,12 @@ static void play_sound(const char *name) {
     }
     if (!p[0]) snprintf(p, sizeof p, "%s/%s.wav", env_or("EMBER_SOUNDS", SHARE("sounds")), name);
     if (!file_exists(p)) return;
-    pid_t pid = fork();
-    if (pid == 0) {
-        /* a grandchild plays it, so nothing is left to wait for */
-        if (fork() == 0) {
-            int nul = open("/dev/null", O_RDWR);
-            if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-            if (DESKTOP) { execlp("pw-play", "pw-play", p, (char *)NULL); execlp("paplay", "paplay", p, (char *)NULL); }
-            execlp("aplay", "aplay", "-q", p, (char *)NULL);
-            _exit(127);
-        }
-        _exit(0);
-    }
-    if (pid > 0) waitpid(pid, NULL, 0);
+    /* nothing is left to wait for */
+    char *pw[] = {"pw-play", p, NULL}, *pa[] = {"paplay", p, NULL}, *al[] = {"aplay", "-q", p, NULL};
+    char **argv = al;
+    if (DESKTOP && pf_find_program("pw-play")) argv = pw;
+    else if (DESKTOP && pf_find_program("paplay")) argv = pa;
+    pf_spawn(argv, PF_QUIET | PF_DETACH);
 }
 
 /* ---------- the logo: flame mark and lettering (icons/brand-*.png) ---------- */
@@ -8038,7 +7953,7 @@ static void draw_support(void) {
 static struct {
     char path[PATH_LEN];        /* game the preview belongs to */
     Uint32 since;               /* when that game was selected */
-    pid_t pid;
+    pf_pid pid;
     int fd, w, h, eof;
     unsigned char *buf;
     size_t have, bufsz;
@@ -8052,8 +7967,8 @@ static struct {
    first, then kill it outright (a polite SIGTERM waits for that write forever,
    and waiting for it froze the launcher when a game was started) */
 static void preview_stop(void) {
-    if (pv.fd >= 0) close(pv.fd);
-    if (pv.pid > 0) { kill(pv.pid, SIGKILL); waitpid(pv.pid, NULL, 0); }
+    pf_close(pv.fd);
+    if (pv.pid > 0) { pf_signal(pv.pid, PF_KILL); pf_wait(pv.pid); }
     pv.pid = 0; pv.fd = -1; pv.have = 0; pv.frames = 0; pv.eof = 0;
 }
 
@@ -8063,47 +7978,31 @@ static void preview_stop(void) {
    sound = also play its sound (screensaver). loop = start again at the end. */
 static int music_playing(void);
 static void preview_start_sized(const char *video, int w, int h, int loop, int sound) {
-    int p[2];
-    if (pipe(p) != 0) return;
-#ifdef F_SETPIPE_SZ
+    char vf[200];
+    snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
+             "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
+    char *argv[40];
+    int a = 0;
+    const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-re",
+                          "-stream_loop", loop ? "-1" : "0", "-i", video,
+                          "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"};
+    for (size_t i = 0; i < sizeof head / sizeof *head; i++) argv[a++] = (char *)head[i];
+    if (sound) {                             /* second output: the sound card */
+        /* 48 kHz stereo, like the games: scraped videos come at 96 or 24 kHz,
+           and the TV's sound card turned those into distorted sound */
+        const char *tail[] = {"-map", "0:a:0?", "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", FF_AUDIO, "default"};
+        for (size_t i = 0; i < sizeof tail / sizeof *tail; i++) argv[a++] = (char *)tail[i];
+    }
+    argv[a] = NULL;
     /* room for two whole frames: a 640x480 frame is 450 KB and a pipe holds
        only 64 KB by default, so ffmpeg stalled on every frame (slow motion,
-       and its sound output ran dry and crackled) */
-    size_t want = (size_t)w * h * 3 / 2 * 2;
-    if (want > 65536 && fcntl(p[1], F_SETPIPE_SZ, (int)want) < 0) fcntl(p[1], F_SETPIPE_SZ, 1 << 20);
-#endif
-    pid_t pid = fork();
-    if (pid == 0) {
-#ifdef __linux__
-        prctl(PR_SET_PDEATHSIG, SIGTERM);       /* never outlive the launcher */
-#endif
-        dup2(p[1], 1);
-        close(p[0]); close(p[1]);
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 0); dup2(nul, 2); }
-        char vf[200];
-        snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
-                 "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
-        char *argv[40];
-        int a = 0;
-        const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-re",
-                              "-stream_loop", loop ? "-1" : "0", "-i", video,
-                              "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"};
-        for (size_t i = 0; i < sizeof head / sizeof *head; i++) argv[a++] = (char *)head[i];
-        if (sound) {                             /* second output: the sound card */
-            /* 48 kHz stereo, like the games: scraped videos come at 96 or 24 kHz,
-               and the TV's sound card turned those into distorted sound */
-            const char *tail[] = {"-map", "0:a:0?", "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", FF_AUDIO, "default"};
-            for (size_t i = 0; i < sizeof tail / sizeof *tail; i++) argv[a++] = (char *)tail[i];
-        }
-        argv[a] = NULL;
-        execvp("ffmpeg", argv);
-        _exit(127);
-    }
-    close(p[1]);
-    if (pid < 0) { close(p[0]); return; }
-    fcntl(p[0], F_SETFL, O_NONBLOCK);
-    pv.pid = pid; pv.fd = p[0]; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
+       and its sound output ran dry and crackled). PF_WITH_PARENT: never
+       outlive the launcher. */
+    int fd;
+    pf_pid pid = pf_spawn_reader(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT, &fd,
+                                 (size_t)w * h * 3 / 2 * 2, 1);
+    if (pid < 0) return;
+    pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
 }
 
 static void preview_start(const char *video) { preview_start_sized(video, PV_W, PV_H, 1, 0); }
@@ -8120,7 +8019,7 @@ static SDL_Texture *preview_pump(void) {
     }
     if (!pv.buf || !pv.tex) return NULL;
     for (;;) {
-        ssize_t r = read(pv.fd, pv.buf + pv.have, fsz - pv.have);
+        long r = pf_read(pv.fd, pv.buf + pv.have, fsz - pv.have);
         if (r == 0) { pv.eof = 1; break; }
         if (r < 0) break;
         pv.have += (size_t)r;
