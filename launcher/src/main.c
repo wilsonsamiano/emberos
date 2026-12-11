@@ -4561,8 +4561,8 @@ static int night_preset(const char *base, char *out, size_t n) {
 static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
-static const int SLEEP_OFF_MIN[] = {0, 15, 30, 60, 120, 240};
-#define NSLEEP_OFF 6
+static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
+#define NSLEEP_OFF 8
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
 static const char *VIEW_NAMES[NVIEWS] = {"List", "Grid", "Box art"};
@@ -4903,13 +4903,20 @@ static int picture_fit(void) {
 }
 
 /* ---------- battery history (ember-hwd writes DATA/battery-history.csv) ---------- */
-static int bathist_days = 1;
+/* the spans LEFT/RIGHT step through, in hours */
+static const int BATHIST_H[] = {8, 16, 24, 96, 168, 720, 1440, 2160};
+static const char *BATHIST_NAMES[] = {"8 hours", "16 hours", "24 hours", "4 days", "7 days", "30 days", "60 days", "90 days"};
+#define NBATHIST 8
+static int bathist_sel = 2;                 /* 24 hours */
+/* the file read once, and again only when it changes (it can hold 90 days) */
+static struct { long t; signed char pc, pl, ch; } *bh_rows;
+static int bh_n;
 
 static void draw_bathist(void) {
     draw_header("Battery history");
     char p[PATH_LEN + 32];
     snprintf(p, sizeof p, "%s/battery-history.csv", G.data_dir);
-    time_t now = time(NULL), span = (time_t)bathist_days * 86400, t0 = now - span;
+    time_t now = time(NULL), span = (time_t)BATHIST_H[bathist_sel] * 3600, t0 = now - span;
     int X0 = 64, X1 = SCREEN_W - 24, Y0 = 92, Y1 = 400;
     /* grid */
     for (int pc = 0; pc <= 100; pc += 25) {
@@ -4926,23 +4933,41 @@ static void draw_bathist(void) {
         struct tm tm;
         localtime_r(&t, &tm);
         char l[24];
-        if (bathist_days == 1) strftime(l, sizeof l, "%H:%M", &tm);
-        else strftime(l, sizeof l, "%a %d", &tm);
+        if (span <= 86400) strftime(l, sizeof l, "%H:%M", &tm);
+        else if (span <= 7 * 86400) strftime(l, sizeof l, "%a %d", &tm);
+        else strftime(l, sizeof l, "%d %b", &tm);
         int x = X0 + (X1 - X0) * k / 4;
         draw_text(G.f_small, l, x, Y1 + 8, C_DIM, k == 0 ? 0 : k == 4 ? 2 : 1, 0);
     }
-    FILE *f = fopen(p, "r");
+    static time_t bh_mtime;
+    static off_t bh_size = -1;
+    struct stat sb;
+    if (stat(p, &sb) != 0) { bh_n = 0; bh_size = -1; }
+    else if (sb.st_mtime != bh_mtime || sb.st_size != bh_size) {
+        bh_mtime = sb.st_mtime; bh_size = sb.st_size; bh_n = 0;
+        static int bh_cap;
+        FILE *f = fopen(p, "r");
+        char line[96];
+        while (f && fgets(line, sizeof line, f)) {
+            long t;
+            int pc, pl, ch;
+            if (sscanf(line, "%ld,%d,%d,%d", &t, &pc, &pl, &ch) != 4 || pc < 0 || pc > 100) continue;
+            if (bh_n == bh_cap) { bh_cap = bh_cap ? bh_cap * 2 : 4096; bh_rows = realloc(bh_rows, (size_t)bh_cap * sizeof *bh_rows); }
+            bh_rows[bh_n].t = t; bh_rows[bh_n].pc = (signed char)pc; bh_rows[bh_n].pl = (signed char)pl; bh_rows[bh_n].ch = (signed char)ch;
+            bh_n++;
+        }
+        if (f) fclose(f);
+    }
     int n = 0, lowest = 101, last_pc = -1, last_pl = 0, last_ch = 0;
     long plug_s = 0, total_s = 0;
     static struct { short x, y; char join, plug, gap; } *pt;
     static int cap;
-    if (f) {
-        char line[96];
+    {
         long prev_t = 0;
-        while (fgets(line, sizeof line, f)) {
-            long t;
-            int pc, pl, ch;
-            if (sscanf(line, "%ld,%d,%d,%d", &t, &pc, &pl, &ch) != 4 || t < t0 - 600 || pc < 0 || pc > 100) continue;
+        for (int r = 0; r < bh_n; r++) {
+            long t = bh_rows[r].t;
+            int pc = bh_rows[r].pc, pl = bh_rows[r].pl, ch = bh_rows[r].ch;
+            if (t < t0 - 600) continue;
             if (n == cap) { cap = cap ? cap * 2 : 1024; pt = realloc(pt, (size_t)cap * sizeof *pt); }
             pt[n].x = (short)(X0 + (int)(((double)(t < t0 ? t0 : t) - t0) * (X1 - X0) / span));
             pt[n].y = (short)(Y1 - (Y1 - Y0) * pc / 100);
@@ -4955,7 +4980,6 @@ static void draw_bathist(void) {
             last_pc = pc; last_pl = pl; last_ch = ch;
             n++;
         }
-        fclose(f);
     }
     /* the stretches asleep or off: a faint line from before to after */
     SDL_SetRenderDrawColor(G.ren, C_DIM.r, C_DIM.g, C_DIM.b, 255);
@@ -4983,7 +5007,7 @@ static void draw_bathist(void) {
                   last_ch ? "charging" : last_pl ? "plugged in" : "on battery", lowest, total_s ? plug_s * 100 / total_s : 0);
     draw_text(G.f_small, sum, SCREEN_W / 2, 60, C_TEXT, 1, SCREEN_W - 40);
     char foot[96];
-    snprintf(foot, sizeof foot, "LEFT/RIGHT  %s     B  back", bathist_days == 1 ? "24 hours" : bathist_days == 7 ? "7 days" : "30 days");
+    snprintf(foot, sizeof foot, "LEFT/RIGHT  %s     B  back", tr(BATHIST_NAMES[bathist_sel]));
     draw_footer(foot);
 }
 
@@ -5229,7 +5253,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_SLEEPOFF: {
-            int m = pref_int("sleep_poweroff", 60);
+            int m = pref_int("sleep_poweroff", 2);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
             else if (m < 60) snprintf(val, sizeof val, "< %d min on battery >", m);
             else snprintf(val, sizeof val, "< %d h on battery >", m / 60);
@@ -7279,7 +7303,7 @@ static void settings_change(int d) {
         break;
     }
     case SET_SLEEPOFF: {
-        int cur = pref_int("sleep_poweroff", 60), k = 3;
+        int cur = pref_int("sleep_poweroff", 2), k = 1;
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
         k = (k + NSLEEP_OFF + d) % NSLEEP_OFF;
         pref_set_int("sleep_poweroff", SLEEP_OFF_MIN[k]);
@@ -8798,8 +8822,8 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_BATHIST:
-        if (a == A_LEFT) bathist_days = bathist_days == 1 ? 30 : bathist_days == 7 ? 1 : 7;
-        if (a == A_RIGHT) bathist_days = bathist_days == 1 ? 7 : bathist_days == 7 ? 30 : 1;
+        if (a == A_LEFT) bathist_sel = (bathist_sel + NBATHIST - 1) % NBATHIST;
+        if (a == A_RIGHT) bathist_sel = (bathist_sel + 1) % NBATHIST;
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_HOMESET:

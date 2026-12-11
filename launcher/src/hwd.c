@@ -260,13 +260,13 @@ static void drain_devices(void) {
         while (read(devs[i], &ev, sizeof ev) > 0) {}
 }
 
-/* ---- deep sleep: after DATA/sleep_poweroff minutes asleep (default 60,
+/* ---- deep sleep: after DATA/sleep_poweroff minutes asleep (default 2,
    0 = never) the device wakes on the RTC alarm, lets the game save its resume
    point and powers off, so a forgotten console doesn't drain flat ---- */
 static int sleep_limit_s(void) {
     char p[256];
     snprintf(p, sizeof p, "%s/sleep_poweroff", DATA);
-    int m = read_int(p, 60);
+    int m = read_int(p, 2);
     return m > 0 && m <= 24 * 60 ? m * 60 : 0;
 }
 
@@ -646,8 +646,9 @@ static void charge_check(void) {
 }
 
 /* ---- charge history: DATA/battery-history.csv, "time,percent,plugged,charging"
-   every 5 minutes and whenever the charger or charging changes; about the last
-   5 weeks are kept. Shown in Settings > Battery history and the companion app. ---- */
+   every 5 minutes and whenever the charger or charging changes; at least the
+   last 90 days are kept (a line is about 18 bytes, 288 a day while on).
+   Shown in Settings > Battery history and the companion app. ---- */
 static int history_force;          /* a sample now: going to sleep or just woken */
 static void history_log(void) {
     static int last_plugged = -1, last_charging = -1;
@@ -666,7 +667,7 @@ static void history_log(void) {
     last_at = t; last_plugged = plugged; last_charging = charging;
     snprintf(p, sizeof p, "%s/battery-history.csv", DATA);
     struct stat sb;
-    if (stat(p, &sb) == 0 && sb.st_size > 300 * 1024) {
+    if (stat(p, &sb) == 0 && sb.st_size > 768 * 1024) {
         /* keep the newer two thirds */
         FILE *in = fopen(p, "r");
         char tmp[300];
