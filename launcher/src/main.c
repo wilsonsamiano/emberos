@@ -115,7 +115,6 @@ static int wrap_center;                /* draw_wrapped: centre each line in its 
 static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, int lh, int skip, int max, Col c);
 static void pads_read(void);
 static int pads_others(void);
-static int pads_players(void);
 static void pads_open(int sys, const char *rom);
 static int pads_skip_once;
 /* which renderer this is: goes up each time it is destroyed (around every
@@ -6259,7 +6258,9 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     const char *sep_run = env_or("EMBER_PADSEP_RUN", RP("/run/ember-pad-separate"));
     int padm = pref_int("ember/pads", 0) % 3;
     pads_read();
-    if (padm == 2 || (padm == 0 && !net && game_players(sys_idx, rom) >= 2 && pads_players() >= 2)) write_int_file(sep_run, 1); else unlink(sep_run);
+    /* a game for two or more: separate players even when one is playing so
+       far, so a controller added in the game (M + Y) is player 2 */
+    if (padm == 2 || (padm == 0 && !net && game_players(sys_idx, rom) >= 2)) write_int_file(sep_run, 1); else unlink(sep_run);
 
     if (net && net->mode == NET_HOST_INTERNET) {
         char nick[64], l1[160];

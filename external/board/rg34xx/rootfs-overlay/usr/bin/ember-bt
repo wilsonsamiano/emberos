@@ -7,6 +7,7 @@
 #   ember-bt scan             discover for 20 s in the background
 #   ember-bt list             one device per line: paired|connected|kind|MAC|name
 #   ember-bt pair MAC         pair + trust + connect (pads reconnect by themselves later)
+#   ember-bt autopair         in a game: search 30 s, pair the first controller found (M + Y)
 #   ember-bt connect MAC | disconnect MAC | forget MAC
 #   ember-bt link             make sure the controller is up (boot helper)
 #   ember-bt save | restore   back up / restore pairings to ROMS
@@ -116,6 +117,36 @@ pair)
 	} | timeout 40 bluetoothctl >/tmp/ember-bt-pair.log 2>&1
 	save
 	btc "info $2" | grep -q "Paired: yes" ;;
+autopair)
+	# In a game (M + Y, from ember-padd): turn Bluetooth on if needed, search
+	# for 30 s and pair the first controller in pairing mode. What happens is
+	# shown in the game; the new controller joins as the next player.
+	msg() {
+		echo "$1"
+		[ -p /run/ember-ra.cmd ] && timeout 1 sh -c 'echo "SHOW_MSG $1" > /run/ember-ra.cmd' sh "$1" 2>/dev/null
+	}
+	[ -e /run/ember-bt-autopair ] && exit 0
+	touch /run/ember-bt-autopair
+	trap 'rm -f /run/ember-bt-autopair' EXIT
+	if ! running || ! "$0" status | grep -q "state=ON"; then
+		msg "Turning on Bluetooth..."
+		"$0" on || { msg "Bluetooth isn't working"; exit 1; }
+	fi
+	msg "Looking for controllers: put one in pairing mode"
+	end=$(( $(date +%s) + 30 ))
+	while [ "$(date +%s)" -lt "$end" ]; do
+		pidof bluetoothctl >/dev/null || "$0" scan
+		sleep 3
+		line=$("$0" list | awk -F'|' '$1 == 0 && $3 == "pad" {print; exit}')
+		[ -n "$line" ] || continue
+		mac=$(echo "$line" | cut -d'|' -f4)
+		name=$(echo "$line" | cut -d'|' -f5-)
+		msg "Pairing $name..."
+		if "$0" pair "$mac"; then msg "$name is ready to play"; exit 0; fi
+		msg "Couldn't pair $name: still looking"
+	done
+	msg "No controller found. Put it in pairing mode, then M + Y again"
+	exit 1 ;;
 connect)    valid_mac "$2" && btc "connect $2" | grep -q "successful" ;;
 disconnect) valid_mac "$2" && btc "disconnect $2" >/dev/null ;;
 forget)     valid_mac "$2" && btc "remove $2" >/dev/null; save ;;

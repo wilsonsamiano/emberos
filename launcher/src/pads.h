@@ -36,9 +36,8 @@ static void pads_read(void) {
     fclose(f);
 }
 
-/* other controllers connected, and how many would play */
+/* other controllers connected */
 static int pads_others(void) { int n = 0; for (int i = 0; i < npinfo; i++) n += strcmp(pinfo[i].kind, "builtin") != 0; return n; }
-static int pads_players(void) { int n = 0; for (int i = 0; i < npinfo; i++) n += pinfo[i].player > 0; return n; }
 
 static const char *pad_kind_name(const char *k) {
     return !strcmp(k, "builtin") ? "Built-in" : !strcmp(k, "xbox") ? "Xbox" : !strcmp(k, "playstation") ? "PlayStation"

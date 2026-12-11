@@ -79,6 +79,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -153,6 +154,7 @@ typedef struct {
     int dir[NDIR];                    /* combined direction state sent */
     int ff, fx_id, fx_s, fx_w;        /* rumble: has a motor; its effect (id + 1) and what it plays */
     double fx_at;                     /* when that was last sent */
+    unsigned char seen[KEY_MAX / 8 + 1];   /* buttons pressed once already (logged on the first press) */
 } Ext;
 static Ext ext[MAXEXT];
 static int separate;                 /* /run/ember-pad-separate: externals are players 2+ */
@@ -343,7 +345,7 @@ static int in_game(void) {
 static void ra_cmd(const char *cmd) {
     int fd = open("/run/ember-ra.cmd", O_WRONLY | O_NONBLOCK);
     if (fd < 0) return;
-    char line[64];
+    char line[160];
     int n = snprintf(line, sizeof line, "%s\n", cmd);
     if (write(fd, line, (size_t)n) < 0) { /* RetroArch busy: skip */ }
     close(fd);
@@ -510,6 +512,23 @@ static void leave_game(void) {
     } else end_port();
 }
 
+/* M + Y in a game: add a controller, Switch-style. ember-bt searches for 30 s,
+   pairs the first controller in pairing mode and says so in the game; the
+   new controller then joins as the next player (ext_open) */
+static void add_controller(void) {
+    if (!in_game()) return;     /* only in a game */
+    fprintf(stderr, "padd: M + Y: looking for a controller to add\n");
+    pid_t pid = fork();
+    if (pid == 0) {                              /* twice, so nothing is left to wait for */
+        if (fork() == 0) {
+            setsid();
+            execl("/usr/bin/ember-bt", "ember-bt", "autopair", (char *)NULL);
+        }
+        _exit(0);
+    }
+    if (pid > 0) waitpid(pid, NULL, 0);
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
@@ -535,6 +554,11 @@ static int m_key(int bit, int code, int v) {
     if (code == BTN_START) {
         swallowed[code] = 1;
         leave_game();
+        return 1;
+    }
+    if (code == BTN_WEST && in_game()) {   /* Y */
+        swallowed[code] = 1;
+        add_controller();
         return 1;
     }
     /* another button with M: M + that button, as before */
@@ -819,6 +843,7 @@ static void direct_key(Direct *d, int code, int v) {
     if (i >= 0) { d->dbtn[i] = v; direct_dirs(d); return; }
     if (code == BTN_MODE) d->mdown = v;
     if (code == BTN_START && v && d->mdown) { leave_game(); return; }    /* M + START: any player can leave */
+    if (code == BTN_WEST && v && d->mdown) { add_controller(); return; } /* M + Y: any player can add one */
     if (code < 0 || code > KEY_MAX || d->down[code] == v) return;
     d->down[code] = (unsigned char)v;
     emit_to(pfd[d->player], EV_KEY, code, v);
@@ -1236,6 +1261,19 @@ static void ext_open(const char *path) {
     }
     fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, KIND_NAME[e->kind]);
     ext_grab(slot, 1);                           /* always ours: players 2+ get their own virtual pads */
+    /* a controller that wasn't there when the players were chosen joins as
+       the next player (added in a game with M + Y, or turned on later) */
+    if (order_set && !join_mode && !player_of(e->id) && norder < MAXP) {
+        snprintf(order[norder++], sizeof order[0], "%s", e->id);
+        players_changed();
+    }
+    if (separate && in_game()) {
+        int p = player_of(e->id);
+        char m[128];
+        if (p) snprintf(m, sizeof m, "SHOW_MSG %.60s: player %d", e->name, p);
+        else snprintf(m, sizeof m, "SHOW_MSG %.60s connected (4 players already)", e->name);
+        ra_cmd(m);
+    }
 }
 
 static void ext_scan(void) {
@@ -1250,9 +1288,14 @@ static void ext_event(int i, const struct input_event *ev) {
     int bit = 2 << i;
     if (!e->grabbed) return;
     if (e->kind != K_REMOTE) {
-        /* a button we don't translate does nothing: say so, so it can be added */
-        if (ev->type == EV_KEY && ev->value == 1 && map_key(e->kind, ev->code) < 0)
-            fprintf(stderr, "padd: %s \"%s\": button code %d isn't mapped, ignored\n", e->path, e->name, ev->code);
+        /* the first press of each button: what it sends and what it becomes,
+           so a controller whose buttons come out wrong can be put right */
+        if (ev->type == EV_KEY && ev->value == 1 && ev->code <= KEY_MAX && !(e->seen[ev->code / 8] & (1 << (ev->code % 8)))) {
+            e->seen[ev->code / 8] |= (unsigned char)(1 << (ev->code % 8));
+            int m = map_key(e->kind, ev->code);
+            if (m < 0) fprintf(stderr, "padd: %s \"%s\": button code %d isn't mapped, ignored\n", e->path, e->name, ev->code);
+            else fprintf(stderr, "padd: %s \"%s\": button code %d -> %d\n", e->path, e->name, ev->code, m);
+        }
         if (ev->type == EV_KEY && ev->value != 2) {
             int code = map_key(e->kind, ev->code);
             if (code >= 0 && join_key(1 + i, e->id, code, ev->value != 0)) return;
