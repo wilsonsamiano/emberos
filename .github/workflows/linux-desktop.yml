@@ -1,0 +1,53 @@
+# Builds the Linux desktop app on every push and pull request, inside Debian 12
+# (the same base as "make package-desktop"), so the package runs on
+# distributions from about 2022 on. RetroArch and the cores need Buildroot's
+# downloaded sources, which aren't in the repository, so this build leaves
+# them out (EMULATORS=no): it checks the launcher and games compile and
+# packages them; release packages with emulators still come from
+# "make package-desktop".
+name: Linux desktop build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:12
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config git ca-certificates patchelf file xz-utils \
+            libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libqrencode-dev
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git describe gives the app its version
+
+      - name: Build the app
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make desktop EMULATORS=no
+
+      - name: Package it
+        run: |
+          VERSION=$(git describe --tags --always --dirty)
+          EMBER_DESKTOP_DIR="$PWD/output/desktop" EMBER_PACKAGE_VERSION="$VERSION" tools/desktop-package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-desktop-linux-x86_64
+          path: output/release/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

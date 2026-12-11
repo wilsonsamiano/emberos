@@ -8,7 +8,10 @@
 /launcher/ember-padd
 /launcher/ember-logd
 /launcher/ember-desktop
+/launcher/ember-cec
+/launcher/ember-players
+/launcher/ember-scrape
 build.log
 release.log
-cores-beetle-ngp.log cores-beetle-pce-fast.log cores-beetle-vb.log cores-beetle-wswan.log cores-bluemsx.log cores-desmume2015.log cores-fbneo.log cores-flycast.log cores-handy.log cores-mame2003-plus.log cores-mupen64plus-next.log cores-picodrive.log cores-ppsspp.log cores-prosystem.log cores-stella2014.log
+cores*.log
 __pycache__/
