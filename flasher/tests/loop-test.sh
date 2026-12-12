@@ -86,5 +86,21 @@ dev=$(card 64 11)
 "$F" flash "$T/ember.img.gz" "$dev" --yes --allow-loop --no-verify >"$T/log11" 2>&1 &&
     cmp -n "$size" "$T/ember.img" "$dev" >/dev/null && grep -q "not checked" "$T/log11" && ok "no-verify" || { bad "no-verify"; cat "$T/log11"; }
 
+# 11-13: the window app's writer (--elevated --machine): progress lines, and
+# it stops when the app says "cancel" or goes away (its stdin closes)
+dev=$(card 64 12)
+sleep 30 | "$F" flash --elevated --machine --allow-loop "$T/ember.img.xz" "$dev" >"$T/log12" 2>&1
+grep -q "^START" "$T/log12" && grep -q "^P write " "$T/log12" && grep -q "^P verify " "$T/log12" &&
+    grep -q "^OK $size [0-9a-f]\{64\} 1" "$T/log12" && cmp -n "$size" "$T/ember.img" "$dev" >/dev/null &&
+    ok "app writer: progress and result" || { bad "app writer: progress and result"; cat "$T/log12"; }
+dev=$(card 64 13)
+dd if=/dev/zero of="$dev" bs=1M count=64 status=none
+"$F" flash --elevated --machine --allow-loop "$T/ember.img" "$dev" </dev/null >"$T/log13" 2>&1
+[ $? -ne 0 ] && grep -q "^ERR stopped before" "$T/log13" && cmp -n 1048576 /dev/zero "$dev" >/dev/null &&
+    ok "app writer: stops untouched when the app is gone" || { bad "app writer: stops when the app is gone"; cat "$T/log13"; }
+{ sleep 0.3; echo cancel; sleep 5; } | "$F" flash --elevated --machine --allow-loop "$T/ember.img" "$dev" >"$T/log14" 2>&1
+[ $? -ne 0 ] && grep -q "^ERR " "$T/log14" && ! grep -q "^OK" "$T/log14" &&
+    ok "app writer: cancel" || { bad "app writer: cancel"; cat "$T/log14"; }
+
 [ $fails = 0 ] && echo "all passed" || echo "$fails failed"
 exit $fails
