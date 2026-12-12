@@ -48,11 +48,19 @@
 #else
 #define OS_NAME "Ember OS"
 #endif
-/* the built-in screen: 720x480 on the RG34XX, 640x480 on the RG35XX family
-   (read from the panel at start); on a widescreen TV the launcher is laid out
-   wider (854x480, 16:9) */
+/* the built-in screen: 720x480 on the RG34XX, 640x480 on the RG35XX and RG40XX
+   families (read from the panel at start); on a widescreen TV the launcher is
+   laid out wider (854x480, 16:9). Panels that aren't 480 tall: the RG CubeXX's
+   720x720 gets the 640x480 layout drawn a little larger (bars above and below),
+   the RG28XX's 480x640 panel is mounted on its side: the frame is drawn at
+   640x480 and turned (lcd_rot) when it is shown. */
 static int lcd_w = 720;
 #define LCD_W lcd_w
+static int lcd_pw, lcd_ph;          /* the panel's own mode (0: not known) */
+static int lcd_rot;                 /* degrees clockwise the frame is turned on the panel: 0, 90 or 270 */
+static int lcd_turn;                /* the same for the panel, also while a TV is in use (boot logo) */
+static float lcd_scale = 1.0f;      /* the layout is drawn this much larger on the panel */
+static SDL_Texture *rot_tex;        /* lcd_rot: the frame, drawn upright */
 static int screen_w = 720;
 static float ui_scale = 1.0f;       /* text is drawn this much larger than laid out (desktop windows) */
 #define SCREEN_W screen_w
@@ -3415,6 +3423,7 @@ static void ra_load(void);
 
 static int video_up(void);
 static void video_down(void);
+static void ren_present(void);
 /* TV connected or disconnected (ember-hwd): start the picture again so it
    goes to the right screen */
 static void hdmi_check(void) {
@@ -4080,7 +4089,7 @@ static void draw_installing(void) {
     SDL_RenderClear(G.ren);
     draw_text(G.f_med, "Installing update...", SCREEN_W / 2, 190, C_ACCENT, 1, 0);
     draw_text(G.f_small, "Don't turn the device off. It restarts by itself.", SCREEN_W / 2, 236, C_DIM, 1, 0);
-    SDL_RenderPresent(G.ren);
+    ren_present();
 }
 
 /* ---------- About / system info ---------- */
@@ -5439,6 +5448,83 @@ static void fullscreen_set(int on) {
     desktop_layout();
 }
 
+/* the panel's mode (pw x ph) decides the layout: lcd_w wide, 480 tall, drawn
+   lcd_scale times larger; a portrait panel in a landscape handheld (RG28XX)
+   turns the frame. use: the panel is what's shown (not a TV). */
+static void panel_fit(int pw, int ph, int use) {
+    if (pw <= 0 || ph <= 0) return;
+    lcd_pw = pw;
+    lcd_ph = ph;
+    lcd_turn = 0;
+    if (ph > pw) {
+        /* the RG28XX: the panel is mounted with its left side up (its
+           firmware's "rotation 270"), so the frame is turned a quarter
+           anticlockwise: 270 clockwise. DATA/lcd_rotate holding 90 turns it
+           the other way, should a panel be mounted the other way round.
+           Games started from here (RetroArch, the built-in games) turn their
+           picture the same way: EMBER_LCD_ROTATE. */
+        char rp[PATH_LEN + 16];
+        snprintf(rp, sizeof rp, "%s/lcd_rotate", G.data_dir);
+        FILE *rf = fopen(rp, "r");
+        int want = 270;
+        if (rf) { if (fscanf(rf, "%d", &want) != 1 || (want != 90 && want != 270)) want = 270; fclose(rf); }
+        lcd_turn = want;
+        if (use) lcd_rot = want;
+        int t = pw; pw = ph; ph = t;
+    }
+    if (ph == SCREEN_H && pw >= 480 && pw <= 1024) { lcd_w = pw; return; }
+    /* not 480 tall (the CubeXX's 720x720): the layout closest to its shape,
+       at least 640 wide like the RG35XX's, scaled up to fill the panel */
+    int lw = (SCREEN_H * pw / ph + 1) & ~1;
+    if (lw < 640) lw = 640;
+    if (lw > 1024) lw = 1024;
+    lcd_w = lw;
+    float sc = fminf((float)pw / lw, (float)ph / SCREEN_H);
+    if (use && sc > 0.5f) lcd_scale = fminf(sc, 2.0f);
+}
+
+/* lcd_rot: everything is drawn into rot_tex, which ren_present() shows turned */
+static void rot_up(void) {
+    rot_tex = NULL;
+    if (!lcd_rot) return;
+    int w = (int)lroundf(SCREEN_W * ui_scale), h = (int)lroundf(SCREEN_H * ui_scale);
+    rot_tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (rot_tex && SDL_SetRenderTarget(G.ren, rot_tex) == 0) {
+        SDL_SetTextureBlendMode(rot_tex, SDL_BLENDMODE_NONE);
+        return;
+    }
+    fprintf(stderr, "ember: can't turn the picture for this panel: %s\n", SDL_GetError());
+    if (rot_tex) SDL_DestroyTexture(rot_tex);
+    rot_tex = NULL;
+    lcd_rot = 0;
+}
+
+/* the window is never given a logical size while the frame is turned: the
+   frame (rot_tex) is drawn in layout units at ui_scale, and shown 1:1 */
+static void ren_logical(void) {
+    if (rot_tex) SDL_RenderSetScale(G.ren, ui_scale, ui_scale);
+    else SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
+}
+
+static void ren_present(void) {
+    if (!rot_tex) { SDL_RenderPresent(G.ren); return; }
+    int ow = 0, oh = 0, tw = 0, th = 0;
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(G.ren, &r, &g, &b, &a);
+    SDL_SetRenderTarget(G.ren, NULL);
+    SDL_GetRendererOutputSize(G.ren, &ow, &oh);
+    SDL_QueryTexture(rot_tex, NULL, NULL, &tw, &th);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 255);
+    SDL_RenderClear(G.ren);
+    /* turned about its middle, which is the panel's middle */
+    SDL_Rect d = {(ow - tw) / 2, (oh - th) / 2, tw, th};
+    SDL_RenderCopyEx(G.ren, rot_tex, NULL, &d, lcd_rot, NULL, SDL_FLIP_NONE);
+    SDL_RenderPresent(G.ren);
+    SDL_SetRenderTarget(G.ren, rot_tex);
+    ren_logical();
+    SDL_SetRenderDrawColor(G.ren, r, g, b, a);
+}
+
 static int video_up(void) {
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "ember: SDL video: %s\n", SDL_GetError());
@@ -5461,18 +5547,27 @@ static int video_up(void) {
         G.win = SDL_CreateWindow(OS_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
     if (!G.win) { fprintf(stderr, "ember: window: %s\n", SDL_GetError()); return -1; }
-    /* the built-in panel's width (640 or 720; all of them are 480 tall): from
-       the panel's own mode list, else the screen SDL got */
+    /* the built-in panel's size: from the panel's own mode list, else the
+       screen SDL got (EMBER_PANEL=480x640: dev aid, another panel's layout) */
+    lcd_rot = 0;
+    lcd_scale = 1.0f;
     if (!G.windowed && !DESKTOP) {
         glob_t gp;
-        if (glob("/sys/class/drm/card*-DSI-*/modes", 0, NULL, &gp) == 0) {
+        int pw = 0, ph = 0;
+        if (getenv("EMBER_PANEL")) {
+            if (sscanf(getenv("EMBER_PANEL"), "%dx%d", &pw, &ph) != 2) pw = ph = 0;
+        } else if (glob("/sys/class/drm/card*-DSI-*/modes", 0, NULL, &gp) == 0) {
             FILE *mf = fopen(gp.gl_pathv[0], "r");
-            int pw = 0, ph = 0;
-            if (mf) { if (fscanf(mf, "%dx%d", &pw, &ph) != 2) pw = 0; fclose(mf); }
-            if (ph == SCREEN_H && pw >= 480 && pw <= 1024) lcd_w = pw;
+            if (mf) { if (fscanf(mf, "%dx%d", &pw, &ph) != 2) pw = ph = 0; fclose(mf); }
             globfree(&gp);
         }
+        panel_fit(pw, ph, !tw && !hdmi_active());
     }
+    if (lcd_rot) {
+        char r[8];
+        snprintf(r, sizeof r, "%d", lcd_rot);
+        setenv("EMBER_LCD_ROTATE", r, 1);
+    } else unsetenv("EMBER_LCD_ROTATE");
     if (!tw && !G.windowed && !DESKTOP) {
         SDL_DisplayMode dm;
         if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h == SCREEN_H && dm.w >= 480 && dm.w <= 1024 && !hdmi_active())
@@ -5481,7 +5576,7 @@ static int video_up(void) {
     /* widescreen TV: a wider layout, same height */
     screen_w = tw && th ? (SCREEN_H * tw / th + 1) & ~1 : LCD_W;
     /* on a TV the text is made finer to match (720p: 1.5 times the panel) */
-    if (!DESKTOP) ui_scale = th > SCREEN_H ? fminf((float)th / SCREEN_H, 1.5f) : 1.0f;
+    if (!DESKTOP) ui_scale = th > SCREEN_H ? fminf((float)th / SCREEN_H, 1.5f) : lcd_scale;
     if (tw) {
         SDL_DisplayMode want = {0, tw, th, 60, NULL}, got;
         if (SDL_GetClosestDisplayMode(0, &want, &got)) SDL_SetWindowDisplayMode(G.win, &got);
@@ -5489,7 +5584,8 @@ static int video_up(void) {
     G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!G.ren) G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_SOFTWARE);
     if (!G.ren) { fprintf(stderr, "ember: renderer: %s\n", SDL_GetError()); return -1; }
-    SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
+    rot_up();
+    ren_logical();
     list_w = SCREEN_W;
     SDL_ShowCursor((DESKTOP && G.windowed) || mouse_seen ? SDL_ENABLE : SDL_DISABLE);
     desktop_layout();
@@ -5504,6 +5600,8 @@ static void video_down(void) {
     glass_clear();
     if (G.wall) SDL_DestroyTexture(G.wall);
     G.wall = NULL;
+    if (rot_tex) SDL_DestroyTexture(rot_tex);
+    rot_tex = NULL;
     if (G.ren) SDL_DestroyRenderer(G.ren);
     ren_gen++;                           /* every texture went with it */
     if (G.win) SDL_DestroyWindow(G.win);
@@ -6199,7 +6297,7 @@ static void splash(const char *title, const char *l1, const char *l2, Uint32 ms)
     draw_text(G.f_med, title, SCREEN_W / 2, 150, C_ACCENT2, 1, SCREEN_W - 60);
     if (l1) draw_text(G.f_small, l1, SCREEN_W / 2, 210, C_TEXT, 1, SCREEN_W - 60);
     if (l2) draw_text(G.f_small, l2, SCREEN_W / 2, 245, C_DIM, 1, SCREEN_W - 60);
-    SDL_RenderPresent(G.ren);
+    ren_present();
     SDL_Delay(ms);
 }
 
@@ -7723,10 +7821,41 @@ static void music_input(enum Action a) {
 }
 
 /* ---------- boot logo: DATA/bootlogo.raw, copied to the screen at boot
-   (S06bootlogo) as raw 720x480 32-bit pixels. "ember/bootlogo": 0 the theme's
+   (S06bootlogo) as raw 32-bit pixels, the panel's size (720x480 on the RG34XX). "ember/bootlogo": 0 the theme's
    (name on the theme colours), 1 your picture (ROMS/bootlogo.png or .jpg), 2 off ---------- */
 
 static void logo_rects(int w, SDL_Rect *mark, SDL_Rect *word);
+
+/* the LCD_W x 480 picture as the panel takes it, or NULL when it already is */
+static SDL_Surface *bootlogo_panel(SDL_Surface *sf) {
+    int pw = lcd_pw, ph = lcd_ph;
+    if (pw <= 0 || ph <= 0 || (pw == sf->w && ph == sf->h)) return NULL;
+    SDL_Surface *out = SDL_CreateRGBSurfaceWithFormat(0, pw, ph, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!out) return NULL;
+    SDL_FillRect(out, NULL, SDL_MapRGB(out->format, C_BG.r, C_BG.g, C_BG.b));
+    if (lcd_turn && pw == sf->h && ph == sf->w) {
+        /* turned: panel pixel (x, y) shows picture pixel (W-1-y, x) at 270
+           (left side up), (y, H-1-x) at 90 */
+        SDL_LockSurface(sf);
+        SDL_LockSurface(out);
+        for (int y = 0; y < ph; y++) {
+            Uint32 *row = (Uint32 *)((Uint8 *)out->pixels + y * out->pitch);
+            for (int x = 0; x < pw; x++) {
+                int sx = lcd_turn == 270 ? sf->w - 1 - y : y, sy = lcd_turn == 270 ? x : sf->h - 1 - x;
+                row[x] = *(Uint32 *)((Uint8 *)sf->pixels + sy * sf->pitch + sx * 4);
+            }
+        }
+        SDL_UnlockSurface(out);
+        SDL_UnlockSurface(sf);
+        return out;
+    }
+    double k = fmin((double)pw / sf->w, (double)ph / sf->h);
+    SDL_Rect r = {0, 0, (int)(sf->w * k), (int)(sf->h * k)};
+    r.x = (pw - r.w) / 2; r.y = (ph - r.h) / 2;
+    SDL_BlitScaled(sf, NULL, out, &r);
+    return out;
+}
+
 static void bootlogo_write(void) {
     if (DESKTOP) return;
     char out[PATH_LEN];
@@ -7790,12 +7919,17 @@ static void bootlogo_write(void) {
             if (t1) { SDL_Rect r = {(LCD_W - t1->w) / 2, SCREEN_H / 2 - t1->h, 0, 0}; SDL_BlitSurface(t1, NULL, sf, &r); SDL_FreeSurface(t1); }
         }
     }
+    /* the panel's own size, which is what S06bootlogo finds in fb0: the
+       CubeXX's 720x720 (the picture larger, bars above and below), the
+       RG28XX's 480x640 (turned like the launcher) */
+    SDL_Surface *pf = bootlogo_panel(sf);
+    if (pf) { SDL_FreeSurface(sf); sf = pf; }
     char tmp[PATH_LEN + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", out);
     FILE *f = fopen(tmp, "wb");
     if (f) {
         SDL_LockSurface(sf);
-        for (int y = 0; y < SCREEN_H; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, LCD_W, f);
+        for (int y = 0; y < sf->h; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, sf->w, f);
         SDL_UnlockSurface(sf);
         if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
     }
@@ -9158,7 +9292,7 @@ shot:
         slow_logged = SDL_GetTicks();
         fprintf(stderr, "ember: slow frame %.0f ms (screen %d, view %d, held %d)\n", draw_ms, G.screen, game_view(), G.held);
     }
-    SDL_RenderPresent(G.ren);
+    ren_present();
 }
 
 /* /run/ember-shot holds a file name: the next frame is saved there (then the

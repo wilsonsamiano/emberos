@@ -411,7 +411,7 @@ static int make_uinput(int src, int k) {
     ioctl(src, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     memcpy(has_key, keys, sizeof has_key);
     ioctl(fd, UI_SET_EVBIT, EV_KEY);
-    /* analog sticks (RG35XX H, RG34XX-SP...): the same axes, ranges and all */
+    /* analog sticks (RG35XX H, RG34XX-SP, RG40XX, RG CubeXX...): the same axes, ranges and all */
     unsigned long absb[ABS_MAX / (8 * sizeof(unsigned long)) + 1];
     memset(absb, 0, sizeof absb);
     ioctl(src, EVIOCGBIT(EV_ABS, sizeof absb), absb);

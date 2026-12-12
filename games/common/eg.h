@@ -11,6 +11,8 @@
  *   text     the system font, three sizes
  *   saves    $HOME/.config/ember-games/<name>.sav (HOME=/roms/.ember)
  *
+ * A panel on its side (the RG28XX's 480x640): EMBER_LCD_ROTATE (set by the
+ * launcher) turns the picture; the game sees a 640x480 screen.
  * For testing on a PC without a screen: EG_SIZE=720x480, EG_FONT=<ttf>,
  * EG_SCRIPT="wait:30 right a shot:/tmp/1.png ..." plays inputs and saves
  * screenshots (frames at 60 per second), then quits.
@@ -46,6 +48,8 @@ typedef struct {
     int w, h;
     SDL_Window *win;
     SDL_Renderer *ren;
+    SDL_Texture *rot;       /* a panel on its side (RG28XX): the frame, turned when shown */
+    int rot_deg;            /* clockwise: 90 or 270 (EMBER_LCD_ROTATE, from the launcher) */
     TTF_Font *f_big, *f_med, *f_small, *f_huge, *f_tiny;
     char name[32];
     int running;
@@ -69,6 +73,8 @@ extern EG eg;
 
 int eg_init(const char *name, const char *title);
 void eg_quit(void);
+/* back to drawing on the screen after drawing into a texture of your own */
+void eg_to_screen(void);
 int eg_frame(void);                     /* poll input; 0 = time to quit */
 void eg_present(void);
 int eg_held(int b);
@@ -263,21 +269,33 @@ int eg_init(const char *name, const char *title) {
     const char *sz = getenv("EG_SIZE");
     if (sz && sscanf(sz, "%dx%d", &dw, &dh) == 2) { }
     else if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) { dw = dm.w; dh = dm.h; }
+    /* the launcher turns its picture on a panel mounted on its side: so do we */
+    int turn = atoi(eg_env("EMBER_LCD_ROTATE", "0"));
+    int pdw = dw, pdh = dh;              /* the window, as the panel has it */
+    if ((turn == 90 || turn == 270) && dh > dw) { eg.rot_deg = turn; dw = pdh; dh = pdw; }
     eg.h = 480;
     eg.w = (dw * 480 / dh + 1) & ~1;
-    if (eg.w < 480) eg.w = 480;
+    if (eg.w < 640) eg.w = 640;          /* squarer (the RG CubeXX's 720x720): bars above and below */
     if (eg.w > 960) eg.w = 960;
     Uint32 fl = eg.script ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (!eg.script && *eg_env("EG_WINDOWED", "")) {      /* the desktop launcher is in a window */
         fl = SDL_WINDOW_RESIZABLE;
         if (!sz) { dw = 1280; dh = 720; eg.w = 854; }
     }
-    eg.win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, eg.script ? eg.w : dw, eg.script ? eg.h : dh, fl);
+    eg.win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, eg.script ? eg.w : eg.rot_deg ? pdw : dw, eg.script ? eg.h : eg.rot_deg ? pdh : dh, fl);
     if (!eg.win) { fprintf(stderr, "%s: window: %s\n", name, SDL_GetError()); return 0; }
     eg.ren = SDL_CreateRenderer(eg.win, -1, eg.script ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!eg.ren) eg.ren = SDL_CreateRenderer(eg.win, -1, SDL_RENDERER_SOFTWARE);
     if (!eg.ren) return 0;
-    SDL_RenderSetLogicalSize(eg.ren, eg.w, eg.h);
+    if (eg.rot_deg && !eg.script) {
+        /* drawn 1:1 into a frame of eg.w x eg.h; the window gets no logical size */
+        eg.rot = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, eg.w, eg.h);
+        if (!eg.rot || SDL_SetRenderTarget(eg.ren, eg.rot) != 0) {
+            if (eg.rot) SDL_DestroyTexture(eg.rot);
+            eg.rot = NULL;
+        }
+    }
+    if (!eg.rot) SDL_RenderSetLogicalSize(eg.ren, eg.w, eg.h);
     SDL_ShowCursor(SDL_DISABLE);
     eg.f_huge = eg_font(64); eg.f_big = eg_font(40); eg.f_med = eg_font(24); eg.f_small = eg_font(17); eg.f_tiny = eg_font(12);
     if (!eg.f_med) { fprintf(stderr, "%s: no font\n", name); return 0; }
@@ -319,6 +337,8 @@ void eg_quit(void) {
     if (!eg.script) _exit(0);
     if (eg_audio) SDL_CloseAudioDevice(eg_audio);
     for (int i = 0; i < 8; i++) if (eg.pads[i]) SDL_GameControllerClose(eg.pads[i]);
+    if (eg.rot) SDL_DestroyTexture(eg.rot);
+    eg.rot = NULL;
     if (eg.ren) SDL_DestroyRenderer(eg.ren);
     if (eg.win) SDL_DestroyWindow(eg.win);
     TTF_Quit();
@@ -612,7 +632,21 @@ void eg_footer(const char *hint) {
     eg_text(eg.f_small, eg_hint(hint), 18, eg.h - 27, C_DIM, 0);
 }
 
+void eg_to_screen(void) { SDL_SetRenderTarget(eg.ren, eg.rot); }
+
 void eg_present(void) {
+    if (eg.rot) {
+        int ow = 0, oh = 0;
+        SDL_SetRenderTarget(eg.ren, NULL);
+        SDL_GetRendererOutputSize(eg.ren, &ow, &oh);
+        SDL_SetRenderDrawColor(eg.ren, 0, 0, 0, 255);
+        SDL_RenderClear(eg.ren);
+        SDL_Rect d = {(ow - eg.w) / 2, (oh - eg.h) / 2, eg.w, eg.h};
+        SDL_RenderCopyEx(eg.ren, eg.rot, NULL, &d, eg.rot_deg, NULL, SDL_FLIP_NONE);
+        SDL_RenderPresent(eg.ren);
+        SDL_SetRenderTarget(eg.ren, eg.rot);
+        return;
+    }
     SDL_RenderPresent(eg.ren);
     if (eg.script) SDL_Delay(1);
 }

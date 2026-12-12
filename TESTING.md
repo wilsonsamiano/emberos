@@ -79,9 +79,22 @@ photo of Settings › System › About.
 | RG35XX H | | | | | | | |
 | RG35XX SP | | | | | | | |
 | RG35XX 2024 | | | | | | | |
+| RG40XX H | | | | | | | |
+| RG40XX H (v2 panel) | | | | | | | |
+| RG40XX V | | | | | | | |
+| RG40XX V (v2 panel) | | | | | | | |
+| RG CubeXX | | | | | | | |
+| RG28XX | | | | | | | |
 
 - [ ] `ember-device` prints the right id on each.
-- [ ] The analog sticks (RG35XX H) work in N64/PSP games and in the menus.
+- [ ] The analog sticks (RG35XX H, RG40XX H and V, CubeXX) work in N64/PSP games and in
+      the menus, the right way round (up is up).
+- [ ] RG CubeXX: the launcher fills the width with bars above and below; games keep their
+      shape; the boot logo shows.
+- [ ] RG28XX: the launcher, a RetroArch game (menu too), a built-in game (Ports) and the
+      boot logo are all the right way up. If all are upside down, `echo 90 >
+      ROMS/.ember/lcd_rotate` and restart, and report it. PortMaster ports and Moonlight
+      aren't turned yet.
 - [ ] Lid closing (SP models) puts the device to sleep and opening wakes it.
 
 ## 5. Controllers
