@@ -1,12 +1,14 @@
 /*
- * The Ports library on a handheld: PC ports of console games rebuilt from
+ * The Ports library: PC ports of console games rebuilt from
  * their code (Ship of Harkinian, Super Mario 64 ports, Perfect Dark, ...).
  * ports.cfg lists them; the ones not installed yet show under Ports as .eport
  * files (share/ember/ports-get). Starting one gets it through PortMaster in
  * the background (ember-ports install); starting an installed one first
  * copies the player's own ROM to where the port wants it (ember-ports
  * prelaunch). Ember never downloads a game's files: they come from the
- * player's own ROM. Included by main.c.
+ * player's own ROM. On a computer the same, under PC Ports (pcports, played
+ * by app:ports = "ember-ports run"), from each project's GitHub releases
+ * (share/ember/ports-get-pc). Included by main.c.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -42,7 +44,7 @@ static void ep_env(void) {
 
 /* before a game in Ports starts: 1 = don't start it (a message is up) */
 static int eport_check(int sys, const char *rom) {
-    if (DESKTOP || strcmp(G.systems[sys].core, "port")) return 0;
+    if (strcmp(G.systems[sys].core, DESKTOP ? "app:ports" : "port")) return 0;
     if (ep_pid > 0) {
         char w[16], t[200];
         ep_status(w, sizeof w, t, sizeof t);
@@ -56,7 +58,7 @@ static int eport_check(int sys, const char *rom) {
     if (rc == 0 || rc == 127 || rc < 0) return 0;        /* ready, or not one of ours */
     if (rc != 10) { toast(out[0] ? out : "This port can't start"); G.toast_until = SDL_GetTicks() + 6000; return 1; }
     /* not installed yet: get it */
-    if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi to get this game"); return 1; }
+    if (!DESKTOP && strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi to get this game"); return 1; }
     snprintf(ep_title, sizeof ep_title, "%s", out[0] ? out : "the port");
     char id[64] = "";
     FILE *f = fopen(rom, "r");

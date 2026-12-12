@@ -629,8 +629,10 @@ static int scan_system(const System *s, Rom *out, int max) {
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
     if (strstr(s->exts, " sh ")) n = scan_dir(s, env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), 0, out, n, max);
-    /* ports Ember can get (ports.h); after the cards, so an installed one hides its .eport */
-    if (!DESKTOP && strstr(s->exts, " eport ")) n = scan_dir(s, env_or("EMBER_PORTS_GET", SHARE("ports-get")), 0, out, n, max);
+    /* ports Ember can get (ports.h); after the cards, so an installed one hides its .eport
+       (on a computer: PC Ports, all from share/ember) */
+    if (strstr(s->exts, " eport ") && (!DESKTOP || strcmp(s->core, "port")))
+        n = scan_dir(s, env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), 0, out, n, max);
     n = fold_discs(out, n);
     /* ports: the same script on both cards (PortMaster on this card and on a
        Knulli card) shows once, the games card's copy first */

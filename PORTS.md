@@ -2,7 +2,10 @@
 
 PC ports of console games rebuilt from their code, such as Ship of Harkinian
 (Ocarina of Time) or Ghostship (Super Mario 64), show under **Ports** on the
-handhelds even before they are installed.
+handhelds and under **PC Ports** in the computer app, even before they are
+installed.
+
+## Handhelds
 
 - **Starting one that isn't installed** downloads it in the background from
   PortMaster's own lists (PortMaster-New, and PortMaster-MV where the Nintendo
@@ -17,9 +20,32 @@ handhelds even before they are installed.
 - If the ROM isn't there, Ember says which one is needed; starting the port
   again after copying it in is enough.
 
+## Computers (Linux now; the list already has room for Windows and macOS)
+
+- **Starting one that isn't installed** asks GitHub for the project's newest
+  release (test releases only where ports.cfg says so), picks the download for
+  this computer by its file name, checks GitHub's sha256 when it gives one and
+  unpacks it into the data folder (`~/.local/share/ember/ports/<id>`), also an
+  archive inside the archive. A newer release unpacks over the old one, so
+  saves and settings stay.
+- The ROM goes beside the program (or where `pc-rom-to` says). The N64
+  recompilations (Zelda 64 Recompiled, Banjo Recompiled) ask for it in their
+  own menu the first time; Ember puts a copy in their folder and says where.
+  They get a `portable.txt`, so their settings and saves stay in that folder.
+- Starting an installed one runs `ember-ports run`, which starts the program
+  in its folder (AppImages without FUSE, as on some Steam Decks, unpack and
+  run).
+
+Ports on computers: the 8 above, Zelda 64 Recompiled and Banjo Recompiled.
+The download names for each project are a best guess from their release
+pages and installers (Lutris); a port whose download isn't found says so.
+
+## The list
+
 The list is `launcher/ports.cfg` (format at its top). `ember-ports list` shows
 the state on a device. After changing the list, `EMBER_PORTS_CFG=launcher/ports.cfg
-launcher/ember-ports stubs launcher/ports-get` writes the placeholders.
+launcher/ember-ports stubs launcher/ports-get` writes the handheld placeholders
+and `... stubs launcher/ports-get-pc --pc` the computer ones.
 
 Ports in the list (Dec 2026): Ship of Harkinian, 2 Ship 2 Harkinian
 (PortMaster calls it Ship of Harkinian 2), Starship, Ghostship, Super Mario 64
@@ -27,6 +53,7 @@ Co-op DX, SpaghettiKart, Lighthouse (Banjo-Kazooie), Perfect Dark. All are
 listed by PortMaster for H700 devices; how well each runs with 1 GB of memory
 is untested.
 
-Not yet: Ember's computer apps (ports from each project's GitHub releases),
-the N64 recompilations (Zelda64Recomp, Banjo: Recompiled: no ARM handheld
-builds), and ports that need files a ROM can't give (Sonic's Data.rsdk).
+Not yet: Windows and macOS (the list has room; `ember-ports` needs Python),
+Android, updates without starting the port, and ports that need files a ROM
+can't give (Sonic's Data.rsdk). The N64 recompilations have no ARM handheld
+builds.
