@@ -2,49 +2,87 @@ plugins {
     id 'com.android.application'
 }
 
+// version: EMBER_VERSION (CI sets it), else "android-dev"
+def emberVersion = System.getenv('EMBER_VERSION') ?: 'android-dev'
+def emberCode = (System.getenv('EMBER_VERSION_CODE') ?: '1') as int
+
 android {
     namespace 'org.emberos.launcher'
-    compileSdk 34
+    compileSdk 35
+    ndkVersion '27.2.12479018'
 
     defaultConfig {
-        applicationId "org.emberos.launcher"
-        minSdk 24
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
-
+        applicationId 'org.emberos.launcher'
+        minSdk 28            // Android 9: the C library has glob(), which the launcher uses
+        targetSdk 35
+        versionCode emberCode
+        versionName emberVersion
         externalNativeBuild {
             cmake {
-                arguments "-DANDROID_STL=c++_shared"
-                cFlags "-std=gnu11 -Wall -Wextra -Wno-format-truncation -DEMBER_DESKTOP -DEMBER_ANDROID"
+                arguments '-DANDROID_STL=c++_static', "-DEMBER_VERSION=${emberVersion}"
             }
         }
         ndk {
+            // the Onn tablet and Moto G Play are 64-bit ARM; x86_64 for the emulator
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+    }
+
+    // A fixed key, so that a newer APK installs over an older one: from
+    // EMBER_KEYSTORE (a file) and EMBER_KEYSTORE_PASSWORD, else Android's debug key
+    signingConfigs {
+        ember {
+            def ks = System.getenv('EMBER_KEYSTORE')
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('EMBER_KEY_ALIAS') ?: 'ember'
+                keyPassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig System.getenv('EMBER_KEYSTORE') ? signingConfigs.ember : signingConfigs.debug
         }
     }
 
     externalNativeBuild {
         cmake {
-            path "src/main/cpp/CMakeLists.txt"
-            version "3.22.1"
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
         }
     }
 
     sourceSets {
         main {
-            assets.srcDirs = ['src/main/assets']
+            // SDL's Java side comes with its sources (android/get-sdl.sh)
+            java.srcDirs += ['../sdl/SDL2/android-project/app/src/main/java']
+            assets.srcDirs += ["$buildDir/ember-assets"]
         }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        // QUERY_ALL_PACKAGES and All files access are for a sideloaded app;
+        // the Play Store would want a case made for them
+        disable 'QueryAllPackagesPermission', 'ScopedStorage', 'ExpiredTargetSdkVersion'
+        abortOnError false
     }
 }
 
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
+// Ember's pictures, themes and settings files into the APK
+def prepareEmberAssets = tasks.register('prepareEmberAssets', Exec) {
+    commandLine 'sh', "${rootDir}/prepare-assets.sh", "$buildDir/ember-assets"
+    inputs.dir "${rootDir}/../launcher"
+    inputs.file "${rootDir}/emulators-android.cfg"
+    inputs.file "${rootDir}/prepare-assets.sh"
+    outputs.dir "$buildDir/ember-assets"
 }
+preBuild.dependsOn prepareEmberAssets

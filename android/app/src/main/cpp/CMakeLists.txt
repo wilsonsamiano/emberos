@@ -1,39 +1,43 @@
+# The launcher (launcher/src/main.c, built as for the computer app with
+# -DEMBER_DESKTOP) and SDL2, SDL2_image and SDL2_ttf from their sources,
+# which android/get-sdl.sh downloads into android/sdl.
 cmake_minimum_required(VERSION 3.22.1)
-project(ember)
+project(ember C)
 
 set(TOP ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
 set(LAUNCHER ${TOP}/launcher)
+set(SDLSRC ${TOP}/android/sdl)
 
-# SDL2 dependencies
-find_package(SDL2 REQUIRED)
-find_package(SDL2_ttf REQUIRED)
-find_package(SDL2_image REQUIRED)
+if(NOT EXISTS ${SDLSRC}/SDL2/CMakeLists.txt)
+    message(FATAL_ERROR "SDL's sources are missing: run android/get-sdl.sh first")
+endif()
 
-include_directories(
-    ${LAUNCHER}/src
-    ${SDL2_INCLUDE_DIRS}
-    ${SDL2_TTF_INCLUDE_DIRS}
-    ${SDL2_IMAGE_INCLUDE_DIRS}
+# SDL and its two helpers as shared libraries (EmberActivity loads them by name)
+set(SDL_SHARED ON CACHE BOOL "" FORCE)
+set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+set(SDL_TEST OFF CACHE BOOL "" FORCE)
+add_subdirectory(${SDLSRC}/SDL2 SDL2)
+
+set(SDL2IMAGE_VENDORED ON CACHE BOOL "" FORCE)
+set(SDL2IMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)     # PNG and JPEG without libpng/libjpeg
+foreach(fmt AVIF JXL TIF WEBP SVG XCF XPM XV LBM PCX PNM QOI TGA)
+    set(SDL2IMAGE_${fmt} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDL2IMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL2IMAGE_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(${SDLSRC}/SDL2_image SDL2_image)
+
+set(SDL2TTF_VENDORED ON CACHE BOOL "" FORCE)          # its own copy of FreeType
+set(SDL2TTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+set(SDL2TTF_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL2TTF_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(${SDLSRC}/SDL2_ttf SDL2_ttf)
+
+add_library(main SHARED ${LAUNCHER}/src/main.c)
+target_compile_options(main PRIVATE -std=gnu11 -Wall -Wextra -Wno-unknown-warning-option -Wno-format-truncation)
+target_compile_definitions(main PRIVATE
+    _GNU_SOURCE
+    EMBER_DESKTOP
+    EMBER_VERSION="${EMBER_VERSION}"
 )
-
-add_definitions(
-    -D_GNU_SOURCE
-    -DEMBER_DESKTOP
-    -DEMBER_ANDROID
-    -DEMBER_VERSION="1.0-android"
-)
-
-add_library(main SHARED
-    ${LAUNCHER}/src/main.c
-)
-
-target_link_libraries(main
-    ${SDL2_LIBRARIES}
-    ${SDL2_TTF_LIBRARIES}
-    ${SDL2_IMAGE_LIBRARIES}
-    android
-    log
-    m
-    GLESv2
-    EGL
-)
+target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_image::SDL2_image SDL2_ttf::SDL2_ttf android log z dl m)
