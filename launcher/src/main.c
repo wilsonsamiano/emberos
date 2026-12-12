@@ -180,8 +180,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -299,8 +299,12 @@ static struct {
     char ra_user[64], ra_pass[64];
     int ra_on, ra_hardcore, ra_sel;
 
-    /* box art download (ember-scrape) and system update (ember-update) */
+    /* box art download (ember-scrape, or ember-ss for ScreenScraper's full
+       game info) and system update (ember-update) */
     pid_t scrape_pid, update_pid;
+    int scrape_kind;            /* the last download: 0 box art, 1 ScreenScraper */
+    char ss_user[64], ss_pass[64];
+    int ss_sel, ss_videos;      /* ss_videos: 0 small, 1 full size, 2 none */
     pid_t pm_pid;               /* ember-portmaster install */
     Uint32 chg_until;           /* charger popup open until (ticks), 0 = closed */
     int chg_sel;
@@ -3859,29 +3863,54 @@ static void draw_art(SDL_Texture *t, int x, int y, int w, int h) {
     SDL_RenderCopy(G.ren, t, NULL, &r);
 }
 
-static void scrape_start(void) {
-    if (G.scrape_pid > 0) return;
+/* the progress file of the last (or current) download */
+static const char *scrape_file(void) {
+    return G.scrape_kind ? RP("/tmp/ember-ss.status") : RP("/tmp/ember-scrape.status");
+}
+
+/* kind 0: box art (libretro-thumbnails, no account); 1: ScreenScraper's full
+   game info (descriptions, screenshots, logos, videos...) with ember-ss */
+static void scrape_start_kind(int kind) {
+    if (G.scrape_pid > 0) { toast("A download is already running"); return; }
+#ifndef EMBER_DESKTOP
     if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
+#endif
     pid_t pid = fork();
     if (pid == 0) {
         int nul = open("/dev/null", O_RDWR);
         if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-scrape", "ember-scrape", (char *)NULL);
+        if (kind) execlp("ember-ss", "ember-ss", "scrape", (char *)NULL);
+        else execlp("ember-scrape", "ember-scrape", (char *)NULL);
         _exit(127);
     }
     if (pid > 0) {
-        unlink(RP("/tmp/ember-scrape.status"));     /* not the last run's "done" */
+        G.scrape_kind = kind;
+        unlink(scrape_file());                       /* not the last run's "done" */
         G.scrape_pid = pid;
-        toast("Downloading box art. It takes a few minutes: you can keep using Ember meanwhile");
+        toast(kind ? "Downloading game info from ScreenScraper. You can keep using Ember meanwhile"
+                   : "Downloading box art. It takes a few minutes: you can keep using Ember meanwhile");
     }
 }
 
 /* ember-scrape's progress: "listing N" (finding your games), "running
    done/total found new name" (asking for each game's box), "players ..."
    (how many can play each game), "done total/total found new" */
+static const char *ss_reason(const char *r) {
+    if (!strncmp(r, "nodev", 5)) return "This build has no ScreenScraper access yet";
+    if (!strncmp(r, "devlogin", 8)) return "ScreenScraper refused Ember's developer ID";
+    if (!strncmp(r, "login", 5)) return "Wrong ScreenScraper username or password";
+    if (!strncmp(r, "closed", 6)) return "ScreenScraper is closed or busy. A free account helps";
+    if (!strncmp(r, "blacklisted", 11)) return "ScreenScraper has blocked this version of Ember";
+    if (!strncmp(r, "quota", 5)) return "Today's ScreenScraper limit reached. Carry on tomorrow";
+    if (!strncmp(r, "notfoundquota", 13)) return "Too many unknown games today. Carry on tomorrow";
+    if (!strncmp(r, "network", 7)) return "Can't reach ScreenScraper";
+    if (!strncmp(r, "nosystems", 9)) return "No games to look up";
+    return "ScreenScraper stopped";
+}
+
 static void scrape_status(char *out, size_t n) {
     char line[400] = "";
-    FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+    FILE *f = fopen(scrape_file(), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     int a = 0, b = 0, found = 0, fresh = 0;
@@ -3890,9 +3919,15 @@ static void scrape_status(char *out, size_t n) {
             snprintf(out, n, "%d%%  \xC2\xB7  %d of %d  \xC2\xB7  %d %s", a * 100 / b, a, b, fresh, tr("new"));
         else if (sscanf(line, "listing %d", &a) == 1) snprintf(out, n, "%s %d", tr("Finding your games..."), a);
         else if (!strncmp(line, "players", 7)) snprintf(out, n, "%s", tr("Player counts..."));
+        else if (!strncmp(line, "media", 5)) snprintf(out, n, "%s", tr("Adding it to your library..."));
         else snprintf(out, n, "%s", tr("Starting..."));
+    } else if (!strncmp(line, "error ", 6)) snprintf(out, n, "%s", tr(ss_reason(line + 6)));
+    else if (!strncmp(line, "stop ", 5)) {
+        char why[32] = "";
+        sscanf(line + 5, "%31s %d/%d %d %d", why, &a, &b, &found, &fresh);
+        snprintf(out, n, "%s", tr(ss_reason(why)));
     } else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) >= 3)
-        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr("have art"), tr("A again"));
+        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr(G.scrape_kind ? "found" : "have art"), tr("A again"));
     else snprintf(out, n, "%s", tr("Download"));
 }
 
@@ -3902,7 +3937,7 @@ static void scrape_current(char *out, size_t n) {
     out[0] = 0;
     if (G.scrape_pid <= 0) return;
     char line[400] = "";
-    FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+    FILE *f = fopen(scrape_file(), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     if (strncmp(line, "running ", 8)) return;
@@ -3916,16 +3951,136 @@ static void scrape_reap(void) {
         G.scrape_pid = 0;
         art_clear();
         char line[200] = "";
-        FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+        FILE *f = fopen(scrape_file(), "r");
         if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+        line[strcspn(line, "\n")] = 0;
         int a = 0, b = 0, found = 0, fresh = 0;
         char msg[200];
-        if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4) {
+        if (G.scrape_kind) {
+            char why[32] = "";
+            if (!strncmp(line, "error ", 6)) snprintf(msg, sizeof msg, "%s", tr(ss_reason(line + 6)));
+            else if (sscanf(line, "stop %31s %d/%d %d %d", why, &a, &b, &found, &fresh) == 5)
+                snprintf(msg, sizeof msg, "%s. %d %s", tr(ss_reason(why)), found, tr("games got new info"));
+            else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4)
+                snprintf(msg, sizeof msg, "ScreenScraper: %d %s %d. %d %s", found, tr("found of"), b, b - found, tr("unknown to them"));
+            else snprintf(msg, sizeof msg, "%s", tr("Game info updated"));
+            toast(msg);
+        } else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4) {
             if (fresh) snprintf(msg, sizeof msg, "%s: %d %s. %d %s", tr("Box art"), fresh, tr("new pictures"), b - found, tr("games have none online"));
             else snprintf(msg, sizeof msg, "%s: %s. %d %s", tr("Box art"), tr("nothing new"), b - found, tr("games have none online"));
             toast(msg);
         } else toast("Box art updated");
     }
+}
+
+/* ---------- Settings > Library > Game info & art ----------
+   The ScreenScraper account lives in DATA/ember/screenscraper.cfg (user=,
+   password=, videos=normalized|full|off), read by ember-ss. Other lines
+   (region=, lang=, manuals=, a developer ID of the user's own) are kept. */
+static const char *SS_VIDEO_KEYS[3] = {"normalized", "full", "off"};
+static const char *SS_VIDEO_NAMES[3] = {"Small (for this screen)", "Full size", "None"};
+
+static void ss_cfg_path(char *p, size_t n) { snprintf(p, n, "%s/ember/screenscraper.cfg", G.data_dir); }
+
+static void ss_load(void) {
+    char p[PATH_LEN], line[256];
+    ss_cfg_path(p, sizeof p);
+    G.ss_user[0] = G.ss_pass[0] = 0;
+    G.ss_videos = 0;
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "user=", 5)) snprintf(G.ss_user, sizeof G.ss_user, "%s", line + 5);
+        else if (!strncmp(line, "password=", 9)) snprintf(G.ss_pass, sizeof G.ss_pass, "%s", line + 9);
+        else if (!strncmp(line, "videos=", 7))
+            for (int i = 0; i < 3; i++) if (!strcmp(line + 7, SS_VIDEO_KEYS[i])) G.ss_videos = i;
+    }
+    fclose(f);
+}
+
+static void ss_save(void) {
+    char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN], line[256];
+    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
+    mkdir(G.data_dir, 0755);
+    mkdir(dir, 0755);
+    ss_cfg_path(p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    FILE *in = fopen(p, "r"), *out = fopen(tmp, "w");
+    if (!out) { if (in) fclose(in); return; }
+#ifndef _WIN32
+    fchmod(fileno(out), 0600);                  /* it holds a password */
+#endif
+    fprintf(out, "user=%s\npassword=%s\nvideos=%s\n", G.ss_user, G.ss_pass, SS_VIDEO_KEYS[G.ss_videos % 3]);
+    while (in && fgets(line, sizeof line, in))
+        if (strncmp(line, "user=", 5) && strncmp(line, "password=", 9) && strncmp(line, "videos=", 7)) fputs(line, out);
+    if (in) fclose(in);
+    if (fclose(out) == 0) rename(tmp, p);
+}
+
+enum { SS_FULL, SS_USER, SS_PASS, SS_VIDEOS, SS_BOX, SS_COUNT };
+
+static void scrape_open(void) {
+    ss_load();
+    G.ss_sel = 0;
+    G.screen = SCR_SCRAPE;
+}
+
+static void draw_scrape(void) {
+    draw_header("Game info & art");
+    const char *names[SS_COUNT] = {"Full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Box art only (no account)"};
+    for (int i = 0; i < SS_COUNT; i++) {
+        int y = 62 + i * 54, sel = i == G.ss_sel;
+        fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, tr(names[i]), 30, y + 9, sel ? C_DARK : C_TEXT, 0, 0);
+        char val[160] = "";
+        if (i == SS_FULL) {
+            if (G.scrape_kind == 1 || G.scrape_pid <= 0) {
+                int keep = G.scrape_kind;
+                G.scrape_kind = 1;
+                scrape_status(val, sizeof val);
+                if (G.scrape_pid <= 0) G.scrape_kind = keep;
+            } else snprintf(val, sizeof val, "%s", tr("Box art is downloading"));
+        }
+        if (i == SS_BOX) {
+            if (G.scrape_kind == 0 || G.scrape_pid <= 0) {
+                int keep = G.scrape_kind;
+                G.scrape_kind = 0;
+                scrape_status(val, sizeof val);
+                if (G.scrape_pid <= 0) G.scrape_kind = keep;
+            } else snprintf(val, sizeof val, "%s", tr("Game info is downloading"));
+        }
+        if (i == SS_USER) snprintf(val, sizeof val, "%s", G.ss_user[0] ? G.ss_user : tr("Not set"));
+        if (i == SS_PASS) snprintf(val, sizeof val, "%s", G.ss_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : tr("Not set"));
+        if (i == SS_VIDEOS) snprintf(val, sizeof val, "< %s >", tr(SS_VIDEO_NAMES[G.ss_videos % 3]));
+        draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 330);
+    }
+    int y = 62 + SS_COUNT * 54 + 8;
+    draw_text(G.f_small, tr("Descriptions, screenshots, logos and videos from ScreenScraper.fr."), 30, y, C_DIM, 0, SCREEN_W - 60);
+    draw_text(G.f_small, tr("A free account there gives more downloads a day. Needs Wi-Fi."), 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    const char *hint = G.ss_sel == SS_VIDEOS ? "LEFT/RIGHT  change     B  back" : "A  select     B  back";
+    char cur_hint[200];
+    if ((G.ss_sel == SS_FULL || G.ss_sel == SS_BOX) && G.scrape_pid > 0) {
+        char cur[160];
+        scrape_current(cur, sizeof cur);
+        if (cur[0]) { snprintf(cur_hint, sizeof cur_hint, "%s %s", tr("Looking up:"), cur); hint = cur_hint; }
+    }
+    draw_footer(hint);
+}
+
+static void kb_open(const char *ssid, enum KbFor what, const char *initial);
+static void scrape_input(enum Action a) {
+    if (a == A_UP) G.ss_sel = (G.ss_sel + SS_COUNT - 1) % SS_COUNT;
+    if (a == A_DOWN) G.ss_sel = (G.ss_sel + 1) % SS_COUNT;
+    if (G.ss_sel == SS_VIDEOS && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
+        G.ss_videos = (G.ss_videos + (a == A_LEFT ? 2 : 1)) % 3;
+        ss_save();
+    }
+    if (a == A_OK && G.ss_sel == SS_FULL) scrape_start_kind(1);
+    if (a == A_OK && G.ss_sel == SS_BOX) scrape_start_kind(0);
+    if (a == A_OK && G.ss_sel == SS_USER) kb_open("ScreenScraper username", KB_SS_USER, G.ss_user);
+    if (a == A_OK && G.ss_sel == SS_PASS) kb_open("ScreenScraper password", KB_SS_PASS, NULL);
+    if (a == A_BACK) G.screen = SCR_SETTINGS;
 }
 
 /* ---------- PortMaster (ports: decomp games and other PC-style games) ---------- */
@@ -4267,7 +4422,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -4288,7 +4443,8 @@ static void kb_close(void) {
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
-             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR : SCR_CHEEVOS;
+             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
+             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? SCR_SCRAPE : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -4363,6 +4519,14 @@ static void kb_done(void) {
         join_go(ip, port, NULL);
         return;
     }
+    if (G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS) {
+        if (!len) { toast("Type something first"); return; }
+        snprintf(G.kb_for == KB_SS_USER ? G.ss_user : G.ss_pass, sizeof G.ss_user, "%s", G.kb_text);
+        ss_save();
+        kb_close();
+        toast("Saved");
+        return;
+    }
     if (G.kb_for != KB_WIFI) {
         if (!len) { toast("Type something first"); return; }
         if (G.kb_for == KB_RA_USER) {
@@ -4429,7 +4593,7 @@ static void draw_keyboard(void) {
     if (G.kb_show) snprintf(shown, sizeof shown, "%s", G.kb_text);
     else for (size_t i = 0; i < len && i < 63; i++) strcat(shown, "\xE2\x80\xA2");   /* bullet */
     int tw = len ? draw_text(G.f_med, shown, 40, 75, C_TEXT, 0, SCREEN_W - 100) : 0;
-    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
+    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER || G.kb_for == KB_SS_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
                                  : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_SEARCH ? "Part of a game's name" : "Enter password", 40, 75, C_DIM, 0, 0);
@@ -5158,7 +5322,7 @@ static void draw_settings(void) {
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
-                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
+                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
@@ -7364,7 +7528,7 @@ static void settings_select(void) {
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
-    case SET_ART: if (G.scrape_pid <= 0) scrape_start(); break;
+    case SET_ART: scrape_open(); break;
     case SET_PORTMASTER: pm_start(); break;
     case SET_SHAREART:
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
@@ -8522,12 +8686,31 @@ static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, i
 
 static int info_lines;
 
+/* the game's logo (the "marquee" other frontends and ScreenScraper call it) */
+static SDL_Texture *info_logo(const char *path) {
+    static SDL_Texture *t;
+    static char for_path[PATH_LEN];
+    if (!path || !path[0]) return NULL;
+    if (strcmp(for_path, path)) {
+        if (t) SDL_DestroyTexture(t);
+        t = NULL;
+        snprintf(for_path, sizeof for_path, "%s", path);
+        SDL_Surface *sf = load_art_cached(path);
+        if (sf) { t = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+    }
+    return t;
+}
+
 static void draw_info(void) {
     MEnt *m = media_get(G.gm_sys, G.gm_path);
     draw_header(m && m->f[MF_NAME] ? m->f[MF_NAME] : G.gm_label);
     SDL_Texture *art = art_for(G.systems[G.gm_sys].id, G.gm_path);
     int tx = 20, tw = SCREEN_W - 40;
     if (art) { fill_round(SCREEN_W - 214, 56, 196, 260, 12, C_PANEL); draw_art(art, SCREEN_W - 208, 62, 184, 248); tw = SCREEN_W - 260; }
+    /* from ScreenScraper: say so (their terms ask for it) */
+    int from_ss = m && ((m->f[MF_DESC] && m->f[MF_IMAGE] && strstr(m->f[MF_IMAGE], "/screenscraper/")) ||
+                        (m->f[MF_MARQUEE] && strstr(m->f[MF_MARQUEE], "/screenscraper/")));
+    if (art && from_ss) draw_text(G.f_small, "ScreenScraper.fr", SCREEN_W - 116, 320, C_DIM, 1, 196);
     char facts[400] = "";
     if (m) {
         const char *bits[] = {m->f[MF_YEAR], m->f[MF_GENRE], m->f[MF_DEV], m->f[MF_PUB] && (!m->f[MF_DEV] || strcmp(m->f[MF_PUB], m->f[MF_DEV])) ? m->f[MF_PUB] : NULL};
@@ -8535,6 +8718,18 @@ static void draw_info(void) {
             if (bits[i]) snprintf(facts + strlen(facts), sizeof facts - strlen(facts), "%s%s", facts[0] ? "  ·  " : "", bits[i]);
     }
     int y = 58;
+    SDL_Texture *logo = m ? info_logo(m->f[MF_MARQUEE]) : NULL;
+    if (logo) {
+        int lw = 0, lh0 = 0;
+        SDL_QueryTexture(logo, NULL, NULL, &lw, &lh0);
+        int boxh = 64, boxw = tw < 320 ? tw : 320;
+        if (lw > 0 && lh0 > 0) {
+            double k = SDL_min((double)boxw / lw, (double)boxh / lh0);
+            SDL_Rect r = {tx, y, (int)(lw * k), (int)(lh0 * k)};
+            SDL_RenderCopy(G.ren, logo, NULL, &r);
+            y += r.h + 8;
+        }
+    }
     if (facts[0]) y += 24 * draw_wrapped(G.f_small, facts, tx, y, tw, 24, 0, 3, C_ACCENT2);
     char line2[200] = "";
     if (m && m->f[MF_PLAYERS]) snprintf(line2, sizeof line2, "%s player%s", m->f[MF_PLAYERS], strcmp(m->f[MF_PLAYERS], "1") ? "s" : "");
@@ -8926,6 +9121,7 @@ static void handle(enum Action a) {
         if (a == A_DOWN) G.about_scroll++;
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
+    case SCR_SCRAPE: scrape_input(a); break;
     case SCR_CHEEVOS:
         if (a == A_UP) G.ra_sel = (G.ra_sel + RA_COUNT - 1) % RA_COUNT;
         if (a == A_DOWN) G.ra_sel = (G.ra_sel + 1) % RA_COUNT;
@@ -9075,6 +9271,7 @@ static void render(void) {
     case SCR_BT: draw_bt(); break;
     case SCR_ABOUT: draw_about(); break;
     case SCR_CHEEVOS: draw_cheevos(); break;
+    case SCR_SCRAPE: draw_scrape(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_RECENT: {
         static int top = 0;
