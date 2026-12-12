@@ -14,7 +14,8 @@ gantt
     dateFormat YYYY-MM-DD
     axisFormat %b %Y
     section Handheld
-    0.2.2 beta (looks and fixes)          :active, b022, 2026-12-01, 2026-12-20
+    0.2.2 beta (looks and fixes)          :done, b022, 2026-12-01, 2026-12-11
+    0.2.3 beta (rumble, sleep, BT wake)   :active, b023, 2026-12-08, 2026-12-20
     0.3 beta (every H700, fast boot)      :b03, 2027-01-04, 2027-03-15
     0.4 beta (play tracker, game info)    :b04, 2027-03-15, 2027-05-31
     TV mode (Kodi, TV remote)             :tv, 2027-05-01, 2027-07-31
@@ -25,7 +26,16 @@ gantt
     Android app, Ember OS for PCs         :and, 2028-01-01, 2028-06-30
 ```
 
-### 0.2.2 beta: looks and fixes (December 2026; built, on test devices now)
+### 0.2.3 beta: rumble and sleep (December 2026)
+- **Rumble** in games made with it, and added to over 4,100 classic games by watching
+  their memory; on, only games with it, or off, globally or per game.
+- **Brightness** on M + the volume rocker, so games keep the d-pad, L2 and R2.
+- **Sleep**: spare CPU cores off, turns off after 2 minutes asleep on battery by default,
+  a battery check while an alarm waits, and a paired Bluetooth controller's Home button
+  wakes the device.
+- **Battery history** from 8 hours to 90 days.
+
+### 0.2.2 beta: looks and fixes (released December 11, 2026)
 - **Styles**: Flat, **Glass** (frosted panels over a blurred wallpaper) and **Gloss**
   (shaded, shiny panels with a glow; black and orange with the Ember theme).
 - **Sharper on a TV**: text and shapes drawn for 720p, not stretched from the handheld's screen.
