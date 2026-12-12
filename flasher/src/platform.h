@@ -54,6 +54,22 @@ int ef_is_admin(void);
 /* runs argv again with admin rights (asking for the password); returns the
  * exit status, or -1 when there is no way to ask (reason in err) */
 int ef_run_as_admin(char **argv, char *err, size_t errn);
+/* The window app's writer: argv run with admin rights (the desktop's own
+ * password dialog), its stdin and stdout connected to the app. Runs it
+ * directly when already admin. NULL when it can't (reason in err). */
+typedef struct ef_proc ef_proc;
+ef_proc *ef_admin_start(char **argv, char *err, size_t errn);
+/* the child's next line of output, without the newline: 1 got one, 0 it
+ * closed its output (ended) */
+int ef_proc_line(ef_proc *p, char *buf, size_t n);
+/* writes to the child's stdin; closing it (ef_proc_close_input) also asks
+ * the writer to stop */
+void ef_proc_send(ef_proc *p, const char *s);
+void ef_proc_close_input(ef_proc *p);
+/* waits for the child to end and frees p: its exit status, or -1 when
+ * admin rights were refused or it crashed (reason in err) */
+int ef_proc_finish(ef_proc *p, char *err, size_t errn);
+
 /* absolute path of this program */
 int ef_self_path(char *out, size_t n);
 /* where downloads are kept; created if needed */
