@@ -1,0 +1,642 @@
+#!/usr/bin/env python3
+# ember-ports - Ember's Ports library: PC ports of console games that were
+# rebuilt from their code (decompilations and recompilations), such as Ship
+# of Harkinian (Ocarina of Time) or Super Mario 64 ports.
+#
+# Ember never ships or downloads a game's own files. Each port is the
+# project's own release, and the game's pictures, music and levels come from
+# the player's own copy of the game: Ember finds that ROM in the games folder
+# (n64/...) and hands it to the port, which builds its files from it.
+#
+# The list of ports is ports.cfg (next to this program, in share/ember, or
+# /usr/share/ember; a ports.cfg in the data folder adds to it).
+#
+#   ember-ports list                 the ports for this device, and their state
+#   ember-ports install ID           get a port (and PortMaster on a handheld)
+#   ember-ports rom ID               copy the player's ROM to where the port wants it
+#   ember-ports prelaunch PATH       before a game in Ports starts (the launcher):
+#                                    exit 0 start it; 10 it must be installed
+#                                    first; 11 it can't start, the reason on stdout
+#   ember-ports run PATH             start an installed port (computers; the .eport file)
+#   ember-ports stubs DIR [--pc]     write a .eport file per port (build)
+#
+# On a handheld the ports come from PortMaster's own packages. On a computer
+# they come from each project's own GitHub releases, installed into the data
+# folder (ports/ID), checked against GitHub's sha256 where it gives one;
+# a newer release unpacks over the old one, so saves and settings stay.
+#
+# Progress of install goes to the status file ($EMBER_PORTS_STATUS, else
+# /tmp/ember-ports.status): "running <text>", "done <text>" or "failed <text>".
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+import configparser, fnmatch, hashlib, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+HANDHELD = os.environ.get("EMBER_HANDHELD") == "1" or (os.path.exists("/usr/bin/ember-port") and not os.environ.get("EMBER_DESKTOP"))
+PORTS_DIR = os.environ.get("EMBER_PORTS", "/roms/ports")
+TMP = os.environ.get("EMBER_PORTS_TMP", "/roms/.ember/tmp" if HANDHELD else tempfile.gettempdir())
+STATUS = os.environ.get("EMBER_PORTS_STATUS", "/tmp/ember-ports.status")
+# PortMaster's lists: "main", and "mv" (Multiverse) where the Nintendo decompilations are
+PM_FEEDS = {"main": "https://github.com/PortsMaster/PortMaster-New/releases/latest/download/ports.json",
+            "mv": "https://github.com/PortsMaster-MV/PortMaster-MV-New/releases/latest/download/ports.json"}
+PM_FEEDS = {k: os.environ.get("EMBER_PM_FEED_" + k.upper(), v) for k, v in PM_FEEDS.items()}   # (tests)
+ROM_EXTS = (".z64", ".n64", ".v64", ".zip")
+
+
+def status(word, text):
+    try:
+        with open(STATUS + ".tmp", "w") as f:
+            f.write(f"{word} {text}\n")
+        os.replace(STATUS + ".tmp", STATUS)
+    except OSError:
+        pass
+    if word != "running":
+        print(text)
+
+
+class Fail(Exception):
+    pass
+
+
+# ---------- the list of ports ----------
+def catalog():
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    tries = [os.environ.get("EMBER_PORTS_CFG"), os.path.join(HERE, "ports.cfg"),
+             os.path.join(HERE, "..", "ports.cfg"), os.path.join(HERE, "..", "share", "ember", "ports.cfg"),
+             "/usr/share/ember/ports.cfg"]
+    for t in tries:
+        if t and os.path.isfile(t):
+            c.read(t, encoding="utf-8")
+            break
+    data = os.environ.get("EMBER_DATA")
+    if data:
+        c.read(os.path.join(data, "ember", "ports.cfg"), encoding="utf-8")
+    return c
+
+
+def entry(c, pid):
+    if pid not in c:
+        raise Fail(f"Ember doesn't know the port {pid}")
+    e = dict(c[pid])
+    e["id"] = pid
+    return e
+
+
+def handheld_ports(c):
+    return [entry(c, s) for s in c.sections() if c[s].get("portmaster")]
+
+
+# ---------- the player's ROM ----------
+def rom_roots():
+    roots = [r for r in os.environ.get("EMBER_ROOTS", "").split(os.pathsep) if r]
+    if HANDHELD:
+        roots += ["/roms", "/sd2", "/sd2/roms"]
+    seen, out = set(), []
+    for r in roots:
+        if os.path.isdir(r) and os.path.realpath(r) not in seen:
+            seen.add(os.path.realpath(r))
+            out.append(r)
+    return out
+
+
+def n64_header(head):
+    """(code, version, kind) from the first 64 bytes of an N64 ROM, any byte order"""
+    if len(head) < 64:
+        return None
+    m = head[:4]
+    if m == b"\x80\x37\x12\x40":
+        kind, h = "z64", head
+    elif m == b"\x37\x80\x40\x12":
+        kind, h = "v64", bytes(b for i in range(0, 64, 2) for b in (head[i + 1], head[i]))
+    elif m == b"\x40\x12\x37\x80":
+        kind, h = "n64", bytes(b for i in range(0, 64, 4) for b in head[i:i + 4][::-1])
+    else:
+        return None
+    code = h[0x3B:0x3F].decode("ascii", "replace")
+    return code, h[0x3F], kind
+
+
+def to_z64(data, kind):
+    if kind == "v64":
+        b = bytearray(data)
+        b[0::2], b[1::2] = data[1::2], data[0::2]
+        return bytes(b)
+    if kind == "n64":
+        b = bytearray(len(data))
+        for i in range(4):
+            b[i::4] = data[3 - i::4]
+        return bytes(b)
+    return data
+
+
+def candidates(roots):
+    """every N64 ROM in the games folders: (path, member, code, version, kind)"""
+    for root in roots:
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        for d in names:
+            if d.lower() not in ("n64", "nintendo64", "nintendo 64", "n64dd"):
+                continue
+            base = os.path.join(root, d)
+            for dirpath, dirs, files in os.walk(base):
+                if dirpath.count(os.sep) - base.count(os.sep) >= 2:
+                    dirs[:] = []
+                for f in files:
+                    p = os.path.join(dirpath, f)
+                    if not f.lower().endswith(ROM_EXTS):
+                        continue
+                    try:
+                        if f.lower().endswith(".zip"):
+                            with zipfile.ZipFile(p) as z:
+                                for m in z.namelist():
+                                    if m.lower().endswith(ROM_EXTS[:3]):
+                                        with z.open(m) as fh:
+                                            info = n64_header(fh.read(64))
+                                        if info:
+                                            yield (p, m) + info
+                        else:
+                            with open(p, "rb") as fh:
+                                info = n64_header(fh.read(64))
+                            if info:
+                                yield (p, None) + info
+                    except (OSError, zipfile.BadZipFile):
+                        continue
+
+
+def wanted(e):
+    """the ROMs a port takes, best first: [(code, version or None)]
+    rom = NZLE NZLE:1 ... (game code from the cartridge header; :n a revision)"""
+    out = []
+    for w in e.get("rom", "").split():
+        code, _, ver = w.partition(":")
+        out.append((code, int(ver) if ver else None))
+    return out
+
+
+def find_rom(e):
+    want = wanted(e)
+    best = None
+    for c in candidates(rom_roots()):
+        for rank, (code, ver) in enumerate(want):
+            if c[2] == code and (ver is None or c[3] == ver):
+                if best is None or rank < best[0]:
+                    best = (rank, c)
+                break
+    return best[1] if best else None
+
+
+def rom_targets(e, port_dir):
+    """where this port wants the ROM: rom-to = sub/folder/ or sub/name.z64 (several: spaces)"""
+    out = []
+    for t in e.get("rom-to", "").split():
+        out.append(os.path.join(port_dir, os.path.expanduser(t)))
+    return out
+
+
+def rom_in_place(e, port_dir):
+    for t in rom_targets(e, port_dir):
+        if t.endswith("/"):
+            try:
+                for f in os.listdir(t):
+                    if f.lower().endswith(ROM_EXTS[:3]):
+                        return True
+            except OSError:
+                pass
+        elif os.path.isfile(t):
+            return True
+    # the port already built its files from it (rom-done = file the port makes)
+    for d in e.get("rom-done", "").split():
+        if os.path.exists(os.path.join(port_dir, d)):
+            return True
+    return not wanted(e)
+
+
+def place_rom(e, port_dir):
+    """copy the player's ROM where the port wants it; True when it is there"""
+    if rom_in_place(e, port_dir):
+        return True
+    c = find_rom(e)
+    if not c:
+        return False
+    path, member, code, ver, kind = c
+    if member:
+        with zipfile.ZipFile(path) as z:
+            data = z.read(member)
+    else:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    data = to_z64(data, kind)
+    name = os.path.splitext(os.path.basename(member or path))[0] + ".z64"
+    for t in rom_targets(e, port_dir):
+        dest = os.path.join(t, name) if t.endswith("/") else t
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest + ".part", "wb") as fh:
+            fh.write(data)
+        os.replace(dest + ".part", dest)
+    return True
+
+
+def rom_hint(e):
+    return f"Put your own {e.get('rom-name', e.get('game', 'game'))} ROM in the n64 folder of your games"
+
+
+# ---------- downloads ----------
+def curl(url, dest, max_time=900):
+    tmp = dest + ".part"
+    r = subprocess.run(["curl", "-fsL", "--connect-timeout", "10", "--max-time", str(max_time),
+                        "-A", "ember-ports", "-o", tmp, url])
+    if r.returncode != 0:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise Fail("download failed: check the internet connection")
+    os.replace(tmp, dest)
+
+
+def unzip(zpath, dest):
+    """unpacks, keeping programs runnable; refuses names outside dest"""
+    root = os.path.realpath(dest)
+    with zipfile.ZipFile(zpath) as z:
+        for i in z.infolist():
+            out = os.path.realpath(os.path.join(dest, i.filename))
+            if out != root and not out.startswith(root + os.sep):
+                raise Fail("the download has files in odd places; not installed")
+            if i.is_dir():
+                os.makedirs(out, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with z.open(i) as src, open(out + ".part", "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            os.replace(out + ".part", out)
+            mode = (i.external_attr >> 16) & 0o777
+            if mode & 0o111 or out.endswith(".sh"):
+                os.chmod(out, (mode or 0o644) | 0o755)
+
+
+# ---------- handhelds: through PortMaster's own port packages ----------
+def pm_dir():
+    for c in (os.path.join(PORTS_DIR, "PortMaster"), "/sd2/system/.local/share/PortMaster", "/sd2/roms/ports/PortMaster"):
+        if os.path.isfile(os.path.join(c, "control.txt")):
+            return c
+    return None
+
+
+def pm_ports(feed, refresh=False):
+    if feed not in PM_FEEDS:
+        raise Fail(f"unknown PortMaster list {feed}")
+    os.makedirs(TMP, exist_ok=True)
+    cache = os.path.join(TMP, f"pm-ports-{feed}.json")
+    if refresh or not os.path.isfile(cache) or time.time() - os.path.getmtime(cache) > 6 * 3600:
+        curl(PM_FEEDS[feed], cache, 120)
+    with open(cache, encoding="utf-8") as f:
+        j = json.load(f)
+    return j.get("ports", j)
+
+
+def pm_script(e):
+    return os.path.join(PORTS_DIR, e["portmaster-script"])
+
+
+def pm_port_dir(e):
+    return os.path.join(PORTS_DIR, e.get("portmaster-dir", e["portmaster"][:-4]))
+
+
+def install_handheld(e):
+    title = e.get("title", e["id"])
+    if not pm_dir():
+        status("running", "Getting PortMaster first...")
+        r = subprocess.run(["ember-portmaster", "install"])
+        if r.returncode != 0 or not pm_dir():
+            raise Fail("couldn't get PortMaster")
+    status("running", f"Looking up {title}...")
+    ports = pm_ports(e.get("portmaster-feed", "main"), refresh=True)
+    p = ports.get(e["portmaster"])
+    if not p:
+        raise Fail(f"PortMaster no longer lists {title}")
+    src = p.get("source", {})
+    url, md5 = src.get("url"), src.get("md5")
+    if not url:
+        raise Fail(f"PortMaster has no download for {title}")
+    size = src.get("size") or 0
+    status("running", f"Downloading {title}" + (f" ({size // 1048576} MB)..." if size else "..."))
+    zpath = os.path.join(TMP, e["portmaster"])
+    curl(url, zpath)
+    if md5:
+        h = hashlib.md5()
+        with open(zpath, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        if h.hexdigest() != md5.lower():
+            os.unlink(zpath)
+            raise Fail("the download was damaged, try again")
+    status("running", f"Installing {title}...")
+    try:
+        unzip(zpath, PORTS_DIR)
+    finally:
+        try:
+            os.unlink(zpath)
+        except OSError:
+            pass
+    if not os.path.isfile(pm_script(e)):
+        raise Fail(f"{title} was installed under another name; find it in Ports")
+    runtime = (p.get("attr") or {}).get("runtime")
+    os.sync()
+    if not place_rom(e, pm_port_dir(e)):
+        return f"{title} is installed. {rom_hint(e)}, then start it"
+    if runtime:
+        return f"{title} is ready. The first start downloads what it needs to run"
+    return f"{title} is ready"
+
+
+# ---------- computers: each project's own GitHub releases ----------
+def pc_key():
+    m = platform.machine().lower()
+    arch = "arm64" if m in ("aarch64", "arm64") else "x64"
+    if sys.platform.startswith("win"):
+        return "windows-" + arch
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux-" + arch
+
+
+def pc_ports(c):
+    k = pc_key()
+    return [entry(c, s) for s in c.sections() if c[s].get("github") and c[s].get(k)]
+
+
+def data_dir():
+    d = os.environ.get("EMBER_DATA")
+    if not d:
+        x = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        d = os.path.join(x, "ember")
+    return d
+
+
+def pc_dir(e):
+    return os.path.join(data_dir(), "ports", e["id"])
+
+
+def pc_state(e):
+    try:
+        with open(os.path.join(pc_dir(e), "ember-port.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def pc_rom_to(e):
+    return e.get("pc-rom-to", e.get("rom-to", ""))
+
+
+def releases(repo):
+    os.makedirs(TMP, exist_ok=True)
+    out = os.path.join(TMP, "ember-ports-" + repo.replace("/", "_") + ".json")
+    api = os.environ.get("EMBER_GITHUB_API", "https://api.github.com")
+    curl(f"{api}/repos/{repo}/releases?per_page=15", out, 60)
+    with open(out, encoding="utf-8") as f:
+        r = json.load(f)
+    os.unlink(out)
+    if isinstance(r, dict):
+        raise Fail(r.get("message", "GitHub didn't answer"))
+    return r
+
+
+def pick_asset(e, rels):
+    """the newest release with a download for this computer: (release, asset)"""
+    pats = [p.strip() for p in e.get(pc_key(), "").split(";") if p.strip()]
+    pre = e.get("prerelease", "no") == "yes"
+    for rel in rels:
+        if rel.get("draft") or (rel.get("prerelease") and not pre):
+            continue
+        assets = rel.get("assets", [])
+        for pat in pats:                      # best pattern first
+            for a in assets:
+                if re.search(pat, a.get("name", ""), re.I):
+                    return rel, a
+    return None, None
+
+
+def is_archive(name):
+    n = name.lower()
+    return n.endswith((".zip", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar"))
+
+
+def untar(tpath, dest):
+    root = os.path.realpath(dest)
+    with tarfile.open(tpath) as t:
+        for m in t.getmembers():
+            out = os.path.realpath(os.path.join(dest, m.name))
+            if out != root and not out.startswith(root + os.sep):
+                raise Fail("the download has files in odd places; not installed")
+            if m.issym() or m.islnk():
+                tgt = os.path.realpath(os.path.join(os.path.dirname(out), m.linkname))
+                if not tgt.startswith(root + os.sep):
+                    raise Fail("the download has links to odd places; not installed")
+        try:
+            t.extractall(dest, filter="tar")
+        except TypeError:                     # Python before 3.12
+            t.extractall(dest)
+
+
+def unpack(path, dest):
+    n = path.lower()
+    if n.endswith(".zip"):
+        unzip(path, dest)
+    elif is_archive(n):
+        untar(path, dest)
+    else:                                     # one program (an AppImage)
+        out = os.path.join(dest, os.path.basename(path))
+        shutil.copyfile(path, out + ".part")
+        os.replace(out + ".part", out)
+        os.chmod(out, 0o755)
+
+
+def find_run(e, d):
+    pats = e.get("run", "").split() or ["*.appimage"]
+    for pat in pats:
+        for dirpath, dirs, files in os.walk(d):
+            if dirpath.count(os.sep) - d.count(os.sep) >= 3:
+                dirs[:] = []
+            for f in sorted(files):
+                if fnmatch.fnmatch(f.lower(), pat.lower()) and not is_archive(f):
+                    return os.path.join(dirpath, f)
+    return None
+
+
+def install_pc(e):
+    title = e.get("title", e["id"])
+    status("running", f"Looking up {title}...")
+    rel, a = pick_asset(e, releases(e["github"]))
+    if not a:
+        raise Fail(f"{title} has no download for this computer yet")
+    d = pc_dir(e)
+    os.makedirs(d, exist_ok=True)
+    st = pc_state(e) or {}
+    if st.get("tag") == rel.get("tag_name") and st.get("asset") == a["name"] and find_run(e, d):
+        return place_pc_rom(e, d, title)
+    size = a.get("size") or 0
+    status("running", f"Downloading {title} {rel.get('tag_name', '')}" + (f" ({size // 1048576} MB)..." if size else "..."))
+    os.makedirs(TMP, exist_ok=True)
+    dl = os.path.join(TMP, a["name"])
+    curl(a["browser_download_url"], dl)
+    digest = a.get("digest") or ""
+    if digest.startswith("sha256:"):
+        h = hashlib.sha256()
+        with open(dl, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        if h.hexdigest() != digest[7:].lower():
+            os.unlink(dl)
+            raise Fail("the download was damaged, try again")
+    status("running", f"Installing {title}...")
+    try:
+        unpack(dl, d)
+    finally:
+        try:
+            os.unlink(dl)
+        except OSError:
+            pass
+    # archives inside the archive (Zelda64Recompiled.tar.gz in the zip)
+    for _ in range(2):
+        if find_run(e, d):
+            break
+        inner = [f for f in os.listdir(d) if is_archive(f)]
+        for f in inner:
+            unpack(os.path.join(d, f), d)
+            os.unlink(os.path.join(d, f))
+    exe = find_run(e, d)
+    if not exe:
+        raise Fail(f"{title}'s download doesn't have the program Ember expected")
+    os.chmod(exe, os.stat(exe).st_mode | 0o755)
+    for f in e.get("pc-touch", "").split():       # portable.txt: settings beside the program
+        open(os.path.join(d, f), "a").close()
+    with open(os.path.join(d, "ember-port.json"), "w", encoding="utf-8") as f:
+        json.dump({"tag": rel.get("tag_name"), "asset": a["name"], "run": os.path.relpath(exe, d),
+                   "installed": int(time.time())}, f)
+    return place_pc_rom(e, d, title)
+
+
+def place_pc_rom(e, d, title):
+    pe = dict(e, **{"rom-to": pc_rom_to(e)})
+    if place_rom(pe, d):
+        if e.get("rom-picker") == "yes":
+            return f"{title} is ready. The first time, pick your ROM in its menu: it's in {d}"
+        return f"{title} is ready"
+    return f"{title} is installed. {rom_hint(e)}, then start it"
+
+
+def run_pc(path):
+    with open(path, encoding="utf-8") as f:
+        pid = f.readline().strip()
+    e = entry(catalog(), pid)
+    st, d = pc_state(e), pc_dir(e)
+    exe = os.path.join(d, st["run"]) if st else None
+    if not exe or not os.path.isfile(exe):
+        raise Fail(f"{e.get('title', pid)} isn't installed")
+    env = dict(os.environ)
+    if exe.lower().endswith(".appimage") and not (shutil.which("fusermount") or shutil.which("fusermount3")):
+        env["APPIMAGE_EXTRACT_AND_RUN"] = "1"      # no FUSE: unpack to /tmp and run
+    os.chdir(os.path.dirname(exe))
+    args = [exe] + e.get("pc-args", "").split()
+    os.execve(exe, args, env)
+
+
+def prelaunch(path):
+    c = catalog()
+    base = os.path.basename(path)
+    if not HANDHELD:
+        if not path.endswith(".eport"):
+            return 0
+        with open(path, encoding="utf-8") as f:
+            e = entry(c, f.readline().strip())
+        st = pc_state(e)
+        if not st or not os.path.isfile(os.path.join(pc_dir(e), st.get("run", "-"))):
+            print(e.get("title", e["id"]))
+            return 10
+        if place_rom(dict(e, **{"rom-to": pc_rom_to(e)}), pc_dir(e)) or e.get("rom-picker") == "yes":
+            return 0
+        print(rom_hint(e))
+        return 11
+    if path.endswith(".eport"):
+        with open(path, encoding="utf-8") as f:
+            pid = f.readline().strip()
+        e = entry(c, pid)
+        if os.path.isfile(pm_script(e)):          # installed meanwhile (on another card?)
+            path, base = pm_script(e), e["portmaster-script"]
+        else:
+            print(e.get("title", pid))
+            return 10
+    for e in handheld_ports(c):
+        if e.get("portmaster-script") == base:
+            if place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
+                return 0
+            print(rom_hint(e))
+            return 11
+    return 0
+
+
+def stubs(d, pc=False):
+    os.makedirs(d, exist_ok=True)
+    c = catalog()
+    for e in [entry(c, s) for s in c.sections() if c[s].get("github")] if pc else handheld_ports(c):
+        name = (e["title"] if pc else e["portmaster-script"][:-3]) + ".eport"
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            f.write(e["id"] + "\n")
+
+
+def list_ports():
+    c = catalog()
+    for e in handheld_ports(c) if HANDHELD else pc_ports(c):
+        if HANDHELD:
+            st = "installed" if os.path.isfile(pm_script(e)) else "not installed"
+            if st == "installed" and not rom_in_place(e, pm_port_dir(e)):
+                st += ", needs ROM"
+        else:
+            s = pc_state(e)
+            st = f"installed {s.get('tag')}" if s else "not installed"
+            if s and not rom_in_place(dict(e, **{"rom-to": pc_rom_to(e)}), pc_dir(e)):
+                st += ", needs ROM"
+        print(f"{e['id']:16} {e.get('title', ''):34} {st}")
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__ or "usage: ember-ports list|install ID|rom ID|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
+        return 2
+    cmd = argv[1]
+    try:
+        if cmd == "list":
+            list_ports()
+        elif cmd == "install" and len(argv) > 2:
+            e = entry(catalog(), argv[2])
+            status("done", install_handheld(e) if HANDHELD else install_pc(e))
+        elif cmd == "rom" and len(argv) > 2:
+            e = entry(catalog(), argv[2])
+            ok = place_rom(e, pm_port_dir(e)) if HANDHELD else \
+                place_rom(dict(e, **{"rom-to": pc_rom_to(e)}), pc_dir(e))
+            print("ROM in place" if ok else rom_hint(e))
+            return 0 if ok else 1
+        elif cmd == "prelaunch" and len(argv) > 2:
+            return prelaunch(argv[2])
+        elif cmd == "run" and len(argv) > 2:
+            run_pc(argv[2])
+        elif cmd == "stubs" and len(argv) > 2:
+            stubs(argv[2], "--pc" in argv)
+        else:
+            print("usage: ember-ports list|install ID|rom ID|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
+            return 2
+    except Fail as x:
+        status("failed", str(x))
+        return 1
+    except OSError as x:
+        status("failed", f"couldn't write the files ({x.strerror})")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

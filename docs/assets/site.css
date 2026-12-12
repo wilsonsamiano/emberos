@@ -126,7 +126,7 @@ tr:last-child td { border-bottom: 0; }
 .pill.exp { background: rgba(255, 186, 73, .14); color: var(--gold); }
 .pill.soon { background: rgba(165, 156, 150, .14); color: var(--dim); }
 .pill.new { background: rgba(255, 122, 48, .16); color: var(--orange); }
-.card .pill.new, .card .pill.soon { float: right; }
+.card > .pill.new, .card > .pill.soon { float: right; }
 
 /* faq */
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 10px 0; }

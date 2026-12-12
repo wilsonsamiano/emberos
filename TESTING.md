@@ -79,9 +79,22 @@ photo of Settings › System › About.
 | RG35XX H | | | | | | | |
 | RG35XX SP | | | | | | | |
 | RG35XX 2024 | | | | | | | |
+| RG40XX H | | | | | | | |
+| RG40XX H (v2 panel) | | | | | | | |
+| RG40XX V | | | | | | | |
+| RG40XX V (v2 panel) | | | | | | | |
+| RG CubeXX | | | | | | | |
+| RG28XX | | | | | | | |
 
 - [ ] `ember-device` prints the right id on each.
-- [ ] The analog sticks (RG35XX H) work in N64/PSP games and in the menus.
+- [ ] The analog sticks (RG35XX H, RG40XX H and V, CubeXX) work in N64/PSP games and in
+      the menus, the right way round (up is up).
+- [ ] RG CubeXX: the launcher fills the width with bars above and below; games keep their
+      shape; the boot logo shows.
+- [ ] RG28XX: the launcher, a RetroArch game (menu too), a built-in game (Ports) and the
+      boot logo are all the right way up. If all are upside down, `echo 90 >
+      ROMS/.ember/lcd_rotate` and restart, and report it. PortMaster ports and Moonlight
+      aren't turned yet.
 - [ ] Lid closing (SP models) puts the device to sleep and opening wakes it.
 
 ## 5. Controllers
@@ -180,9 +193,40 @@ to the launcher.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
       accounts or game names in it.
 
-## 13. Linux app (`make launcher`)
+## 13. Linux app (`make launcher`, `make package-desktop`)
 
+Write down the distribution, desktop (GNOME, KDE, Steam Deck game mode...), X11
+or Wayland, and graphics card.
+
+Start-up and packaging
 - [ ] Starts in a window and full screen at 1080p and 4K.
-- [ ] Real games through its own RetroArch; the newer-console emulators with real games.
-- [ ] Xbox, PlayStation and Switch pads; the same in-game shortcuts as on the handheld.
-- [ ] AppImage on at least two other distributions (e.g. Ubuntu LTS and Fedora).
+- [ ] Built on Ubuntu or Fedora (their compilers check buffer sizes): starts without
+      "buffer overflow detected".
+- [ ] `make package-desktop` makes both the tarball and `Ember-<version>-x86_64.AppImage`
+      in output/release.
+- [ ] The AppImage, marked as a program, starts by double-click on at least two other
+      distributions (e.g. Ubuntu LTS and Fedora), and on one without libfuse2 installed.
+- [ ] The AppImage starts its own RetroArch and a core (a NES and a PS1 game).
+- [ ] Steam started from the AppImage (and a Steam game) works: Ember's libraries
+      don't leak into it.
+
+Controllers (each: Xbox, PlayStation 4/5, Switch Pro, 8BitDo, Steam Deck built-in)
+- [ ] Moves through the menus over USB and Bluetooth, plugged in before and after Ember starts.
+- [ ] The same pad works in a RetroArch game, with the same in-game shortcuts as on the handheld.
+- [ ] In Dolphin/PCSX2 (first start): the controller setup Ember writes works.
+- [ ] START + SELECT held closes a separate emulator, Steam game and Heroic game.
+- [ ] Two pads: player 1 and 2 in a 2-player game.
+- [ ] Rumble in a game that has it.
+
+Steam
+- [ ] Installed games appear under Steam with their covers.
+- [ ] A game starts, and Ember comes back when it ends (and when Steam was already open).
+
+Heroic (GOG, Epic, Amazon) and GOG installers
+- [ ] Installed Heroic games appear under Heroic, for each store used; not-installed
+      ones and DLC don't. Covers arrive within a minute (with a network).
+- [ ] The Flatpak Heroic and the AppImage/.deb/.rpm one both work.
+- [ ] A game starts without Heroic's window, from Heroic closed and from Heroic open
+      (write down whether Ember waits for the game or comes back at once).
+- [ ] A Windows game (Wine/Proton set up in Heroic) and a native Linux GOG game.
+- [ ] A game installed with GOG's own Linux installer (~/GOG Games) appears under GOG and starts.

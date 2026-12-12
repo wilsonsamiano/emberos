@@ -56,7 +56,8 @@ launcher: desktop
 	$(OUT)/desktop/bin/ember
 
 # a package for other Linux computers (output/release), built in Debian 12 so it
-# runs on distributions from about 2022 on (needs podman or docker)
+# runs on distributions from about 2022 on (needs podman or docker): a tarball
+# and an AppImage (APPIMAGE=no: only the tarball)
 package-desktop:
 	tools/desktop-container.sh
 
