@@ -109,6 +109,7 @@ I["players4"] = icon(person(28, 2, .82) + person(72, 2, .82) + person(28, 52, .8
 # Ports: arcade joystick (PC-style games, decomp ports)
 I["ports"] = icon(circ(42, 22, 16) + rect(38, 30, 8, 40, 3) + rect(8, 64, 84, 30, 10),
                   circ(74, 79, 6) + rect(18, 77, 24, 4, 2))
+I["pcports"] = I["ports"]      # PC Ports on a computer (ports.h)
 
 # ---- the other systems: a few shapes shared by similar machines ----
 def cart(label_holes=""):        # cartridge with a label and grip lines

@@ -629,6 +629,10 @@ static int scan_system(const System *s, Rom *out, int max) {
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
     if (strstr(s->exts, " sh ")) n = scan_dir(s, env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), 0, out, n, max);
+    /* ports Ember can get (ports.h); after the cards, so an installed one hides its .eport
+       (on a computer: PC Ports, all from share/ember) */
+    if (strstr(s->exts, " eport ") && (!DESKTOP || strcmp(s->core, "port")))
+        n = scan_dir(s, env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), 0, out, n, max);
     n = fold_discs(out, n);
     /* ports: the same script on both cards (PortMaster on this card and on a
        Knulli card) shows once, the games card's copy first */
@@ -3968,6 +3972,8 @@ static void pm_reap(void) {
     }
 }
 
+#include "ports.h"      /* the Ports library: decomp/recomp ports through PortMaster */
+
 /* ---------- system update (ember-update; files arrive from `make push`) ---------- */
 static void os_version(char *out, size_t n) {
 #ifdef EMBER_DESKTOP
@@ -6231,6 +6237,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         pads_read();
         if (pads_others() + !hdmi_active() >= 2) { pads_open(sys_idx, rom); return; }
     }
+    if (eport_check(sys_idx, rom)) return;
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
@@ -9383,6 +9390,7 @@ int main(int argc, char **argv) {
         bt_reap();
         scrape_reap();
         pm_reap();
+        eport_reap();
         players_reap();
         lobby_reap();
         wifi_poll();
