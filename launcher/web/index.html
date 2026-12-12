@@ -62,9 +62,11 @@
         </div>
         <label id="drop" class="drop" tabindex="0">
           <input id="pick" type="file" multiple hidden>
-          <b>Drop files here</b> or click to choose
-          <span class="dim small">They go straight onto the device</span>
+          <b>Drop files or folders here</b> or click to choose files
+          <span class="dim small">They go straight onto the device; dropped folders (albums, say) keep their folders</span>
         </label>
+        <input id="pick-dir" type="file" webkitdirectory multiple hidden>
+        <p class="small"><button id="pick-dir-go" class="btn" type="button">Choose a folder</button></p>
         <div id="queue"></div>
         <div id="f-summary" class="dim small"></div>
         <table id="f-table"><tbody></tbody></table>

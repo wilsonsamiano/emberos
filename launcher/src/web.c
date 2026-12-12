@@ -12,7 +12,8 @@
  *   POST /api/settings?key=&value=     change one setting
  *   GET  /api/files?st=&dir=           files in a folder
  *   GET  /api/download?st=&dir=&name=  one file
- *   PUT  /api/upload?st=&dir=&name=    raw file body (no multipart parsing)
+ *   PUT  /api/upload?st=&dir=&name=    raw file body (no multipart parsing);
+ *                                      name may hold folders: Artist/Album/01.mp3
  *   POST /api/delete?st=&dir=&name=
  *   GET  /api/update                   update state (ember-update status)
  *   POST /api/update/check             look for a newer release online
@@ -138,6 +139,40 @@ static int safe_name(const char *s) {
     if (!*s || *s == '.' || strlen(s) > 250) return 0;
     for (; *s; s++) if (*s == '/' || *s == '\\' || (unsigned char)*s < 32) return 0;
     return 1;
+}
+
+/* folders a file may sit in below a system or special folder
+   (music/Artist/Album/01.mp3, a game's own folder, saves/<core>/x.srm) */
+#define MAXDEPTH 4
+
+/* split "a/b/c" in place into safe parts; -1 for "..", "", "a//b", too deep */
+static int split_rel(char *name, char **parts, int max) {
+    int n = 0;
+    for (char *p = name;;) {
+        char *s = strchr(p, '/');
+        if (s) *s = 0;
+        if (n >= max || !safe_name(p)) return -1;
+        parts[n++] = p;
+        if (!s) return n;
+        p = s + 1;
+    }
+}
+
+/* dir/parts[0]/.../parts[n-1] into out. The parts come from split_rel, so
+   the path cannot leave dir; every folder on the way must be a folder (not a
+   file of that name), and create=1 makes missing ones. */
+static int join_rel(const char *dir, char **parts, int n, int create, char *out, size_t outn) {
+    size_t l = (size_t)snprintf(out, outn, "%s", dir);
+    for (int i = 0; i < n; i++) {
+        l += (size_t)snprintf(out + l, l < outn ? outn - l : 0, "/%s", parts[i]);
+        if (l >= outn) return -1;
+        if (i == n - 1) break;
+        if (create && mkdir(out, 0755) != 0 && errno != EEXIST) return -1;
+        struct stat s;
+        if (stat(out, &s) != 0) return create ? -1 : 0;   /* not there: open() fails later */
+        if (!S_ISDIR(s.st_mode)) return -1;
+    }
+    return 0;
 }
 
 static const char *storage(const char *name) {
@@ -350,7 +385,7 @@ static void api_info(int fd) {
     free(buf);
 }
 
-/* files in a folder, recursing one level (saves/states are sorted per core) */
+/* files in a folder and its folders (saves per core, music per album) */
 static void list_into(FILE *f, const char *dir, const char *prefix, int depth, int *first) {
     DIR *d = opendir(dir);
     if (!d) return;
@@ -359,21 +394,21 @@ static void list_into(FILE *f, const char *dir, const char *prefix, int depth, i
         if (e->d_name[0] == '.' || !strcmp(e->d_name, "images") || !strcmp(e->d_name, "videos") ||
             !strcmp(e->d_name, "manuals"))
             continue;
-        char p[1400];
+        char p[2600];
         struct stat s;
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
         if (stat(p, &s) != 0) continue;
         if (S_ISDIR(s.st_mode)) {
-            if (depth == 0) {
-                char pre[300];
-                snprintf(pre, sizeof pre, "%s/", e->d_name);
-                list_into(f, p, pre, 1, first);
+            if (depth < MAXDEPTH) {
+                char pre[1100];
+                if ((size_t)snprintf(pre, sizeof pre, "%s%s/", prefix, e->d_name) < sizeof pre)
+                    list_into(f, p, pre, depth + 1, first);
             }
             continue;
         }
         if (!S_ISREG(s.st_mode) || !strcmp(e->d_name, "gamelist.xml")) continue;
         fprintf(f, "%s{\"name\":", *first ? "" : ",");
-        char full[600];
+        char full[1400];
         snprintf(full, sizeof full, "%s%s", prefix, e->d_name);
         json_str(f, full);
         fprintf(f, ",\"size\":%llu,\"mtime\":%lld}", (unsigned long long)s.st_size, (long long)s.st_mtime);
@@ -399,28 +434,23 @@ static void api_files(int fd, const char *q) {
     free(buf);
 }
 
-/* name may be "sub/file" one level down (saves/<core>/x.srm) */
-static int resolve_file(const char *q, char *path, size_t n) {
-    char sn[32], dn[64], name[512], dir[1024];
+/* name may hold folders: "sub/file" (saves/<core>/x.srm, Album/01.mp3).
+   *dirlen gets the length of the system/special folder part of path. */
+static int resolve_file(const char *q, char *path, size_t n, size_t *dirlen) {
+    char sn[32], dn[64], name[1024], dir[1024], *parts[MAXDEPTH + 1];
     qparam(q, "st", sn, sizeof sn);
     qparam(q, "dir", dn, sizeof dn);
     qparam(q, "name", name, sizeof name);
-    if (resolve_dir(sn, dn, 0, dir, sizeof dir) != 0) return -1;
-    char *slash = strchr(name, '/');
-    if (slash) {
-        *slash = 0;
-        if (!safe_name(name) || !safe_name(slash + 1)) return -1;
-        snprintf(path, n, "%s/%s/%s", dir, name, slash + 1);
-    } else {
-        if (!safe_name(name)) return -1;
-        snprintf(path, n, "%s/%s", dir, name);
-    }
+    if (strlen(name) >= sizeof name - 1 || resolve_dir(sn, dn, 0, dir, sizeof dir) != 0) return -1;
+    int np = split_rel(name, parts, MAXDEPTH + 1);
+    if (np < 1 || join_rel(dir, parts, np, 0, path, n) != 0) return -1;
+    if (dirlen) *dirlen = strlen(dir);
     return 0;
 }
 
 static void api_download(int fd, const char *q) {
-    char path[1600];
-    if (resolve_file(q, path, sizeof path) != 0) { reply_text(fd, 400, "bad request"); return; }
+    char path[2200];
+    if (resolve_file(q, path, sizeof path, NULL) != 0) { reply_text(fd, 400, "bad request"); return; }
     int in = open(path, O_RDONLY | O_CLOEXEC);
     struct stat s;
     if (in < 0 || fstat(in, &s) != 0 || !S_ISREG(s.st_mode)) { if (in >= 0) close(in); reply_text(fd, 404, "not found"); return; }
@@ -438,7 +468,7 @@ static void api_download(int fd, const char *q) {
 }
 
 static void receive_file(int fd, const char *dir, const char *name, long long clen, const char *pre, size_t prelen) {
-    char path[1400], tmp[1500];
+    char path[2200], tmp[2200];
     struct statvfs v;
     if (statvfs(dir, &v) == 0 && (unsigned long long)v.f_bavail * v.f_frsize < (unsigned long long)clen + (1 << 20)) {
         reply_text(fd, 507, "not enough free space");
@@ -471,32 +501,31 @@ static void receive_file(int fd, const char *dir, const char *name, long long cl
 }
 
 static void api_upload(int fd, const char *q, long long clen, const char *pre, size_t prelen) {
-    char sn[32], dn[64], name[256], dir[1024];
+    char sn[32], dn[64], name[1024], dir[1024], path[2200], *parts[MAXDEPTH + 1];
     qparam(q, "st", sn, sizeof sn);
     qparam(q, "dir", dn, sizeof dn);
     qparam(q, "name", name, sizeof name);
-    if (clen < 0 || resolve_dir(sn, dn, 1, dir, sizeof dir) != 0) { reply_text(fd, 400, "bad request"); return; }
-    /* "sub/file": one folder down (a theme's folder), made when needed */
-    char *slash = strchr(name, '/');
-    if (slash) {
-        *slash = 0;
-        if (!safe_name(name) || !safe_name(slash + 1)) { reply_text(fd, 400, "bad request"); return; }
-        size_t l = strlen(dir);
-        snprintf(dir + l, sizeof dir - l, "/%s", name);
-        if (strlen(dir) >= sizeof dir - 1 || (mkdir(dir, 0755) != 0 && errno != EEXIST)) { reply_text(fd, 500, "cannot make folder"); return; }
-        memmove(name, slash + 1, strlen(slash + 1) + 1);
-    } else if (!safe_name(name)) { reply_text(fd, 400, "bad request"); return; }
-    receive_file(fd, dir, name, clen, pre, prelen);
+    if (clen < 0 || strlen(name) >= sizeof name - 1 || resolve_dir(sn, dn, 1, dir, sizeof dir) != 0) { reply_text(fd, 400, "bad request"); return; }
+    /* "Artist/Album/01.mp3": its folders are made when needed (a dropped
+       folder, a theme's folder) */
+    int np = split_rel(name, parts, MAXDEPTH + 1);
+    if (np < 1) { reply_text(fd, 400, "bad name (folders nested too deep, or a name starting with a dot)"); return; }
+    if (join_rel(dir, parts, np, 1, path, sizeof path) != 0) { reply_text(fd, 500, "cannot make folder"); return; }
+    *strrchr(path, '/') = 0;
+    receive_file(fd, path, parts[np - 1], clen, pre, prelen);
 }
 
 static void api_delete(int fd, const char *q) {
-    char path[1600];
-    if (resolve_file(q, path, sizeof path) != 0) { reply_text(fd, 400, "bad request"); return; }
-    if (unlink(path) != 0) { reply_text(fd, 404, "not found"); return; }
-    /* the last file of a folder one down (a theme's): the folder goes too */
-    char nm[512];
-    qparam(q, "name", nm, sizeof nm);
-    if (strchr(nm, '/')) { char *sl = strrchr(path, '/'); *sl = 0; rmdir(path); }
+    char path[2200];
+    size_t dirlen;
+    if (resolve_file(q, path, sizeof path, &dirlen) != 0) { reply_text(fd, 400, "bad request"); return; }
+    struct stat s;
+    if (lstat(path, &s) != 0 || S_ISDIR(s.st_mode) || unlink(path) != 0) { reply_text(fd, 404, "not found"); return; }
+    /* the last file of a folder (a theme's, an album's): empty folders go too */
+    for (char *sl; (sl = strrchr(path, '/')) && (size_t)(sl - path) > dirlen;) {
+        *sl = 0;
+        if (rmdir(path) != 0) break;
+    }
     touch("/tmp/ember-media");
     reply_text(fd, 200, "ok");
 }

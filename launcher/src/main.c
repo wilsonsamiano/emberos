@@ -7770,16 +7770,14 @@ static void songs_scan_dir(const char *dir, int depth) {
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
         struct stat st;
         if (stat(p, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode) && depth < 2) songs_scan_dir(p, depth + 1);
+        if (S_ISDIR(st.st_mode) && depth < 4) songs_scan_dir(p, depth + 1);   /* Artist/Album/CD1, like the web app allows */
         else if (S_ISREG(st.st_mode) && song_ext(e->d_name)) snprintf(songs[nsongs++], PATH_LEN, "%s", p);
     }
     closedir(d);
 }
 
-static int cmp_song(const void *a, const void *b) {
-    const char *x = strrchr((const char *)a, '/'), *y = strrchr((const char *)b, '/');
-    return strcasecmp(x ? x + 1 : a, y ? y + 1 : b);
-}
+/* by folder, then name: an album's tracks stay together and in order */
+static int cmp_song(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
 
 static void songs_scan(void) {
     if (!songs) songs = calloc(MAX_SONGS, PATH_LEN);
