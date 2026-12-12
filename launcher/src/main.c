@@ -507,8 +507,9 @@ static int media_dir(const char *n) {
     return 0;
 }
 
-/* games in dir, and in one level of folders below it (a PlayStation game in a
-   folder of its own, "Final Fantasy VII/... (Disc 1).cue"). Scripts (Ports) stay
+/* games in dir, and in two levels of folders below it (a PlayStation game in a
+   folder of its own, "Final Fantasy VII/... (Disc 1).cue", or a whole dropped
+   folder of them, "My PS1 games/Final Fantasy VII/..."). Scripts (Ports) stay
    at the top: their folders hold the game's own files. */
 static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n, int max) {
     DIR *d = opendir(dir);
@@ -526,7 +527,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
             out[n].fav = 0;
             out[n].players = 0;
             n++;
-        } else if (depth == 0 && !scripts && !media_dir(e->d_name)) {
+        } else if (depth < 2 && !scripts && !media_dir(e->d_name)) {
             struct stat st;
             if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
 #ifdef EMBER_DESKTOP
@@ -541,7 +542,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
                 continue;
             }
 #endif
-            n = scan_dir(s, p, 1, out, n, max);
+            n = scan_dir(s, p, depth + 1, out, n, max);
         }
     }
     closedir(d);
@@ -7770,16 +7771,14 @@ static void songs_scan_dir(const char *dir, int depth) {
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
         struct stat st;
         if (stat(p, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode) && depth < 2) songs_scan_dir(p, depth + 1);
+        if (S_ISDIR(st.st_mode) && depth < 4) songs_scan_dir(p, depth + 1);   /* Artist/Album/CD1, like the web app allows */
         else if (S_ISREG(st.st_mode) && song_ext(e->d_name)) snprintf(songs[nsongs++], PATH_LEN, "%s", p);
     }
     closedir(d);
 }
 
-static int cmp_song(const void *a, const void *b) {
-    const char *x = strrchr((const char *)a, '/'), *y = strrchr((const char *)b, '/');
-    return strcasecmp(x ? x + 1 : a, y ? y + 1 : b);
-}
+/* by folder, then name: an album's tracks stay together and in order */
+static int cmp_song(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
 
 static void songs_scan(void) {
     if (!songs) songs = calloc(MAX_SONGS, PATH_LEN);
