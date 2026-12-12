@@ -75,7 +75,7 @@ static void ancestors(DASessionRef s, const char *bsd, int *disks, int *n, int m
     io_registry_entry_t e = m;
     while (e) {
         if (IOObjectConformsTo(e, kIOMediaClass)) {
-            CFTypeRef name = IORegistryEntryCreateCFProperty(e, CFSTR(kIOBSDNameKey), kCFAllocatorDefault, 0);
+            CFTypeRef name = IORegistryEntryCreateCFProperty(e, CFSTR("BSD Name"), kCFAllocatorDefault, 0);
             if (name && CFGetTypeID(name) == CFStringGetTypeID()) {
                 char b[64];
                 if (CFStringGetCString(name, b, sizeof b, kCFStringEncodingUTF8)) {

@@ -33,7 +33,6 @@ else ifeq ($(TARGET),macos)
   MAC_ARCH ?= -arch arm64 -arch x86_64 -mmacosx-version-min=11.0
   CFLAGS   ?= -O2
   override CFLAGS  += $(MAC_ARCH)
-  override LDFLAGS += $(MAC_ARCH)
   MAC_WARN  = -Wno-unknown-warning-option
 else
   PLATFORM  = src/linux/platform-linux.c src/posix/proc-posix.c
