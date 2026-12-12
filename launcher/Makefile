@@ -41,7 +41,10 @@ install-desktop: ember-desktop ember-players ember-scrape
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
-	for p in ember-media ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	for p in ember-media ember-netplay ember-ss; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	@# ScreenScraper developer ID: from SCREENSCRAPER_DEVID/SCREENSCRAPER_DEVPASSWORD
+	@# (CI secrets of the same names) or the untracked file ../screenscraper-dev
+	@sh ../tools/ss-devid.sh $(DESTDIR)$(PREFIX)/share/ember/screenscraper-dev
 	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
 	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
 
