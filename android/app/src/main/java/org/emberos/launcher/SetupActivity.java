@@ -70,11 +70,11 @@ public class SetupActivity extends Activity {
         box.removeAllViews();
         TextView t = text("Ember", 30, true);
         box.addView(t);
-        box.addView(text("Your games, from one place. Ember starts them in emulator apps like RetroArch.", 16, false));
+        box.addView(text("Your games, from one place. Most consoles play right inside Ember; its emulators download by themselves the first time.", 16, false));
 
         box.addView(text("1. Access to your files", 20, true));
-        box.addView(text(files ? "Done." : "Ember reads your games folder and hands the games to RetroArch, which "
-            + "needs their file paths. Android calls this \"All files access\": turn it on for Ember on the next screen.", 15, false));
+        box.addView(text(files ? "Done." : "Ember reads your games folder and keeps your saves beside your games (and hands games to RetroArch, which "
+            + "needs their file paths). Android calls this \"All files access\": turn it on for Ember on the next screen.", 15, false));
         if (!files) box.addView(button("Allow access", v -> askFileAccess()));
 
         String dir = EmberFiles.romsDir(this);
@@ -89,7 +89,8 @@ public class SetupActivity extends Activity {
         }));
         box.addView(row);
 
-        box.addView(text("3. Emulator apps", 20, true));
+        box.addView(text("3. Emulator apps (optional)", 20, true));
+        box.addView(text("Only for N64, DS, PSP, Dreamcast, GameCube, Wii, PS2 and 3DS, which Ember can't play by itself yet.", 15, false));
         for (int i = 0; i < APPS.length; i++) {
             final String pkg = APPS[i][1];
             boolean have = Emulators.installed(this, pkg);
