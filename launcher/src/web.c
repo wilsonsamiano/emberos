@@ -142,8 +142,9 @@ static int safe_name(const char *s) {
 }
 
 /* folders a file may sit in below a system or special folder
-   (music/Artist/Album/01.mp3, a game's own folder, saves/<core>/x.srm) */
-#define MAXDEPTH 4
+   (music/Artist/Album/01.mp3, psx/My games/FF7/disc1.cue, saves/<core>/x.srm,
+   a port's own data folders) */
+#define MAXDEPTH 8
 
 /* split "a/b/c" in place into safe parts; -1 for "..", "", "a//b", too deep */
 static int split_rel(char *name, char **parts, int max) {

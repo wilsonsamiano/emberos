@@ -507,8 +507,9 @@ static int media_dir(const char *n) {
     return 0;
 }
 
-/* games in dir, and in one level of folders below it (a PlayStation game in a
-   folder of its own, "Final Fantasy VII/... (Disc 1).cue"). Scripts (Ports) stay
+/* games in dir, and in two levels of folders below it (a PlayStation game in a
+   folder of its own, "Final Fantasy VII/... (Disc 1).cue", or a whole dropped
+   folder of them, "My PS1 games/Final Fantasy VII/..."). Scripts (Ports) stay
    at the top: their folders hold the game's own files. */
 static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n, int max) {
     DIR *d = opendir(dir);
@@ -526,7 +527,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
             out[n].fav = 0;
             out[n].players = 0;
             n++;
-        } else if (depth == 0 && !scripts && !media_dir(e->d_name)) {
+        } else if (depth < 2 && !scripts && !media_dir(e->d_name)) {
             struct stat st;
             if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
 #ifdef EMBER_DESKTOP
@@ -541,7 +542,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
                 continue;
             }
 #endif
-            n = scan_dir(s, p, 1, out, n, max);
+            n = scan_dir(s, p, depth + 1, out, n, max);
         }
     }
     closedir(d);

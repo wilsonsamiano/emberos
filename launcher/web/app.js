@@ -160,7 +160,7 @@ function upload(url, file, queueEl, label) {
    path keeps its folders ("Album/01 Intro.mp3"); the device makes them. */
 const JUNK = /^(\.|thumbs\.db$|desktop\.ini$)/i;   /* .DS_Store, ._x, .git/, Windows extras */
 const keep = p => p.split('/').every(c => c && !JUNK.test(c));
-const MAX_FOLDERS = 4;                             /* the device's limit (MAXDEPTH in web.c) */
+const MAX_FOLDERS = 8;                             /* the device's limit (MAXDEPTH in web.c) */
 function dropped(e) {
   /* entries must be taken now: the list is emptied once the event is over */
   const ents = [...(e.dataTransfer.items || [])].filter(i => i.kind === 'file')
