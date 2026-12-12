@@ -19,7 +19,7 @@ static int ph_n, ph_sel, ph_top, ph_scanned;
 static int ph_view = -1;                   /* full screen: which photo */
 static int ph_frame;                       /* photo frame running */
 static enum Screen ph_ret = SCR_HOME;
-static pid_t ph_thumb_pid;
+static pf_pid ph_thumb_pid;
 static int ph_thumb_next;                  /* next photo to check for a small picture */
 static double ph_frame_next, ph_frame_t0;
 static int ph_frame_cur = -1, ph_frame_prev = -1;
@@ -66,7 +66,7 @@ static void ph_scan(void) {
     ph_n = 0;
     char d[PATH_LEN];
     snprintf(d, sizeof d, "%s/photos", G.roms_dir);
-    mkdir(d, 0755);
+    pf_mkdir(d);
     ph_scan_dir(d, 0);
     for (int r = 0; r < G.nroots; r++) {
         snprintf(d, sizeof d, "%s/photos", G.roots[r]);
@@ -89,7 +89,7 @@ static void ph_thumb_path(const char *src, char *out, size_t n) {
 /* one small picture at a time, in the background */
 static void ph_thumb_work(void) {
     if (ph_thumb_pid > 0) {
-        if (waitpid(ph_thumb_pid, NULL, WNOHANG) != ph_thumb_pid) return;
+        if (!pf_done(ph_thumb_pid, NULL)) return;
         ph_thumb_pid = 0;
     }
     for (; ph_thumb_next < ph_n; ph_thumb_next++) {
@@ -99,18 +99,12 @@ static void ph_thumb_work(void) {
         char dir[PATH_LEN + 16];
         snprintf(dir, sizeof dir, "%s", t);
         char *sl = strrchr(dir, '/');
-        if (sl) { *sl = 0; mkdir(dir, 0755); }
+        if (sl) { *sl = 0; pf_mkdir(dir); }
         const char *src = ph_list[ph_thumb_next++];
-        pid_t pid = fork();
-        if (pid == 0) {
-            int nul = open("/dev/null", O_RDWR);
-            if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-            setpriority(PRIO_PROCESS, 0, 10);
-            execlp("ffmpeg", "ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-i", src,
-                   "-vf", "scale=320:240:force_original_aspect_ratio=increase:flags=bilinear,crop=320:240",
-                   "-frames:v", "1", "-q:v", "5", t, (char *)NULL);
-            _exit(127);
-        }
+        char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-i", (char *)src,
+                        "-vf", "scale=320:240:force_original_aspect_ratio=increase:flags=bilinear,crop=320:240",
+                        "-frames:v", "1", "-q:v", "5", t, NULL};
+        pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_LOW_PRIORITY);
         ph_thumb_pid = pid > 0 ? pid : 0;
         return;
     }

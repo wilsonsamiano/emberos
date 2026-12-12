@@ -313,7 +313,7 @@ static void ics_put_time(FILE *f, const char *name, time_t t, int allday) {
 static void cal_save(void) {
     char d[PATH_LEN], p[PATH_LEN + 32], tmp[PATH_LEN + 40];
     cal_dir(d, sizeof d);
-    mkdir(d, 0755);
+    pf_mkdir(d);
     cal_src_path(0, p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "w");

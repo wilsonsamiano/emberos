@@ -27,13 +27,7 @@ static char dk_lib_dir[PATH_LEN];        /* the RetroArch and cores that come wi
 static char dk_run_dir[PATH_LEN];        /* status files, gone after logging out */
 static char dk_data_dir[PATH_LEN], dk_roms_dir[PATH_LEN];
 
-static void dk_mkdirs(const char *dir) {
-    char p[PATH_LEN];
-    snprintf(p, sizeof p, "%s", dir);
-    for (char *c = p + 1; *c; c++)
-        if (*c == '/') { *c = 0; mkdir(p, 0755); *c = '/'; }
-    mkdir(p, 0755);
-}
+static void dk_mkdirs(const char *dir) { pf_mkdirs(dir); }
 
 /* the console's fixed paths, moved: kept for good, as callers hold on to them */
 static const char *dk_intern(const char *dir, const char *name) {
@@ -66,18 +60,6 @@ static int safe_setenv(const char *name, const char *val, int overwrite) {
 #else
 #define CORE_EXT ".so"
 #endif
-
-/* realpath into a buffer of ours: PATH_LEN is less than PATH_MAX, which
-   realpath() needs when given a buffer (and _FORTIFY_SOURCE, on by default in
-   Ubuntu's and Fedora's compilers, stops the program when it isn't) */
-static char *dk_realpath(const char *in, char *out, size_t n) {
-    char *r = realpath(in, NULL);
-    if (!r) return NULL;
-    if (strlen(r) >= n) { free(r); errno = ENAMETOOLONG; return NULL; }
-    memcpy(out, r, strlen(r) + 1);
-    free(r);
-    return out;
-}
 
 static const char *dk_detect_card(void) {
     static char found[PATH_LEN];
@@ -124,7 +106,7 @@ static void dk_init(int argc, char **argv) {
         char c[PATH_LEN * 2 + 16];
         if (!tries[i]) continue;
         snprintf(c, sizeof c, "%s/systems.cfg", tries[i]);
-        if (file_exists(c) && !dk_realpath(tries[i], dk_share_dir, sizeof dk_share_dir)) dk_share_dir[0] = 0;
+        if (file_exists(c) && !pf_realpath(tries[i], dk_share_dir, sizeof dk_share_dir)) dk_share_dir[0] = 0;
     }
     if (!dk_share_dir[0]) snprintf(dk_share_dir, sizeof dk_share_dir, "/usr/share/ember");
     {
@@ -134,7 +116,7 @@ static void dk_init(int argc, char **argv) {
             snprintf(l, sizeof l, "%s../Frameworks/ember", base ? base : "./");
             if (!file_exists(l)) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
         }
-        if (!dk_realpath(l, dk_lib_dir, sizeof dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
+        if (!pf_realpath(l, dk_lib_dir, sizeof dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
     }
     SDL_free(base);
 
@@ -175,7 +157,7 @@ static void dk_init(int argc, char **argv) {
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); line[strcspn(line, "\r\n")] = 0; }
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--roms")) {
-            if (!dk_realpath(argv[i + 1], line, sizeof line)) { dk_mkdirs(argv[i + 1]); if (!dk_realpath(argv[i + 1], line, sizeof line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
+            if (!pf_realpath(argv[i + 1], line, sizeof line)) { dk_mkdirs(argv[i + 1]); if (!pf_realpath(argv[i + 1], line, sizeof line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
             if ((f = fopen(conf, "w"))) { fprintf(f, "%s\n", line); fclose(f); }
         }
     const char *card = dk_detect_card();
@@ -223,11 +205,11 @@ static void dk_make_rom_dirs(void) {
     write_int_file(mark, 2);
     dk_mkdirs(dk_roms_dir);
     static const char *more[] = {"bios", "saves", "music", "emulators", NULL};
-    for (int i = 0; more[i]; i++) { snprintf(p, sizeof p, "%s/%s", dk_roms_dir, more[i]); mkdir(p, 0755); }
+    for (int i = 0; more[i]; i++) { snprintf(p, sizeof p, "%s/%s", dk_roms_dir, more[i]); pf_mkdir(p); }
     for (int i = 0; i < G.nsys; i++) {
         if (!strcmp(G.systems[i].core, "port")) continue;
         snprintf(p, sizeof p, "%s/%s", dk_roms_dir, G.systems[i].id);
-        mkdir(p, 0755);
+        pf_mkdir(p);
     }
 }
 
@@ -349,7 +331,7 @@ static void dk_ra_setup(void) {
     snprintf(p, sizeof p, "%s/retroarch/config/remaps", dk_data_dir);
     dk_mkdirs(p);
     snprintf(p, sizeof p, "%s/logs", dk_data_dir);
-    mkdir(p, 0755);
+    pf_mkdir(p);
     /* without it RetroArch puts saves beside the games */
     static const char *need[] = {"bios", "saves", "screenshots", NULL};
     for (int i = 0; need[i]; i++) { snprintf(p, sizeof p, "%s/%s", dk_roms_dir, need[i]); dk_mkdirs(p); }
@@ -412,9 +394,8 @@ static void dk_ppsspp_files(void) {
     snprintf(cmd, sizeof cmd, "xcopy /E /I /Y \"%s\" \"%s\" >nul 2>&1", from, to);
     system(cmd);
 #else
-    pid_t pid = fork();
-    if (pid == 0) { execlp("cp", "cp", "-r", from, to, (char *)NULL); _exit(127); }
-    if (pid > 0) waitpid(pid, NULL, 0);
+    char *argv[] = {"cp", "-r", from, to, NULL};
+    pf_run(argv, 0);
 #endif
 }
 
