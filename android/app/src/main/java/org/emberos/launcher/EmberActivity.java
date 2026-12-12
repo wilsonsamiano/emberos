@@ -38,6 +38,13 @@ public class EmberActivity extends SDLActivity {
         return Emulators.load(this).launch(this, system, name, core, rom);
     }
 
+    /* from android.h: a built-in emulator (libretro core) for the launcher's
+       player (play.h), from libretro's build server. "" when it is there,
+       else why not. Runs on the launcher's thread, which waits for it. */
+    public String downloadCore(String core) {
+        return Cores.download(this, core);
+    }
+
     /* Settings > Library > Games folder & emulators */
     public String openSettings() {
         runOnUiThread(() -> {

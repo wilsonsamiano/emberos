@@ -40,4 +40,4 @@ target_compile_definitions(main PRIVATE
     EMBER_DESKTOP
     EMBER_VERSION="${EMBER_VERSION}"
 )
-target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_image::SDL2_image SDL2_ttf::SDL2_ttf android log m)
+target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_image::SDL2_image SDL2_ttf::SDL2_ttf android log z dl m)

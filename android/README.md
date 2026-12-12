@@ -1,9 +1,16 @@
 # Ember for Android (first version, untested on devices)
 
 The same launcher as the handhelds and the computer app (`launcher/src/main.c`,
-C and SDL2), as an Android app. Games start in emulator apps you install
-yourself: RetroArch for most consoles, PPSSPP for PSP, Dolphin for GameCube and
-Wii. It is a sideloaded APK, not on the Play Store.
+C and SDL2), as an Android app. It is a sideloaded APK, not on the Play Store.
+
+Most consoles play **inside Ember**, with no other app: Game Boy, GBA, NES,
+SNES, Mega Drive and the other Sega consoles, PlayStation, PC Engine, Neo Geo
+Pocket, WonderSwan, Virtual Boy, Atari, Lynx, MSX and arcade. Ember's own
+player (`launcher/src/play.h`) runs the same emulator cores RetroArch uses;
+each one is downloaded from libretro's build server the first time you play
+that console (needs internet once). Consoles whose emulators need the graphics
+chip (N64, DS, PSP, Dreamcast, GameCube, Wii, PS2, 3DS) still start in an
+emulator app you install: RetroArch, PPSSPP or Dolphin.
 
 ## Installing
 
@@ -11,9 +18,9 @@ Wii. It is a sideloaded APK, not on the Play Store.
    Android build > the run > Artifacts > `ember-android`, a zip with the APK).
 2. Copy it to the phone or tablet and open it. Android asks to allow installing
    apps from that source (Files, Chrome...): allow it.
-3. Install RetroArch from the Play Store (or retroarch.com, the "aarch64"
-   version), open it once, and download the cores you need
-   (Main Menu > Load Core > Download a Core). PPSSPP and Dolphin are optional.
+3. Only for N64, DS, PSP, Dreamcast, GameCube/Wii, PS2 and 3DS: install
+   RetroArch (and download its cores in Main Menu > Load Core), PPSSPP or
+   Dolphin from the Play Store.
 
 On first start Ember asks for:
 
@@ -31,7 +38,13 @@ Change either later in Settings > Library > Games folder & emulators.
 - **Touch:** tap to select and open, swipe up/down/sideways to move, hold for a
   game's options. Android's back button or gesture goes back.
 - **Bluetooth and USB controllers** work as on the computer app (SDL's
-  controller database); A opens, B goes back.
+  controller database); A opens, B goes back. In games, up to four.
+- **In a game:** buttons on the screen while you touch it (they hide when a
+  controller is used). Pause menu (save state, load state, restart, quit):
+  the || button at the top, the controller's Home button, SELECT + START, or
+  Android's back. Leaving a game keeps your place, and the next start goes
+  back there. Saves and states are in your games folder, in
+  `saves/<console>/`, named as RetroArch names them; BIOS files go in `bios/`.
 
 ## How it is built
 
@@ -56,7 +69,23 @@ Gradle 8.11, then
 
 CI does the same (`.github/workflows/android.yml`).
 
-## Which emulator starts which game
+## Ember's own player
+
+`launcher/src/play.h`: a small libretro frontend inside the launcher (picture,
+sound, controllers, keyboard, touch controls, .srm saves, save states,
+resume, .zip games). Only cores that draw without OpenGL are used
+(`PL_CORES`); the rest go to an app. Cores are stored in the app's own files
+(`<files>/cores`, `Cores.java`). `EMBER_PLAY=0` turns the player off.
+
+It was tested on Linux (Xvfb) with a small test core of our own: menus, saves,
+states, resume, .zip games and the touch buttons' drawing. Building real cores
+wasn't possible in that session, so no real core has run in it yet. To try it
+in the Linux app:
+
+    make -C launcher ember-desktop CFLAGS="-O2 -DEMBER_PLAY" LDLIBS=-lz
+    EMBER_PLAY=1 EMBER_PLAY_CORES=<folder with *_libretro.so> launcher/ember-desktop
+
+## Which emulator app starts which game
 
 `emulators-android.cfg`. RetroArch gets the core named in `systems.cfg`
 (`gambatte` becomes `/data/data/<RetroArch>/cores/gambatte_libretro_android.so`).
@@ -70,6 +99,11 @@ nothing has run on the Onn Core Tablet 8.1" or the Moto G Play 2024 yet.
 In particular, unverified:
 
 - The APK starting at all, and the launcher's layout on a 20:9 phone screen.
+- Ember's player with real cores (gambatte, mgba, snes9x2010, pcsx_rearmed...):
+  speed on the Moto G Play, sound timing, each core's options left at their
+  defaults (`<files>/ember/core-options/<core>.opt` can change them).
+- Downloading cores from buildbot.libretro.com on the device.
+- The touch buttons with real fingers (size, placement on a 20:9 phone).
 - RetroArch starting with the game (the extras follow what other Android
   launchers send). Core names that differ on Android may be missing from
   `emulators-android.cfg` (only `mupen64plus_next` is mapped).

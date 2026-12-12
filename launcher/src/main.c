@@ -6188,15 +6188,19 @@ static void clk_check(int ingame);
 static void near_host_begin(int sys, const char *rom, int port);
 static void near_host_tick(void);
 static void near_host_end(void);
+#ifdef EMBER_DESKTOP
+#include "play.h"               /* games played inside Ember: libretro cores (Android) */
+#endif
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
 #ifdef __ANDROID__
     (void)net;                            /* GUESS: netplay from Ember isn't there yet on Android */
     push_recent(s->id, rom);
-    an_launch(s, rom);                    /* RetroArch and the others are apps of their own (android.h) */
+    if (!play_try(s, rom)) an_launch(s, rom);   /* in Ember (play.h), else in an emulator app (android.h) */
     return;
 #endif
 #ifdef EMBER_DESKTOP
+    if (!net && play_try(s, rom)) { push_recent(s->id, rom); return; }   /* EMBER_PLAY=1 (play.h) */
     char ra[PATH_LEN], corep[PATH_LEN * 2];
     const char *why = dk_missing(s, net != NULL, ra, sizeof ra, corep, sizeof corep);
     if (why) { toast(why); G.toast_until = SDL_GetTicks() + 6000; return; }

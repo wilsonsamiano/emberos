@@ -97,6 +97,21 @@ static void an_launch(const System *s, const char *rom) {
     if (msg[0]) { toast(msg); G.toast_until = SDL_GetTicks() + 6000; }
 }
 
+/* a built-in emulator (play.h): <files>/cores/<core>_libretro_android.so,
+   downloaded from libretro's build server the first time. 1, or 0 and why */
+static void splash(const char *title, const char *l1, const char *l2, Uint32 ms);
+static int an_core_file(const char *core, char *out, size_t n, char *why, size_t wn) {
+    snprintf(out, n, "%s/cores/%s_libretro_android.so", dk_data_dir, core);
+    if (file_exists(out)) return 1;
+    splash("Getting the emulator", "The first game for this console downloads its emulator (a few MB).", core, 0);
+    const char *args[] = {core};
+    char err[256];
+    if (an_call("downloadCore", args, 1, err, sizeof err) != 0) snprintf(err, sizeof err, "Could not download the %s emulator", core);
+    if (!err[0] && file_exists(out)) return 1;
+    snprintf(why, wn, "%s", err[0] ? err : "The emulator download failed");
+    return 0;
+}
+
 /* Settings > Library > Games folder & emulators: an Android dialog */
 static void an_settings(void) { an_call("openSettings", NULL, 0, NULL, 0); }
 
