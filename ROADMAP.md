@@ -27,6 +27,7 @@ gantt
 ```
 
 ### 0.2.3 beta: rumble and sleep (December 2026)
+- **Full game info from ScreenScraper**: descriptions, screenshots, logos and videos.
 - **Rumble** in games made with it, and added to over 4,100 classic games by watching
   their memory; on, only games with it, or off, globally or per game.
 - **Brightness** on M + the volume rocker, so games keep the d-pad, L2 and R2.

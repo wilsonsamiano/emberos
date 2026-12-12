@@ -1,4 +1,4 @@
-**Ember OS 0.2.3 beta**: rumble in games that have it and 4,100 more, brightness on M + the volume rocker, sleep that saves the battery, and Bluetooth controllers that wake the device. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.3 beta**: full game info from ScreenScraper, rumble in games that have it and 4,100 more, brightness on M + the volume rocker, sleep that saves the battery, and Bluetooth controllers that wake the device. Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -14,6 +14,7 @@
 
 ### New in 0.2.3
 - **Rumble**: the built-in motor, or the Bluetooth or USB controller you're playing with, rumbles in games made with it (PlayStation DualShock, the N64 Rumble Pak with Memory Pak games spotted automatically, Dreamcast, GBA and Game Boy Color rumble carts, arcade, ports, Moonlight and the built-in games). Over 4,100 classic games get rumble added by watching the game's memory: nothing in the game changes, and RetroAchievements hardcore stays allowed. Choose On, added to more games / Only games with it / Off in Settings › Controls, the companion app, or per game (X › Rumble).
+- **Full game info from ScreenScraper**: descriptions, screenshots, logos, fan art and videos for every game, matched by the game's checksum. Sign in with your free ScreenScraper account in Settings › Library › Game info & art, and pick small, full or no videos. Games another frontend already scraped are skipped, and the free box art download is still there.
 - **Brightness on M + the volume rocker** (was M + up/down), so games keep the d-pad, L2 and R2.
 - **Sleep that saves the battery**: the spare CPU cores switch off while asleep, and on battery Ember now turns off after 2 minutes asleep, saving your game's resume point (it starts up fast). Settings › Sleep › Turn off after sleeping gains 2 and 5 minutes; if you already picked a time, it's kept. While an alarm or timer waits on battery, Ember checks every half hour that the battery will last until it, and saves and turns off if it won't.
 - **Wake with a Bluetooth controller**: with a controller paired, press its Home button and the device wakes up.
