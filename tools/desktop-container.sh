@@ -34,7 +34,7 @@ case $(basename "$ENGINE") in
 podman) USERARGS=(--userns=keep-id) ;;
 *) USERARGS=(--user "$(id -u):$(id -g)") ;;
 esac
-RUN=("$ENGINE" run --rm -i "${USERARGS[@]}" -v "$TOP:$TOP:z" -w "$TOP" -e HOME=/tmp -e TOP="$TOP")
+RUN=("$ENGINE" run --rm -i "${USERARGS[@]}" -v "$TOP:$TOP:z" -w "$TOP" -e HOME=/tmp -e TOP="$TOP" -e APPIMAGE -e APPIMAGETOOL)
 [ -t 0 ] && RUN+=(-t)
 
 if [ "${1:-}" = shell ]; then exec "${RUN[@]}" "$IMAGE" bash; fi
