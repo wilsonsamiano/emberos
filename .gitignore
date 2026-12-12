@@ -15,3 +15,7 @@ __pycache__/
 /launcher/ember-players
 /launcher/ember-scrape
 /launcher/ember-cec
+
+# flatpak-builder
+.flatpak-builder/
+build-dir/

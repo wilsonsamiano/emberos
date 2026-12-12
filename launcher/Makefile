@@ -41,6 +41,9 @@ install-desktop: ember-desktop ember-players ember-scrape
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m755 ember-steam-shortcut $(DESTDIR)$(PREFIX)/bin/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/steam
+	install -m644 steam/*.png $(DESTDIR)$(PREFIX)/share/ember/steam/
 	for p in ember-media ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
 	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
 	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
