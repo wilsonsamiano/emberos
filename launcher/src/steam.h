@@ -99,7 +99,7 @@ static void dk_steam_scan(void) {
     /* Shortcut for Steam Big Picture / Game Mode */
     char bp_file[PATH_LEN];
     snprintf(bp_file, sizeof bp_file, "%s/Steam Big Picture.steam", steam_roms);
-    if (access(bp_file, F_OK) != 0) {
+    if (access(bp_file, F_OK) != 0 && !dk_game_mode()) {      /* (in Game Mode it is already there) */
         FILE *f = fopen(bp_file, "w");
         if (f) { fprintf(f, "-gamepadui\n"); fclose(f); }
     }
