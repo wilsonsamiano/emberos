@@ -68,6 +68,11 @@ PF_FN int pf_wait(pf_pid pid);
 /* Kill, pause or resume it: 0, or -1 (also where pausing isn't possible). */
 PF_FN int pf_signal(pf_pid pid, enum PfSignal sig);
 
+/* Runs fn(arg) alongside the launcher, without waiting for it and with no
+   way to stop it (downloads in the background). It gets its own copy of the
+   size bytes at arg, so the caller may free them right away. 0, or -1. */
+PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size);
+
 /* reading what pf_spawn_reader's program writes: bytes read, 0 at the end,
    -1 when nothing is there yet (nowait) or on an error */
 PF_FN long pf_read(int fd, void *buf, size_t n);

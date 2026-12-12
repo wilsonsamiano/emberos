@@ -17,7 +17,7 @@ ember: src/main.c src/platform.h src/platform-posix.h
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # install DESTDIR/PREFIX (the app and what it needs, without the games)

@@ -104,6 +104,18 @@ PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
     return kill(pid, sig == PF_KILL ? SIGKILL : sig == PF_PAUSE ? SIGSTOP : SIGCONT);
 }
 
+/* a process of its own (the child's memory is already a copy of ours) */
+PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
+    (void)size;
+    pid_t pid = fork();
+    if (pid != 0) { if (pid > 0) waitpid(pid, NULL, 0); return pid > 0 ? 0 : -1; }
+    if (fork() != 0) _exit(0);      /* the grandchild does it; nobody waits for it */
+    setsid();
+    pf_child_setup(PF_QUIET | PF_NO_INPUT, 0);
+    fn((void *)arg);
+    _exit(0);
+}
+
 PF_FN long pf_read(int fd, void *buf, size_t n) { return (long)read(fd, buf, n); }
 PF_FN void pf_close(int fd) { if (fd >= 0) close(fd); }
 

@@ -11,6 +11,7 @@
 #include <io.h>
 #include <process.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <windows.h>
 
@@ -59,6 +60,26 @@ PF_FN int pf_wait(pf_pid pid) {
 PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
     if (pid <= 0 || sig != PF_KILL) return -1;
     return TerminateProcess((HANDLE)pid, 1) ? 0 : -1;
+}
+
+/* GUESS: a thread instead of a process. Unlike the Linux version it shares
+   the launcher's memory, so fn must touch nothing but its arg. */
+typedef struct { void (*fn)(void *); size_t size; } PfCall;
+static unsigned __stdcall pf_call_thread(void *p) {
+    PfCall *c = p;
+    c->fn(c + 1);
+    free(c);
+    return 0;
+}
+PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
+    PfCall *c = malloc(sizeof *c + size);
+    if (!c) return -1;
+    c->fn = fn; c->size = size;
+    memcpy(c + 1, arg, size);
+    uintptr_t t = _beginthreadex(NULL, 0, pf_call_thread, c, 0, NULL);
+    if (!t) { free(c); return -1; }
+    CloseHandle((HANDLE)t);
+    return 0;
 }
 
 PF_FN long pf_read(int fd, void *buf, size_t n) { return (long)_read(fd, buf, (unsigned)n); }
