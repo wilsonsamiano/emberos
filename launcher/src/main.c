@@ -4038,6 +4038,10 @@ static int ss_build_ready(void) {
     return ok;
 }
 
+/* rows shown: the box-art-only download only while there is no account
+   (or no ScreenScraper access in this build) */
+static int ss_rows(void) { return G.ss_user[0] && G.ss_pass[0] && ss_build_ready() ? SS_BOX : SS_COUNT; }
+
 static void scrape_open(void) {
     ss_load();
     G.ss_sel = 0;
@@ -4046,9 +4050,10 @@ static void scrape_open(void) {
 
 static void draw_scrape(void) {
     draw_header("Game info & art");
-    /* the last row is the other, free download (libretro box art), not a mode */
-    const char *names[SS_COUNT] = {"Download full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Free box art instead"};
-    for (int i = 0; i < SS_COUNT; i++) {
+    /* the last row is the other download, for people without a ScreenScraper
+       account (libretro box art). With an account it isn't needed: hidden */
+    const char *names[SS_COUNT] = {"Download full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Box art without an account"};
+    for (int i = 0; i < ss_rows(); i++) {
         int y = 62 + i * 54, sel = i == G.ss_sel;
         fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
         draw_text(G.f_med, tr(names[i]), 30, y + 9, sel ? C_DARK : C_TEXT, 0, 0);
@@ -4074,14 +4079,15 @@ static void draw_scrape(void) {
         if (i == SS_VIDEOS) snprintf(val, sizeof val, "< %s >", tr(SS_VIDEO_NAMES[G.ss_videos % 3]));
         draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 330);
     }
-    int y = 62 + SS_COUNT * 54 + 4;
+    int y = 62 + ss_rows() * 54 + 4;
     char acct[200];
     if (!ss_build_ready()) snprintf(acct, sizeof acct, "%s", tr("This build has no ScreenScraper access yet: only free box art works."));
     else if (G.ss_user[0] && G.ss_pass[0]) snprintf(acct, sizeof acct, "%s %s", tr("Using your ScreenScraper account:"), G.ss_user);
     else snprintf(acct, sizeof acct, "%s", tr("No ScreenScraper account yet: it works, with fewer downloads a day."));
     draw_text(G.f_small, acct, 30, y, C_ACCENT2, 0, SCREEN_W - 60);
     draw_text(G.f_small, tr("Descriptions, screenshots, logos and videos from ScreenScraper.fr."), 30, y + 24, C_DIM, 0, SCREEN_W - 60);
-    draw_text(G.f_small, tr("Free box art comes from libretro-thumbnails, no account. Needs Wi-Fi."), 30, y + 48, C_DIM, 0, SCREEN_W - 60);
+    draw_text(G.f_small, ss_rows() > SS_BOX ? tr("No account? \"Box art without an account\" gets just the box pictures.")
+                                           : tr("Needs Wi-Fi. Pictures and info stay on the card."), 30, y + 48, C_DIM, 0, SCREEN_W - 60);
     const char *hint = G.ss_sel == SS_VIDEOS ? "LEFT/RIGHT  change     B  back" : "A  select     B  back";
     char cur_hint[200];
     if ((G.ss_sel == SS_FULL || G.ss_sel == SS_BOX) && G.scrape_pid > 0) {
@@ -4094,8 +4100,10 @@ static void draw_scrape(void) {
 
 static void kb_open(const char *ssid, enum KbFor what, const char *initial);
 static void scrape_input(enum Action a) {
-    if (a == A_UP) G.ss_sel = (G.ss_sel + SS_COUNT - 1) % SS_COUNT;
-    if (a == A_DOWN) G.ss_sel = (G.ss_sel + 1) % SS_COUNT;
+    int n = ss_rows();
+    if (G.ss_sel >= n) G.ss_sel = n - 1;
+    if (a == A_UP) G.ss_sel = (G.ss_sel + n - 1) % n;
+    if (a == A_DOWN) G.ss_sel = (G.ss_sel + 1) % n;
     if (G.ss_sel == SS_VIDEOS && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
         G.ss_videos = (G.ss_videos + (a == A_LEFT ? 2 : 1)) % 3;
         ss_save();
