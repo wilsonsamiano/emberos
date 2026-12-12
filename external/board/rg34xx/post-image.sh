@@ -8,11 +8,23 @@ BOARD_DIR="$(dirname "$0")"
 BIN="$1"
 CFG="$BIN/genimage-devices.cfg"
 : > "$CFG"
+# the panel's init sequence must be built into the kernel (linux-emberos.fragment):
+# the panel driver asks for it before the rootfs is mounted
+KCONFIG=$(ls "$BUILD_DIR"/linux-[0-9]*/.config 2>/dev/null | tail -1)
+FW=$(sed -n 's/^CONFIG_EXTRA_FIRMWARE="\(.*\)"/\1/p' "$KCONFIG" 2>/dev/null)
 grep -v '^#' "$BOARD_DIR/devices.txt" | while IFS='|' read -r id name status; do
 	id=$(echo $id)
 	[ -n "$id" ] || continue
 	dtb="sun50i-h700-anbernic-$id.dtb"
 	[ -f "$BIN/$dtb" ] || { echo "post-image: no $dtb, skipping $id" >&2; continue; }
+	# the string before "panel-mipi-dpi-spi" in the panel's compatible list
+	panel=$(tr '\0' '\n' < "$BIN/$dtb" | grep -a -x -B1 'panel-mipi-dpi-spi' | head -1 | grep -ao 'anbernic,[a-z0-9-]*')
+	if [ -n "$KCONFIG" ] && [ -n "$panel" ]; then
+		case " $FW " in
+		*" panels/$panel.panel "*) ;;
+		*) echo "post-image: $id needs panels/$panel.panel in CONFIG_EXTRA_FIRMWARE (linux-emberos.fragment), or its screen stays blank" >&2; exit 1 ;;
+		esac
+	fi
 	if [ "$id" = rg34xx ]; then boot=boot.vfat; ext=extlinux.conf; else boot=boot-$id.vfat; ext=extlinux-$id.conf; fi
 	sed "s|^  FDT .*|  FDT /$dtb|" "$BOARD_DIR/extlinux.conf" > "$BIN/$ext"
 	cat >> "$CFG" <<EOC
