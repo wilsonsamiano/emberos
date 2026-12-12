@@ -74,9 +74,10 @@ else echo "skip unmounts a mounted card (can't mount here)"; fi
 "$F" flash "$T/ember.img" "$dev" --yes >"$T/log9" 2>&1
 [ $? -ne 0 ] && grep -q "Won't write" "$T/log9" && ok "refuses loop by default" || { bad "refuses loop by default"; cat "$T/log9"; }
 root=$(findmnt -no SOURCE / | sed 's/\[.*//')
-rdisk=$(lsblk -no PKNAME "$root" 2>/dev/null | head -1)
-[ -n "$rdisk" ] || rdisk=$(lsblk -no NAME "$root" 2>/dev/null | head -1)
-if [ -n "$rdisk" ]; then
+# the whole disk under / (through partitions, LVM or device-mapper layers)
+rdisk=$(lsblk -nso NAME,TYPE "$root" 2>/dev/null | awk '$2 == "disk" { sub(/^[^[:alnum:]]+/, "", $1); print $1 }' | tail -1)
+# some CI runners run from an overlay or ram disk with no real disk under it
+if [ -n "$rdisk" ] && [ -e "/sys/block/$rdisk" ]; then
     "$F" flash "$T/ember.img" "/dev/$rdisk" --yes --allow-loop >"$T/log10" 2>&1
     [ $? -ne 0 ] && grep -q "Won't write" "$T/log10" && ok "refuses the system disk /dev/$rdisk" || { bad "refuses the system disk"; cat "$T/log10"; }
 else echo "skip refuses the system disk (root isn't on a plain disk here)"; fi
