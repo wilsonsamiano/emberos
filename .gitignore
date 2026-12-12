@@ -17,3 +17,4 @@ cores*.log
 __pycache__/
 /flasher/ember-flasher
 /flasher/sha256-test
+/flasher/ember-flasher-gui

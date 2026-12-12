@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ember Flasher
+GenericName=SD card writer
+Comment=Put Ember OS on a microSD card
+Exec=@BINDIR@/ember-flasher-gui %f
+Icon=ember-flasher
+Terminal=false
+Categories=Utility;System;
+MimeType=application/x-raw-disk-image;application/x-xz;application/gzip;
+Keywords=sd;card;flash;image;etcher;anbernic;

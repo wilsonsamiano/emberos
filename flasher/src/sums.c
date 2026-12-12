@@ -66,3 +66,28 @@ int sha256_file(const char *path, char out[65], void (*progress)(uint64_t, uint6
     sha256_hex(d, out);
     return 0;
 }
+
+int sums_check_local(const char *image, const char *sums_path, char *used, size_t usedn,
+                     void (*progress)(uint64_t, uint64_t, void *), void *ud, char *err, size_t errn) {
+    char spath[4096], want[65], got[65];
+    if (sums_path) snprintf(spath, sizeof spath, "%s", sums_path);
+    else {
+        snprintf(spath, sizeof spath, "%s", image);
+        char *s = strrchr(spath, '/');
+        if (s) snprintf(s + 1, sizeof spath - (size_t)(s + 1 - spath), "SHA256SUMS");
+        else snprintf(spath, sizeof spath, "SHA256SUMS");
+    }
+    if (used) snprintf(used, usedn, "%s", spath);
+    int f = sums_lookup(spath, image, want);
+    if (f < 0 && sums_path) { snprintf(err, errn, "can't read %s", spath); return -1; }
+    if (f <= 0) {
+        if (sums_path) { snprintf(err, errn, "%s isn't listed in %s", base(image), spath); return -1; }
+        return 0;
+    }
+    if (sha256_file(image, got, progress, ud, err, errn)) return -1;
+    if (strcmp(got, want)) {
+        snprintf(err, errn, "the image doesn't match SHA256SUMS: %s is damaged or not the released one", base(image));
+        return -1;
+    }
+    return 1;
+}

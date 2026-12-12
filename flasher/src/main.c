@@ -21,6 +21,7 @@
 #include "sums.h"
 #include <errno.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -165,9 +166,55 @@ static void on_progress(const ef_progress *p, void *ud) {
     fflush(stdout);
 }
 
+/* --machine: for the window app, which starts this writer with admin rights
+ * and reads its progress from stdout, one line each:
+ *   P write|sync|verify DONE TOTAL WRITTEN
+ *   OK WRITTEN SHA256 VERIFIED
+ *   ERR message
+ * It stops the writer by sending "cancel" or closing stdin (also when the
+ * app is closed or crashes). */
+static void machine_poll(void) {
+    struct pollfd pf = {0, POLLIN, 0};
+    if (poll(&pf, 1, 0) > 0) {
+        char b[64];
+        ssize_t k = read(0, b, sizeof b - 1);
+        if (k <= 0) stop = 1;     /* the app went away */
+        else { b[k] = 0; if (strstr(b, "cancel")) stop = 1; }
+    }
+}
+
+static void machine_progress(const ef_progress *p, void *ud) {
+    (void)ud;
+    static const char *names[] = {"write", "sync", "verify"};
+    printf("P %s %llu %llu %llu\n", names[p->stage], (unsigned long long)p->done, (unsigned long long)p->total,
+           (unsigned long long)p->written);
+    fflush(stdout);
+    machine_poll();
+}
+
 /* The privileged half: the drive was picked and confirmed by the person;
  * check it again (it may have changed) and write. */
-static int do_write(const char *image, const char *drive, unsigned flags, int verify_after) {
+static int do_write(const char *image, const char *drive, unsigned flags, int verify_after, int machine) {
+    if (machine) {
+        ef_drive d;
+        char err[512];
+        ef_flash_result r;
+        signal(SIGPIPE, SIG_IGN);
+        if (ef_find_drive(drive, &d, flags)) { printf("ERR there's no drive %s any more\n", drive); return 1; }
+        if (*d.refused) { printf("ERR won't write %s: %s\n", d.path, d.refused); return 1; }
+        ef_flash_opts o = {machine_progress, NULL, &stop, verify_after};
+        printf("START\n");     /* admin rights granted: the app stops showing "waiting for password" */
+        fflush(stdout);
+        machine_poll();
+        if (stop) { printf("ERR stopped before anything was written\n"); return 1; }
+        if (ef_flash(image, &d, &o, &r, err, sizeof err)) {
+            for (char *c = err; *c; c++) if (*c == '\n') *c = ' ';
+            printf("ERR %s\n", err);
+            return 1;
+        }
+        printf("OK %llu %s %d\n", (unsigned long long)r.written, r.sha256, r.verified);
+        return 0;
+    }
     ef_drive d;
     char err[512];
     if (ef_find_drive(drive, &d, flags)) { fprintf(stderr, "No drive %s.\n", drive); return 1; }
@@ -193,28 +240,11 @@ static int do_write(const char *image, const char *drive, unsigned flags, int ve
 
 /* a local image: check it against a SHA256SUMS if there is one */
 static int check_local(const char *image, const char *sums) {
-    char spath[PATH_MAX], want[65], got[65], err[512];
-    if (sums) snprintf(spath, sizeof spath, "%s", sums);
-    else {
-        snprintf(spath, sizeof spath, "%s", image);
-        char *s = strrchr(spath, '/');
-        if (s) snprintf(s + 1, sizeof spath - (size_t)(s + 1 - spath), "SHA256SUMS");
-        else snprintf(spath, sizeof spath, "SHA256SUMS");
-    }
-    int f = sums_lookup(spath, image, want);
-    if (f < 0 && sums) { fprintf(stderr, "Can't read %s.\n", spath); return -1; }
-    if (f <= 0) {
-        if (sums) { fprintf(stderr, "%s isn't listed in %s.\n", image, spath); return -1; }
-        printf("No SHA256SUMS next to the image, so the file itself isn't checked (the card still is).\n");
-        return 0;
-    }
-    printf("Checking %s against %s...\n", image, spath);
-    if (sha256_file(image, got, NULL, NULL, err, sizeof err)) { fprintf(stderr, "%s\n", err); return -1; }
-    if (strcmp(got, want)) {
-        fprintf(stderr, "%s doesn't match SHA256SUMS: the file is damaged or not the released one.\n", image);
-        return -1;
-    }
-    printf("The image matches SHA256SUMS.\n");
+    char used[PATH_MAX], err[512];
+    int c = sums_check_local(image, sums, used, sizeof used, NULL, NULL, err, sizeof err);
+    if (c < 0) { fprintf(stderr, "%s.\n", err); return -1; }
+    if (c == 0) printf("No SHA256SUMS next to the image, so the file itself isn't checked (the card still is).\n");
+    else printf("The image matches %s.\n", used);
     return 0;
 }
 
@@ -222,7 +252,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     const char *cmd = argc > 1 ? argv[1] : NULL;
     const char *pos[4] = {0}, *model = NULL, *tag = NULL, *sums = NULL;
-    int npos = 0, yes = 0, verify_after = 1, all = 0, elevated = 0;
+    int npos = 0, yes = 0, verify_after = 1, all = 0, elevated = 0, machine = 0;
     unsigned flags = 0;
     if (!cmd || !strcmp(cmd, "-h") || !strcmp(cmd, "--help") || !strcmp(cmd, "help")) { usage(stdout); return 0; }
     if (!strcmp(cmd, "--version")) { printf("ember-flasher %s\n", EF_VERSION); return 0; }
@@ -233,6 +263,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--all")) all = 1;
         else if (!strcmp(a, "--allow-loop")) flags |= EF_ALLOW_LOOP;
         else if (!strcmp(a, "--elevated")) elevated = 1;
+        else if (!strcmp(a, "--machine")) machine = 1;
         else if (!strcmp(a, "--model") && i + 1 < argc) model = argv[++i];
         else if (!strcmp(a, "--release") && i + 1 < argc) tag = argv[++i];
         else if (!strcmp(a, "--sums") && i + 1 < argc) sums = argv[++i];
@@ -258,7 +289,7 @@ int main(int argc, char **argv) {
     /* the second run, with admin rights: everything was already decided */
     if (elevated) {
         if (npos != 2) return 2;
-        return do_write(pos[0], pos[1], flags, verify_after);
+        return do_write(pos[0], pos[1], flags, verify_after, machine);
     }
 
     struct sigaction sa = {.sa_handler = on_signal};
@@ -302,7 +333,7 @@ int main(int argc, char **argv) {
         if (!confirm(&d)) { printf("Nothing was written.\n"); return 1; }
     }
 
-    if (ef_is_admin()) return do_write(image, d.path, flags, verify_after);
+    if (ef_is_admin()) return do_write(image, d.path, flags, verify_after, 0);
 
     /* not admin: unmount as the user (the desktop's own way), then run the
      * writing half again with admin rights */

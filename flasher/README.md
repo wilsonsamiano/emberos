@@ -10,6 +10,30 @@ That downloads the newest `rg34xx` card image from GitHub Releases, checks it
 against the release's `SHA256SUMS`, asks which card to use, asks for your
 password, writes it, and reads the whole card back to make sure it matches.
 
+## The window app
+
+    make -C flasher gui                   # also needs SDL2, SDL2_ttf and SDL2_image
+    ./flasher/ember-flasher-gui
+
+Three steps, like Etcher: **Ember OS for** (a device from the newest release,
+or an image file on this computer), **Card** (removable drives only; when
+just one is plugged in it's picked for you), **Flash!**. Then it shows the
+download, the write and the read-back check, and says when the card can be
+taken out. It looks like the Ember launcher and works with a mouse, a
+keyboard (arrows, Enter, Esc) or a game controller (D-pad, A, B). You can
+also drop an image file on the window, or start it with one:
+`ember-flasher-gui IMAGE`, `--model rg34xx`, `--no-verify`, `--allow-loop`.
+
+The app runs as you. It downloads and checks the image itself, then starts
+`ember-flasher flash --elevated --machine` with admin rights (polkit's own
+password dialog), reads its progress, and tells it to stop if you press Stop
+or close the app. The writer checks the drive again on its own, so the app
+can't make it write a disk the command line wouldn't. `ember-flasher` has to
+be next to `ember-flasher-gui` (both are installed by `make install-gui`,
+with the font, icon and a menu entry).
+
+## The command line
+
     ember-flasher list [--all]                 drives it can write (--all: every disk, and why it isn't offered)
     ember-flasher models [--release TAG]       devices with images in the newest release
     ember-flasher flash IMAGE [DRIVE]          write an image file: .img, .img.xz or .img.gz
@@ -47,6 +71,10 @@ against this SHA256SUMS; by default one next to the image is used),
 | `src/platform.h` | what each system provides: drives, unmounting, opening, admin rights |
 | `src/linux/platform-linux.c` | Linux: `/sys/block`, `/proc/self/mountinfo`, udisks for unmounting as you, pkexec (polkit) for admin rights, sudo when polkit is missing |
 | `data/*.policy.in` | polkit action, so the password prompt names Ember Flasher (`make install`) |
+| `src/gui/app.c` | the window app: the three steps, lists, progress, mouse/keyboard/controller |
+| `src/gui/draw.c` | drawing with SDL: Ember's colours, rounded panels, text; scales to the window |
+| `src/gui/job.c` | the app's background work: download/check, then running the writer with admin rights |
+| `data/ember-flasher.desktop.in` | menu entry (`make install-gui`) |
 
 The program runs as you; only the writing step runs again with admin rights
 (`ember-flasher flash --elevated IMAGE DRIVE`), and it checks the drive again
@@ -60,11 +88,18 @@ Checks SHA-256 against the standard test vectors, then uses loop devices
 (files standing in for cards) to write raw, xz and gzip images and compare
 them byte for byte; refuse a card that's too small, a damaged download, a
 corrupt xz, a loop device without `--allow-loop` and the system disk; unmount
-a mounted card first; and write with `--no-verify`.
+a mounted card first; write with `--no-verify`; and check the window app's writer mode: its progress
+lines, stopping when told to, and stopping before writing anything when the
+app has gone away.
 
 ## Other systems
 
 The plan for each, behind `platform.h`:
+
+The window app uses SDL, which works on all three, and only reaches the
+system through `platform.h` (`ef_admin_start` runs the writer with admin
+rights and connects to its input and output). Its file list uses `dirent.h`,
+which MinGW has.
 
 - **Windows**: drives from `SetupDiGetClassDevs` / `IOCTL_STORAGE_QUERY_PROPERTY`
   (bus type USB or SD), `FSCTL_LOCK_VOLUME` and `FSCTL_DISMOUNT_VOLUME` on each
@@ -72,3 +107,9 @@ The plan for each, behind `platform.h`:
   aligned writes), and a manifest asking for administrator rights.
 - **macOS**: drives from DiskArbitration (external, removable), `diskutil
   unmountDisk`, `/dev/rdiskN` opened through `authopen` for admin rights.
+
+On Windows the app's `ef_admin_start` would start the writer through
+`ShellExecuteEx` with `runas` (the UAC prompt) and talk to it over a named
+pipe, since UAC can't pass on stdin/stdout; on macOS, `AuthorizationExecuteWithPrivileges`
+is deprecated, so the app would run the writer itself and get the disk from
+`authopen`.
