@@ -201,13 +201,40 @@ Controllers (each: Xbox, PlayStation 4/5, Switch Pro, 8BitDo, Steam Deck built-i
 - [ ] Moves through the menus over USB and Bluetooth, plugged in before and after Ember starts.
 - [ ] The same pad works in a RetroArch game, with the same in-game shortcuts as on the handheld.
 - [ ] In Dolphin/PCSX2 (first start): the controller setup Ember writes works.
-- [ ] START + SELECT held closes a separate emulator, Steam game and Heroic game.
+- [ ] START + SELECT held closes a separate emulator and a Heroic game; during a Steam
+      game it only makes Ember stop waiting (the game keeps running).
 - [ ] Two pads: player 1 and 2 in a 2-player game.
 - [ ] Rumble in a game that has it.
 
 Steam
 - [ ] Installed games appear under Steam with their covers.
-- [ ] A game starts, and Ember comes back when it ends (and when Steam was already open).
+- [ ] A game starts, and Ember comes back when it ends, not before (Steam already open,
+      and Steam closed when the game was picked).
+- [ ] Steam Big Picture (in the Steam list, desktop only) opens Big Picture.
+
+SteamOS and Bazzite (Steam Deck, ROG Ally, Legion Go, Bazzite PC)
+- [ ] `tools/steamdeck-install.sh` in Desktop Mode asks to close Steam, adds Ember to
+      Steam with its cover, banner, hero, logo and icon, and Steam starts again.
+- [ ] `ember-steam-shortcut` run twice leaves one Ember in Steam; `--remove` takes it out.
+- [ ] In Game Mode: Ember opens full screen from the library; the Deck's controls work
+      (Steam's default layout for non-Steam games); Power > Switch to Desktop works;
+      quitting goes back to Steam.
+- [ ] A Steam game started from Ember in Game Mode: the overlay (Steam button) works,
+      Ember comes back when the game ends.
+- [ ] Settings > Library > Emulators: A on Dolphin (not installed) installs its Flatpak
+      without a password; the row says Installing..., then Ready (Flatpak); a GameCube
+      game then starts in it. Same in Game Mode.
+- [ ] A PS2 game with the PCSX2 Flatpak finds the BIOS (Ember's bios folder, or EmuDeck's).
+- [ ] RetroArch as a Flatpak (org.libretro.RetroArch) plays a NES game, with its cores.
+- [ ] EmuDeck: games in ~/Emulation/roms and on the SD card (Emulation on the card) show
+      with no setup; Settings > System lists the EmuDeck folder.
+- [ ] RetroDECK: games in ~/retrodeck/roms (and a moved roms folder) show with no setup.
+
+Flatpak (`flatpak/README.md`; the Flatpak workflow's ember.flatpak)
+- [ ] Installs and starts on SteamOS and Bazzite, and on a desktop distribution.
+- [ ] Finds and starts the computer's RetroArch, a Flatpak emulator, and a Steam game.
+- [ ] `flatpak run --command=ember-steam-shortcut io.github.wilsonsamiano.emberos`
+      adds the Flatpak to Steam; it starts from Game Mode.
 
 Heroic (GOG, Epic, Amazon) and GOG installers
 - [ ] Installed Heroic games appear under Heroic, for each store used; not-installed

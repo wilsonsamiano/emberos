@@ -27,6 +27,7 @@ fi
 # Copy files
 echo "==> Copying binaries and assets..."
 cp -a "$TOP"/output/desktop/bin/* "$BIN_DIR/"
+[ -x "$BIN_DIR/ember-steam-shortcut" ] || install -m755 "$TOP/launcher/ember-steam-shortcut" "$BIN_DIR/"
 cp -a "$TOP"/output/desktop/share/ember/* "$SHARE_DIR/"
 cp "$TOP"/launcher/icons/png/brand-mark.png "$ICON_DIR/ember.png"
 
@@ -72,8 +73,19 @@ echo "==> Ember installed successfully!"
 echo "    Executable: ${BIN_DIR}/ember"
 echo "    Desktop File: ${DESKTOP_DIR}/ember.desktop"
 echo ""
-echo "To add to Steam on Steam Deck:"
-echo "1. Switch to Desktop Mode."
-echo "2. Open Steam -> 'Games' menu -> 'Add a Non-Steam Game to My Library...'"
-echo "3. Check 'Ember' and click 'Add Selected Programs'."
-echo "4. Return to Gaming Mode and launch Ember with your controller!"
+# Ember in Steam's library (and so in Game Mode), with its pictures. Steam
+# rewrites its list of non-Steam games when it exits, so it is closed for a moment.
+RESTART=""
+if pgrep -x steam >/dev/null 2>&1 && [ -t 0 ]; then
+    read -r -p "Add Ember to Steam? Steam closes for a moment and starts again. [Y/n] " yn
+    case "$yn" in [nN]*) EMBER_NO_STEAM=1 ;; *) RESTART=--restart-steam ;; esac
+fi
+if [ "${EMBER_NO_STEAM:-}" = 1 ]; then
+    echo "To add Ember to Steam later, run: $BIN_DIR/ember-steam-shortcut --restart-steam"
+elif "$BIN_DIR/ember-steam-shortcut" --exe "$BIN_DIR/ember" $RESTART; then
+    echo "    Back in Game Mode, Ember is in your library under Non-Steam."
+else
+    echo "Ember wasn't added to Steam (see above). Once Steam is closed, run:"
+    echo "    $BIN_DIR/ember-steam-shortcut --exe $BIN_DIR/ember"
+    echo "or add it yourself: Steam > Games > Add a Non-Steam Game to My Library > Ember."
+fi

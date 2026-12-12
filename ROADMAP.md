@@ -98,7 +98,7 @@ Ember is meant for three kinds of portable gaming handhelds:
    missing), can't start games (it needs to hand them to RetroArch for Android), can't find
    ROMs on the SD card, and has no way out to other Android apps. See "Android app" below.
 3. **PC Handhelds (x86-64 Linux)**:
-   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` or portable bundle.
+   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` (adds itself to Steam with its artwork) or portable bundle; a Flatpak for Flathub is in `flatpak/`. Finds EmuDeck's and RetroDECK's games and Flatpak emulators, and installs missing emulators' Flatpaks.
 
 ## Ember beyond the handheld
 In this order; each step reuses the one before:

@@ -1,0 +1,101 @@
+# Ember, the desktop app, as a Flatpak (for Flathub; also what SteamOS and
+# Bazzite install apps as). Build and install it for this user:
+#   flatpak-builder --user --install --install-deps-from=flathub --force-clean \
+#       build-dir flatpak/io.github.wilsonsamiano.emberos.yml
+# See flatpak/README.md for what each permission is for and for Flathub.
+id: io.github.wilsonsamiano.emberos
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: ember
+rename-desktop-file: ember.desktop
+rename-icon: ember
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # game controllers (and their rumble)
+  - --device=all
+  # box art, netplay, Heroic's cover pictures
+  - --share=network
+  # the games folder (~/Ember or one chosen), and Steam's, Heroic's, GOG's,
+  # EmuDeck's and RetroDECK's libraries; games on SD cards and other drives
+  - --filesystem=home
+  - --filesystem=/run/media
+  - --filesystem=/media
+  # RetroArch cores installed with the system (/usr/lib/libretro)
+  - --filesystem=host-os:ro
+  # the emulators, RetroArch and Steam are started on the computer, outside
+  # Ember's sandbox (flatpak-spawn --host)
+  - --talk-name=org.freedesktop.Flatpak
+  # other apps' own folders, which "home" leaves out: RetroArch's cores,
+  # RetroDECK's and Heroic's settings, Steam's (Flatpak) library (read only)...
+  - --filesystem=~/.var/app/org.libretro.RetroArch/config/retroarch:ro
+  - --filesystem=~/.var/app/net.retrodeck.retrodeck/config/retrodeck:ro
+  - --filesystem=~/.var/app/com.heroicgameslauncher.hgl/config/heroic:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.steam:ro
+  # ...and where the emulators keep the controller setup Ember writes the
+  # first time (only files that don't exist yet)
+  - --filesystem=~/.var/app/org.DolphinEmu.dolphin-emu/config/dolphin-emu:create
+  - --filesystem=~/.var/app/net.pcsx2.PCSX2/config/PCSX2:create
+  - --filesystem=~/.var/app/org.azahar_emu.Azahar/config/azahar-emu:create
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/aclocal
+  - '*.a'
+  - '*.la'
+
+modules:
+  # the runtime has SDL2 (sdl2-compat) but, since 25.08, not SDL2_image or SDL2_ttf
+  - name: SDL2_image
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL2IMAGE_SAMPLES=OFF
+      - -DSDL2IMAGE_AVIF=OFF
+      - -DSDL2IMAGE_JXL=OFF
+      - -DSDL2IMAGE_TIF=OFF
+      - -DSDL2IMAGE_WEBP=OFF
+      - -DSDL2IMAGE_VENDORED=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.8/SDL2_image-2.8.8.tar.gz
+        sha256: 2213b56fdaff2220d0e38c8e420cbe1a83c87374190cba8c70af2156097ce30a
+
+  - name: SDL2_ttf
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL2TTF_SAMPLES=OFF
+      - -DSDL2TTF_VENDORED=OFF
+      - -DSDL2TTF_HARFBUZZ=ON
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
+        sha256: 0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd
+
+  - name: ember
+    buildsystem: simple
+    build-commands:
+      - make -C launcher -j"$FLATPAK_BUILDER_N_JOBS" install-desktop PREFIX=/app VERSION=flatpak
+      - make -C games install-desktop PREFIX=/app BUILD="$PWD/games-build"
+      - install -Dm644 branding/png/ember-os-icon-512.png /app/share/icons/hicolor/512x512/apps/ember.png
+      - install -Dm644 launcher/steam/icon.png /app/share/icons/hicolor/256x256/apps/ember.png
+      - install -Dm644 flatpak/io.github.wilsonsamiano.emberos.metainfo.xml -t /app/share/metainfo/
+      - rm -f /app/share/pixmaps/ember.png
+    sources:
+      # Flathub: a git source with the release's tag and commit instead
+      - type: dir
+        path: ..
+        skip:
+          - output
+          - third_party
+          - build-dir
+          - .flatpak-builder

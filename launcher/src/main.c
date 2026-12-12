@@ -258,8 +258,9 @@ static struct {
     Uint32 intro_t0;            /* start-up animation began */
     int wel_page, wel_active, wel_lang;   /* first-run welcome: page, running, language row */
 
-    /* extra places games can live (second SD card) */
-    char roots[2][PATH_LEN];
+    /* extra places games can live (second SD card; on a computer, EmuDeck's
+       and RetroDECK's games) */
+    char roots[4][PATH_LEN];
     int nroots;
     time_t media_mtime;
 
@@ -624,7 +625,7 @@ static int scan_system(const System *s, Rom *out, int max) {
     for (int r = -1; r < G.nroots && !(DESKTOP && !strcmp(s->core, "port")); r++) {
         const char *root = r < 0 ? G.roms_dir : G.roots[r];
         char dir[PATH_LEN];
-        if (r >= 0 && !root_mounted(root)) continue;
+        if (r >= 0 && !DESKTOP && !root_mounted(root)) continue;
         for (int w = 0; system_dir_n(root, s, w, dir, sizeof dir); w++) n = scan_dir(s, dir, 0, out, n, max);
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
@@ -4166,8 +4167,12 @@ static void draw_about(void) {
     }
 
     if (storage_line(G.roms_dir, buf, sizeof buf)) ROW(DESKTOP ? "Games folder disk" : "Games card (ROMS)", "%s", buf);
-    for (int r = 0; r < G.nroots; r++)
+    for (int r = 0; r < G.nroots; r++) {
+#ifdef EMBER_DESKTOP
+        if (r < dk_nlibs) { ROW(dk_libs[r].name, "%s", dk_libs[r].roms); continue; }
+#endif
         ROW("Second SD card", "%s", root_mounted(G.roots[r]) && storage_line(G.roots[r], buf, sizeof buf) ? buf : "none inserted");
+    }
     if (storage_line("/", buf, sizeof buf)) ROW("System partition", "%s", buf);
 
     if (!DESKTOP) ROW("Wi-Fi", "%s", !strcmp(G.wstate, "COMPLETED") ? G.wssid : wifi_summary());
@@ -6329,7 +6334,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     if (cmdfd[0] >= 0) close(cmdfd[0]);
     if (pid > 0 && cmdfd[1] >= 0) { dk_game_cmds(cmdfd[1]); dk_open_pads(); }
     else if (cmdfd[1] >= 0) close(cmdfd[1]);
-    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &status);
+    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &status, dk_steam_appid(s, rom));
     else
 #endif
     if (pid > 0) {
@@ -7109,10 +7114,8 @@ static void power_action(int which) {
     if (which == 0) { G.screen = SCR_HOME; return; }
 #ifdef EMBER_DESKTOP
     if (which == 1) {
-        /* Switch to Desktop: if SteamOS, trigger session switch; else exit fullscreen/ember to return to desktop */
-        if (access("/usr/bin/steamos-session-select", X_OK) == 0) {
-            system("steamos-session-select plasma || steamos-session-select desktop");
-        }
+        /* Switch to Desktop: on SteamOS and Bazzite, their session switch; else Ember ends */
+        dk_to_desktop();
         G.running = 0;
         return;
     }
@@ -9224,6 +9227,10 @@ int main(int argc, char **argv) {
     snprintf(G.bt_cmd, sizeof G.bt_cmd, "%s", env_or("EMBER_BT", "ember-bt"));
     snprintf(G.roots[0], sizeof G.roots[0], "%s", env_or("EMBER_SD2", "/sd2"));
     G.nroots = DESKTOP ? 0 : 1;
+#ifdef EMBER_DESKTOP
+    dk_find_libraries();
+    for (int i = 0; i < dk_nlibs && G.nroots < 4; i++) snprintf(G.roots[G.nroots++], PATH_LEN, "%s", dk_libs[i].roms);
+#endif
     snprintf(G.art_dir, sizeof G.art_dir, "%s/boxart", G.data_dir);
     snprintf(G.icon_dir, sizeof G.icon_dir, "%s", env_or("EMBER_ICONS", SHARE("icons")));
     {
@@ -9240,6 +9247,9 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[i], "--fullscreen")) G.windowed = 0;
             if (!strcmp(argv[i], "--window")) G.windowed = 1;
         }
+#ifdef EMBER_DESKTOP
+        if (dk_game_mode()) G.windowed = 0;           /* Steam's Game Mode: always the whole screen */
+#endif
         SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
         SDL_SetHint(SDL_HINT_APP_NAME, "Ember");
         setenv("EG_FONT", G.font_path, 0);           /* for our games */
