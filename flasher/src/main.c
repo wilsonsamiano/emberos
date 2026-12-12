@@ -21,7 +21,6 @@
 #include "sums.h"
 #include <errno.h>
 #include <limits.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,7 +88,7 @@ static int pick_drive(unsigned flags, ef_drive *out) {
         if (k == 0) {
             if (!waited++) printf("Waiting for a card or USB drive... (Ctrl+C to quit)\n");
             if (stop) return -1;
-            sleep(1);
+            ef_sleep_ms(1000);
             continue;
         }
         if (k == 1 && waited) printf("Found:\n");
@@ -174,13 +173,10 @@ static void on_progress(const ef_progress *p, void *ud) {
  * It stops the writer by sending "cancel" or closing stdin (also when the
  * app is closed or crashes). */
 static void machine_poll(void) {
-    struct pollfd pf = {0, POLLIN, 0};
-    if (poll(&pf, 1, 0) > 0) {
-        char b[64];
-        ssize_t k = read(0, b, sizeof b - 1);
-        if (k <= 0) stop = 1;     /* the app went away */
-        else { b[k] = 0; if (strstr(b, "cancel")) stop = 1; }
-    }
+    char b[64];
+    int k = ef_stdin_read(b, sizeof b);
+    if (k < 0) stop = 1;                          /* the app went away */
+    else if (k > 0 && strstr(b, "cancel")) stop = 1;
 }
 
 static void machine_progress(const ef_progress *p, void *ud) {
@@ -199,7 +195,9 @@ static int do_write(const char *image, const char *drive, unsigned flags, int ve
         ef_drive d;
         char err[512];
         ef_flash_result r;
+#ifdef SIGPIPE
         signal(SIGPIPE, SIG_IGN);
+#endif
         if (ef_find_drive(drive, &d, flags)) { printf("ERR there's no drive %s any more\n", drive); return 1; }
         if (*d.refused) { printf("ERR won't write %s: %s\n", d.path, d.refused); return 1; }
         ef_flash_opts o = {machine_progress, NULL, &stop, verify_after};
@@ -222,10 +220,11 @@ static int do_write(const char *image, const char *drive, unsigned flags, int ve
     ui u = {.tty = isatty(1), .stage = -1};
     ef_flash_opts o = {on_progress, &u, &stop, verify_after};
     ef_flash_result r;
-    struct sigaction sa = {.sa_handler = on_signal};
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
-    sigaction(SIGHUP, &sa, NULL);
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+#ifdef SIGHUP
+    signal(SIGHUP, on_signal);
+#endif
     double t0 = now();
     int rc = ef_flash(image, &d, &o, &r, err, sizeof err);
     if (u.tty) printf("\n");
@@ -292,8 +291,7 @@ int main(int argc, char **argv) {
         return do_write(pos[0], pos[1], flags, verify_after, machine);
     }
 
-    struct sigaction sa = {.sa_handler = on_signal};
-    sigaction(SIGINT, &sa, NULL);
+    signal(SIGINT, on_signal);
 
     char image[PATH_MAX];
     const char *drive_arg = NULL;
@@ -303,7 +301,7 @@ int main(int argc, char **argv) {
         if (fetch_image(model, tag, image, sizeof image, err, sizeof err)) { fprintf(stderr, "%s.\n", err); return 1; }
     } else {
         if (npos < 1 || npos > 2) { usage(stderr); return 2; }
-        if (!realpath(pos[0], image)) { fprintf(stderr, "%s: %s\n", pos[0], strerror(errno)); return 1; }
+        if (ef_fullpath(pos[0], image, sizeof image)) { fprintf(stderr, "%s: %s\n", pos[0], strerror(errno)); return 1; }
         drive_arg = npos == 2 ? pos[1] : NULL;
         if (check_local(image, sums)) return 1;
     }
@@ -333,7 +331,8 @@ int main(int argc, char **argv) {
         if (!confirm(&d)) { printf("Nothing was written.\n"); return 1; }
     }
 
-    if (ef_is_admin()) return do_write(image, d.path, flags, verify_after, 0);
+    /* macOS: the writing asks for the password itself (authopen) */
+    if (ef_is_admin() || !ef_write_needs_admin()) return do_write(image, d.path, flags, verify_after, 0);
 
     /* not admin: unmount as the user (the desktop's own way), then run the
      * writing half again with admin rights */

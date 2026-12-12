@@ -1,0 +1,4 @@
+// the window app: icon and manifest (administrator, UTF-8)
+#include <winuser.h>
+1 ICON "ember-flasher.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "ember-flasher.manifest"

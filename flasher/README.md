@@ -1,7 +1,25 @@
 # Ember Flasher
 
 Writes Ember OS to a microSD card or USB drive, without third-party imaging
-tools. Linux for now; Windows and macOS are planned (see "Other systems").
+tools. Linux, Windows and macOS.
+
+## Downloads
+
+Each release of Ember OS carries ready-to-run copies (nothing else to install):
+
+| System | File | Start it |
+|--------|------|----------|
+| Linux (x86_64) | `ember-flasher-linux-x86_64.tar.gz` | unpack, run `ember-flasher-gui`; writing asks for your password (pkexec) |
+| Windows 10/11 | `ember-flasher-windows-x86_64.zip` | unzip, run `Ember Flasher.exe`, answer Yes to the administrator prompt |
+| macOS 11+ (Apple silicon and Intel) | `ember-flasher-macos.dmg` | drag to Applications; writing asks for an administrator password |
+
+They aren't signed by a paid certificate yet, so the first start warns:
+on Windows SmartScreen says "Windows protected your PC" (More info, Run
+anyway); on macOS right-click the app and choose Open. Downloading Ember OS
+uses the `curl` program, which Windows 10 and newer, macOS and nearly every
+Linux have.
+
+Building it yourself:
 
     make -C flasher                       # needs a C compiler, liblzma and zlib headers
     ./flasher/ember-flasher flash --model rg34xx
@@ -12,7 +30,7 @@ password, writes it, and reads the whole card back to make sure it matches.
 
 ## The window app
 
-    make -C flasher gui                   # also needs SDL2, SDL2_ttf and SDL2_image
+    make -C flasher gui                   # also needs SDL2 and SDL2_ttf
     ./flasher/ember-flasher-gui
 
 Three steps, like Etcher: **Ember OS for** (a device from the newest release,
@@ -75,6 +93,12 @@ against this SHA256SUMS; by default one next to the image is used),
 | `src/gui/draw.c` | drawing with SDL: Ember's colours, rounded panels, text; scales to the window |
 | `src/gui/job.c` | the app's background work: download/check, then running the writer with admin rights |
 | `data/ember-flasher.desktop.in` | menu entry (`make install-gui`) |
+| `src/posix/proc-posix.c` | Linux and macOS: running programs (curl, the writer), small helpers |
+| `src/windows/platform-win32.c` | Windows: `\\.\PhysicalDriveN`, bus type from `IOCTL_STORAGE_QUERY_PROPERTY` (USB or SD only), volumes locked and dismounted, sector-aligned writes, the disk Windows runs from refused |
+| `src/windows/*.manifest`, `*.rc` | the window app asks for administrator rights when it starts (UAC); the command line asks only for `flash` |
+| `src/macos/platform-macos.c` | macOS: Disk Arbitration (USB and SD card readers only; the startup disk refused), `diskutil unmountDisk`, `/dev/rdiskN` opened through `authopen`, which asks for the password |
+| `tools/get-deps.sh` | builds SDL2, SDL2_ttf, xz and zlib as static libraries (pinned versions, SHA-256 checked) |
+| `tools/package.sh` | packs the downloads (`make package TARGET=linux\|windows\|macos`) |
 
 The program runs as you; only the writing step runs again with admin rights
 (`ember-flasher flash --elevated IMAGE DRIVE`), and it checks the drive again
@@ -94,22 +118,16 @@ app has gone away.
 
 ## Other systems
 
-The plan for each, behind `platform.h`:
+All three share everything but the platform file. The downloads are built by
+`.github/workflows/flasher-release.yml` (Linux on Ubuntu 22.04, Windows
+cross-compiled with MinGW, macOS on GitHub's macOS runner) and attached to a
+release when it's published; it can also be run by hand for an existing tag.
 
-The window app uses SDL, which works on all three, and only reaches the
-system through `platform.h` (`ef_admin_start` runs the writer with admin
-rights and connects to its input and output). Its file list uses `dirent.h`,
-which MinGW has.
+    sh flasher/tools/get-deps.sh windows      # once; needs cmake and MinGW
+    make -C flasher package TARGET=windows    # flasher/dist/ember-flasher-windows-x86_64.zip
 
-- **Windows**: drives from `SetupDiGetClassDevs` / `IOCTL_STORAGE_QUERY_PROPERTY`
-  (bus type USB or SD), `FSCTL_LOCK_VOLUME` and `FSCTL_DISMOUNT_VOLUME` on each
-  volume, `\\.\PhysicalDriveN` opened with `FILE_FLAG_NO_BUFFERING` (sector-
-  aligned writes), and a manifest asking for administrator rights.
-- **macOS**: drives from DiskArbitration (external, removable), `diskutil
-  unmountDisk`, `/dev/rdiskN` opened through `authopen` for admin rights.
-
-On Windows the app's `ef_admin_start` would start the writer through
-`ShellExecuteEx` with `runas` (the UAC prompt) and talk to it over a named
-pipe, since UAC can't pass on stdin/stdout; on macOS, `AuthorizationExecuteWithPrivileges`
-is deprecated, so the app would run the writer itself and get the disk from
-`authopen`.
+What's been tried: Linux writes real cards (RG34XX boots). The Windows build
+has only run under Wine (drive list, refusing the system disk, the window
+app, checking images); it has not written a real card on Windows yet. The
+macOS build has never run on a Mac: CI compiles and packs it, and the first
+real test is a Mac with a card reader.

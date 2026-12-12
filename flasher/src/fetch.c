@@ -9,57 +9,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
-#include <time.h>
 #include <unistd.h>
 
+/* the curl program (part of Windows 10 and later, and macOS, too) */
 static int curl(const char *url, const char *dest, int show_progress) {
-    fflush(NULL);
-    pid_t pid = fork();
-    if (pid == 0) {
-        if (show_progress)
-            execlp("curl", "curl", "-fL", "--retry", "3", "--progress-bar", "-H", "User-Agent: ember-flasher",
-                   "-o", dest, url, (char *)NULL);
-        else
-            execlp("curl", "curl", "-fsSL", "--retry", "3", "-H", "User-Agent: ember-flasher",
-                   "-H", "Accept: application/vnd.github+json", "-o", dest, url, (char *)NULL);
-        _exit(127);
-    }
-    if (pid < 0) return -1;
-    int st;
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    char *progress[] = {"curl", "-fL", "--retry", "3", "--progress-bar", "-H", "User-Agent: ember-flasher",
+                        "-o", (char *)dest, (char *)url, NULL};
+    char *quiet[] = {"curl", "-fsSL", "--retry", "3", "-H", "User-Agent: ember-flasher",
+                     "-H", "Accept: application/vnd.github+json", "-o", (char *)dest, (char *)url, NULL};
+    char err[256];
+    ef_proc *p = ef_proc_start(show_progress ? progress : quiet, 0, err, sizeof err);
+    if (!p) return 127;
+    return ef_proc_finish(p, err, sizeof err);
 }
 
 /* a download the caller shows progress for, by watching the file grow;
  * -2 when cancelled */
 static int curl_watched(const char *url, const char *dest, uint64_t total, const fetch_opts *o) {
-    fflush(NULL);
-    pid_t pid = fork();
-    if (pid == 0) {
-        execlp("curl", "curl", "-fsSL", "--retry", "3", "-H", "User-Agent: ember-flasher", "-o", dest, url,
-               (char *)NULL);
-        _exit(127);
-    }
-    if (pid < 0) return -1;
-    int st;
-    for (;;) {
-        pid_t w = waitpid(pid, &st, WNOHANG);
-        if (w == pid) break;
-        if (w < 0 && errno != EINTR) return -1;
-        if (o->cancel && *o->cancel) {
-            kill(pid, SIGTERM);
-            while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-            return -2;
-        }
+    char *av[] = {"curl", "-fsSL", "--retry", "3", "-H", "User-Agent: ember-flasher", "-o", (char *)dest,
+                  (char *)url, NULL};
+    char err[256];
+    ef_proc *p = ef_proc_start(av, 0, err, sizeof err);
+    if (!p) return 127;
+    int stopped = 0;
+    while (!ef_proc_poll(p)) {
+        if (o->cancel && *o->cancel && !stopped) { ef_proc_kill(p); stopped = 1; }
         struct stat sb;
         if (o->progress && stat(dest, &sb) == 0) o->progress(FETCH_DOWNLOADING, (uint64_t)sb.st_size, total, o->ud);
-        struct timespec t = {0, 100 * 1000 * 1000};
-        nanosleep(&t, NULL);
+        ef_sleep_ms(100);
     }
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    int rc = ef_proc_finish(p, err, sizeof err);
+    return stopped ? -2 : rc;
 }
 
 static char *slurp(const char *path) {
@@ -260,7 +241,7 @@ int fetch_image_opts(const char *model, const char *tag, const fetch_opts *o, ch
     ef_cache_dir(dir, sizeof dir);
     snprintf(rdir, sizeof rdir, "%s/%s", dir, rtag);
     for (char *c = rdir + strlen(dir) + 1; *c; c++) if (*c == '/') *c = '_';
-    mkdir(rdir, 0755);
+    ef_mkdir(rdir);
     snprintf(spath, sizeof spath, "%s/SHA256SUMS", rdir);
     if (curl(sums, spath, 0)) { snprintf(err, errn, "can't download SHA256SUMS of %s", rtag); goto out; }
     if (sums_lookup(spath, base(img), want) != 1) {

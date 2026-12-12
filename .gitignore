@@ -19,3 +19,8 @@ __pycache__/
 /flasher/sha256-test
 /flasher/ember-flasher-gui
 /screenscraper-dev
+/flasher/ember-flasher.exe
+/flasher/ember-flasher-gui.exe
+/flasher/deps/
+/flasher/build/
+/flasher/dist/

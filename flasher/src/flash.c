@@ -27,8 +27,8 @@ static int verify(const ef_drive *d, uint64_t len, const char *want, const ef_fl
     int direct;
     int fd = ef_open_drive_read(d, &direct, err, errn);
     if (fd < 0) return -1;
-    unsigned char *buf;
-    if (posix_memalign((void **)&buf, ALIGN, CHUNK)) { ef_dev_close(fd); snprintf(err, errn, "out of memory"); return -1; }
+    unsigned char *buf = ef_alloc_aligned(ALIGN, CHUNK);
+    if (!buf) { ef_dev_close(fd); snprintf(err, errn, "out of memory"); return -1; }
     sha256_ctx c;
     sha256_init(&c);
     uint64_t off = 0;
@@ -62,7 +62,7 @@ static int verify(const ef_drive *d, uint64_t len, const char *want, const ef_fl
         report(o, EF_VERIFYING, off, len, len);
     }
     if (fd >= 0) ef_dev_close(fd);
-    free(buf);
+    ef_free_aligned(buf);
     if (rc) return rc;
     uint8_t dg[32];
     char hex[65];
@@ -93,8 +93,8 @@ int ef_flash(const char *image, const ef_drive *d, const ef_flash_opts *o, ef_fl
     int fd = ef_open_drive_write(d, err, errn);
     if (fd < 0) { img_close(m); return -1; }
 
-    unsigned char *buf;
-    if (posix_memalign((void **)&buf, ALIGN, CHUNK)) {
+    unsigned char *buf = ef_alloc_aligned(ALIGN, CHUNK);
+    if (!buf) {
         snprintf(err, errn, "out of memory");
         ef_dev_close(fd); img_close(m);
         return -1;
@@ -132,7 +132,7 @@ int ef_flash(const char *image, const ef_drive *d, const ef_flash_opts *o, ef_fl
         else report(o, EF_WRITING, img_file_pos(m), img_file_size(m), written);
     }
     img_close(m);
-    free(buf);
+    ef_free_aligned(buf);
     if (rc == 0) {
         report(o, EF_SYNCING, written, written, written);
         rc = ef_finish_drive(fd, err, errn);
