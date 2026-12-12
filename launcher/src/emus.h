@@ -9,6 +9,9 @@
 #ifndef _WIN32
 #include <fnmatch.h>           /* Windows: in platform-win32.h */
 #endif
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 
 #define MAX_EMUS 32
 typedef struct {
@@ -79,6 +82,18 @@ static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, siz
         if (e->d_name[0] == '.') continue;
         if (fnmatch(pat, e->d_name, FNM_CASEFOLD)) continue;
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+#ifdef __APPLE__
+        /* an app ("Dolphin.app", a folder): the program inside it */
+        char inner[PATH_LEN];
+        if (ext_is(e->d_name, "app")) {
+            if (pf_app_program(p, inner, sizeof inner) && strverscmp(e->d_name, best) > 0) {
+                snprintf(best, sizeof best, "%s", e->d_name);
+                snprintf(out, n, "%s", inner);
+                got = 1;
+            }
+            continue;
+        }
+#endif
         if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
         /* a downloaded AppImage usually isn't marked as a program yet */
         if (!pf_is_program(p) && !ext_is(p, "appimage")) continue;
@@ -87,7 +102,7 @@ static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, siz
     if (!got && depth == 0) {
         rewinddir(d);
         while (!got && (e = readdir(d))) {
-            if (e->d_name[0] == '.') continue;
+            if (e->d_name[0] == '.' || ext_is(e->d_name, "app")) continue;     /* not inside other apps */
             snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
             if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) got = dk_emu_in(p, pat, 1, out, n);
         }
@@ -97,14 +112,29 @@ static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, siz
 }
 
 /* the names in emulators.cfg that are for this computer: on Windows only the
-   *.exe ones, elsewhere all the others */
+   *.exe ones, on a Mac the *.app ones and plain program names (Homebrew),
+   on Linux all but those */
 static int dk_prog_here(const char *t) {
 #ifdef _WIN32
     return ext_is(t, "exe");
+#elif defined(__APPLE__)
+    return !ext_is(t, "exe") && !ext_is(t, "appimage");
 #else
-    return !ext_is(t, "exe");
+    return !ext_is(t, "exe") && !ext_is(t, "app");
 #endif
 }
+
+#ifdef __APPLE__
+/* whether this emulator has a Mac version at all (Xenia doesn't): one of its
+   names is an .app. Its systems aren't offered where it hasn't */
+static int dk_emu_exists_here(const Emu *e) {
+    char progs[sizeof e->progs], *save = NULL;
+    snprintf(progs, sizeof progs, "%s", e->progs);
+    for (char *t = strtok_r(progs, " ", &save); t; t = strtok_r(NULL, " ", &save))
+        if (ext_is(t, "app")) return 1;
+    return 0;
+}
+#endif
 
 static int dk_emu_find(Emu *e) {
     char progs[sizeof e->progs], *save = NULL, dirs[4][PATH_LEN + 16], a[PATH_LEN + 128], b[256];
@@ -119,6 +149,9 @@ static int dk_emu_find(Emu *e) {
     const char *wd[3] = {getenv("LOCALAPPDATA"), getenv("ProgramFiles"), getenv("ProgramFiles(x86)")};
     for (int i = 0; i < 3; i++) if (wd[i] && *wd[i]) snprintf(dirs[nd++], sizeof dirs[0], i ? "%s" : "%s/Programs", wd[i]);
     (void)home;
+#elif defined(__APPLE__)
+    snprintf(dirs[nd++], sizeof dirs[0], "/Applications");
+    snprintf(dirs[nd++], sizeof dirs[0], "%s/Applications", home);
 #else
     snprintf(dirs[nd++], sizeof dirs[0], "%s/Applications", home);
     snprintf(dirs[nd++], sizeof dirs[0], "%s/AppImages", home);
@@ -130,7 +163,7 @@ static int dk_emu_find(Emu *e) {
         if (!strpbrk(t, "*?[") && dk_in_path(t, e->path, sizeof e->path)) return 1;
     }
     e->path[0] = 0;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     (void)a; (void)b;
     return 0;                               /* no Flatpak */
 #endif
@@ -298,6 +331,15 @@ static int dk_emu_wait(pf_pid pid, const Emu *e, int *code) {
    one exception: Dolphin's controller name, as long as it is the one we wrote.) */
 static const char *dk_emu_conf(const Emu *e, char *out, size_t n, const char *rest) {
     const char *home = env_or("HOME", "/tmp");
+#ifdef __APPLE__
+    /* their Mac versions keep settings in ~/Library/Application Support.
+       Dolphin and PCSX2: as their guides say. Azahar: GUESS, as Citra had it */
+    static const char *M[][2] = {{"dolphin-emu/", "Dolphin/Config/"}, {"PCSX2/", "PCSX2/"}, {"azahar-emu/", "Azahar/config/"}};
+    for (size_t i = 0; i < sizeof M / sizeof *M; i++) {
+        size_t l = strlen(M[i][0]);
+        if (!strncmp(rest, M[i][0], l)) { snprintf(out, n, "%s/Library/Application Support/%s%s", home, M[i][1], rest + l); return out; }
+    }
+#endif
     if (e->is_flatpak) snprintf(out, n, "%s/.var/app/%s/config/%s", home, e->flatpak, rest);
     else {
         const char *x = getenv("XDG_CONFIG_HOME");
@@ -465,17 +507,81 @@ static void dk_emu_done(const Emu *e, int closed, int code) {
     char m[200];
     if (closed || code == 0) return;
     if (code == 127) snprintf(m, sizeof m, "%s could not be started", e->name);
+#ifdef __APPLE__
+    /* macOS stops a downloaded app it hasn't been allowed to open yet */
+    else if (code < 0) snprintf(m, sizeof m, "%s stopped. If macOS blocked it, open it once from Finder, then try again", e->name);
+#endif
     else snprintf(m, sizeof m, "%s closed with an error (see logs/%s.log in Ember's folder)", e->name, e->id);
     toast(m);
     G.toast_until = SDL_GetTicks() + 6000;
 }
 
 /* ---------- how strong this computer is: 1 weak graphics, 2, 3 strong ---------- */
+#ifdef __APPLE__
+static long long dk_sysctl(const char *name) {
+    long long v = 0;
+    size_t len = sizeof v;
+    if (sysctlbyname(name, &v, &len, NULL, 0) != 0) return 0;
+    return len == sizeof(int) ? *(int *)&v : v;
+}
+/* GUESS, to tune on real Macs. Apple chips (also when Ember's Intel half
+   runs under Rosetta): the plain M1-M4 with 8 GB are 2, the Pro, Max and
+   Ultra chips (6 or more fast cores) or 16 GB and more are 3. Intel Macs:
+   the Mac Pro and iMac Pro are 3; a MacBook Pro or iMac with 6 or more cores
+   usually has an AMD graphics chip, 2; the rest (Air, mini, 13-inch) have
+   Intel graphics only, 1 */
+static int dk_mac_power(void) {
+    long long gb = dk_sysctl("hw.memsize") >> 30;
+    if (dk_sysctl("hw.optional.arm64") || dk_sysctl("sysctl.proc_translated")) {
+        long long fast = dk_sysctl("hw.perflevel0.physicalcpu");
+        if (!fast) fast = dk_sysctl("hw.physicalcpu") / 2;
+        return fast >= 6 || gb >= 16 ? 3 : 2;
+    }
+    char model[64] = "";
+    size_t len = sizeof model - 1;
+    if (sysctlbyname("hw.model", model, &len, NULL, 0) != 0) model[0] = 0;
+    if (!strncmp(model, "MacPro", 6) || !strncmp(model, "iMacPro", 7)) return 3;
+    if ((!strncmp(model, "MacBookPro", 10) || !strncmp(model, "iMac", 4)) && dk_sysctl("hw.physicalcpu") >= 6) return 2;
+    return 1;
+}
+#endif
+static int dk_power(void);
+
+/* Consoles this computer can't run aren't offered at all (Wilson's rule for
+   every device): on a Mac, those whose emulator has no Mac version (Xbox 360,
+   GOG's Linux games) or wants more than this Mac has (weight in
+   emulators.cfg). EMBER_SHOW_ALL=1 offers them anyway, for testing. Linux
+   still offers them, with "may be slow here" in Settings > Emulators */
+static void dk_gate_systems(void) {
+#ifdef __APPLE__
+    if (getenv("EMBER_SHOW_ALL") && *getenv("EMBER_SHOW_ALL") == '1') return;
+    int k = 0;
+    for (int i = 0; i < G.nsys; i++) {
+        Emu *e = dk_emu(&G.systems[i]);
+        if (e && (!dk_emu_exists_here(e) || e->weight > dk_power())) {
+            fprintf(stderr, "ember: %s not offered on this Mac (%s)\n", G.systems[i].name, dk_emu_exists_here(e) ? "too heavy" : "no Mac version");
+            continue;
+        }
+        if (k != i) G.systems[k] = G.systems[i];
+        k++;
+    }
+    G.nsys = k;
+    k = 0;
+    for (int i = 0; i < dk_nemus; i++) {
+        if (!dk_emu_exists_here(&dk_emus[i]) || dk_emus[i].weight > dk_power()) continue;
+        if (k != i) dk_emus[k] = dk_emus[i];
+        k++;
+    }
+    dk_nemus = k;
+#endif
+}
 static int dk_power(void) {
     static int power;
     if (power) return power;
 #ifdef _WIN32
     return power = 3;                    /* GUESS: no /sys to look at; no warnings rather than wrong ones */
+#elif defined(__APPLE__)
+    return power = dk_mac_power();
 #endif
     glob_t g;
     int best = 1;
@@ -555,12 +661,7 @@ static void emus_handle(enum Action a) {
     Emu *e = &dk_emus[emu_sel];
     if (!dk_emu_ready(e)) {
         if (strncmp(e->site, "https://", 8)) { toast("Not installed"); return; }
-#ifdef _WIN32
         pf_open_url(e->site);
-#else
-        char *argv[] = {"xdg-open", e->site, NULL};
-        cmd_background(argv);
-#endif
         char m[160];
         snprintf(m, sizeof m, "Opening %s", e->site + 8);
         toast(m);

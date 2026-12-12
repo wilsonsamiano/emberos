@@ -217,3 +217,43 @@ Heroic (GOG, Epic, Amazon) and GOG installers
       (write down whether Ember waits for the game or comes back at once).
 - [ ] A Windows game (Wine/Proton set up in Heroic) and a native Linux GOG game.
 - [ ] A game installed with GOG's own Linux installer (~/GOG Games) appears under GOG and starts.
+
+## 14. macOS app (`tools/macos-package.sh`, or the CI artifact)
+
+Built only by GitHub's Mac runner so far; nobody has opened it on a real Mac.
+Write down the Mac model, chip (Apple M1/M2... or Intel), memory and macOS version.
+
+Opening it (unsigned: no Apple Developer ID, no notarization)
+- [ ] The .dmg opens; Ember drags into Applications.
+- [ ] First open: macOS refuses, then System Settings > Privacy & Security > Open Anyway
+      lets it start (macOS 15). macOS 14 and older: Control-click > Open.
+- [ ] If it says "damaged": `xattr -dr com.apple.quarantine /Applications/Ember.app` fixes it.
+- [ ] Starts on an Apple-chip Mac and on an Intel Mac (the same app), window and full screen,
+      sharp on a Retina screen.
+- [ ] Settings and logs go to ~/Library/Application Support/Ember; games to ~/Ember.
+- [ ] A card from the handheld (its ROMS partition, /Volumes/ROMS) is used when it is plugged in.
+
+Games and emulators
+- [ ] RetroArch.app in /Applications (and in ~/Applications) is found; a NES and a PS1 game
+      start, with cores from RetroArch's own Online Updater
+      (~/Library/Application Support/RetroArch/cores).
+- [ ] Dolphin.app, PCSX2.app, Azahar.app start a game straight away and come to the front
+      (Ember starts the program inside the app, not `open -a`: check the window isn't hidden
+      behind Ember).
+- [ ] An emulator downloaded but never opened: what macOS does, and whether Ember's
+      "open it once from Finder" message shows.
+- [ ] START + SELECT held closes Dolphin/PCSX2 and Ember comes back.
+- [ ] Dolphin/PCSX2/Azahar's first controller setup lands in their Mac settings folders
+      (Dolphin/Config, PCSX2/inis, Azahar/config under ~/Library/Application Support).
+- [ ] Consoles hidden for the Mac's strength (`ember` prints "not offered on this Mac" in
+      Terminal): an 8 GB M1 shows GameCube, Wii, PS2, 3DS but not PS3/PS4; an Intel
+      MacBook Air shows GameCube, Wii and 3DS only. Xbox 360 and GOG never show.
+      EMBER_SHOW_ALL=1 shows them all.
+
+Controllers (Xbox, PlayStation 4/5, Switch Pro, 8BitDo; USB and Bluetooth)
+- [ ] Move through the menus; the in-game shortcuts work in RetroArch (RetroArch for Mac
+      reads them from Ember through its stdin).
+- [ ] Does macOS ask for Input Monitoring? (It shouldn't for game controllers.)
+
+Steam and Heroic on a Mac (guesses: Steam's library in ~/Library/Application Support/Steam)
+- [ ] Mac Steam games appear and start through Steam.app.

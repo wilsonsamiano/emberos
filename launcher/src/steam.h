@@ -70,6 +70,8 @@ static void dk_steam_scan(void) {
     (void)home;
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "C:/Program Files (x86)/Steam");
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "C:/Program Files/Steam");
+#elif defined(__APPLE__)
+    snprintf(steam_dirs[num_dirs++], PATH_LEN, "%s/Library/Application Support/Steam", home);
 #else
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "%s/.local/share/Steam", home);
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "%s/.steam/steam", home);

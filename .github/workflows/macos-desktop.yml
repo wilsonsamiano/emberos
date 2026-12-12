@@ -1,0 +1,38 @@
+# The desktop launcher for macOS, built on GitHub's Mac (Apple chip) on every
+# push and pull request: one Ember.app for Apple and Intel Macs, in a .dmg kept
+# as an artifact. NOT signed with a Developer ID or notarized (see
+# tools/macos-package.sh); nobody has run it on a real Mac yet.
+name: macOS desktop build
+
+on:
+  push:
+    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'branding/png/**', '.github/workflows/macos-desktop.yml']
+  pull_request:
+    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'branding/png/**', '.github/workflows/macos-desktop.yml']
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # (git describe: the version in the app)
+      - name: Build Ember.app and the .dmg
+        run: tools/macos-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-macos-unsigned-untested
+          path: output/release/ember-macos-*.dmg
+      # starts the app for a few seconds: does it get as far as its window?
+      # (the Intel half too, through Rosetta, where the runner has it)
+      - name: Start it
+        continue-on-error: true
+        run: |
+          app=output/macos/Ember.app/Contents/MacOS/ember
+          arch -x86_64 "$app" --version || echo "(no Rosetta on this runner)"
+          export EMBER_DATA="$RUNNER_TEMP/ember-data" EMBER_ROMS="$RUNNER_TEMP/ember-games"
+          "$app" --window > "$RUNNER_TEMP/ember.log" 2>&1 &
+          pid=$!
+          sleep 10
+          cat "$RUNNER_TEMP/ember.log"
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "Ember was still running after 10 s"; else code=0; wait $pid || code=$?; echo "Ember ended by itself: $code"; exit 1; fi

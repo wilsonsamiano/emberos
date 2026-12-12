@@ -62,6 +62,8 @@ static const char *dk_detect_card(void) {
     char path[PATH_LEN];
 
 #ifdef __APPLE__
+    /* a card's games partition, named ROMS, mounts here */
+    (void)found; (void)user; (void)path;
     if (file_exists("/Volumes/ROMS")) return "/Volumes/ROMS";
 #elif defined(_WIN32)
     (void)user;
@@ -130,6 +132,7 @@ static void dk_init(int argc, char **argv) {
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/.ember", home);
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
 #elif defined(__APPLE__)
+    (void)x;
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/Library/Application Support/Ember", home);
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
@@ -253,8 +256,15 @@ static int dk_find_retroarch(char *out, size_t n) {
     snprintf(out, n, "%s/retroarch", dk_lib_dir);
     if (access(out, X_OK) == 0) return dk_bundled = 1;
 #ifdef __APPLE__
-    snprintf(out, n, "/Applications/RetroArch.app/Contents/MacOS/RetroArch");
-    if (access(out, X_OK) == 0) return 1;
+    {
+        char app[PATH_LEN];
+        const char *where[] = {"/Applications", env_or("HOME", ""), dk_roms_dir};
+        const char *sub[] = {"", "/Applications", "/emulators"};
+        for (int i = 0; i < 3; i++) {
+            snprintf(app, sizeof app, "%s%s/RetroArch.app", where[i], sub[i]);
+            if (pf_app_program(app, out, n)) return 1;
+        }
+    }
 #endif
     if (dk_in_path("retroarch", out, n)) return 1;
     char a[PATH_LEN];
@@ -387,6 +397,10 @@ static int dk_shader(const char *rel, char *out, size_t n) {
     if (file_exists(out)) return 1;
     snprintf(u, sizeof u, "%s/retroarch/shaders/shaders_glsl/%s", env_or("XDG_CONFIG_HOME", dk_intern(env_or("HOME", ""), ".config")), rel);
     if (file_exists(u)) { snprintf(out, n, "%s", u); return 1; }
+#ifdef __APPLE__
+    snprintf(u, sizeof u, "%s/Library/Application Support/RetroArch/shaders/shaders_glsl/%s", env_or("HOME", ""), rel);
+    if (file_exists(u)) { snprintf(out, n, "%s", u); return 1; }
+#endif
     for (int i = 0; DK_SHADERS[i]; i++) { snprintf(out, n, "%s/%s", DK_SHADERS[i], rel); if (file_exists(out)) return 1; }
     out[0] = 0;
     return 0;
@@ -587,7 +601,17 @@ static int dk_cmd_open(int fds[2]) {
     }
     return 1;
 #else
+#ifdef SOCK_CLOEXEC
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return 0;
+#else
+    /* macOS: no SOCK_CLOEXEC or MSG_NOSIGNAL; SO_NOSIGPIPE does the latter */
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return 0;
+    for (int i = 0; i < 2; i++) fcntl(fds[i], F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+    int one = 1;
+    setsockopt(fds[1], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+#endif
     shutdown(fds[0], SHUT_WR);
     fcntl(fds[1], F_SETFL, O_NONBLOCK);  /* never wait on a busy RetroArch */
     return 1;
@@ -610,6 +634,9 @@ static void dk_cmd(const char *c) {
 #ifdef _WIN32
     if (_write(dk_cmd_fd, line, (unsigned int)n) < 0) { /* full or closed: skip it */ }
 #else
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0                  /* macOS: SO_NOSIGPIPE, set in dk_cmd_open */
+#endif
     if (send(dk_cmd_fd, line, (size_t)n, MSG_NOSIGNAL) < 0) { /* full or closed: skip it */ }
 #endif
 }

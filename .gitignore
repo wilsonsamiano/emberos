@@ -17,3 +17,4 @@ __pycache__/
 /launcher/ember-cec
 /launcher/ember.exe
 /launcher/windows/sdl/
+/launcher/macos/sdl/
