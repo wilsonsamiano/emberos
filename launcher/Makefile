@@ -37,6 +37,11 @@ install-desktop: ember-desktop ember-players ember-scrape
 	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
+	# the Ports library (ports.h, ember-ports)
+	install -m755 ember-ports $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m644 ports.cfg $(DESTDIR)$(PREFIX)/share/ember/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc
+	install -m644 ports-get-pc/*.eport $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
