@@ -27,6 +27,8 @@ gantt
 ```
 
 ### 0.2.3 beta: rumble and sleep (December 2026)
+- **RG40XX H/V, RG CubeXX and RG28XX** as experimental builds, and the screen fix for the other experimental images.
+- **Decomp ports** (Ship of Harkinian, Starship, Perfect Dark...) installed from PortMaster with your own N64 game.
 - **Full game info from ScreenScraper**: descriptions, screenshots, logos and videos.
 - **Rumble** in games made with it, and added to over 4,100 classic games by watching
   their memory; on, only games with it, or off, globally or per game.
