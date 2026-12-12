@@ -3822,6 +3822,10 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
         snprintf(p, pn, "%s/%s/%s.png", G.art_dir, sys, name);
         found = file_exists(p);
     }
+    if (!found) {           /* Steam's and Heroic's covers are JPEGs */
+        snprintf(p, pn, "%s/%s/%s.jpg", G.art_dir, sys, name);
+        found = file_exists(p);
+    }
     if (!found) {
         /* art scraped by Knulli/Batocera/EmulationStation, next to the game */
         static const char *suffix[] = {"-image.png", "-thumb.png", "-boxart.png", ".png", "-image.jpg", "-thumb.jpg"};
@@ -6801,6 +6805,8 @@ static int delete_media(int sys, const char *rom) {
     if (dot) *dot = 0;
     if (sys >= 0 && sys < G.nsys) {
         snprintf(p, sizeof p, "%s/%s/%s.png", G.art_dir, G.systems[sys].id, name);
+        n += del_media_file(p, rom);
+        snprintf(p, sizeof p, "%s/%s/%s.jpg", G.art_dir, G.systems[sys].id, name);
         n += del_media_file(p, rom);
     }
     static const char *beside[] = {"images/%s-image.png", "images/%s-thumb.png", "images/%s-boxart.png", "images/%s-marquee.png",
