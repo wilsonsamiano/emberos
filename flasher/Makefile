@@ -34,6 +34,7 @@ else ifeq ($(TARGET),macos)
   CFLAGS   ?= -O2
   override CFLAGS  += $(MAC_ARCH)
   override LDFLAGS += $(MAC_ARCH)
+  MAC_WARN  = -Wno-unknown-warning-option
 else
   PLATFORM  = src/linux/platform-linux.c src/posix/proc-posix.c
 endif
@@ -41,7 +42,7 @@ endif
 PKG_CONFIG ?= pkg-config
 CFLAGS     ?= -O2
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo development)
-WARN        = -std=gnu11 -Wall -Wextra -Wno-format-truncation -Wno-unknown-warning-option
+WARN        = -std=gnu11 -Wall -Wextra -Wno-format-truncation $(MAC_WARN)
 DEFS        = -DEF_VERSION='"$(VERSION)"' -D_FORTIFY_SOURCE=2 -D_FILE_OFFSET_BITS=64
 
 # libraries built by tools/get-deps.sh, when they're there; else the system's
