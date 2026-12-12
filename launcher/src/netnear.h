@@ -29,20 +29,19 @@ static enum Screen near_ret = SCR_HOME;
 static int near_fd = -1;
 
 static void near_open(void) {
-    if (near_fd >= 0) return;
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (near_fd >= 0 || pf_net_init() != 0) return;
+    int fd = (int)socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return;
     int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof one);
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const void *)&one, sizeof one);
+    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const void *)&one, sizeof one);
     struct sockaddr_in a;
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     a.sin_port = htons(NEAR_PORT);
     a.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(fd, (struct sockaddr *)&a, sizeof a) != 0) { close(fd); return; }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    if (bind(fd, (struct sockaddr *)&a, sizeof a) != 0) { pf_sock_close(fd); return; }
+    pf_sock_nonblock(fd);
     near_fd = fd;
 }
 
@@ -65,17 +64,18 @@ static void near_host_begin(int sys, const char *rom, int port) {
 }
 
 static void near_send(const char *msg) {
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (pf_net_init() != 0) return;
+    int fd = (int)socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return;
     int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof one);
+    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const void *)&one, sizeof one);
     struct sockaddr_in a;
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     a.sin_port = htons(NEAR_PORT);
     a.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    sendto(fd, msg, strlen(msg), 0, (struct sockaddr *)&a, sizeof a);
-    close(fd);
+    sendto(fd, msg, (int)strlen(msg), 0, (struct sockaddr *)&a, sizeof a);
+    pf_sock_close(fd);
 }
 
 static void near_host_tick(void) {

@@ -20,6 +20,21 @@ ember: src/main.c src/platform.h src/platform-posix.h
 ember-desktop: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
+# the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
+#   windows/get-sdl.sh && make ember.exe
+# NOT RUN ON WINDOWS YET (see src/platform-win32.h). Beside it it needs
+# SDL2.dll, SDL2_ttf.dll and SDL2_image.dll (WIN_SDL/bin) and share/ember.
+WIN_CC      ?= x86_64-w64-mingw32-gcc
+WIN_WINDRES ?= x86_64-w64-mingw32-windres
+WIN_SDL     ?= windows/sdl
+WIN_CFLAGS  = $(WARN) -O2 -D_WIN32_WINNT=0x0A00 -I$(WIN_SDL)/include/SDL2 -I$(WIN_SDL)/include -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"'
+WIN_LIBS    = -L$(WIN_SDL)/lib -lmingw32 -lSDL2main -lSDL2_ttf -lSDL2_image -lSDL2 -mwindows -lws2_32 -lshell32 \
+              -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lm
+ember.exe: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-win32.h windows/ember.rc windows/ember.manifest
+	cd windows && $(WIN_WINDRES) ember.rc -O coff -o ../ember-res.o
+	$(WIN_CC) $(WIN_CFLAGS) -o $@ src/main.c ember-res.o $(WIN_LIBS)
+	rm -f ember-res.o
+
 # install DESTDIR/PREFIX (the app and what it needs, without the games)
 PREFIX ?= /usr/local
 OVL     = ../external/board/rg34xx/rootfs-overlay
@@ -71,7 +86,7 @@ ember-scrape: src/scrape.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 clean:
-	rm -f ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
+	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
 
 .PHONY: all clean install-desktop
 

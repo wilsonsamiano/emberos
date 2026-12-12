@@ -84,12 +84,42 @@ PF_FN pf_pid pf_spawn_reader(char *const argv[], int flags, int *fd, size_t pipe
     return pid;
 }
 
+PF_FN pf_pid pf_spawn_game(const PfGame *g) {
+    pid_t pid = fork();
+    if (pid != 0) return pid > 0 ? pid : -1;
+    if (g->flags & PF_GROUP) setpgid(0, 0);
+    if (g->log) {
+        int fd = open(g->log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
+        for (int i = 0; g->argv[i]; i++) fprintf(stderr, "%s%s", g->argv[i], g->argv[i + 1] ? " " : "\n");
+    }
+    if (g->in_fd >= 0) dup2(g->in_fd, 0);           /* (dup2 clears close-on-exec) */
+    else if (g->flags & PF_NO_INPUT) {
+        int nul = open("/dev/null", O_RDONLY);
+        if (nul >= 0) { dup2(nul, 0); if (nul > 0) close(nul); }
+    }
+    if (g->program) execv(g->program, g->argv);
+    else execvp(g->argv[0], g->argv);
+    fprintf(stderr, "ember: exec %s: %s\n", g->program ? g->program : g->argv[0], strerror(errno));
+    _exit(127);
+}
+
+/* the group first (PF_GROUP), else the process alone */
+PF_FN int pf_stop(pf_pid pid, int force) {
+    if (pid <= 0) return -1;
+    int sig = force ? SIGKILL : SIGTERM;
+    return kill(-pid, sig) == 0 || kill(pid, sig) == 0 ? 0 : -1;
+}
+
 PF_FN int pf_exit_code(int st) { return WIFEXITED(st) ? WEXITSTATUS(st) : -1; }
 
+/* (a process that can't be waited for any more, ECHILD, has ended too) */
 PF_FN int pf_done(pf_pid pid, int *code) {
     int st = 0;
-    if (pid <= 0 || waitpid(pid, &st, WNOHANG) != pid) return 0;
-    if (code) *code = pf_exit_code(st);
+    if (pid <= 0) return 0;
+    pid_t r = waitpid(pid, &st, WNOHANG);
+    if (r == 0 || (r < 0 && errno == EINTR)) return 0;
+    if (code) *code = r == pid ? pf_exit_code(st) : -1;
     return 1;
 }
 
@@ -102,6 +132,13 @@ PF_FN int pf_wait(pf_pid pid) {
 PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
     if (pid <= 0) return -1;
     return kill(pid, sig == PF_KILL ? SIGKILL : sig == PF_PAUSE ? SIGSTOP : SIGCONT);
+}
+
+PF_FN int pf_net_init(void) { return 0; }
+PF_FN void pf_sock_close(int fd) { if (fd >= 0) close(fd); }
+PF_FN int pf_sock_nonblock(int fd) {
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 }
 
 PF_FN long pf_read(int fd, void *buf, size_t n) { return (long)read(fd, buf, n); }
@@ -125,16 +162,24 @@ PF_FN int pf_disk_space(const char *path, unsigned long long *free_b, unsigned l
     return 1;
 }
 
-PF_FN int pf_find_program(const char *name) {
-    if (strchr(name, '/')) return access(name, X_OK) == 0;
+PF_FN int pf_is_program(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) && access(path, X_OK) == 0;
+}
+
+PF_FN int pf_which(const char *name, char *out, size_t n) {
+    if (strchr(name, '/')) { snprintf(out, n, "%s", name); return access(name, X_OK) == 0; }
     const char *path = getenv("PATH");
     if (!path) path = "/usr/bin:/bin";
-    char p[PATH_MAX];
     for (const char *d = path; ; ) {
         size_t len = strcspn(d, ":");
-        snprintf(p, sizeof p, "%.*s/%s", (int)(len ? len : 1), len ? d : ".", name);
-        if (access(p, X_OK) == 0) return 1;
-        if (!d[len]) return 0;
+        if ((size_t)snprintf(out, n, "%.*s/%s", (int)(len ? len : 1), len ? d : ".", name) < n && access(out, X_OK) == 0) return 1;
+        if (!d[len]) { if (n) out[0] = 0; return 0; }
         d += len + 1;
     }
+}
+
+PF_FN int pf_find_program(const char *name) {
+    char p[PATH_MAX];
+    return pf_which(name, p, sizeof p);
 }
