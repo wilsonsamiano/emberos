@@ -104,6 +104,8 @@ built with Buildroot from open-source parts, with its own launcher.
 2. Write it to a microSD card (8 GB or more) with
    [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom")
    or [balenaEtcher](https://etcher.balena.io/). This erases the card.
+   On Linux, Ember's own [flasher](flasher/README.md) does steps 1 and 2:
+   `make flasher`, then `flasher/ember-flasher flash --model rg34xx`.
 3. Put the card in the **first** slot (TF1) and power on. On first boot the
    rest of the card becomes the `ROMS` drive (exFAT), which you can open from any
    computer.

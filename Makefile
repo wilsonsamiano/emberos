@@ -7,6 +7,7 @@
 #   make update DEV=/dev/sdX  update an EmberOS card in a card reader (keeps games)
 #   make push [IP=x.x.x.x]    update over Wi-Fi (device: Settings > Update)
 #   make release              public build (no developer key) packed for GitHub in output/release
+#   make flasher              build Ember Flasher (flasher/ember-flasher), which writes cards from a release
 BUILDROOT_VERSION := 2026.08.2
 BR      := $(CURDIR)/third_party/buildroot
 OUT     := $(CURDIR)/output
@@ -59,6 +60,10 @@ launcher: desktop
 package-desktop:
 	tools/desktop-container.sh
 
+# Ember Flasher: writes release images to cards, checking them (flasher/README.md)
+flasher:
+	$(MAKE) -C flasher
+
 flash: $(IMAGE)
 	@test -n "$(DEV)" || { echo "usage: make flash DEV=/dev/sdX  (check with lsblk!)"; exit 1; }
 	@lsblk -no NAME,SIZE,MODEL,TRAN $(DEV)
@@ -101,4 +106,4 @@ release:
 	EMBER_RELEASE=1 $(MAKE) all
 	python3 tools/ember-release.py
 
-.PHONY: all defconfig savedefconfig desktop launcher package-desktop flash update push ssh release
+.PHONY: all defconfig savedefconfig desktop launcher package-desktop flasher flash update push ssh release
