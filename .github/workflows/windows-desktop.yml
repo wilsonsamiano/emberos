@@ -1,0 +1,28 @@
+# The desktop launcher for Windows, cross-built with MinGW-w64 on every push
+# and pull request, so the Windows code keeps building. It isn't run on
+# Windows here; ember.exe and the SDL DLLs are kept as an artifact.
+name: Windows desktop build
+
+on:
+  push:
+    paths: ['launcher/**', '.github/workflows/windows-desktop.yml']
+  pull_request:
+    paths: ['launcher/**', '.github/workflows/windows-desktop.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+      - name: SDL2 for MinGW
+        run: launcher/windows/get-sdl.sh
+      - name: Build ember.exe
+        run: make -C launcher ember.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-windows-untested
+          path: |
+            launcher/ember.exe
+            launcher/windows/sdl/bin/*.dll

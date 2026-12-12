@@ -67,6 +67,7 @@ static void dk_steam_scan(void) {
     int num_dirs = 0;
 
 #ifdef _WIN32
+    (void)home;
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "C:/Program Files (x86)/Steam");
     snprintf(steam_dirs[num_dirs++], PATH_LEN, "C:/Program Files/Steam");
 #else
