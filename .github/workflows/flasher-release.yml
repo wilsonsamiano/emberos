@@ -29,7 +29,7 @@ jobs:
           # 22.04: an older glibc, so the Linux download runs on more systems
           - { target: linux, os: ubuntu-22.04, file: ember-flasher-linux-x86_64.tar.gz }
           - { target: windows, os: ubuntu-24.04, file: ember-flasher-windows-x86_64.zip }
-          - { target: macos, os: macos-14, file: ember-flasher-macos.dmg }
+          - { target: macos, os: macos-latest, file: ember-flasher-macos.dmg }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
