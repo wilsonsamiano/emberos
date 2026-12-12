@@ -15,3 +15,5 @@ build.log
 release.log
 cores*.log
 __pycache__/
+/flasher/ember-flasher
+/flasher/sha256-test
