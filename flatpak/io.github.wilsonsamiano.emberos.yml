@@ -54,6 +54,7 @@ modules:
   # the runtime has SDL2 (sdl2-compat) but, since 25.08, not SDL2_image or SDL2_ttf
   - name: SDL2_image
     buildsystem: cmake-ninja
+    builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DSDL2IMAGE_SAMPLES=OFF
@@ -69,6 +70,7 @@ modules:
 
   - name: SDL2_ttf
     buildsystem: cmake-ninja
+    builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DSDL2TTF_SAMPLES=OFF
