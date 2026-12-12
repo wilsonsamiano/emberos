@@ -64,6 +64,7 @@ static struct {
     /* mouse */
     float mx, my;
     int click, mouse_moved;
+    int behind;            /* drawing the page under a list or dialog: it takes no mouse input */
     float click_x, click_y;
     float wheel;
     /* options */
@@ -97,6 +98,12 @@ static void pretty_model(const char *id, char *out, size_t n) {
         {"rg35xx-h", "Anbernic RG35XX H"},
         {"rg35xx-plus", "Anbernic RG35XX Plus"},
         {"rg35xx-sp", "Anbernic RG35XX SP"},
+        {"rg28xx", "Anbernic RG28XX"},
+        {"rg40xx-h", "Anbernic RG40XX H"},
+        {"rg40xx-h-v2-panel", "Anbernic RG40XX H (v2 screen)"},
+        {"rg40xx-v", "Anbernic RG40XX V"},
+        {"rg40xx-v-v2-panel", "Anbernic RG40XX V (v2 screen)"},
+        {"rgcubexx", "Anbernic RG CubeXX"},
     };
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++)
         if (!strcmp(id, known[i].id)) { snprintf(out, n, "%s", known[i].name); return; }
@@ -116,10 +123,12 @@ static const char *base(const char *p) {
 /* ---------- immediate-mode mouse ---------- */
 
 static int hover(float x, float y, float w, float h) {
+    if (A.behind) return 0;
     return A.mx >= x && A.mx < x + w && A.my >= y && A.my < y + h;
 }
 
 static int clicked(float x, float y, float w, float h) {
+    if (A.behind) return 0;
     if (A.click && A.click_x >= x && A.click_x < x + w && A.click_y >= y && A.click_y < y + h) {
         A.click = 0;
         return 1;
@@ -457,7 +466,7 @@ static void draw_footer(int scr) {
 static void step_card(int i, float x, float y, float w, float h, const char *title, const char *l1, const char *l2,
                       const char *l3, Col l3c, int done, const char *btn, int btn_style, int enabled) {
     int focused = A.scr == SCR_MAIN && A.focus == i;
-    if (A.scr == SCR_MAIN && A.mouse_moved && hover(x, y, w, h)) { A.focus = i; focused = 1; }
+    if (A.scr == SCR_MAIN && A.mouse_moved && hover(x, y, w, h) && A.focus != i) { A.focus = i; focused = 1; }
     if (focused) d_glow(x, y, w, h, 22, 22, d_alpha(C_ACCENT, 60));
     d_round(x, y, w, h, 22, C_PANEL);
     d_round_border(x, y, w, h, 22, focused ? 2 : 1, focused ? C_ACCENT : C_PANEL2);
@@ -497,7 +506,7 @@ static void draw_main(void) {
         snprintf(l2, sizeof l2, "Ember OS %s", A.model.tag);
         if (A.model.size) { human(A.model.size, sz, sizeof sz); snprintf(l3, sizeof l3, "%s download", sz); }
         else l3[0] = 0;
-        if (!model_tested(A.model.model)) { snprintf(l3, sizeof l3, "Experimental: tell us how it goes"); l3c = C_ACCENT2; }
+        if (!model_tested(A.model.model)) { snprintf(l3, sizeof l3, "Experimental"); l3c = C_ACCENT2; }
     } else if (A.src == SRC_FILE) {
         snprintf(l1, sizeof l1, "%s", base(A.file));
         if (A.file_isize) { human(A.file_isize, sz, sizeof sz); snprintf(l2, sizeof l2, "%s image, %s", A.file_kind, sz); }
@@ -887,13 +896,20 @@ static void draw_result(void) {
     draw_footer(SCR_RESULT);
 }
 
+/* the main page, under a list or dialog: shown, but the mouse goes to what's on top */
+static void draw_behind(void) {
+    A.behind = 1;
+    draw_main();
+    A.behind = 0;
+}
+
 static void draw(void) {
     switch (A.scr) {
     case SCR_MAIN: refresh_drives(0); draw_main(); break;
-    case SCR_OS: draw_main(); draw_os(); draw_footer(SCR_OS); break;
-    case SCR_FILES: draw_main(); draw_files(); draw_footer(SCR_FILES); break;
-    case SCR_DRIVE: draw_main(); draw_drive(); draw_footer(SCR_DRIVE); break;
-    case SCR_CONFIRM: draw_main(); draw_confirm(); draw_footer(SCR_CONFIRM); break;
+    case SCR_OS: draw_behind(); draw_os(); draw_footer(SCR_OS); break;
+    case SCR_FILES: draw_behind(); draw_files(); draw_footer(SCR_FILES); break;
+    case SCR_DRIVE: draw_behind(); draw_drive(); draw_footer(SCR_DRIVE); break;
+    case SCR_CONFIRM: draw_behind(); draw_confirm(); draw_footer(SCR_CONFIRM); break;
     case SCR_WORK: draw_work(); draw_footer(SCR_WORK); break;
     case SCR_RESULT: draw_result(); break;
     }

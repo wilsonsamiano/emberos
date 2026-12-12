@@ -210,8 +210,11 @@ static int models_run(void *ud) {
         snprintf(models.err, sizeof models.err, "%s", err);
         if (models.err[0]) models.err[0] = (char)toupper((unsigned char)models.err[0]);
     } else {
+        /* the tested device first, then the rest in the release's order */
+        int k = 0;
+        for (int i = 0; i < n; i++) if (!strcmp(m[i].model, "rg34xx")) models.m[k++] = m[i];
+        for (int i = 0; i < n; i++) if (strcmp(m[i].model, "rg34xx")) models.m[k++] = m[i];
         models.n = n;
-        memcpy(models.m, m, sizeof m[0] * (size_t)n);
         models.state = 1;
     }
     unlock();
