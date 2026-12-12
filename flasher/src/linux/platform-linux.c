@@ -4,12 +4,12 @@
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
 #include "../platform.h"
+#include "../posix/proc.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <linux/fs.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -476,8 +476,7 @@ int ef_run_as_admin(char **argv, char *err, size_t errn) {
     return -1;
 }
 
-struct ef_proc { pid_t pid; int in, out; FILE *rd; int pkexec; };
-
+/* the writer, through pkexec unless already root (the rest is in posix/proc-posix.c) */
 ef_proc *ef_admin_start(char **argv, char *err, size_t errn) {
     int admin = ef_is_admin();
     if (!admin && !in_path("pkexec")) {
@@ -488,78 +487,18 @@ ef_proc *ef_admin_start(char **argv, char *err, size_t errn) {
     int argc = 0;
     while (argv[argc]) argc++;
     char **av = calloc((size_t)argc + 2, sizeof *av);
-    ef_proc *p = calloc(1, sizeof *p);
-    int to[2] = {-1, -1}, from[2] = {-1, -1};
-    if (!av || !p || pipe2(to, O_CLOEXEC) || pipe2(from, O_CLOEXEC)) {
-        snprintf(err, errn, "can't start the writer: %s", strerror(errno));
-        goto fail;
-    }
+    if (!av) { snprintf(err, errn, "out of memory"); return NULL; }
     int k = 0;
     if (!admin) av[k++] = "pkexec";
     for (int i = 0; i < argc; i++) av[k++] = argv[i];
     av[k] = NULL;
-    fflush(NULL);
-    p->pid = fork();
-    if (p->pid == 0) {
-        dup2(to[0], 0);
-        dup2(from[1], 1);
-        execvp(av[0], av);
-        _exit(127);
-    }
-    if (p->pid < 0) { snprintf(err, errn, "fork: %s", strerror(errno)); goto fail; }
-    close(to[0]);
-    close(from[1]);
-    p->in = to[1];
-    p->out = from[0];
-    p->rd = fdopen(p->out, "r");
-    p->pkexec = !admin;
+    ef_proc *p = ef_proc_start(av, 1, err, errn);
     free(av);
+    if (p) ef_proc_set_pkexec(p, !admin);
     return p;
-fail:
-    for (int i = 0; i < 2; i++) { if (to[i] >= 0) close(to[i]); if (from[i] >= 0) close(from[i]); }
-    free(av);
-    free(p);
-    return NULL;
 }
 
-int ef_proc_line(ef_proc *p, char *buf, size_t n) {
-    if (!p->rd || !fgets(buf, (int)n, p->rd)) return 0;
-    buf[strcspn(buf, "\r\n")] = 0;
-    return 1;
-}
-
-void ef_proc_send(ef_proc *p, const char *s) {
-    if (p->in < 0) return;
-    void (*old)(int) = signal(SIGPIPE, SIG_IGN);
-    if (write(p->in, s, strlen(s)) < 0) {}
-    signal(SIGPIPE, old);
-}
-
-void ef_proc_close_input(ef_proc *p) {
-    if (p->in >= 0) close(p->in);
-    p->in = -1;
-}
-
-int ef_proc_finish(ef_proc *p, char *err, size_t errn) {
-    ef_proc_close_input(p);
-    if (p->rd) fclose(p->rd);
-    int st, rc = -1;
-    while (waitpid(p->pid, &st, 0) < 0 && errno == EINTR) {}
-    if (WIFEXITED(st)) {
-        rc = WEXITSTATUS(st);
-        /* pkexec: 126 = the password dialog was dismissed, 127 = not authorized
-         * (or the writer program is missing) */
-        if (p->pkexec && (rc == 126 || rc == 127)) {
-            snprintf(err, errn, "admin rights were not granted, so nothing was written");
-            rc = -1;
-        } else if (rc == 127) {
-            snprintf(err, errn, "can't start the writer (ember-flasher)");
-            rc = -1;
-        }
-    } else snprintf(err, errn, "the writer stopped unexpectedly");
-    free(p);
-    return rc;
-}
+int ef_write_needs_admin(void) { return 1; }
 
 int ef_cache_dir(char *out, size_t n) {
     const char *x = getenv("XDG_CACHE_HOME"), *h = getenv("HOME");

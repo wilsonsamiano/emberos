@@ -1,0 +1,102 @@
+# Builds the ready-to-run Ember Flasher downloads for Linux, Windows and
+# macOS (SDL, xz and zlib built in), keeps them as workflow artifacts, and
+# attaches them to a GitHub Release when one is published.
+name: Ember Flasher downloads
+
+on:
+  push:
+    branches: [main]
+    paths: ["flasher/**", ".github/workflows/flasher-release.yml"]
+  pull_request:
+    paths: ["flasher/**", ".github/workflows/flasher-release.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Also attach the downloads to this release (tag), e.g. v0.2.3-beta"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04: an older glibc, so the Linux download runs on more systems
+          - { target: linux, os: ubuntu-22.04, file: ember-flasher-linux-x86_64.tar.gz }
+          - { target: windows, os: ubuntu-24.04, file: ember-flasher-windows-x86_64.zip }
+          - { target: macos, os: macos-latest, file: ember-flasher-macos.dmg }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, for the version number
+      - name: Install build tools (Linux)
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev \
+            libdbus-1-dev libudev-dev
+      - name: Install build tools (Windows, cross-compiled)
+        if: matrix.target == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake pkg-config gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 zip
+      - name: Install build tools (macOS)
+        if: matrix.target == 'macos'
+        run: command -v cmake || brew install cmake
+      - name: Cache the libraries
+        uses: actions/cache@v4
+        with:
+          path: flasher/deps/${{ matrix.target }}
+          key: flasher-deps-${{ matrix.target }}-${{ matrix.os }}-${{ hashFiles('flasher/tools/get-deps.sh') }}
+      - name: Build the libraries
+        run: test -d flasher/deps/${{ matrix.target }}/lib || sh flasher/tools/get-deps.sh ${{ matrix.target }}
+      - name: Build and pack
+        run: make -C flasher package TARGET=${{ matrix.target }}
+      - name: Check (Linux)
+        if: matrix.target == 'linux'
+        run: |
+          cd flasher
+          ldd ember-flasher-gui
+          ./ember-flasher --version
+          ./ember-flasher list --all
+      - name: Check (macOS)
+        if: matrix.target == 'macos'
+        run: |
+          cd flasher
+          lipo -info ember-flasher-gui
+          otool -L ember-flasher-gui
+          ./ember-flasher --version
+          ./ember-flasher list --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: flasher/dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          ls -l dl
+          gh release upload "$TAG" dl/* --clobber --repo "$GITHUB_REPOSITORY"

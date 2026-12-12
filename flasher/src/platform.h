@@ -54,11 +54,22 @@ int ef_is_admin(void);
 /* runs argv again with admin rights (asking for the password); returns the
  * exit status, or -1 when there is no way to ask (reason in err) */
 int ef_run_as_admin(char **argv, char *err, size_t errn);
-/* The window app's writer: argv run with admin rights (the desktop's own
- * password dialog), its stdin and stdout connected to the app. Runs it
- * directly when already admin. NULL when it can't (reason in err). */
+/* ---------- running programs ---------- */
 typedef struct ef_proc ef_proc;
+/* runs argv (argv[0] looked up in PATH); pipes: connect its stdin and
+ * stdout to us (ef_proc_line, ef_proc_send). NULL when it can't start. */
+ef_proc *ef_proc_start(char **argv, int pipes, char *err, size_t errn);
+/* 1 once it has ended, 0 while it runs */
+int ef_proc_poll(ef_proc *p);
+void ef_proc_kill(ef_proc *p);
+/* The window app's writer: argv run with admin rights where writing a disk
+ * needs them (Linux: pkexec, the desktop's own password dialog; Windows:
+ * the app itself already runs as administrator; macOS: not needed, the
+ * writer asks through authopen), its stdin and stdout connected to the app.
+ * NULL when it can't (reason in err). */
 ef_proc *ef_admin_start(char **argv, char *err, size_t errn);
+/* 0 where the writer gets the disk without being admin (macOS) */
+int ef_write_needs_admin(void);
 /* the child's next line of output, without the newline: 1 got one, 0 it
  * closed its output (ended) */
 int ef_proc_line(ef_proc *p, char *buf, size_t n);
@@ -66,11 +77,28 @@ int ef_proc_line(ef_proc *p, char *buf, size_t n);
  * the writer to stop */
 void ef_proc_send(ef_proc *p, const char *s);
 void ef_proc_close_input(ef_proc *p);
-/* waits for the child to end and frees p: its exit status, or -1 when
- * admin rights were refused or it crashed (reason in err) */
+/* waits for the child to end and frees p: its exit status (127: it
+ * couldn't be started), or -1 when admin rights were refused or it crashed
+ * (reason in err) */
 int ef_proc_finish(ef_proc *p, char *err, size_t errn);
 
-/* absolute path of this program */
+/* ---------- small things every system does its own way ---------- */
+/* what the app sent on our stdin, without waiting: >0 bytes (in buf, ended
+ * with a 0), 0 nothing yet, -1 it was closed */
+int ef_stdin_read(char *buf, size_t n);
+void *ef_alloc_aligned(size_t align, size_t n);
+void ef_free_aligned(void *p);
+/* creates one folder; 0 also when it exists */
+int ef_mkdir(const char *path);
+void ef_sleep_ms(int ms);
+/* absolute path of an existing file, with / between folders on every system */
+int ef_fullpath(const char *in, char *out, size_t n);
+/* the person's home folder, or NULL */
+const char *ef_home(void);
+/* where folders start: "/" (one), or Windows' drives ("C:/", "D:/"...) */
+int ef_roots(char out[][8], int max);
+
+/* absolute path of this program (with / between folders) */
 int ef_self_path(char *out, size_t n);
 /* where downloads are kept; created if needed */
 int ef_cache_dir(char *out, size_t n);

@@ -16,7 +16,6 @@
 #include "draw.h"
 #include "job.h"
 #include <SDL.h>
-#include <SDL_image.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <limits.h>
@@ -225,14 +224,37 @@ static int fcmp(const void *a, const void *b) {
     return strcasecmp(x->name, y->name);
 }
 
+/* "/" or, on Windows, "C:/" */
+static int is_root(const char *d) {
+    return !strcmp(d, "/") || (d[0] && d[1] == ':' && d[2] == '/' && !d[3]);
+}
+
+/* a folder inside dir ("" is the list of drives) */
+static void join(char *out, size_t n, const char *dir, const char *name) {
+    size_t l = strlen(dir);
+    if (!l) snprintf(out, n, "%s", name);
+    else snprintf(out, n, "%s%s%s", dir, dir[l - 1] == '/' ? "" : "/", name);
+}
+
 static void load_dir(const char *dir) {
-    char real[PATH_MAX];
-    if (!realpath(dir, real)) snprintf(real, sizeof real, "/");
-    snprintf(A.dir, sizeof A.dir, "%s", real);
+    static char roots[26][8];
+    int nroots = ef_roots(roots, 26);
     A.nfiles = 0;
     A.sel = A.scroll = 0;
+    if (!*dir && nroots > 1) {   /* Windows: the drives */
+        A.dir[0] = 0;
+        for (int i = 0; i < nroots; i++) {
+            snprintf(A.files[A.nfiles].name, sizeof A.files[0].name, "%s", roots[i]);
+            A.files[A.nfiles].dir = 1;
+            A.files[A.nfiles++].size = 0;
+        }
+        return;
+    }
+    char real[PATH_MAX];
+    if (ef_fullpath(*dir ? dir : roots[0], real, sizeof real)) snprintf(real, sizeof real, "%s", roots[0]);
+    snprintf(A.dir, sizeof A.dir, "%s", real);
     DIR *d = opendir(A.dir);
-    if (strcmp(A.dir, "/")) {
+    if (!is_root(A.dir) || nroots > 1) {
         snprintf(A.files[0].name, sizeof A.files[0].name, "..");
         A.files[0].dir = 1;
         A.nfiles = 1;
@@ -243,7 +265,7 @@ static void load_dir(const char *dir) {
         if (e->d_name[0] == '.') continue;
         char p[PATH_MAX + 260];
         struct stat sb;
-        snprintf(p, sizeof p, "%s/%s", A.dir, e->d_name);
+        join(p, sizeof p, A.dir, e->d_name);
         if (stat(p, &sb)) continue;
         int isdir = S_ISDIR(sb.st_mode);
         if (!isdir && !(S_ISREG(sb.st_mode) && img_name(e->d_name))) continue;
@@ -260,7 +282,7 @@ static void load_dir(const char *dir) {
 
 static int use_file(const char *path) {
     char real[PATH_MAX], err[512];
-    if (!realpath(path, real)) { toast("Can't open that file"); return -1; }
+    if (ef_fullpath(path, real, sizeof real)) { toast("Can't open that file"); return -1; }
     img *m = img_open(real, err, sizeof err);
     if (!m) { toast(err); return -1; }
     A.file_isize = img_size(m);
@@ -273,7 +295,7 @@ static int use_file(const char *path) {
 }
 
 static void open_files(void) {
-    const char *h = getenv("HOME");
+    const char *h = ef_home();
     char d[PATH_MAX];
     if (A.src == SRC_FILE) {
         snprintf(d, sizeof d, "%s", A.file);
@@ -338,14 +360,17 @@ static void list_ok(int i) {
         char p[PATH_MAX + 260];
         if (!strcmp(A.files[i].name, "..")) {
             snprintf(p, sizeof p, "%s", A.dir);
-            char *s = strrchr(p, '/');
-            if (s == p) p[1] = 0; else if (s) *s = 0;
+            if (is_root(p)) p[0] = 0;          /* up from C:/ is the list of drives */
+            else {
+                char *s = strrchr(p, '/');
+                if (s) s[s == p || s[-1] == ':' ? 1 : 0] = 0;   /* keep the / of "/" and "C:/" */
+            }
             load_dir(p);
         } else if (A.files[i].dir) {
-            snprintf(p, sizeof p, "%s/%s", strcmp(A.dir, "/") ? A.dir : "", A.files[i].name);
+            join(p, sizeof p, A.dir, A.files[i].name);
             load_dir(p);
         } else {
-            snprintf(p, sizeof p, "%s/%s", A.dir, A.files[i].name);
+            join(p, sizeof p, A.dir, A.files[i].name);
             if (!use_file(p)) { A.scr = SCR_MAIN; A.focus = A.have_drive ? 2 : 1; }
         }
     } else if (A.scr == SCR_DRIVE) {
@@ -530,9 +555,9 @@ static void draw_main(void) {
         else snprintf(l3, sizeof l3, "%s", A.drive_auto ? "The only card plugged in" : "");
     } else {
         snprintf(l1, sizeof l1, A.ndrives ? "Choose a card" : "Put in a card");
-        snprintf(l2, sizeof l2, A.ndrives ? "%d removable drive%s found" : "In a card reader or USB adapter",
+        snprintf(l2, sizeof l2, A.ndrives ? "%d removable drive%s found" : "Use a card reader or USB stick",
                  A.ndrives, A.ndrives == 1 ? "" : "s");
-        snprintf(l3, sizeof l3, "Never your computer's own disks");
+        snprintf(l3, sizeof l3, "Only removable drives");
     }
     step_card(1, x0 + w + gap, y, w, h, "CARD", l1, l2, l3, l3c, A.have_drive, A.have_drive ? "Change" : "Choose", 0, 1);
 
@@ -646,7 +671,7 @@ static void file_row(int i, float x, float y, float w, float h, int sel) {
     fentry *f = &A.files[i];
     char fit[300], sz[32];
     if (!strcmp(f->name, "..")) {
-        d_text("Up one folder", x, y + 16, 16, C_DIM, AL_LEFT);
+        d_text(is_root(A.dir) ? "Other drives" : "Up one folder", x, y + 16, 16, C_DIM, AL_LEFT);
         return;
     }
     d_fit(f->name, 16, w - 140, fit, sizeof fit);
@@ -664,7 +689,7 @@ static void file_row(int i, float x, float y, float w, float h, int sel) {
 
 static void draw_files(void) {
     float x, y, w, h;
-    list_frame("Choose an image file", A.dir, &x, &y, &w, &h);
+    list_frame("Choose an image file", *A.dir ? A.dir : "This PC", &x, &y, &w, &h);
     float ly = y + 92;
     if (A.nfiles == 0 || (A.nfiles == 1 && !strcmp(A.files[0].name, "..")))
         d_text("No .img, .img.xz or .img.gz files in this folder", x + w / 2, ly + 160, 15, C_DIM, AL_CENTER);
@@ -983,18 +1008,22 @@ int main(int argc, char **argv) {
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "Can't draw: %s\n", SDL_GetError()); return 1; }
 
+    /* next to the program (Linux and Windows downloads), in the Mac app's
+     * Resources, installed (make install-gui), or in the source tree */
     static const char *const fonts[] = {
+        "DejaVuSans-Bold.ttf", "../Resources/DejaVuSans-Bold.ttf",
         "../share/ember-flasher/DejaVuSans-Bold.ttf", "../launcher/fonts/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf", NULL};
     static const char *const logos[] = {
-        "../share/ember-flasher/ember-os-mark.png", "../branding/png/ember-os-mark-512.png", NULL};
+        "ember-mark.bmp", "../Resources/ember-mark.bmp", "../share/ember-flasher/ember-mark.bmp",
+        "data/ember-mark.bmp", NULL};
     char font[PATH_MAX], logo[PATH_MAX];
     if (find_data(fonts, font, sizeof font)) { fprintf(stderr, "Can't find the DejaVu Sans Bold font\n"); return 1; }
     int have_logo = find_data(logos, logo, sizeof logo) == 0;
     if (d_init(ren, font, have_logo ? logo : NULL)) { fprintf(stderr, "Can't load %s\n", font); return 1; }
     if (have_logo) {
-        SDL_Surface *ic = IMG_Load(logo);
+        SDL_Surface *ic = SDL_LoadBMP(logo);
         if (ic) { SDL_SetWindowIcon(win, ic); SDL_FreeSurface(ic); }
     }
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);

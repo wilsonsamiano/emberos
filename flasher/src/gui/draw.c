@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "draw.h"
-#include <SDL_image.h>
 #include <SDL_ttf.h>
 #include <math.h>
 #include <stdio.h>
@@ -31,8 +30,7 @@ int d_init(SDL_Renderer *r, const char *font, const char *logo_png) {
     TTF_CloseFont(t);
     SDL_SetRenderDrawBlendMode(R, SDL_BLENDMODE_BLEND);
     if (logo_png) {
-        IMG_Init(IMG_INIT_PNG);
-        SDL_Surface *s = IMG_Load(logo_png);
+        SDL_Surface *s = SDL_LoadBMP(logo_png);
         if (s) {
             logo = SDL_CreateTextureFromSurface(R, s);
             logo_w = s->w;

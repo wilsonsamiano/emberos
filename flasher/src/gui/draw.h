@@ -26,7 +26,7 @@ typedef struct { Uint8 r, g, b, a; } Col;
 
 enum { AL_LEFT, AL_CENTER, AL_RIGHT };
 
-/* font: a .ttf; logo: a PNG (may be NULL) */
+/* font: a .ttf; logo: a 32-bit BMP with transparency (may be NULL) */
 int d_init(SDL_Renderer *r, const char *font, const char *logo);
 void d_quit(void);
 /* call at the start of every frame: works out the page's scale */

@@ -67,8 +67,12 @@ static int writer_path(char *out, size_t n) {
     char *s = strrchr(self, '/');
     if (!s) return -1;
     *s = 0;
+#ifdef _WIN32
+    snprintf(out, n, "%s/ember-flasher.exe", self);
+#else
     snprintf(out, n, "%s/ember-flasher", self);
-    return access(out, X_OK);
+#endif
+    return access(out, R_OK);
 }
 
 static int run(void *ud) {
@@ -106,7 +110,9 @@ static int run(void *ud) {
     if (writer_path(wpath, sizeof wpath))
         return fail("can't find the ember-flasher program, which does the writing; it should be next to this app");
     set_stage(JOB_AUTH, 0);
+#ifdef __linux__
     ef_unmount_drive(&req.drive, err, sizeof err);   /* as you, the desktop's way; the writer tries again */
+#endif
     char *av[10];
     int k = 0;
     av[k++] = wpath;
