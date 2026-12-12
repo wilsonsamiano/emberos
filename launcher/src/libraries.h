@@ -20,11 +20,32 @@
 #ifndef EMBER_LIBRARIES_H
 #define EMBER_LIBRARIES_H
 
-#include <glob.h>
-
 #define DK_MAX_LIBS 3
 static struct { char name[16], roms[PATH_LEN], bios[PATH_LEN]; } dk_libs[DK_MAX_LIBS];
 static int dk_nlibs;
+
+/* a folder with at least one file or folder in it (but: other than the
+   PPSSPP files Ember puts in its BIOS folder itself) */
+static int dk_dir_used(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int used = 0;
+    while (d && !used && (e = readdir(d))) used = e->d_name[0] != '.' && strcmp(e->d_name, "PPSSPP");
+    if (d) closedir(d);
+    return used;
+}
+
+#ifdef __linux__
+#include <glob.h>
+
+/* the folder's real path, in a buffer of n */
+static int dk_lib_real(const char *in, char *out, size_t n) {
+    char *r = realpath(in, NULL);
+    int ok = r && strlen(r) < n;
+    if (ok) memcpy(out, r, strlen(r) + 1);
+    free(r);
+    return ok;
+}
 
 /* the value of key in a shell (key=value), INI (key = value) or JSON ("key": "value")
    file, quotes taken off, a leading ~ or $HOME made the home folder */
@@ -61,22 +82,11 @@ static int dk_conf_value(const char *file, const char *key, char *out, size_t n)
     return got;
 }
 
-/* a folder with at least one file or folder in it (but: other than the
-   PPSSPP files Ember puts in its BIOS folder itself) */
-static int dk_dir_used(const char *dir) {
-    DIR *d = opendir(dir);
-    struct dirent *e;
-    int used = 0;
-    while (d && !used && (e = readdir(d))) used = e->d_name[0] != '.' && strcmp(e->d_name, "PPSSPP");
-    if (d) closedir(d);
-    return used;
-}
-
 static void dk_lib_add(const char *name, const char *roms, const char *bios) {
     char real[PATH_LEN], mine[PATH_LEN];
-    if (dk_nlibs == DK_MAX_LIBS || !dk_realpath(roms, real, sizeof real) || !dk_dir_used(real)) return;
+    if (dk_nlibs == DK_MAX_LIBS || !dk_lib_real(roms, real, sizeof real) || !dk_dir_used(real)) return;
     /* Ember's own games folder already is it */
-    if (dk_realpath(dk_roms_dir, mine, sizeof mine)) {
+    if (dk_lib_real(dk_roms_dir, mine, sizeof mine)) {
         size_t l = strlen(mine);
         if (!strncmp(real, mine, l) && (real[l] == 0 || real[l] == '/')) return;
     }
@@ -152,6 +162,9 @@ static void dk_find_libraries(void) {
     }
     setenv("EMBER_ROOTS", roots, 1);
 }
+#else
+static void dk_find_libraries(void) {}     /* EmuDeck and RetroDECK: Linux only */
+#endif
 
 /* the BIOS folder to give the emulators: Ember's own, unless it is empty and
    EmuDeck's or RetroDECK's isn't */
