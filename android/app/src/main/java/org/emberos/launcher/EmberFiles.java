@@ -163,6 +163,9 @@ final class EmberFiles {
             Os.setenv("EMBER_SHARE", share.getAbsolutePath(), true);
             Os.setenv("HOME", c.getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", c.getCacheDir().getAbsolutePath(), true);
+            Os.setenv("EMBER_TIER", String.valueOf(DeviceTier.tier(c)), true);
+            Os.setenv("EMBER_DEVICE", DeviceTier.describe(c), true);
+            Log.i(TAG, DeviceTier.describe(c));
         } catch (Exception e) {
             Log.e(TAG, "setenv: " + e);
         }

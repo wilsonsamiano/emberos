@@ -40,6 +40,21 @@ static int an_strverscmp(const char *a, const char *b) {
 static void handle(enum Action a);
 static void rescan(void);
 
+/* The consoles that need a strong device, and the tier each needs
+   (DeviceTier.java sets EMBER_TIER from the GPU, memory and processor).
+   Below that they are left out of the list altogether, emulator app or not. */
+static const struct { const char *id; int tier; } AN_HEAVY[] = {
+    {"n64", 1}, {"nds", 1}, {"psp", 1},
+    {"dreamcast", 2}, {"naomi", 2},
+    {"gc", 3}, {"wii", 3}, {"ps2", 3}, {"n3ds", 3},
+};
+static int an_system_allowed(const char *id) {
+    int tier = atoi(env_or("EMBER_TIER", "0"));
+    for (size_t i = 0; i < sizeof AN_HEAVY / sizeof AN_HEAVY[0]; i++)
+        if (!strcmp(id, AN_HEAVY[i].id)) return tier >= AN_HEAVY[i].tier;
+    return 1;
+}
+
 /* a Java string from UTF-8 bytes (NewStringUTF wants Java's own variant,
    which differs for emoji and other 4-byte letters in file names) */
 static jstring an_str(JNIEnv *env, const char *s) {

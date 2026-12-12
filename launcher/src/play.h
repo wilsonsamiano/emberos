@@ -23,12 +23,31 @@
 #include <zlib.h>
 #include "libretro.h"
 
-/* the cores the player runs: drawn without OpenGL, light enough for budget
-   phones. Others go to an emulator app (emulators-android.cfg). */
-static const char *const PL_CORES[] = {
-    "gambatte", "mgba", "fceumm", "snes9x2010", "snes9x", "genesis_plus_gx", "picodrive",
-    "pcsx_rearmed", "mednafen_pce_fast", "mednafen_ngp", "mednafen_wswan", "mednafen_vb",
-    "stella2014", "prosystem", "handy", "bluemsx", "fbneo", "mame2003_plus", NULL
+/* the cores the player runs, for each console's core in systems.cfg: the
+   libretro cores to try, in order (the first one the build server has for
+   this device). A console not here goes to an emulator app. The heavier ones
+   draw with OpenGL ES (pl_hw_*), and android.h leaves them out on devices
+   too weak for them (AN_HEAVY). */
+static const char *const PL_CORES[][4] = {
+    {"gambatte", "gambatte"}, {"mgba", "mgba"}, {"fceumm", "fceumm"},
+    {"snes9x2010", "snes9x2010"}, {"snes9x", "snes9x"}, {"genesis_plus_gx", "genesis_plus_gx"},
+    {"picodrive", "picodrive"}, {"pcsx_rearmed", "pcsx_rearmed"}, {"mednafen_pce_fast", "mednafen_pce_fast"},
+    {"mednafen_ngp", "mednafen_ngp"}, {"mednafen_wswan", "mednafen_wswan"}, {"mednafen_vb", "mednafen_vb"},
+    {"stella2014", "stella2014"}, {"prosystem", "prosystem"}, {"handy", "handy"}, {"bluemsx", "bluemsx"},
+    {"fbneo", "fbneo"}, {"mame2003_plus", "mame2003_plus"},
+    /* heavier: N64, DS, PSP, Dreamcast, GameCube/Wii, PS2, 3DS */
+#ifdef __ANDROID__
+    {"mupen64plus_next", "mupen64plus_next_gles3"},
+#else
+    {"mupen64plus_next", "mupen64plus_next"},
+#endif
+    {"desmume2015", "desmume2015", "melonds"},
+    {"ppsspp", "ppsspp"},
+    {"flycast", "flycast"},
+    {"app:dolphin", "dolphin"},
+    {"app:pcsx2", "play"},                 /* GUESS: Play! is the only PS2 core with Android builds, if any */
+    {"app:azahar", "azahar", "citra"},     /* GUESS: whether Android builds of these exist */
+    {NULL}
 };
 
 static struct {
@@ -68,11 +87,23 @@ static struct {
     SDL_GameController *pad[4];
     unsigned touch_bits;
     int touch_seen;
+    /* the pointer (the DS's touch screen): where the game is drawn, and a
+       finger or the mouse on it */
+    SDL_Rect dst;
+    int ptr_x, ptr_y, ptr_down;
+    /* OpenGL ES cores: their context, and the framebuffer they draw into */
+    struct retro_hw_render_callback hw;
+    int hw_on;
+    SDL_GLContext ctx;
+    unsigned fbo, fbo_tex, fbo_rb;
+    int fbo_w, fbo_h;
+    uint8_t *readback;
 } PL;
 
-static int pl_is_builtin(const char *core) {
-    for (int i = 0; PL_CORES[i]; i++) if (!strcmp(core, PL_CORES[i])) return 1;
-    return 0;
+/* the libretro cores to try for a console's core, or NULL */
+static const char *const *pl_cores_for(const char *core) {
+    for (int i = 0; PL_CORES[i][0]; i++) if (!strcmp(core, PL_CORES[i][0])) return PL_CORES[i] + 1;
+    return NULL;
 }
 
 static void pl_log(enum retro_log_level lv, const char *fmt, ...) {
@@ -118,6 +149,158 @@ static void pl_opts_user(void) {
         for (int i = 0; i < PL.nvar; i++) if (!strcmp(PL.var[i].key, k)) snprintf(PL.var[i].val, sizeof PL.var[i].val, "%s", v);
     }
     fclose(f);
+}
+
+/* ---- OpenGL ES cores (N64, PSP, Dreamcast...): they draw into a framebuffer
+   of ours, in a GL context of their own on Ember's window; each frame is read
+   back and shown like a software core's. Reading back costs a little speed
+   (GUESS: a few ms a frame on budget phones), but keeps SDL's own drawing
+   (menus, touch buttons) as it is. ---- */
+#define PL_GL_RGBA 0x1908
+#define PL_GL_UNSIGNED_BYTE 0x1401
+#define PL_GL_TEXTURE_2D 0x0DE1
+#define PL_GL_FRAMEBUFFER 0x8D40
+#define PL_GL_RENDERBUFFER 0x8D41
+#define PL_GL_COLOR_ATTACHMENT0 0x8CE0
+#define PL_GL_DEPTH_ATTACHMENT 0x8D00
+#define PL_GL_STENCIL_ATTACHMENT 0x8D20
+#define PL_GL_DEPTH24_STENCIL8 0x88F0
+#define PL_GL_DEPTH_COMPONENT16 0x81A5
+#define PL_GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#define PL_GL_TEXTURE_MIN_FILTER 0x2801
+#define PL_GL_TEXTURE_MAG_FILTER 0x2800
+#define PL_GL_NEAREST 0x2600
+#define PL_GL_PACK_ALIGNMENT 0x0D05
+static struct {
+    void (*GenFramebuffers)(int, unsigned *);
+    void (*DeleteFramebuffers)(int, const unsigned *);
+    void (*BindFramebuffer)(unsigned, unsigned);
+    void (*FramebufferTexture2D)(unsigned, unsigned, unsigned, unsigned, int);
+    void (*GenTextures)(int, unsigned *);
+    void (*DeleteTextures)(int, const unsigned *);
+    void (*BindTexture)(unsigned, unsigned);
+    void (*TexImage2D)(unsigned, int, int, int, int, int, unsigned, unsigned, const void *);
+    void (*TexParameteri)(unsigned, unsigned, int);
+    void (*GenRenderbuffers)(int, unsigned *);
+    void (*DeleteRenderbuffers)(int, const unsigned *);
+    void (*BindRenderbuffer)(unsigned, unsigned);
+    void (*RenderbufferStorage)(unsigned, unsigned, int, int);
+    void (*FramebufferRenderbuffer)(unsigned, unsigned, unsigned, unsigned);
+    unsigned (*CheckFramebufferStatus)(unsigned);
+    void (*ReadPixels)(int, int, int, int, unsigned, unsigned, void *);
+    void (*PixelStorei)(unsigned, int);
+} pgl;
+
+static uintptr_t pl_hw_fbo(void) { return PL.fbo; }
+static retro_proc_address_t pl_hw_proc(const char *sym) { return (retro_proc_address_t)SDL_GL_GetProcAddress(sym); }
+
+/* SET_HW_RENDER: which GL the core wants. OpenGL ES everywhere; desktop
+   OpenGL too where there is one (the Linux app, for testing) */
+static bool pl_hw_request(struct retro_hw_render_callback *h) {
+    switch (h->context_type) {
+    case RETRO_HW_CONTEXT_OPENGLES2: case RETRO_HW_CONTEXT_OPENGLES3: case RETRO_HW_CONTEXT_OPENGLES_VERSION:
+        break;
+#ifndef __ANDROID__
+    case RETRO_HW_CONTEXT_OPENGL: case RETRO_HW_CONTEXT_OPENGL_CORE:
+        break;
+#endif
+    default:
+        return false;                  /* Vulkan, Direct3D: not here */
+    }
+    h->get_current_framebuffer = pl_hw_fbo;
+    h->get_proc_address = pl_hw_proc;
+    PL.hw = *h;
+    PL.hw_on = 1;
+    return true;
+}
+
+static void pl_hw_free(void) {
+    if (!PL.ctx) return;
+    SDL_GL_MakeCurrent(G.win, PL.ctx);
+    if (PL.hw.context_destroy) PL.hw.context_destroy();
+    if (PL.fbo) pgl.DeleteFramebuffers(1, &PL.fbo);
+    if (PL.fbo_tex) pgl.DeleteTextures(1, &PL.fbo_tex);
+    if (PL.fbo_rb) pgl.DeleteRenderbuffers(1, &PL.fbo_rb);
+    SDL_GL_DeleteContext(PL.ctx);
+    PL.ctx = NULL;
+    free(PL.readback);
+    PL.readback = NULL;
+}
+
+/* after the game is loaded: the context, the framebuffer, then the core's
+   context_reset. 1, or 0 and why */
+static int pl_hw_start(char *why, size_t wn) {
+    int es = PL.hw.context_type != RETRO_HW_CONTEXT_OPENGL && PL.hw.context_type != RETRO_HW_CONTEXT_OPENGL_CORE;
+    int major = PL.hw.context_type == RETRO_HW_CONTEXT_OPENGLES2 ? 2 : PL.hw.context_type == RETRO_HW_CONTEXT_OPENGLES3 ? 3 : (int)PL.hw.version_major;
+    int minor = PL.hw.context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION || !es ? (int)PL.hw.version_minor : 0;
+    if (major <= 0) { major = es ? 2 : 2; minor = es ? 0 : 1; }
+    SDL_GL_ResetAttributes();
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, es ? SDL_GL_CONTEXT_PROFILE_ES :
+                        PL.hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE ? SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
+    PL.ctx = SDL_GL_CreateContext(G.win);
+    SDL_GL_ResetAttributes();
+    if (!PL.ctx) { snprintf(why, wn, "This device has no OpenGL%s %d.%d for the %s core: %s", es ? " ES" : "", major, minor, PL.core, SDL_GetError()); return 0; }
+    SDL_GL_MakeCurrent(G.win, PL.ctx);
+#define PL_GLF(n) do { *(void **)&pgl.n = SDL_GL_GetProcAddress("gl" #n); if (!pgl.n) { snprintf(why, wn, "OpenGL: no gl" #n); return 0; } } while (0)
+    PL_GLF(GenFramebuffers); PL_GLF(DeleteFramebuffers); PL_GLF(BindFramebuffer); PL_GLF(FramebufferTexture2D);
+    PL_GLF(GenTextures); PL_GLF(DeleteTextures); PL_GLF(BindTexture); PL_GLF(TexImage2D); PL_GLF(TexParameteri);
+    PL_GLF(GenRenderbuffers); PL_GLF(DeleteRenderbuffers); PL_GLF(BindRenderbuffer); PL_GLF(RenderbufferStorage);
+    PL_GLF(FramebufferRenderbuffer); PL_GLF(CheckFramebufferStatus); PL_GLF(ReadPixels); PL_GLF(PixelStorei);
+#undef PL_GLF
+    PL.fbo_w = (int)PL.av.geometry.max_width;
+    PL.fbo_h = (int)PL.av.geometry.max_height;
+    if (PL.fbo_w <= 0 || PL.fbo_w > 4096) PL.fbo_w = PL.fbo_w > 4096 ? 4096 : 640;
+    if (PL.fbo_h <= 0 || PL.fbo_h > 4096) PL.fbo_h = PL.fbo_h > 4096 ? 4096 : 480;
+    pgl.GenTextures(1, &PL.fbo_tex);
+    pgl.BindTexture(PL_GL_TEXTURE_2D, PL.fbo_tex);
+    pgl.TexParameteri(PL_GL_TEXTURE_2D, PL_GL_TEXTURE_MIN_FILTER, PL_GL_NEAREST);
+    pgl.TexParameteri(PL_GL_TEXTURE_2D, PL_GL_TEXTURE_MAG_FILTER, PL_GL_NEAREST);
+    pgl.TexImage2D(PL_GL_TEXTURE_2D, 0, PL_GL_RGBA, PL.fbo_w, PL.fbo_h, 0, PL_GL_RGBA, PL_GL_UNSIGNED_BYTE, NULL);
+    pgl.GenFramebuffers(1, &PL.fbo);
+    pgl.BindFramebuffer(PL_GL_FRAMEBUFFER, PL.fbo);
+    pgl.FramebufferTexture2D(PL_GL_FRAMEBUFFER, PL_GL_COLOR_ATTACHMENT0, PL_GL_TEXTURE_2D, PL.fbo_tex, 0);
+    if (PL.hw.depth) {
+        pgl.GenRenderbuffers(1, &PL.fbo_rb);
+        pgl.BindRenderbuffer(PL_GL_RENDERBUFFER, PL.fbo_rb);
+        pgl.RenderbufferStorage(PL_GL_RENDERBUFFER, PL.hw.stencil ? PL_GL_DEPTH24_STENCIL8 : PL_GL_DEPTH_COMPONENT16, PL.fbo_w, PL.fbo_h);
+        pgl.FramebufferRenderbuffer(PL_GL_FRAMEBUFFER, PL_GL_DEPTH_ATTACHMENT, PL_GL_RENDERBUFFER, PL.fbo_rb);
+        if (PL.hw.stencil) pgl.FramebufferRenderbuffer(PL_GL_FRAMEBUFFER, PL_GL_STENCIL_ATTACHMENT, PL_GL_RENDERBUFFER, PL.fbo_rb);
+    }
+    if (pgl.CheckFramebufferStatus(PL_GL_FRAMEBUFFER) != PL_GL_FRAMEBUFFER_COMPLETE) { snprintf(why, wn, "OpenGL: the %dx%d framebuffer isn't usable", PL.fbo_w, PL.fbo_h); return 0; }
+    PL.readback = malloc((size_t)PL.fbo_w * PL.fbo_h * 4);
+    if (!PL.readback) { snprintf(why, wn, "Out of memory"); return 0; }
+    if (PL.hw.context_reset) PL.hw.context_reset();
+    return 1;
+}
+
+/* a frame the core drew: read back into PL.tex */
+static void pl_hw_frame(unsigned w, unsigned h) {
+    if (!PL.ctx || (int)w > PL.fbo_w || (int)h > PL.fbo_h) return;
+    pgl.BindFramebuffer(PL_GL_FRAMEBUFFER, PL.fbo);
+    pgl.PixelStorei(PL_GL_PACK_ALIGNMENT, 4);
+    pgl.ReadPixels(0, 0, (int)w, (int)h, PL_GL_RGBA, PL_GL_UNSIGNED_BYTE, PL.readback);
+    if (!PL.tex || PL.tex_w < PL.fbo_w || PL.tex_h < PL.fbo_h) {
+        if (PL.tex) SDL_DestroyTexture(PL.tex);
+        PL.tex_w = PL.fbo_w;
+        PL.tex_h = PL.fbo_h;
+        PL.tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, PL.tex_w, PL.tex_h);
+        if (!PL.tex) return;
+    }
+    /* GL's rows go bottom to top unless the core says otherwise */
+    SDL_Rect r = {0, 0, (int)w, (int)h};
+    void *px;
+    int tp;
+    if (SDL_LockTexture(PL.tex, &r, &px, &tp) == 0) {
+        for (unsigned y = 0; y < h; y++) {
+            unsigned sy = PL.hw.bottom_left_origin ? h - 1 - y : y;
+            memcpy((uint8_t *)px + (size_t)y * tp, PL.readback + (size_t)sy * w * 4, (size_t)w * 4);
+        }
+        SDL_UnlockTexture(PL.tex);
+    }
+    PL.frame_w = (int)w;
+    PL.frame_h = (int)h;
 }
 
 /* ---- what the core asks of us ---- */
@@ -197,6 +380,15 @@ static bool pl_env(unsigned cmd, void *data) {
         p->perf_log = pl_perf_log;
         return true;
     }
+    case RETRO_ENVIRONMENT_SET_HW_RENDER:
+        return pl_hw_request(data);
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER & ~RETRO_ENVIRONMENT_EXPERIMENTAL:
+#ifdef __ANDROID__
+        *(unsigned *)data = RETRO_HW_CONTEXT_OPENGLES3;
+#else
+        *(unsigned *)data = RETRO_HW_CONTEXT_OPENGL;
+#endif
+        return true;
     case RETRO_ENVIRONMENT_GET_LANGUAGE:
         *(unsigned *)data = RETRO_LANGUAGE_ENGLISH;
         return true;
@@ -227,6 +419,7 @@ static bool pl_env(unsigned cmd, void *data) {
 /* ---- the picture ---- */
 static void pl_video(const void *data, unsigned w, unsigned h, size_t pitch) {
     if (!data || !G.ren) return;                      /* a repeated frame */
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) { pl_hw_frame(w, h); return; }
     Uint32 sf = PL.fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? SDL_PIXELFORMAT_ARGB8888
               : PL.fmt == RETRO_PIXEL_FORMAT_RGB565 ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_ARGB1555;
     if (!PL.tex || (int)w > PL.tex_w || (int)h > PL.tex_h) {
@@ -349,6 +542,15 @@ static int pl_touch_layout(PlTouch *t) {
 
 static void pl_touch_read(void) {
     PL.touch_bits = 0;
+    PL.ptr_down = 0;
+    {   /* the mouse counts as a finger (the Linux app) */
+        int mx, my;
+        if (SDL_GetMouseState(&mx, &my) & SDL_BUTTON_LMASK) {
+            float lx, ly;
+            SDL_RenderWindowToLogical(G.ren, mx, my, &lx, &ly);
+            PL.ptr_x = (int)lx; PL.ptr_y = (int)ly; PL.ptr_down = 1;
+        }
+    }
     PlTouch t[12];
     int nt = pl_touch_layout(t);
     for (int d = 0; d < SDL_GetNumTouchDevices(); d++) {
@@ -366,11 +568,14 @@ static void pl_touch_read(void) {
                 if (ay > ax * 0.55f) PL.touch_bits |= 1u << (dy < 0 ? PB_UP : PB_DOWN);
                 continue;
             }
+            int on_control = 0;
             for (int i = 0; i < nt; i++) {
                 float bx = x - t[i].x, by = y - t[i].y, rr = t[i].r * 1.3f;
-                if (bx * bx + by * by < rr * rr) PL.touch_bits |= 1u << t[i].bit;
+                if (bx * bx + by * by < rr * rr) { PL.touch_bits |= 1u << t[i].bit; on_control = 1; }
             }
-            if (fabsf(x - SCREEN_W / 2.0f) < 50 && y < 50) PL.touch_bits |= 1u << PL_MENU_BIT;
+            if (fabsf(x - SCREEN_W / 2.0f) < 50 && y < 50) { PL.touch_bits |= 1u << PL_MENU_BIT; on_control = 1; }
+            /* anywhere else on the picture: the pointer (the DS's lower screen) */
+            if (!on_control && !PL.ptr_down) { PL.ptr_x = (int)x; PL.ptr_y = (int)y; PL.ptr_down = 1; }
         }
     }
 }
@@ -439,6 +644,19 @@ static int16_t pl_input(unsigned port, unsigned device, unsigned index, unsigned
     if (device == RETRO_DEVICE_JOYPAD) {
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)(pl_held[port] & 0xffff);
         return id < 16 && (pl_held[port] & 1u << id) ? 1 : 0;
+    }
+    if (device == RETRO_DEVICE_POINTER || device == RETRO_DEVICE_LIGHTGUN) {
+        if (port != 0 || index != 0 || PL.dst.w <= 0) return 0;
+        if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return (int16_t)PL.ptr_down;
+        if (id == RETRO_DEVICE_ID_POINTER_X) return (int16_t)((PL.ptr_x - PL.dst.x) * 65534L / PL.dst.w - 32767);
+        if (id == RETRO_DEVICE_ID_POINTER_Y) return (int16_t)((PL.ptr_y - PL.dst.y) * 65534L / PL.dst.h - 32767);
+        return 0;
+    }
+    /* no stick: the d-pad (or the touch d-pad) moves the left one (N64, PSP) */
+    if (device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_LEFT && !PL.pad[port]) {
+        unsigned b = pl_held[port];
+        if (id == RETRO_DEVICE_ID_ANALOG_X) return (int16_t)((b & 1u << PB_RIGHT ? 32767 : 0) - (b & 1u << PB_LEFT ? 32767 : 0));
+        return (int16_t)((b & 1u << PB_DOWN ? 32767 : 0) - (b & 1u << PB_UP ? 32767 : 0));
     }
     if (device == RETRO_DEVICE_ANALOG && PL.pad[port]) {
         SDL_GameControllerAxis ax;
@@ -594,6 +812,7 @@ static void pl_state_picture(const char *state) {
 
 static int pl_state(int save, const char *suffix) {
     if (!PL.ser_size) return 0;
+    if (PL.ctx) SDL_GL_MakeCurrent(G.win, PL.ctx);
     char p[PATH_LEN * 2 + 32];
     snprintf(p, sizeof p, "%s.state%s", PL.base, suffix);
     if (save) {
@@ -614,10 +833,16 @@ static int pl_state(int save, const char *suffix) {
 
 /* ---- the core itself ---- */
 static void pl_close(void) {
+    if (PL.ctx) {
+        SDL_GL_MakeCurrent(G.win, PL.ctx);
+        if (PL.hw.context_destroy) PL.hw.context_destroy();
+        PL.hw.context_destroy = NULL;
+    }
     if (PL.dl) {
         if (PL.running) { PL.unload(); PL.deinit(); }
         dlclose(PL.dl);
     }
+    pl_hw_free();
     if (PL.tex) SDL_DestroyTexture(PL.tex);
     if (PL.audio) SDL_CloseAudioDevice(PL.audio);
     for (int i = 0; i < 4; i++) if (PL.pad[i]) SDL_GameControllerClose(PL.pad[i]);
@@ -627,25 +852,34 @@ static void pl_close(void) {
 }
 
 /* where the core's library is: downloaded on Android (android.h), in
-   EMBER_PLAY_CORES elsewhere. NULL and a reason in why when it isn't there */
-static const char *pl_core_file(const char *core, char *why, size_t wn) {
+   EMBER_PLAY_CORES elsewhere. Tries each libretro core for the console
+   (PL_CORES). NULL and a reason in why when none is there; why starts with
+   "NOTFOUND" when there is none for this device at all */
+static const char *pl_core_file(const char *core, char *name, size_t nn, char *why, size_t wn) {
     static char p[PATH_LEN + 128];
+    const char *const *list = pl_cores_for(core);
+    why[0] = 0;
+    for (int i = 0; list && i < 3 && list[i]; i++) {
+        snprintf(name, nn, "%s", list[i]);
 #ifdef __ANDROID__
-    if (an_core_file(core, p, sizeof p, why, wn)) return p;
-    return NULL;
+        if (an_core_file(list[i], p, sizeof p, why, wn)) return p;
+        if (strncmp(why, "NOTFOUND", 8)) return NULL;          /* no internet: don't try the others */
 #else
-    snprintf(p, sizeof p, "%s/%s_libretro" CORE_EXT, env_or("EMBER_PLAY_CORES", dk_intern(dk_lib_dir, "cores")), core);
-    if (file_exists(p)) return p;
-    snprintf(why, wn, "The %s core isn't in %s", core, env_or("EMBER_PLAY_CORES", dk_intern(dk_lib_dir, "cores")));
-    return NULL;
+        const char *dir = env_or("EMBER_PLAY_CORES", dk_intern(dk_lib_dir, "cores"));
+        snprintf(p, sizeof p, "%s/%s_libretro" CORE_EXT, dir, list[i]);
+        if (file_exists(p)) return p;
+        snprintf(why, wn, "NOTFOUND: the %s core isn't in %s", list[i], dir);
 #endif
+    }
+    if (!why[0]) snprintf(why, wn, "NOTFOUND: no built-in emulator for %s", core);
+    return NULL;
 }
 
 #define PL_SYM(field, name) do { *(void **)&PL.field = dlsym(PL.dl, name); if (!PL.field) { snprintf(why, wn, "%s: no %s", core, name); return 0; } } while (0)
 
 static int pl_open(const System *s, const char *rom, char *why, size_t wn) {
-    const char *core = s->core;
-    const char *lib = pl_core_file(core, why, wn);
+    char core[64];
+    const char *lib = pl_core_file(s->core, core, sizeof core, why, wn);
     if (!lib) return 0;
     PL.dl = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
     if (!PL.dl) { snprintf(why, wn, "The %s core didn't load: %s", core, dlerror()); return 0; }
@@ -702,6 +936,7 @@ static int pl_open(const System *s, const char *rom, char *why, size_t wn) {
     PL.get_av(&PL.av);
     if (PL.av.timing.fps <= 0) PL.av.timing.fps = 60;
     if (PL.av.timing.sample_rate <= 0) PL.av.timing.sample_rate = 44100;
+    if (PL.hw_on && !pl_hw_start(why, wn)) return 0;       /* (pl_close unloads it) */
 
     SDL_InitSubSystem(SDL_INIT_AUDIO);
     SDL_AudioSpec want, got;
@@ -734,6 +969,7 @@ static void pl_draw(void) {
         if (w > SCREEN_W) { w = SCREEN_W; h = (int)lroundf(w / a); }
         SDL_Rect src = {0, 0, PL.frame_w, PL.frame_h}, dst = {(SCREEN_W - w) / 2, (SCREEN_H - h) / 2, w, h};
         SDL_RenderCopy(G.ren, PL.tex, &src, &dst);
+        PL.dst = dst;
     }
     if (PL.touch_seen && !PL.menu) pl_draw_touch(pl_held[0] | PL.touch_bits);
     if (PL.menu) {
@@ -823,6 +1059,7 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
         prev_combo = combo;
 
         if (PL.menu) { pl_draw(); SDL_Delay(16); next = SDL_GetTicks(); continue; }
+        if (PL.ctx) SDL_GL_MakeCurrent(G.win, PL.ctx);
         PL.run();
         pl_flush_audio();
         pl_draw();
@@ -855,11 +1092,16 @@ static int play_try(const System *s, const char *rom) {
 #else
     if (strcmp(env_or("EMBER_PLAY", "0"), "1")) return 0;
 #endif
-    if (!pl_is_builtin(s->core)) return 0;
+    if (!pl_cores_for(s->core)) return 0;
     char why[256];
     music_stop();
     preview_stop();
-    if (!play_game(s, rom, why, sizeof why)) { toast(why); G.toast_until = SDL_GetTicks() + 6000; }
+    if (!play_game(s, rom, why, sizeof why)) {
+        /* no core for this device: an emulator app can still play it */
+        if (!strncmp(why, "NOTFOUND", 8)) { fprintf(stderr, "ember: %s\n", why); return 0; }
+        toast(why);
+        G.toast_until = SDL_GetTicks() + 6000;
+    }
     G.last_input = SDL_GetTicks();
     G.held = A_NONE;
     return 1;

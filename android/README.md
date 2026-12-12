@@ -3,14 +3,28 @@
 The same launcher as the handhelds and the computer app (`launcher/src/main.c`,
 C and SDL2), as an Android app. It is a sideloaded APK, not on the Play Store.
 
-Most consoles play **inside Ember**, with no other app: Game Boy, GBA, NES,
-SNES, Mega Drive and the other Sega consoles, PlayStation, PC Engine, Neo Geo
-Pocket, WonderSwan, Virtual Boy, Atari, Lynx, MSX and arcade. Ember's own
-player (`launcher/src/play.h`) runs the same emulator cores RetroArch uses;
-each one is downloaded from libretro's build server the first time you play
-that console (needs internet once). Consoles whose emulators need the graphics
-chip (N64, DS, PSP, Dreamcast, GameCube, Wii, PS2, 3DS) still start in an
-emulator app you install: RetroArch, PPSSPP or Dolphin.
+Consoles play **inside Ember**, with no other app. Ember's own player
+(`launcher/src/play.h`) runs the same emulator cores RetroArch uses; each one
+is downloaded from libretro's build server the first time you play that
+console (needs internet once).
+
+Heavier consoles are only shown on devices that can run them. Ember rates the
+device when it starts (`DeviceTier.java`: OpenGL ES version, memory, fastest
+processor core) and leaves out what is above it:
+
+| Tier | Needs (GUESS, not yet measured) | Adds |
+|---|---|---|
+| 0 | anything | Game Boy/Color/Advance, NES, SNES, Sega 8/16-bit, PlayStation, PC Engine, Neo Geo Pocket, WonderSwan, Atari, Lynx, MSX, arcade |
+| 1 | GLES 3.0, 2.5 GB, 1.8 GHz | N64, DS, PSP |
+| 2 | GLES 3.1, 3.5 GB, 2.2 GHz | Dreamcast / NAOMI |
+| 3 | GLES 3.2, 6 GB, 2.8 GHz | GameCube, Wii, PS2, 3DS |
+
+The Moto G Play 2024 (Snapdragon 680, 4 GB) should come out as tier 2.
+
+Where libretro has no core for Android (PS2 and 3DS most likely; GameCube/Wii
+maybe), the game goes to an emulator app instead: NetherSX2, Azahar or
+Dolphin, if installed (`emulators-android.cfg`). Those consoles still only
+show on tier 3 devices.
 
 ## Installing
 
@@ -18,9 +32,8 @@ emulator app you install: RetroArch, PPSSPP or Dolphin.
    Android build > the run > Artifacts > `ember-android`, a zip with the APK).
 2. Copy it to the phone or tablet and open it. Android asks to allow installing
    apps from that source (Files, Chrome...): allow it.
-3. Only for N64, DS, PSP, Dreamcast, GameCube/Wii, PS2 and 3DS: install
-   RetroArch (and download its cores in Main Menu > Load Core), PPSSPP or
-   Dolphin from the Play Store.
+3. Nothing else is needed. Only for PS2 and 3DS (and GameCube/Wii if libretro
+   has no Android core for them) on a strong device: NetherSX2, Azahar or Dolphin.
 
 On first start Ember asks for:
 
@@ -72,13 +85,18 @@ CI does the same (`.github/workflows/android.yml`).
 ## Ember's own player
 
 `launcher/src/play.h`: a small libretro frontend inside the launcher (picture,
-sound, controllers, keyboard, touch controls, .srm saves, save states,
-resume, .zip games). Only cores that draw without OpenGL are used
-(`PL_CORES`); the rest go to an app. Cores are stored in the app's own files
+sound, controllers, keyboard, touch controls, the DS touch screen, .srm
+saves, save states, resume, .zip games). Cores that draw with OpenGL ES (N64,
+PSP, Dreamcast, GameCube) get a GL context of their own and a framebuffer;
+each frame is read back into SDL's texture, which costs a little speed but
+keeps Ember's menus and touch buttons drawn as usual. `PL_CORES` lists which
+cores each console tries. Cores are stored in the app's own files
 (`<files>/cores`, `Cores.java`). `EMBER_PLAY=0` turns the player off.
 
-It was tested on Linux (Xvfb) with a small test core of our own: menus, saves,
-states, resume, .zip games and the touch buttons' drawing. Building real cores
+It was tested on Linux (Xvfb, Mesa) with two small test cores of our own, one
+drawn in software and one with OpenGL (desktop GL and a GLES 2 context): menus,
+saves, states, resume, .zip games, picture orientation and the touch buttons'
+drawing. Building real cores
 wasn't possible in that session, so no real core has run in it yet. To try it
 in the Linux app:
 
@@ -99,6 +117,11 @@ nothing has run on the Onn Core Tablet 8.1" or the Moto G Play 2024 yet.
 In particular, unverified:
 
 - The APK starting at all, and the launcher's layout on a 20:9 phone screen.
+- The device tiers: whether the limits fit (the Onn tablet's and the Moto's
+  tier show in Android's log as "ember: ... tier N").
+- Which heavy cores exist on libretro's server for Android (dolphin, play,
+  azahar/citra), and whether N64/PSP/Dreamcast run at full speed with the
+  frame read-back.
 - Ember's player with real cores (gambatte, mgba, snes9x2010, pcsx_rearmed...):
   speed on the Moto G Play, sound timing, each core's options left at their
   defaults (`<files>/ember/core-options/<core>.opt` can change them).

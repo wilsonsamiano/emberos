@@ -433,6 +433,9 @@ static void load_systems(void) {
         snprintf(s->exts, sizeof s->exts, " %s ", parts[2]);
         str_lower(s->exts);
         snprintf(s->core, sizeof s->core, "%s", parts[3]);
+#ifdef __ANDROID__
+        if (!an_system_allowed(s->id)) G.nsys--;      /* too much for this device (android.h) */
+#endif
     }
     fclose(f);
 }

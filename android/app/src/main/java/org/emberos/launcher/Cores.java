@@ -50,7 +50,8 @@ final class Cores {
             h = (HttpURLConnection) new URL(url).openConnection();
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
-            if (h.getResponseCode() != 200) return "The " + core + " emulator isn't on libretro's server (" + h.getResponseCode() + ")";
+            if (h.getResponseCode() == 404) return "NOTFOUND: no " + core + " core for " + abi(c);
+            if (h.getResponseCode() != 200) return "Could not download the " + core + " emulator (" + h.getResponseCode() + ")";
             try (InputStream in = h.getInputStream(); ZipInputStream z = new ZipInputStream(in)) {
                 for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                     if (!e.getName().endsWith(".so")) continue;
