@@ -9,8 +9,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static int curl(const char *url, const char *dest, int show_progress) {
@@ -31,6 +33,35 @@ static int curl(const char *url, const char *dest, int show_progress) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
+/* a download the caller shows progress for, by watching the file grow;
+ * -2 when cancelled */
+static int curl_watched(const char *url, const char *dest, uint64_t total, const fetch_opts *o) {
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execlp("curl", "curl", "-fsSL", "--retry", "3", "-H", "User-Agent: ember-flasher", "-o", dest, url,
+               (char *)NULL);
+        _exit(127);
+    }
+    if (pid < 0) return -1;
+    int st;
+    for (;;) {
+        pid_t w = waitpid(pid, &st, WNOHANG);
+        if (w == pid) break;
+        if (w < 0 && errno != EINTR) return -1;
+        if (o->cancel && *o->cancel) {
+            kill(pid, SIGTERM);
+            while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+            return -2;
+        }
+        struct stat sb;
+        if (o->progress && stat(dest, &sb) == 0) o->progress(FETCH_DOWNLOADING, (uint64_t)sb.st_size, total, o->ud);
+        struct timespec t = {0, 100 * 1000 * 1000};
+        nanosleep(&t, NULL);
+    }
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
 static char *slurp(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -46,7 +77,7 @@ static char *slurp(const char *path) {
 /* A release as far as we care: its tag and its download links, in the order
  * GitHub lists them. Found by walking the JSON's strings and keeping the
  * values of "tag_name" and "browser_download_url" keys. */
-typedef struct { char tag[128]; char *urls[256]; int n; } release;
+typedef struct { char tag[128]; char *urls[256]; uint64_t sizes[256]; int n; } release;
 
 static char *json_string(const char **pp) {
     const char *p = *pp + 1;
@@ -70,6 +101,7 @@ static char *json_string(const char **pp) {
 
 static int parse_releases(const char *json, release *out, int max) {
     int n = -1;
+    uint64_t size = 0;     /* an asset's "size" comes before its download link */
     const char *p = json;
     while (*p) {
         if (*p != '"') { p++; continue; }
@@ -80,7 +112,12 @@ static int parse_releases(const char *json, release *out, int max) {
         if (*q != ':') { free(key); continue; }   /* a value, not a key */
         q++;
         while (isspace((unsigned char)*q)) q++;
-        if (*q != '"') { free(key); p = q; continue; }
+        if (*q != '"') {
+            if (!strcmp(key, "size") && isdigit((unsigned char)*q)) size = strtoull(q, NULL, 10);
+            free(key);
+            p = q;
+            continue;
+        }
         p = q;
         char *val = json_string(&p);
         if (!val) { free(key); break; }
@@ -91,7 +128,9 @@ static int parse_releases(const char *json, release *out, int max) {
             snprintf(out[n].tag, sizeof out[n].tag, "%s", val);
             free(val);
         } else if (!strcmp(key, "browser_download_url") && n >= 0 && out[n].n < 256) {
+            out[n].sizes[out[n].n] = size;
             out[n].urls[out[n].n++] = val;
+            size = 0;
         } else free(val);
         free(key);
     }
@@ -142,37 +181,59 @@ static int get_releases(const char *tag, release *r, int max, char *err, size_t 
     return n;
 }
 
-int fetch_list_models(const char *tag, char *err, size_t errn) {
+int fetch_models(const char *tag, fetch_model *out, int max, char *err, size_t errn) {
     static release r[32];
     int n = get_releases(tag, r, 32, err, errn);
     if (n < 0) return -1;
-    int shown = 0;
-    for (int i = 0; i < n && !shown; i++)
-        for (int j = 0; j < r[i].n; j++) {
-            char model[64];
-            if (!image_model(base(r[i].urls[j]), model, sizeof model)) continue;
-            if (!shown++) printf("Images in %s:\n", r[i].tag);
-            printf("  %-24s %s\n", model, base(r[i].urls[j]));
+    int k = 0;
+    for (int i = 0; i < n && !k; i++)      /* the newest release that has images */
+        for (int j = 0; j < r[i].n && k < max; j++) {
+            fetch_model *m = &out[k];
+            if (!image_model(base(r[i].urls[j]), m->model, sizeof m->model)) continue;
+            snprintf(m->file, sizeof m->file, "%s", base(r[i].urls[j]));
+            snprintf(m->tag, sizeof m->tag, "%s", r[i].tag);
+            m->size = r[i].sizes[j];
+            k++;
         }
     free_releases(r, n);
-    if (!shown) { snprintf(err, errn, "no card images found in %s", tag ? tag : "the releases"); return -1; }
+    if (!k) { snprintf(err, errn, "no card images found in %s", tag ? tag : "the releases"); return -1; }
+    return k;
+}
+
+int fetch_list_models(const char *tag, char *err, size_t errn) {
+    static fetch_model m[64];
+    int n = fetch_models(tag, m, 64, err, errn);
+    if (n < 0) return -1;
+    printf("Images in %s:\n", m[0].tag);
+    for (int i = 0; i < n; i++) printf("  %-24s %s\n", m[i].model, m[i].file);
     return 0;
 }
 
+typedef struct { const fetch_opts *o; } hash_ud;
+
 static void hash_progress(uint64_t done, uint64_t total, void *ud) {
-    (void)ud;
-    if (total && isatty(2)) fprintf(stderr, "\rChecking download  %3d%%", (int)(done * 100 / total));
+    const fetch_opts *o = ((hash_ud *)ud)->o;
+    if (o && o->progress) o->progress(FETCH_CHECKING, done, total, o->ud);
+    else if (total && isatty(2)) fprintf(stderr, "\rChecking download  %3d%%", (int)(done * 100 / total));
 }
 
-static int check_file(const char *path, const char *want, char *err, size_t errn) {
+static int check_file(const char *path, const char *want, const fetch_opts *o, char *err, size_t errn) {
     char got[65];
-    if (sha256_file(path, got, hash_progress, NULL, err, errn)) return -1;
-    if (isatty(2)) fprintf(stderr, "\r%30s\r", "");
+    hash_ud h = {o};
+    if (sha256_file(path, got, hash_progress, &h, err, errn)) return -1;
+    if ((!o || !o->progress) && isatty(2)) fprintf(stderr, "\r%30s\r", "");
     return strcmp(got, want) ? 1 : 0;
 }
 
 int fetch_image(const char *model, const char *tag, char *out, size_t outn, char *err, size_t errn) {
+    return fetch_image_opts(model, tag, NULL, out, outn, err, errn);
+}
+
+int fetch_image_opts(const char *model, const char *tag, const fetch_opts *o, char *out, size_t outn,
+                     char *err, size_t errn) {
     static release r[32];
+    int quiet = o && o->quiet;
+    uint64_t isize = 0;
     int n = get_releases(tag, r, 32, err, errn);
     if (n < 0) return -1;
     const char *img = NULL, *sums = NULL, *rtag = NULL;
@@ -183,7 +244,10 @@ int fetch_image(const char *model, const char *tag, char *out, size_t outn, char
             if (!strcmp(base(r[i].urls[j]), "SHA256SUMS")) s = r[i].urls[j];
             else if (image_model(base(r[i].urls[j]), mm, sizeof mm) && !strcmp(mm, model)) m = r[i].urls[j];
         }
-        if (m) { img = m; sums = s; rtag = r[i].tag; }
+        if (m) {
+            img = m; sums = s; rtag = r[i].tag;
+            for (int j = 0; j < r[i].n; j++) if (r[i].urls[j] == m) isize = r[i].sizes[j];
+        }
     }
     int rc = -1;
     if (!img) {
@@ -204,16 +268,22 @@ int fetch_image(const char *model, const char *tag, char *out, size_t outn, char
         goto out;
     }
     snprintf(out, outn, "%s/%s", rdir, base(img));
-    printf("Ember OS %s for %s: %s\n", rtag, model, base(img));
+    if (!quiet) printf("Ember OS %s for %s: %s\n", rtag, model, base(img));
     if (access(out, R_OK) == 0) {
-        int c = check_file(out, want, err, errn);
+        int c = check_file(out, want, o, err, errn);
         if (c < 0) goto out;
-        if (c == 0) { printf("Already downloaded and checked.\n"); rc = 0; goto out; }
+        if (c == 0) { if (!quiet) printf("Already downloaded and checked.\n"); rc = 0; goto out; }
         unlink(out);
     }
     snprintf(part, sizeof part, "%s.part", out);
-    if (curl(img, part, 1)) { snprintf(err, errn, "the download failed (check your connection)"); unlink(part); goto out; }
-    int c = check_file(part, want, err, errn);
+    int dl = o && o->progress ? curl_watched(img, part, isize, o) : curl(img, part, 1);
+    if (dl) {
+        snprintf(err, errn, dl == -2 ? "the download was stopped" : dl == 127 ? "downloading needs the curl program: install it"
+                 : "the download failed (check your connection)");
+        unlink(part);
+        goto out;
+    }
+    int c = check_file(part, want, o, err, errn);
     if (c < 0) goto out;
     if (c) {
         unlink(part);
@@ -221,7 +291,7 @@ int fetch_image(const char *model, const char *tag, char *out, size_t outn, char
         goto out;
     }
     if (rename(part, out)) { snprintf(err, errn, "%s: %s", out, strerror(errno)); goto out; }
-    printf("Downloaded and checked against SHA256SUMS.\n");
+    if (!quiet) printf("Downloaded and checked against SHA256SUMS.\n");
     rc = 0;
 out:
     free_releases(r, n);

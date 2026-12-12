@@ -74,9 +74,10 @@ else echo "skip unmounts a mounted card (can't mount here)"; fi
 "$F" flash "$T/ember.img" "$dev" --yes >"$T/log9" 2>&1
 [ $? -ne 0 ] && grep -q "Won't write" "$T/log9" && ok "refuses loop by default" || { bad "refuses loop by default"; cat "$T/log9"; }
 root=$(findmnt -no SOURCE / | sed 's/\[.*//')
-rdisk=$(lsblk -no PKNAME "$root" 2>/dev/null | head -1)
-[ -n "$rdisk" ] || rdisk=$(lsblk -no NAME "$root" 2>/dev/null | head -1)
-if [ -n "$rdisk" ]; then
+# the whole disk under / (through partitions, LVM or device-mapper layers)
+rdisk=$(lsblk -nso NAME,TYPE "$root" 2>/dev/null | awk '$2 == "disk" { sub(/^[^[:alnum:]]+/, "", $1); print $1 }' | tail -1)
+# some CI runners run from an overlay or ram disk with no real disk under it
+if [ -n "$rdisk" ] && [ -e "/sys/block/$rdisk" ]; then
     "$F" flash "$T/ember.img" "/dev/$rdisk" --yes --allow-loop >"$T/log10" 2>&1
     [ $? -ne 0 ] && grep -q "Won't write" "$T/log10" && ok "refuses the system disk /dev/$rdisk" || { bad "refuses the system disk"; cat "$T/log10"; }
 else echo "skip refuses the system disk (root isn't on a plain disk here)"; fi
@@ -85,6 +86,22 @@ else echo "skip refuses the system disk (root isn't on a plain disk here)"; fi
 dev=$(card 64 11)
 "$F" flash "$T/ember.img.gz" "$dev" --yes --allow-loop --no-verify >"$T/log11" 2>&1 &&
     cmp -n "$size" "$T/ember.img" "$dev" >/dev/null && grep -q "not checked" "$T/log11" && ok "no-verify" || { bad "no-verify"; cat "$T/log11"; }
+
+# 11-13: the window app's writer (--elevated --machine): progress lines, and
+# it stops when the app says "cancel" or goes away (its stdin closes)
+dev=$(card 64 12)
+sleep 30 | "$F" flash --elevated --machine --allow-loop "$T/ember.img.xz" "$dev" >"$T/log12" 2>&1
+grep -q "^START" "$T/log12" && grep -q "^P write " "$T/log12" && grep -q "^P verify " "$T/log12" &&
+    grep -q "^OK $size [0-9a-f]\{64\} 1" "$T/log12" && cmp -n "$size" "$T/ember.img" "$dev" >/dev/null &&
+    ok "app writer: progress and result" || { bad "app writer: progress and result"; cat "$T/log12"; }
+dev=$(card 64 13)
+dd if=/dev/zero of="$dev" bs=1M count=64 status=none
+"$F" flash --elevated --machine --allow-loop "$T/ember.img" "$dev" </dev/null >"$T/log13" 2>&1
+[ $? -ne 0 ] && grep -q "^ERR stopped before" "$T/log13" && cmp -n 1048576 /dev/zero "$dev" >/dev/null &&
+    ok "app writer: stops untouched when the app is gone" || { bad "app writer: stops when the app is gone"; cat "$T/log13"; }
+{ sleep 0.3; echo cancel; sleep 5; } | "$F" flash --elevated --machine --allow-loop "$T/ember.img" "$dev" >"$T/log14" 2>&1
+[ $? -ne 0 ] && grep -q "^ERR " "$T/log14" && ! grep -q "^OK" "$T/log14" &&
+    ok "app writer: cancel" || { bad "app writer: cancel"; cat "$T/log14"; }
 
 [ $fails = 0 ] && echo "all passed" || echo "$fails failed"
 exit $fails
