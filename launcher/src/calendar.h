@@ -34,7 +34,8 @@ static int cal_nev, cal_loaded;
 static char cal_src_name[CAL_MAX_SRC][48], cal_src_url[CAL_MAX_SRC][300];
 static int cal_nsrc = 1;
 static time_t cal_src_mtime[CAL_MAX_SRC];
-static pid_t cal_fetch_pid;
+static pf_pid cal_fetch_pid;           /* curl, for source cal_fetch_src */
+static int cal_fetch_src;
 static double cal_fetch_next;
 
 static int cal_view = 2;               /* 0 day, 1 week, 2 month, 3 year, 4 agenda */
@@ -416,34 +417,44 @@ static int cal_occurrences(time_t a, time_t b, CalOcc *out, int max) {
     return n;
 }
 
-/* ---- linked calendars: downloaded every 30 minutes in the background ---- */
+/* ---- linked calendars: downloaded every 30 minutes in the background ----
+   one at a time, by curl (Windows 10 and later have it too) into NAME.part,
+   which becomes the calendar when it arrived whole */
+static void cal_fetch_part(int s, char *p, size_t pn, char *tmp, size_t tn) {
+    cal_src_path(s, p, pn);
+    snprintf(tmp, tn, "%s.part", p);
+}
+/* starts source s and the ones after it, until one starts */
+static void cal_fetch_from(int s) {
+    cal_fetch_pid = 0;
+    for (; s < cal_nsrc; s++) {
+        char p[PATH_LEN + 32], tmp[PATH_LEN + 40];
+        cal_fetch_part(s, p, sizeof p, tmp, sizeof tmp);
+        char *argv[] = {"curl", "-fsL", "--connect-timeout", "10", "--max-time", "60", "-o", tmp, cal_src_url[s], NULL};
+        pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT);
+        if (pid > 0) { cal_fetch_pid = pid; cal_fetch_src = s; return; }
+    }
+}
 static void cal_fetch(void) {
     if (cal_fetch_pid > 0 || cal_nsrc <= 1) return;
     char d[PATH_LEN];
     cal_dir(d, sizeof d);
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-        for (int s = 1; s < cal_nsrc; s++) {
-            char p[PATH_LEN + 32], tmp[PATH_LEN + 40];
-            cal_src_path(s, p, sizeof p);
-            snprintf(tmp, sizeof tmp, "%s.part", p);
-            pid_t c = fork();
-            if (c == 0) { execlp("curl", "curl", "-fsL", "--connect-timeout", "10", "--max-time", "60", "-o", tmp, cal_src_url[s], (char *)NULL); _exit(127); }
-            int st = 0;
-            if (c > 0) waitpid(c, &st, 0);
-            if (c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0) rename(tmp, p); else unlink(tmp);
-        }
-        _exit(0);
-    }
-    cal_fetch_pid = pid > 0 ? pid : 0;
+    cal_fetch_from(1);
+}
+/* the one downloading has finished: keep it, then the next */
+static void cal_fetch_check(void) {
+    int code = -1;
+    if (cal_fetch_pid <= 0 || !pf_done(cal_fetch_pid, &code)) return;
+    char p[PATH_LEN + 32], tmp[PATH_LEN + 40];
+    cal_fetch_part(cal_fetch_src, p, sizeof p, tmp, sizeof tmp);
+    if (code == 0) rename(tmp, p); else unlink(tmp);
+    cal_fetch_from(cal_fetch_src + 1);
 }
 
 /* every second: pick up changes (the companion app, a finished download) */
 static void cal_tick(void) {
     if (!cal_loaded) return;
-    if (cal_fetch_pid > 0 && waitpid(cal_fetch_pid, NULL, WNOHANG) == cal_fetch_pid) cal_fetch_pid = 0;
+    cal_fetch_check();
     double t = boot_now();
     if (t >= cal_fetch_next && strcmp(G.wstate, "COMPLETED") == 0) { cal_fetch(); cal_fetch_next = t + 1800; }
     int changed = 0;

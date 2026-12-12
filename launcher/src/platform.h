@@ -7,17 +7,18 @@
  *
  *   platform-posix.h   Linux (the handheld and the Linux app). macOS and
  *                      Android use it too; nobody has built those yet.
- *   platform-win32.h   Windows: a first, untested version (see the notes there)
+ *   platform-win32.h   Windows: builds with MinGW ("make ember.exe"), tried
+ *                      only under Wine so far (see the notes there)
  *
  * Like desktop.h, this is included into main.c, so the build commands
  * (launcher/Makefile, Buildroot, android/.../CMakeLists.txt) don't change.
  *
- * Not moved here yet (ROADMAP "Windows and macOS apps"): starting a game
- * (run_game() and emus.h, which set things up in the child between fork and
- * exec and stop whole process groups), the calendar download in calendar.h,
- * glob(), the network calls (netnear.h, the companion app), the gamepad and
- * input devices (linux/input.h), and the handheld-only shell helpers
- * (ember-volume, ember-sync, reboot...).
+ * Starting a game (launch_net in main.c, emus.h) goes through pf_spawn_game
+ * and pf_stop. Not moved here yet (ROADMAP "Windows and macOS apps"): the
+ * network calls (netnear.h, the companion app), the gamepad and input devices
+ * (linux/input.h), and the handheld-only shell helpers (ember-volume,
+ * ember-sync, reboot...). On Windows, platform-win32.h also brings the few
+ * POSIX calls main.c uses that Windows lacks (glob, fnmatch, getline...).
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -49,7 +50,17 @@ enum {
     PF_WITH_PARENT  = 1 << 2,   /* it ends when the launcher ends (Linux only so far) */
     PF_LOW_PRIORITY = 1 << 3,   /* the menus and games always come first */
     PF_DETACH       = 1 << 4,   /* nobody waits for it: returns 1, not a process */
+    PF_GROUP        = 1 << 5,   /* pf_spawn_game: pf_stop ends it and what it started */
 };
+
+/* the separator of the folders in PATH */
+#ifdef _WIN32
+#define PF_PATH_SEP ';'
+#define PF_PATH_SEP_S ";"
+#else
+#define PF_PATH_SEP ':'
+#define PF_PATH_SEP_S ":"
+#endif
 
 /* pf_signal() */
 enum PfSignal { PF_KILL, PF_PAUSE, PF_RESUME };
@@ -68,6 +79,23 @@ PF_FN int pf_wait(pf_pid pid);
 /* Kill, pause or resume it: 0, or -1 (also where pausing isn't possible). */
 PF_FN int pf_signal(pf_pid pid, enum PfSignal sig);
 
+/* Starting a game or an emulator: more say over it than pf_spawn has. */
+typedef struct {
+    const char *program;        /* the program file; NULL: argv[0], looked up in PATH */
+    char *const *argv;          /* argv[0] is its name; ends with NULL */
+    int in_fd;                  /* its input reads from this, or -1 */
+    const char *log;            /* its output and errors go to this file, made anew
+                                   (the command line first); NULL: where ours go */
+    int flags;                  /* PF_NO_INPUT (with in_fd -1), PF_GROUP */
+} PfGame;
+/* the process (> 0), or -1 when it could not be started. (Linux: a program
+   that isn't there is only seen when it ends with 127, as with pf_spawn.) */
+PF_FN pf_pid pf_spawn_game(const PfGame *g);
+/* Ends a pf_spawn_game program (with PF_GROUP, all it started too). force 0
+   asks it to close, 1 ends it at once. Also right after pf_done or pf_wait
+   said it ended, for what it left running. 0, or -1. */
+PF_FN int pf_stop(pf_pid pid, int force);
+
 /* reading what pf_spawn_reader's program writes: bytes read, 0 at the end,
    -1 when nothing is there yet (nowait) or on an error */
 PF_FN long pf_read(int fd, void *buf, size_t n);
@@ -75,6 +103,15 @@ PF_FN void pf_close(int fd);
 
 /* whether a program of that name is in PATH */
 PF_FN int pf_find_program(const char *name);
+/* the same, with where it is (Windows: "name" also finds name.exe) */
+PF_FN int pf_which(const char *name, char *out, size_t n);
+/* whether this file is a program that can be started */
+PF_FN int pf_is_program(const char *path);
+
+/* network sockets (Play together): what differs from BSD sockets */
+PF_FN int pf_net_init(void);                          /* once before the first socket: 0 or -1 */
+PF_FN void pf_sock_close(int fd);
+PF_FN int pf_sock_nonblock(int fd);                   /* also not inherited by programs we start */
 
 /* files and folders */
 PF_FN int pf_exists(const char *path);

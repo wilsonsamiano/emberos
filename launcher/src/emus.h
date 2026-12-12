@@ -6,7 +6,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
-#include <fnmatch.h>
+#ifndef _WIN32
+#include <fnmatch.h>           /* Windows: in platform-win32.h */
+#endif
 
 #define MAX_EMUS 32
 typedef struct {
@@ -79,7 +81,7 @@ static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, siz
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
         if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
         /* a downloaded AppImage usually isn't marked as a program yet */
-        if (access(p, X_OK) != 0 && !ext_is(p, "appimage")) continue;
+        if (!pf_is_program(p) && !ext_is(p, "appimage")) continue;
         if (strverscmp(e->d_name, best) > 0) { snprintf(best, sizeof best, "%s", e->d_name); snprintf(out, n, "%s", p); got = 1; }
     }
     if (!got && depth == 0) {
@@ -94,20 +96,44 @@ static int dk_emu_in(const char *dir, const char *pat, int depth, char *out, siz
     return got;
 }
 
+/* the names in emulators.cfg that are for this computer: on Windows only the
+   *.exe ones, elsewhere all the others */
+static int dk_prog_here(const char *t) {
+#ifdef _WIN32
+    return ext_is(t, "exe");
+#else
+    return !ext_is(t, "exe");
+#endif
+}
+
 static int dk_emu_find(Emu *e) {
-    char progs[sizeof e->progs], *save = NULL, dirs[3][PATH_LEN + 16], a[PATH_LEN + 128], b[256];
+    char progs[sizeof e->progs], *save = NULL, dirs[4][PATH_LEN + 16], a[PATH_LEN + 128], b[256];
     const char *home = env_or("HOME", "");
+    int nd = 0;
     e->path[0] = 0;
     e->is_flatpak = 0;
-    snprintf(dirs[0], sizeof dirs[0], "%s/emulators", dk_roms_dir);
-    snprintf(dirs[1], sizeof dirs[1], "%s/Applications", home);
-    snprintf(dirs[2], sizeof dirs[2], "%s/AppImages", home);
+    snprintf(dirs[nd++], sizeof dirs[0], "%s/emulators", dk_roms_dir);
+#ifdef _WIN32
+    /* where installers put them (one folder down: "Dolphin-x64/Dolphin.exe");
+       portable ones go in the emulators folder of the games */
+    const char *wd[3] = {getenv("LOCALAPPDATA"), getenv("ProgramFiles"), getenv("ProgramFiles(x86)")};
+    for (int i = 0; i < 3; i++) if (wd[i] && *wd[i]) snprintf(dirs[nd++], sizeof dirs[0], i ? "%s" : "%s/Programs", wd[i]);
+    (void)home;
+#else
+    snprintf(dirs[nd++], sizeof dirs[0], "%s/Applications", home);
+    snprintf(dirs[nd++], sizeof dirs[0], "%s/AppImages", home);
+#endif
     snprintf(progs, sizeof progs, "%s", e->progs);
     for (char *t = strtok_r(progs, " ", &save); t; t = strtok_r(NULL, " ", &save)) {
-        for (int i = 0; i < 3; i++) if (dk_emu_in(dirs[i], t, 0, e->path, sizeof e->path)) return 1;
+        if (!dk_prog_here(t)) continue;
+        for (int i = 0; i < nd; i++) if (dk_emu_in(dirs[i], t, 0, e->path, sizeof e->path)) return 1;
         if (!strpbrk(t, "*?[") && dk_in_path(t, e->path, sizeof e->path)) return 1;
     }
     e->path[0] = 0;
+#ifdef _WIN32
+    (void)a; (void)b;
+    return 0;                               /* no Flatpak */
+#endif
     if (!e->flatpak[0]) return 0;
     snprintf(a, sizeof a, "%s/.local/share/flatpak/app/%s", home, e->flatpak);
     snprintf(b, sizeof b, "/var/lib/flatpak/app/%s", e->flatpak);
@@ -176,20 +202,27 @@ static int dk_folder_game(const System *s, const char *dir, char *out, size_t n)
 }
 
 /* ---------- starting one ---------- */
-/* the child process: never returns. s and rom NULL: the emulator by itself */
-static void dk_emu_exec(const System *s, Emu *e, const char *rom) {
-    char log[PATH_LEN + 80], file[PATH_LEN * 2], dir[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], id[128] = "";
-    char args[sizeof e->args], *argv[40], *save = NULL;
+/* the command line of a game or emulator, kept here until it has started */
+typedef struct {
+    char *argv[48];
+    char log[PATH_LEN + 80], file[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], expanded[PATH_LEN * 2], args[256];
+} DkCmd;
+
+/* how to start it (into c and g): its own process group, its output in
+   logs/<id>.log. s and rom NULL: the emulator by itself */
+static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGame *g) {
+    char dir[PATH_LEN * 2], id[128] = "", *save = NULL, *file = c->file, *fs = c->fs, *args = c->args, **argv = c->argv;
     int a = 0;
-    setpgid(0, 0);
-    snprintf(log, sizeof log, "%s/logs/%s.log", dk_data_dir, e->id);
-    int fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0644), nul = open("/dev/null", O_RDONLY);
-    if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
-    if (nul >= 0) dup2(nul, 0);
+    snprintf(c->log, sizeof c->log, "%s/logs/%s.log", dk_data_dir, e->id);
+    g->program = e->path;
+    g->argv = argv;
+    g->in_fd = -1;
+    g->log = c->log;
+    g->flags = PF_GROUP | PF_NO_INPUT;
     argv[a++] = e->path;
     if (rom) {
-        snprintf(file, sizeof file, "%s", rom);
-        dk_folder_game(s, rom, file, sizeof file);
+        snprintf(file, sizeof c->file, "%s", rom);
+        dk_folder_game(s, rom, file, sizeof c->file);
         snprintf(dir, sizeof dir, "%s", file);
         char *sl = strrchr(dir, '/');
         if (sl) *sl = 0;
@@ -203,39 +236,33 @@ static void dk_emu_exec(const System *s, Emu *e, const char *rom) {
     if (e->is_flatpak) {
         argv[a++] = "run";
         if (rom) {
-            snprintf(fs, sizeof fs, "--filesystem=%s", dk_roms_dir);
+            snprintf(fs, sizeof c->fs, "--filesystem=%s", dk_roms_dir);
             argv[a++] = fs;
         }
         argv[a++] = e->flatpak;
     }
-    snprintf(args, sizeof args, "%s", rom ? e->args : "");
+    snprintf(args, sizeof c->args, "%s", rom ? e->args : "");
     for (char *t = strtok_r(args, " ", &save); t && a < 39; t = strtok_r(NULL, " ", &save)) {
         size_t l = strlen(t);
         char *id_pos = strstr(t, "{id}");
         if (id_pos) {
-            static char expanded[PATH_LEN * 2];
-            snprintf(expanded, sizeof expanded, "%.*s%s%s", (int)(id_pos - t), t, id, id_pos + 4);
-            argv[a++] = expanded;
+            snprintf(c->expanded, sizeof c->expanded, "%.*s%s%s", (int)(id_pos - t), t, id, id_pos + 4);
+            argv[a++] = c->expanded;
         } else if (!strcmp(t, "{rom}")) argv[a++] = file;
         else if (!strcmp(t, "{full}")) argv[a++] = G.windowed ? "false" : "true";
         else if (!strncmp(t, "{fs:", 4) && l > 5 && t[l - 1] == '}') { if (!G.windowed) { t[l - 1] = 0; argv[a++] = t + 4; } }
         else argv[a++] = t;
     }
     argv[a] = NULL;
-    for (int i = 0; i < a; i++) fprintf(stderr, "%s%s", argv[i], i + 1 < a ? " " : "\n");
-    execv(e->path, argv);
-    fprintf(stderr, "%s: %s\n", e->path, strerror(errno));
-    _exit(127);
 }
 
 /* waits for it to end; START + SELECT held for over a second closes it (it has
    its own ways too). Returns 1 when we closed it */
-static int dk_emu_wait(pid_t pid, const Emu *e, int *status) {
+static int dk_emu_wait(pf_pid pid, const Emu *e, int *code) {
     Uint32 held = 0, stop = 0, scan = 0;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     for (;;) {
-        pid_t r = waitpid(pid, status, WNOHANG);
-        if (r == pid || (r < 0 && errno != EINTR)) break;
+        if (pf_done(pid, code)) break;
         Uint32 now = SDL_GetTicks();
         SDL_PumpEvents();
         SDL_GameControllerUpdate();
@@ -255,12 +282,12 @@ static int dk_emu_wait(pid_t pid, const Emu *e, int *status) {
                 char *argv[] = {(char *)e->path, "kill", (char *)e->flatpak, NULL};
                 cmd_capture(argv, NULL, 0);
             }
-            kill(-pid, SIGTERM);
+            pf_stop(pid, 0);
         }
-        if (stop && now - stop > 8000) { kill(-pid, SIGKILL); stop = now; }
+        if (stop && now - stop > 8000) { pf_stop(pid, 1); stop = now; }
         SDL_Delay(50);
     }
-    if (stop) kill(-pid, SIGKILL);         /* nothing of it stays behind */
+    if (stop) pf_stop(pid, 1);             /* nothing of it stays behind */
     dk_close_pads();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     return stop != 0;
@@ -406,6 +433,13 @@ static void dk_defaults_dolphin(const Emu *e) {
 }
 
 static void dk_emu_defaults(const Emu *e) {
+#ifdef _WIN32
+    /* GUESS: their Windows versions keep settings elsewhere (Documents,
+       %APPDATA%, or beside a portable copy); until that is checked, they
+       start with their own first-run setup */
+    (void)e;
+    return;
+#endif
     if (!strcmp(e->id, "pcsx2")) dk_defaults_pcsx2(e);
     else if (!strcmp(e->id, "azahar")) dk_defaults_azahar(e);
     else if (!strcmp(e->id, "dolphin")) dk_defaults_dolphin(e);
@@ -417,16 +451,20 @@ static int dk_emu_ready(Emu *e) {
     snprintf(p, sizeof p, "%s/logs", dk_data_dir);
     dk_mkdirs(p);
     if (!dk_emu_find(e)) return 0;
+#ifndef _WIN32
     if (access(e->path, X_OK) != 0) chmod(e->path, 0755);
     if (access(e->path, X_OK) != 0) return 0;
+#endif
     dk_emu_defaults(e);
     return 1;
 }
 
-static void dk_emu_done(const Emu *e, int closed, int status) {
+/* code: its exit code, -1 when it didn't end by itself (a crash), 127 when it
+   could not be started */
+static void dk_emu_done(const Emu *e, int closed, int code) {
     char m[200];
-    if (closed || (WIFEXITED(status) && WEXITSTATUS(status) == 0)) return;
-    if (WIFEXITED(status) && WEXITSTATUS(status) == 127) snprintf(m, sizeof m, "%s could not be started", e->name);
+    if (closed || code == 0) return;
+    if (code == 127) snprintf(m, sizeof m, "%s could not be started", e->name);
     else snprintf(m, sizeof m, "%s closed with an error (see logs/%s.log in Ember's folder)", e->name, e->id);
     toast(m);
     G.toast_until = SDL_GetTicks() + 6000;
@@ -436,6 +474,9 @@ static void dk_emu_done(const Emu *e, int closed, int status) {
 static int dk_power(void) {
     static int power;
     if (power) return power;
+#ifdef _WIN32
+    return power = 3;                    /* GUESS: no /sys to look at; no warnings rather than wrong ones */
+#endif
     glob_t g;
     int best = 1;
     if (glob("/sys/class/drm/card[0-9]", 0, NULL, &g) == 0) {
@@ -514,8 +555,12 @@ static void emus_handle(enum Action a) {
     Emu *e = &dk_emus[emu_sel];
     if (!dk_emu_ready(e)) {
         if (strncmp(e->site, "https://", 8)) { toast("Not installed"); return; }
+#ifdef _WIN32
+        pf_open_url(e->site);
+#else
         char *argv[] = {"xdg-open", e->site, NULL};
         cmd_background(argv);
+#endif
         char m[160];
         snprintf(m, sizeof m, "Opening %s", e->site + 8);
         toast(m);
@@ -525,12 +570,14 @@ static void emus_handle(enum Action a) {
     preview_stop();
     video_down();
     close_pads();
-    pid_t pid = fork();
-    if (pid == 0) dk_emu_exec(NULL, e, NULL);
-    int status = 0, closed = pid > 0 ? dk_emu_wait(pid, e, &status) : 0;
+    DkCmd c;
+    PfGame g;
+    dk_emu_cmd(NULL, e, NULL, &c, &g);
+    pf_pid pid = pf_spawn_game(&g);
+    int code = 127, closed = pid > 0 ? dk_emu_wait(pid, e, &code) : 0;
     if (!G.running) return;
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();
     G.held = A_NONE;
-    if (pid > 0) dk_emu_done(e, closed, status);
+    dk_emu_done(e, closed, code);
 }

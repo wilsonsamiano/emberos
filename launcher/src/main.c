@@ -21,24 +21,27 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <math.h>
+#include <time.h>
+#include <unistd.h>
+#ifndef _WIN32                  /* Windows: platform-win32.h has what main.c needs of these */
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <glob.h>
 #include <poll.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
+#endif
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
 #ifdef __linux__
 #include <linux/input.h>
 #endif
@@ -2086,7 +2089,11 @@ static void tz_label(char *buf, size_t n) {
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);
+#ifdef _WIN32
+    long off = (long)(timegm(&tm) - t) / 60;          /* no tm_gmtoff there */
+#else
     long off = tm.tm_gmtoff / 60;
+#endif
     char c[48];
     snprintf(c, sizeof c, "%s", tz_sel == 0 ? "UTC" : city);
     for (char *q = c; *q; q++) if (*q == '_') *q = ' ';
@@ -6236,25 +6243,24 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     int cmdfd[2] = {-1, -1};
     if (!dk_is_app(s) && strcmp(s->core, "port") && !dk_cmd_open(cmdfd)) cmdfd[0] = cmdfd[1] = -1;
 #endif
-    pid_t pid = fork();
-    if (pid == 0) {
+    /* the console: ember-run (G.run_cmd) with argv. The desktop app: RetroArch
+       or the emulator itself (desktop.h), unless EMBER_RUN asks for a script */
+    PfGame game = {NULL, argv, -1, NULL, 0};
 #ifdef EMBER_DESKTOP
-        if (cmdfd[0] >= 0) dup2(cmdfd[0], 0);           /* no longer close-on-exec */
-        setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);
-        if (!getenv("EMBER_RUN")) dk_exec(s, rom, ra, corep, argv + 4);      /* after core, rom and system */
+    DkCmd dkc;
+    if (cmdfd[0] >= 0) game.in_fd = cmdfd[0];
+    setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);       /* (our own games read it) */
+    if (!getenv("EMBER_RUN")) dk_game_cmd(s, rom, ra, corep, argv + 4, &dkc, &game);    /* after core, rom and system */
 #endif
-        execvp(G.run_cmd, argv);
-        fprintf(stderr, "ember: exec %s: %s\n", G.run_cmd, strerror(errno));
-        _exit(127);
-    }
-    int status = 0;
+    pf_pid pid = pf_spawn_game(&game);
+    int code = -1;
 #ifdef EMBER_DESKTOP
     Emu *emu = getenv("EMBER_RUN") ? NULL : dk_emu(s);
     int closed = 0;
     if (cmdfd[0] >= 0) close(cmdfd[0]);
     if (pid > 0 && cmdfd[1] >= 0) { dk_game_cmds(cmdfd[1]); dk_open_pads(); }
     else if (cmdfd[1] >= 0) close(cmdfd[1]);
-    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &status);
+    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &code);
     else
 #endif
     if (pid > 0) {
@@ -6263,7 +6269,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         if (net && (net->mode == NET_HOST_LAN || net->mode == NET_HOST_INTERNET)) near_host_begin(sys_idx, rom, net->port);
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
-        while (waitpid(pid, &status, WNOHANG) == 0) {
+        while (!pf_done(pid, &code)) {
             if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
@@ -6298,11 +6304,12 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     open_pads();
     G.held = A_NONE;
 #ifdef EMBER_DESKTOP
-    if (emu && pid > 0) { dk_emu_done(emu, closed, status); return; }
+    if (emu) { dk_emu_done(emu, closed, pid > 0 ? code : 127); return; }
 #endif
-    if (pid < 0 || (WIFEXITED(status) && WEXITSTATUS(status) == 127))
+    /* (code -1: it didn't end by itself, as before no message then) */
+    if (pid < 0 || code == 127)
         toast("Could not start the emulator");
-    else if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
+    else if (code > 0)
         toast("Emulator exited with an error");
 }
 
@@ -8516,7 +8523,7 @@ static void idle_sleep_check(void) {
 /* the companion app's Remote page: lines "k up" (a button) or "t text"
    (typed into the on-screen keyboard) through /run/ember-remote */
 static void remote_poll(void) {
-    static int fd = -2;
+    static int fd = -2;         /* (Windows: no mkfifo, so no Remote page yet) */
     if (fd == -2) {
         const char *p = RP("/run/ember-remote");
         unlink(p);
@@ -9294,10 +9301,14 @@ int main(int argc, char **argv) {
                  !(G.screen == SCR_PHOTOS && ph_frame) && !ring_kind && SDL_GetTicks() > G.toast_until && SDL_GetTicks() > G.osd_until)
         {
             /* waits up to 90 ms, but a button wakes it at once */
+#ifdef _WIN32
+            SDL_Delay(90);      /* (the handheld only: !DESKTOP) */
+#else
             struct pollfd pf[16];
             int np = 0;
             for (int i = 0; i < G.npads && np < 16; i++) pf[np++] = (struct pollfd){G.pads[i], POLLIN, 0};
             if (np) poll(pf, (nfds_t)np, 90); else SDL_Delay(90);
+#endif
         }
     }
 
