@@ -178,7 +178,7 @@ static int dk_folder_game(const System *s, const char *dir, char *out, size_t n)
 /* ---------- starting one ---------- */
 /* the child process: never returns. s and rom NULL: the emulator by itself */
 static void dk_emu_exec(const System *s, Emu *e, const char *rom) {
-    char log[PATH_LEN + 80], file[PATH_LEN * 2], dir[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], id[128] = "";
+    char log[PATH_LEN + 80], file[PATH_LEN * 2], dir[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], id[PATH_LEN] = "";
     char args[sizeof e->args], *argv[40], *save = NULL;
     int a = 0;
     setpgid(0, 0);

@@ -67,6 +67,18 @@ static int safe_setenv(const char *name, const char *val, int overwrite) {
 #define CORE_EXT ".so"
 #endif
 
+/* realpath into a buffer of ours: PATH_LEN is less than PATH_MAX, which
+   realpath() needs when given a buffer (and _FORTIFY_SOURCE, on by default in
+   Ubuntu's and Fedora's compilers, stops the program when it isn't) */
+static char *dk_realpath(const char *in, char *out, size_t n) {
+    char *r = realpath(in, NULL);
+    if (!r) return NULL;
+    if (strlen(r) >= n) { free(r); errno = ENAMETOOLONG; return NULL; }
+    memcpy(out, r, strlen(r) + 1);
+    free(r);
+    return out;
+}
+
 static const char *dk_detect_card(void) {
     static char found[PATH_LEN];
     const char *user = env_or("USER", "");
@@ -96,6 +108,8 @@ static const char *dk_detect_card(void) {
 }
 
 #include "steam.h"
+static int dk_in_path(const char *prog, char *out, size_t n);
+#include "heroic.h"
 static void dk_systems_merge(void);
 static void dk_init(int argc, char **argv) {
     const char *home = env_or("HOME", env_or("USERPROFILE", "/tmp")), *x;
@@ -110,7 +124,7 @@ static void dk_init(int argc, char **argv) {
         char c[PATH_LEN * 2 + 16];
         if (!tries[i]) continue;
         snprintf(c, sizeof c, "%s/systems.cfg", tries[i]);
-        if (file_exists(c) && !realpath(tries[i], dk_share_dir)) dk_share_dir[0] = 0;
+        if (file_exists(c) && !dk_realpath(tries[i], dk_share_dir, sizeof dk_share_dir)) dk_share_dir[0] = 0;
     }
     if (!dk_share_dir[0]) snprintf(dk_share_dir, sizeof dk_share_dir, "/usr/share/ember");
     {
@@ -120,7 +134,7 @@ static void dk_init(int argc, char **argv) {
             snprintf(l, sizeof l, "%s../Frameworks/ember", base ? base : "./");
             if (!file_exists(l)) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
         }
-        if (!realpath(l, dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
+        if (!dk_realpath(l, dk_lib_dir, sizeof dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
     }
     SDL_free(base);
 
@@ -161,7 +175,7 @@ static void dk_init(int argc, char **argv) {
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); line[strcspn(line, "\r\n")] = 0; }
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--roms")) {
-            if (!realpath(argv[i + 1], line)) { dk_mkdirs(argv[i + 1]); if (!realpath(argv[i + 1], line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
+            if (!dk_realpath(argv[i + 1], line, sizeof line)) { dk_mkdirs(argv[i + 1]); if (!dk_realpath(argv[i + 1], line, sizeof line)) snprintf(line, sizeof line, "%s", argv[i + 1]); }
             if ((f = fopen(conf, "w"))) { fprintf(f, "%s\n", line); fclose(f); }
         }
     const char *card = dk_detect_card();
@@ -193,6 +207,8 @@ static void dk_init(int argc, char **argv) {
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
     dk_steam_scan();
+    dk_heroic_scan();
+    dk_gog_scan();
 }
 
 /* a folder for each console, so it is clear where games go */

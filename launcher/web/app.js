@@ -419,13 +419,15 @@ function drawHistory() {
     el('line', { x1: L, x2: W - R, y1: y(p), y2: y(p), class: 'h-grid' }, svg);
     el('text', { x: L - 6, y: y(p) + 4, class: 'h-ax', 'text-anchor': 'end' }, svg).textContent = p + '%';
   }
-  const step = histRange <= 86400 ? 6 * 3600 : histRange <= 604800 ? 86400 : 5 * 86400;
+  const step = histRange <= 28800 ? 2 * 3600 : histRange <= 57600 ? 4 * 3600 : histRange <= 86400 ? 6 * 3600
+    : histRange <= 604800 ? 86400 : histRange <= 2592000 ? 5 * 86400 : histRange <= 5184000 ? 10 * 86400 : 15 * 86400;
   const first = new Date(t0 * 1000); first.setMinutes(0, 0, 0);
   if (step >= 86400) first.setHours(0);
-  else first.setHours(Math.ceil(first.getHours() / 6) * 6);
+  else { const h = step / 3600; first.setHours(Math.ceil(first.getHours() / h) * h); }
   for (let t = first.getTime() / 1000; t < now; t += step) {
     if (t < t0) continue;
-    el('text', { x: x(t), y: H - 6, class: 'h-ax', 'text-anchor': 'middle' }, svg).textContent = histWhen(t);
+    const edge = x(t) > W - R - 40 ? 'end' : x(t) < L + 30 ? 'start' : 'middle';   // near an edge: kept inside
+    el('text', { x: edge === 'end' ? W - R : x(t), y: H - 6, class: 'h-ax', 'text-anchor': edge }, svg).textContent = histWhen(t);
   }
   if (!rows.length) {
     el('text', { x: W / 2, y: H / 2, class: 'h-ax', 'text-anchor': 'middle' }, svg).textContent =
@@ -471,10 +473,10 @@ function drawHistory() {
   let plugged = 0, span = 0, low = 101;
   rows.forEach((r, i) => { const nx = rows[i + 1]; const dt = nx && nx[0] - r[0] < 1200 ? nx[0] - r[0] : 0; span += dt; if (r[2]) plugged += dt; low = Math.min(low, r[1]); });
   $('hist-sum').textContent = `Now ${last[1]}%, ${histState(last)} · lowest ${low}% · plugged in ${span ? Math.round(plugged / span * 100) : 0}% of the time`;
-  // table view: one row per hour (or per reading in the last 24 h)
-  const per = histRange <= 86400 ? 0 : 3600, out = [];
+  // table view: every reading up to 24 h, one an hour up to 7 days, then one every 6 hours
+  const per = histRange <= 86400 ? 0 : histRange <= 604800 ? 3600 : 6 * 3600, out = [];
   let lastT = -1e12;
-  for (let i = rows.length - 1; i >= 0 && out.length < 300; i--) if (lastT - rows[i][0] >= per || out.length === 0) { out.push(rows[i]); lastT = rows[i][0]; }
+  for (let i = rows.length - 1; i >= 0 && out.length < 400; i--) if (lastT - rows[i][0] >= per || out.length === 0) { out.push(rows[i]); lastT = rows[i][0]; }
   $('hist-table').innerHTML = '<tr><th>Time</th><th>Battery</th><th>State</th></tr>' +
     out.map(r => `<tr><td>${esc(histWhen(r[0], true))}</td><td>${r[1]}%</td><td>${esc(histState(r))}</td></tr>`).join('');
 }
