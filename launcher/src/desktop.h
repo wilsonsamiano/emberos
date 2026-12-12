@@ -47,6 +47,9 @@ static const char *dk_rp(const char *p) {
     return dk_intern(dk_run_dir, b ? b + 1 : p);
 }
 static const char *dk_share(const char *sub) { return dk_intern(dk_share_dir, sub); }
+#ifdef __ANDROID__
+#include "android.h"             /* the Android app: games in other apps, touch */
+#endif
 
 #ifdef _WIN32
 #define CORE_EXT ".dll"
@@ -75,6 +78,7 @@ static const char *dk_detect_card(void) {
     }
 #elif defined(__ANDROID__)
     if (file_exists("/storage/ROMS")) return "/storage/ROMS";
+    (void)found; (void)user; (void)path;
 #else
     const char *prefixes[] = {"/run/media", "/media", "/mnt", NULL};
     for (int p = 0; prefixes[p]; p++) {
@@ -126,6 +130,7 @@ static void dk_init(int argc, char **argv) {
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s", internal ? internal : "/data/data/org.emberos.launcher/files");
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+    (void)home; (void)x;
 #elif defined(_WIN32)
     const char *appdata = getenv("APPDATA");
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
@@ -195,6 +200,9 @@ static void dk_init(int argc, char **argv) {
 
 /* a folder for each console, so it is clear where games go */
 static void dk_make_rom_dirs(void) {
+#ifdef __ANDROID__
+    if (1) { an_make_dirs(); return; }
+#endif
     char p[PATH_LEN + 64], mark[PATH_LEN + 32], had[8] = "";
     /* (folders Ember made before it knew the newer consoles get those, once) */
     snprintf(mark, sizeof mark, "%s/ember/folders", dk_data_dir);

@@ -1,0 +1,71 @@
+# Builds the Android app (android/) on every push and pull request that
+# touches it or the launcher: an APK for arm64, 32-bit ARM and x86_64 phones
+# and tablets, as an artifact of the run ("ember-android").
+#
+# The APK is signed so that a newer one installs over an older one only if a
+# fixed key is set up: the repository secrets ANDROID_KEYSTORE_BASE64 (a
+# keystore, base64) and ANDROID_KEYSTORE_PASSWORD. Without them each run signs
+# with a new debug key, and the old app has to be removed before installing.
+name: Android build
+
+on:
+  push:
+    paths: ['android/**', 'launcher/**', 'external/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'launcher/**', 'external/board/rg34xx/rootfs-overlay/etc/ember/systems.cfg', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git describe gives the app its version
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: SDL sources
+        run: android/get-sdl.sh
+
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/ember.keystore"
+            echo "EMBER_KEYSTORE=$RUNNER_TEMP/ember.keystore" >> "$GITHUB_ENV"
+            echo "EMBER_KEYSTORE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: signed with a throwaway debug key"
+          fi
+
+      - name: Build the APK
+        run: |
+          export EMBER_VERSION="$(git describe --tags --always)-android"
+          export EMBER_VERSION_CODE="${{ github.run_number }}"
+          gradle -p android --no-daemon assembleRelease
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/ember-$EMBER_VERSION.apk"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-android
+          path: out/*.apk
+          if-no-files-found: error

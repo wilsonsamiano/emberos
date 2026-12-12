@@ -1577,6 +1577,7 @@ static enum Action key_action(SDL_Keycode k) {
     case SDLK_RIGHT: return A_RIGHT;
     case SDLK_RETURN: case SDLK_z: case SDLK_SPACE: return A_OK;
     case SDLK_ESCAPE: case SDLK_x: case SDLK_BACKSPACE: return A_BACK;
+    case SDLK_AC_BACK: return A_BACK;  /* Android's back button or gesture */
     case SDLK_TAB: case SDLK_m: return A_MENU;
     case SDLK_PAGEUP: case SDLK_q: return A_PGUP;
     case SDLK_PAGEDOWN: case SDLK_w: return A_PGDN;
@@ -4974,7 +4975,20 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
-#ifdef EMBER_DESKTOP
+#ifdef __ANDROID__
+    /* the picture filters and in-game menu settings go to RetroArch through
+       its command line, which Android's RetroArch doesn't take from us */
+    {"Display", "Theme and style", "display",
+     {SET_THEME, SET_STYLE, -1}},
+    {"Sound", "Music and start-up sound", "sound",
+     {SET_MUSIC, SET_STARTSND, -1}},
+    {"Controls", "Confirm button", "controls",
+     {SET_CONFIRM, -1}},
+    {"Library", "Games folder, emulators, home screen", "library",
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_SAVER, SET_SAVERPICK, SET_RESCAN, -1}},
+    {"System", "Language, about", "system",
+     {SET_LANG, SET_SUPPORT, SET_ABOUT, -1}},
+#elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters", "display",
      {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
@@ -5113,6 +5127,9 @@ static void draw_settings(void) {
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
+#ifdef __ANDROID__
+    names[SET_EMUS] = "Games folder & emulators";
+#endif
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -6173,6 +6190,12 @@ static void near_host_tick(void);
 static void near_host_end(void);
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
+#ifdef __ANDROID__
+    (void)net;                            /* GUESS: netplay from Ember isn't there yet on Android */
+    push_recent(s->id, rom);
+    an_launch(s, rom);                    /* RetroArch and the others are apps of their own (android.h) */
+    return;
+#endif
 #ifdef EMBER_DESKTOP
     char ra[PATH_LEN], corep[PATH_LEN * 2];
     const char *why = dk_missing(s, net != NULL, ra, sizeof ra, corep, sizeof corep);
@@ -7329,7 +7352,9 @@ static void settings_select(void) {
     }
     case SET_RESCAN: rescan(); break;
     case SET_UPDATE: update_open(); break;
-#ifdef EMBER_DESKTOP
+#ifdef __ANDROID__
+    case SET_EMUS: an_settings(); break;
+#elif defined(EMBER_DESKTOP)
     case SET_EMUS: emus_open(); G.screen = SCR_EMUS; break;
 #endif
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
@@ -9143,6 +9168,12 @@ int main(int argc, char **argv) {
         SDL_SetHint(SDL_HINT_APP_NAME, "Ember");
         setenv("EG_FONT", G.font_path, 0);           /* for our games */
     }
+#ifdef __ANDROID__
+    G.windowed = 0;                                  /* the whole screen, always */
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");     /* back is B, not "close Ember" */
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* android.h turns touches into clicks and swipes */
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     if (!G.font_path[0]) { fprintf(stderr, "ember: no font found, set EMBER_FONT\n"); return 1; }
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -9216,6 +9247,9 @@ int main(int argc, char **argv) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) G.running = 0;
+#ifdef __ANDROID__
+            if (an_event(&e)) continue;
+#endif
             if (e.type == SDL_TEXTINPUT && G.screen == SCR_KEYBOARD) { kb_type(e.text.text); continue; }
             if (e.type == SDL_KEYDOWN && G.screen == SCR_KEYBOARD) {
                 SDL_Keycode k = e.key.keysym.sym;
@@ -9275,6 +9309,9 @@ int main(int argc, char **argv) {
             }
         }
         handle(poll_pads());
+#ifdef __ANDROID__
+        an_tick();
+#endif
         remote_poll();
         reap_background();
         report_reap();
