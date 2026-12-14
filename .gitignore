@@ -15,4 +15,11 @@ __pycache__/
 /launcher/ember-players
 /launcher/ember-scrape
 /launcher/ember-cec
+/android/sdl/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
 /screenscraper-dev
+/android/app/src/main/jniLibs/

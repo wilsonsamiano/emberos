@@ -9,6 +9,7 @@ source "$BR2_EXTERNAL_EMBEROS_PATH/package/retroarch-assets/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/retroarch-shaders/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/retroarch-cheats/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/syncthing-bin/Config.in"
+source "$BR2_EXTERNAL_EMBEROS_PATH/package/rclone-bin/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/moonlight-embedded/Config.in"
 source "$BR2_EXTERNAL_EMBEROS_PATH/package/libretro-cores/Config.in"
 endmenu

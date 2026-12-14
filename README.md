@@ -52,6 +52,11 @@ controlled yet.
   the genres you play most, and changes every day. Video previews play when you rest on a
   game. An "About this game" page shows its details. After a few idle minutes a
   screensaver plays game footage from your library; press A to play that game.
+- **Your library, your way**: Ember counts how long you play each game (shown in Recent and
+  About this game, added to any play time Knulli/Batocera recorded), and a Most played list
+  ranks them. Make your own collections ("Couch co-op", "RPGs to finish") from a game's X menu;
+  each one becomes a Home tile. Hide games you never want to see (BIOS files, duplicates,
+  translations) with X > Hide game; Settings > Library > Hidden games brings them back.
 - **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own, made with a live
   preview in the companion app's Themes tab: colours, wallpaper, font, corner roundness,
   flat/glass/gloss style, console pictures, a start-up picture and sound. Game lists show as a
@@ -103,7 +108,9 @@ controlled yet.
   below 50% is first charged back to your limit (or 80%). There's a battery history chart,
   performance modes (battery saver, balanced, maximum, also per game), and auto power-off
   after a long sleep, with your game saved first.
-- **Save sync** with your computer or phone through Syncthing.
+- **Save sync** with your computer or phone through Syncthing, and **cloud saves**: backups
+  and sync between the handheld, PC and Android through Google Drive, Dropbox, OneDrive and
+  more with rclone ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - **Music player** for MP3/OGG/FLAC while you browse.
 - **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
   download saves; change settings; see the battery chart; install updates; and run
@@ -226,7 +233,7 @@ Ember OS's own code (launcher, scripts, build setup) is licensed under
 - RetroArch RGUI themes and wallpapers from
   [retroarch-assets](https://github.com/libretro/retroarch-assets) (CC BY 4.0), in
   `launcher/themes/retroarch/`.
-- [Syncthing](https://syncthing.net) (MPL-2.0), [Moonlight Embedded](https://github.com/moonlight-stream/moonlight-embedded)
+- [Syncthing](https://syncthing.net) (MPL-2.0), [rclone](https://rclone.org) (MIT), [Moonlight Embedded](https://github.com/moonlight-stream/moonlight-embedded)
   (GPL-3.0), [FFmpeg](https://ffmpeg.org), libretro's [GLSL shaders](https://github.com/libretro/glsl-shaders)
   and cheat database.
 - [PortMaster](https://portmaster.games) is downloaded on the device on request and is not

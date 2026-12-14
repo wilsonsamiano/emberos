@@ -1,0 +1,9 @@
+config BR2_PACKAGE_RCLONE_BIN
+	bool "rclone-bin"
+	depends on BR2_aarch64
+	help
+	  rclone (official static arm64 build): Settings > Saves > Cloud
+	  saves backs saves up to, and syncs them through, Google Drive,
+	  Dropbox, OneDrive and other cloud drives. About 78 MB.
+
+	  https://rclone.org
