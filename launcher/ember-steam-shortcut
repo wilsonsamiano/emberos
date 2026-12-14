@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""ember-steam-shortcut: adds Ember to Steam as a non-Steam game, with its
+pictures (cover, banner, hero, logo, icon), so it opens from Game Mode on a
+Steam Deck, SteamOS or Bazzite like any game. Running it again updates the
+entry instead of adding another; --remove takes it out.
+
+Steam keeps its non-Steam games in userdata/<user>/config/shortcuts.vdf (a
+binary file) and rewrites it when it exits, so Steam must not be running:
+exit Steam first, or pass --restart-steam to have it closed and started again.
+
+  ember-steam-shortcut [--exe PATH] [--options "..."] [--restart-steam] [--remove] [--dry-run]
+
+With no --exe: the Flatpak (flatpak run io.github.wilsonsamiano.emberos) when
+run from it, else the ember program beside this one, else ember in the PATH.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+"""
+import argparse, glob, os, shutil, struct, subprocess, sys, time, zlib
+
+APP_NAME = "Ember"
+FLATPAK_ID = "io.github.wilsonsamiano.emberos"
+HOME = os.path.expanduser("~")
+STEAM_ROOTS = [os.path.join(HOME, p) for p in (".local/share/Steam", ".steam/steam", ".steam/root",
+                                                ".var/app/com.valvesoftware.Steam/.local/share/Steam")]
+HERE = os.path.dirname(os.path.realpath(__file__))
+# the pictures: share/ember/steam beside bin/ (installed), or launcher/steam (this source folder)
+ART_DIRS = [os.path.join(HERE, "..", "share", "ember", "steam"), os.path.join(HERE, "steam"), "/app/share/ember/steam"]
+
+
+# ---------- Valve's binary KeyValues: 0x00 map, 0x01 string, 0x02 int32, 0x08 end ----------
+def vdf_load(data):
+    pos = 0
+
+    def cstr():
+        nonlocal pos
+        end = data.index(b"\0", pos)
+        s = data[pos:end].decode("utf-8", "replace")
+        pos = end + 1
+        return s
+
+    def obj():
+        nonlocal pos
+        out = {}
+        while pos < len(data):
+            t = data[pos]
+            pos += 1
+            if t == 0x08:
+                return out
+            key = cstr()
+            if t == 0x00:
+                out[key] = obj()
+            elif t == 0x01:
+                out[key] = cstr()
+            elif t == 0x02:
+                out[key] = struct.unpack_from("<i", data, pos)[0]
+                pos += 4
+            elif t == 0x07:                     # uint64 (seen in some files)
+                out[key] = ("u64", struct.unpack_from("<Q", data, pos)[0])
+                pos += 8
+            else:
+                raise ValueError(f"unknown field type {t:#x} at {pos - 1}")
+        return out
+
+    return obj() if data else {}
+
+
+def vdf_dump(d):
+    out = bytearray()
+    for k, v in d.items():
+        kb = k.encode() + b"\0"
+        if isinstance(v, dict):
+            out += b"\x00" + kb + vdf_dump(v)
+        elif isinstance(v, tuple) and v[0] == "u64":
+            out += b"\x07" + kb + struct.pack("<Q", v[1])
+        elif isinstance(v, int):
+            out += b"\x02" + kb + struct.pack("<i", v)
+        else:
+            out += b"\x01" + kb + str(v).encode() + b"\0"
+    return bytes(out + b"\x08")
+
+
+# ---------- Steam itself ----------
+def host(cmd):
+    """a command on the computer, also from inside Ember's Flatpak"""
+    return (["flatpak-spawn", "--host"] + cmd) if os.path.exists("/.flatpak-info") else cmd
+
+
+def steam_running():
+    try:
+        return subprocess.run(host(["pgrep", "-x", "steam"]), stdout=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+def steam_root():
+    for r in STEAM_ROOTS:
+        if os.path.isdir(os.path.join(r, "userdata")):
+            return os.path.realpath(r)
+    return None
+
+
+def users(root):
+    """the Steam accounts that logged in on this computer (folders named by account number)"""
+    out = []
+    for d in sorted(glob.glob(os.path.join(root, "userdata", "*"))):
+        n = os.path.basename(d)
+        if n.isdigit() and n != "0" and os.path.isdir(d):
+            out.append(d)
+    return out
+
+
+def default_exe():
+    if os.environ.get("FLATPAK_ID") == FLATPAK_ID or os.path.exists("/.flatpak-info"):
+        return "/usr/bin/flatpak", f"run --branch=stable --arch=x86_64 --command=ember {FLATPAK_ID}"
+    for p in (os.path.join(HERE, "ember"), os.path.join(HERE, "..", "..", "..", "bin", "ember")):
+        if os.access(p, os.X_OK) and os.path.isfile(p):
+            return os.path.realpath(p), ""
+    p = shutil.which("ember")
+    if p:
+        return os.path.realpath(p), ""
+    sys.exit("ember-steam-shortcut: can't find the ember program; give it with --exe")
+
+
+def shortcut_id(exe_quoted, name):
+    """the number Steam gives a non-Steam game (also names its pictures)"""
+    return (zlib.crc32((exe_quoted + name).encode()) & 0xFFFFFFFF) | 0x80000000
+
+
+def art_dir():
+    for d in ART_DIRS:
+        if os.path.isfile(os.path.join(d, "portrait.png")):
+            return os.path.realpath(d)
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Add Ember to Steam as a non-Steam game, with its pictures.")
+    ap.add_argument("--exe", help="the program Steam starts (default: found by itself)")
+    ap.add_argument("--options", default=None, help="its launch options")
+    ap.add_argument("--remove", action="store_true", help="take Ember out of Steam")
+    ap.add_argument("--restart-steam", action="store_true", help="close Steam first and start it again after")
+    ap.add_argument("--dry-run", action="store_true", help="say what would change, change nothing")
+    a = ap.parse_args()
+
+    root = steam_root()
+    if not root:
+        sys.exit("Steam isn't set up on this computer yet (no userdata folder). Start Steam and log in once, then run this again.")
+    accounts = users(root)
+    if not accounts:
+        sys.exit("No Steam account has logged in on this computer yet. Log in to Steam once, then run this again.")
+
+    restarted = False
+    if steam_running() and not a.dry_run:
+        if not a.restart_steam:
+            sys.exit("Steam is running, and it would undo the change when it exits.\n"
+                     "Exit Steam (Steam menu > Exit) and run this again, or run it with --restart-steam.")
+        print("Closing Steam...")
+        subprocess.run(host(["steam", "-shutdown"]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            if not steam_running():
+                break
+            time.sleep(1)
+        else:
+            sys.exit("Steam didn't close. Exit it yourself and run this again.")
+        restarted = True
+
+    exe, opts = default_exe() if not a.exe else (os.path.realpath(a.exe), "")
+    if a.options is not None:
+        opts = a.options
+    exe_q = f'"{exe}"'
+    start_dir = f'"{os.path.dirname(exe)}"'
+    sid = shortcut_id(exe_q, APP_NAME)
+    signed = sid - (1 << 32)
+    art = art_dir()
+
+    for acct in accounts:
+        cfg = os.path.join(acct, "config")
+        path = os.path.join(cfg, "shortcuts.vdf")
+        data = open(path, "rb").read() if os.path.exists(path) else b""
+        try:
+            top = vdf_load(data)
+        except (ValueError, IndexError, struct.error) as e:
+            print(f"{path}: can't read it ({e}); left as it is", file=sys.stderr)
+            continue
+        entries = list(top.get("shortcuts", {}).values())
+        # ours: the same name (an earlier Ember entry, wherever it pointed)
+        others = [e for e in entries if e.get("AppName", e.get("appname")) != APP_NAME]
+        old = [e for e in entries if e.get("AppName", e.get("appname")) == APP_NAME]
+        if a.remove:
+            new_list = others
+            print(f"{acct}: Ember {'removed' if old else 'was not there'}")
+        else:
+            e = dict(old[0]) if old else {}
+            e.update({
+                "appid": signed, "AppName": APP_NAME, "Exe": exe_q, "StartDir": start_dir,
+                "icon": os.path.join(cfg, "grid", f"{sid}_icon.png") if art else "", "ShortcutPath": "",
+                "LaunchOptions": opts, "IsHidden": 0, "AllowDesktopConfig": 1, "AllowOverlay": 1,
+                "OpenVR": 0, "Devkit": 0, "DevkitGameID": "", "DevkitOverrideAppID": 0,
+                "LastPlayTime": e.get("LastPlayTime", 0), "FlatpakAppID": FLATPAK_ID if exe.endswith("/flatpak") else "",
+                "tags": e.get("tags", {}),
+            })
+            new_list = others + [e]
+            print(f"{acct}: Ember {'updated' if old else 'added'} ({exe_q} {opts})".rstrip())
+        if a.dry_run:
+            continue
+        os.makedirs(cfg, exist_ok=True)
+        if os.path.exists(path):
+            shutil.copy2(path, path + ".before-ember")
+        tmp = path + ".new"
+        with open(tmp, "wb") as f:
+            f.write(vdf_dump({"shortcuts": {str(i): e for i, e in enumerate(new_list)}}))
+        os.replace(tmp, path)
+
+        # the pictures, named by the shortcut's number: the earlier entry's go
+        # (its number changes with the program's place), ours are copied
+        grid = os.path.join(cfg, "grid")
+        names = {"portrait.png": "p.png", "wide.png": ".png", "hero.png": "_hero.png", "logo.png": "_logo.png", "icon.png": "_icon.png"}
+        gone = {e["appid"] & 0xFFFFFFFF for e in old if isinstance(e.get("appid"), int)}
+        if a.remove:
+            gone.add(sid)
+        for n in gone - ({sid} if not a.remove else set()):
+            for end in names.values():
+                if os.path.exists(os.path.join(grid, f"{n}{end}")):
+                    os.remove(os.path.join(grid, f"{n}{end}"))
+        if not a.remove and art:
+            os.makedirs(grid, exist_ok=True)
+            for src, end in names.items():
+                shutil.copyfile(os.path.join(art, src), os.path.join(grid, f"{sid}{end}"))
+
+    if restarted:
+        print("Starting Steam again...")
+        subprocess.Popen(host(["steam"]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if not a.remove and not a.dry_run:
+        print("Done: Ember is in your Steam library (Non-Steam collection), also in Game Mode.")
+
+
+if __name__ == "__main__":
+    main()

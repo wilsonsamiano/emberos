@@ -21,24 +21,27 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <math.h>
+#include <time.h>
+#include <unistd.h>
+#ifndef _WIN32                  /* Windows: platform-win32.h has what main.c needs of these */
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <glob.h>
 #include <poll.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
+#endif
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
 #ifdef __linux__
 #include <linux/input.h>
 #endif
@@ -269,8 +272,9 @@ static struct {
     Uint32 intro_t0;            /* start-up animation began */
     int wel_page, wel_active, wel_lang;   /* first-run welcome: page, running, language row */
 
-    /* extra places games can live (second SD card) */
-    char roots[2][PATH_LEN];
+    /* extra places games can live (second SD card; on a computer, EmuDeck's
+       and RetroDECK's games) */
+    char roots[4][PATH_LEN];
     int nroots;
     time_t media_mtime;
 
@@ -646,7 +650,7 @@ static int scan_system(const System *s, Rom *out, int max) {
     for (int r = -1; r < G.nroots && !(DESKTOP && !strcmp(s->core, "port")); r++) {
         const char *root = r < 0 ? G.roms_dir : G.roots[r];
         char dir[PATH_LEN];
-        if (r >= 0 && !root_mounted(root)) continue;
+        if (r >= 0 && !DESKTOP && !root_mounted(root)) continue;
         for (int w = 0; system_dir_n(root, s, w, dir, sizeof dir); w++) n = scan_dir(s, dir, 0, out, n, max);
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
@@ -2416,7 +2420,11 @@ static void tz_label(char *buf, size_t n) {
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);
+#ifdef _WIN32
+    long off = (long)(timegm(&tm) - t) / 60;          /* no tm_gmtoff there */
+#else
     long off = tm.tm_gmtoff / 60;
+#endif
     char c[48];
     snprintf(c, sizeof c, "%s", tz_sel == 0 ? "UTC" : city);
     for (char *q = c; *q; q++) if (*q == '_') *q = ' ';
@@ -4660,8 +4668,12 @@ static void draw_about(void) {
     }
 
     if (storage_line(G.roms_dir, buf, sizeof buf)) ROW(DESKTOP ? "Games folder disk" : "Games card (ROMS)", "%s", buf);
-    for (int r = 0; r < G.nroots; r++)
+    for (int r = 0; r < G.nroots; r++) {
+#ifdef EMBER_DESKTOP
+        if (r < dk_nlibs) { ROW(dk_libs[r].name, "%s", dk_libs[r].roms); continue; }
+#endif
         ROW("Second SD card", "%s", root_mounted(G.roots[r]) && storage_line(G.roots[r], buf, sizeof buf) ? buf : "none inserted");
+    }
     if (storage_line("/", buf, sizeof buf)) ROW("System partition", "%s", buf);
 
     if (!DESKTOP) ROW("Wi-Fi", "%s", !strcmp(G.wstate, "COMPLETED") ? G.wssid : wifi_summary());
@@ -6981,26 +6993,25 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     int cmdfd[2] = {-1, -1};
     if (!dk_is_app(s) && strcmp(s->core, "port") && !dk_cmd_open(cmdfd)) cmdfd[0] = cmdfd[1] = -1;
 #endif
+    /* the console: ember-run (G.run_cmd) with argv. The desktop app: RetroArch
+       or the emulator itself (desktop.h), unless EMBER_RUN asks for a script */
+    PfGame game = {NULL, argv, -1, NULL, 0};
     Uint32 play_t0 = SDL_GetTicks();      /* play time (play_add) */
-    pid_t pid = fork();
-    if (pid == 0) {
 #ifdef EMBER_DESKTOP
-        if (cmdfd[0] >= 0) dup2(cmdfd[0], 0);           /* no longer close-on-exec */
-        setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);
-        if (!getenv("EMBER_RUN")) dk_exec(s, rom, ra, corep, argv + 4);      /* after core, rom and system */
+    DkCmd dkc;
+    if (cmdfd[0] >= 0) game.in_fd = cmdfd[0];
+    setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);       /* (our own games read it) */
+    if (!getenv("EMBER_RUN")) dk_game_cmd(s, rom, ra, corep, argv + 4, &dkc, &game);    /* after core, rom and system */
 #endif
-        execvp(G.run_cmd, argv);
-        fprintf(stderr, "ember: exec %s: %s\n", G.run_cmd, strerror(errno));
-        _exit(127);
-    }
-    int status = 0;
+    pf_pid pid = pf_spawn_game(&game);
+    int code = -1;
 #ifdef EMBER_DESKTOP
     Emu *emu = getenv("EMBER_RUN") ? NULL : dk_emu(s);
     int closed = 0;
     if (cmdfd[0] >= 0) close(cmdfd[0]);
     if (pid > 0 && cmdfd[1] >= 0) { dk_game_cmds(cmdfd[1]); dk_open_pads(); }
     else if (cmdfd[1] >= 0) close(cmdfd[1]);
-    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &status);
+    if (emu && pid > 0) closed = dk_emu_wait(pid, emu, &code, dk_steam_appid(s, rom));
     else
 #endif
     if (pid > 0) {
@@ -7009,7 +7020,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         if (net && (net->mode == NET_HOST_LAN || net->mode == NET_HOST_INTERNET)) near_host_begin(sys_idx, rom, net->port);
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
-        while (waitpid(pid, &status, WNOHANG) == 0) {
+        while (!pf_done(pid, &code)) {
             if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
@@ -7027,7 +7038,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     }
 #endif
     /* the time it was open goes on the game's play time (not when it couldn't start) */
-    if (pid > 0 && !(WIFEXITED(status) && WEXITSTATUS(status) == 127))
+    if (pid > 0 && code != 127)
         play_add(s->id, rom, (long)((SDL_GetTicks() - play_t0) / 1000));
     unlink(dpad_run);
     unlink(rmb_run);
@@ -7048,11 +7059,12 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     open_pads();
     G.held = A_NONE;
 #ifdef EMBER_DESKTOP
-    if (emu && pid > 0) { dk_emu_done(emu, closed, status); return; }
+    if (emu) { dk_emu_done(emu, closed, pid > 0 ? code : 127); return; }
 #endif
-    if (pid < 0 || (WIFEXITED(status) && WEXITSTATUS(status) == 127))
+    /* (code -1: it didn't end by itself, as before no message then) */
+    if (pid < 0 || code == 127)
         toast("Could not start the emulator");
-    else if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
+    else if (code > 0)
         toast("Emulator exited with an error");
 }
 
@@ -7093,12 +7105,19 @@ static void rescan(void) {
 /* re-read gamelist.xml player counts (and with online, libretro's lists) */
 static void players_refresh(int online) {
     if (G.players_pid > 0) return;
+#ifdef _WIN32
+    /* no nice or sh there: ember-players.exe alone, below normal priority.
+       (ember-media is a Python script; GUESS: it needs Python, so it isn't
+       run on Windows yet and the pictures/videos index stays empty) */
+    char *argv[] = {"ember-players", online ? "--online" : NULL, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_LOW_PRIORITY);
+#else
     /* player counts, then the pictures/videos/info index, at the lowest
-       priority: the menus and games always come first. GUESS: Windows has
-       no nice or sh; there it needs to run the two programs in turn itself. */
+       priority: the menus and games always come first */
     char *argv[] = {"nice", "-n", "19", "sh", "-c",
                     online ? "ember-players --online; ember-media scan" : "ember-players; ember-media scan", NULL};
     pf_pid pid = pf_spawn(argv, PF_QUIET);
+#endif
     if (pid > 0) G.players_pid = pid;
 }
 
@@ -7949,10 +7968,8 @@ static void power_action(int which) {
     if (which == 0) { G.screen = SCR_HOME; return; }
 #ifdef EMBER_DESKTOP
     if (which == 1) {
-        /* Switch to Desktop: if SteamOS, trigger session switch; else exit fullscreen/ember to return to desktop */
-        if (access("/usr/bin/steamos-session-select", X_OK) == 0) {
-            system("steamos-session-select plasma || steamos-session-select desktop");
-        }
+        /* Switch to Desktop: on SteamOS and Bazzite, their session switch; else Ember ends */
+        dk_to_desktop();
         G.running = 0;
         return;
     }
@@ -9541,7 +9558,7 @@ static void idle_sleep_check(void) {
 /* the companion app's Remote page: lines "k up" (a button) or "t text"
    (typed into the on-screen keyboard) through /run/ember-remote */
 static void remote_poll(void) {
-    static int fd = -2;
+    static int fd = -2;         /* (Windows: no mkfifo, so no Remote page yet) */
     if (fd == -2) {
         const char *p = RP("/run/ember-remote");
         unlink(p);
@@ -10125,6 +10142,10 @@ int main(int argc, char **argv) {
     snprintf(G.bt_cmd, sizeof G.bt_cmd, "%s", env_or("EMBER_BT", "ember-bt"));
     snprintf(G.roots[0], sizeof G.roots[0], "%s", env_or("EMBER_SD2", "/sd2"));
     G.nroots = DESKTOP ? 0 : 1;
+#ifdef EMBER_DESKTOP
+    dk_find_libraries();
+    for (int i = 0; i < dk_nlibs && G.nroots < 4; i++) snprintf(G.roots[G.nroots++], PATH_LEN, "%s", dk_libs[i].roms);
+#endif
     snprintf(G.art_dir, sizeof G.art_dir, "%s/boxart", G.data_dir);
     snprintf(G.icon_dir, sizeof G.icon_dir, "%s", env_or("EMBER_ICONS", SHARE("icons")));
     {
@@ -10141,6 +10162,9 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[i], "--fullscreen")) G.windowed = 0;
             if (!strcmp(argv[i], "--window")) G.windowed = 1;
         }
+#ifdef EMBER_DESKTOP
+        if (dk_game_mode()) G.windowed = 0;           /* Steam's Game Mode: always the whole screen */
+#endif
         SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
         SDL_SetHint(SDL_HINT_APP_NAME, "Ember");
         setenv("EG_FONT", G.font_path, 0);           /* for our games */
@@ -10345,10 +10369,14 @@ int main(int argc, char **argv) {
                  !(G.screen == SCR_PHOTOS && ph_frame) && !ring_kind && SDL_GetTicks() > G.toast_until && SDL_GetTicks() > G.osd_until)
         {
             /* waits up to 90 ms, but a button wakes it at once */
+#ifdef _WIN32
+            SDL_Delay(90);      /* (the handheld only: !DESKTOP) */
+#else
             struct pollfd pf[16];
             int np = 0;
             for (int i = 0; i < G.npads && np < 16; i++) pf[np++] = (struct pollfd){G.pads[i], POLLIN, 0};
             if (np) poll(pf, (nfds_t)np, 90); else SDL_Delay(90);
+#endif
         }
     }
 

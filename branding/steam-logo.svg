@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+<defs>
+  <linearGradient id="slo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="sli" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M256.50 54.40 C279.90 114.20 350.10 153.20 350.10 241.60 C350.10 304.00 308.50 345.60 256.50 345.60 C204.50 345.60 162.90 304.00 162.90 244.20 C162.90 202.60 183.70 174.00 207.10 150.60 C207.10 184.40 220.10 205.20 240.90 213.00 C227.90 161.00 238.30 103.80 256.50 54.40 Z" fill="url(#slo)"/>
+<path d="M264.30 174.00 C274.70 207.80 308.50 226.00 308.50 275.40 C308.50 306.60 285.10 327.40 256.50 327.40 C227.90 327.40 204.50 306.60 204.50 280.60 C204.50 262.40 214.90 249.40 225.30 241.60 C225.30 259.80 233.10 270.20 246.10 272.80 C240.90 241.60 248.70 205.20 264.30 174.00 Z" fill="url(#sli)"/>
+<ellipse cx="256.50" cy="296.20" rx="18.20" ry="22.10" fill="#fff4dc"/>
+<path d="M30 45 H5 V95 H30 M5 70 H26" transform="translate(433.30 44.00) scale(2.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95" transform="translate(558.10 44.00) scale(2.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 38 V95 M5 74 A21 21 0 1 1 47 74 A21 21 0 1 1 5 74" transform="translate(732.30 44.00) scale(2.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 74 H47 A21 21 0 1 0 41.5 89" transform="translate(901.30 44.00) scale(2.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 95 V67 A14 14 0 0 1 19 53 H27" transform="translate(1070.30 44.00) scale(2.6)" fill="none" stroke="#f0eae4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
