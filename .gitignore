@@ -29,3 +29,7 @@ __pycache__/
 /launcher/Ember-windows-x64.zip
 /launcher/ember-players.exe
 /launcher/ember-scrape.exe
+
+# flatpak-builder
+.flatpak-builder/
+build-dir/

@@ -107,7 +107,7 @@ static int dk_prog_here(const char *t) {
 }
 
 static int dk_emu_find(Emu *e) {
-    char progs[sizeof e->progs], *save = NULL, dirs[4][PATH_LEN + 16], a[PATH_LEN + 128], b[256];
+    char progs[sizeof e->progs], *save = NULL, dirs[4][PATH_LEN + 16];
     const char *home = env_or("HOME", "");
     int nd = 0;
     e->path[0] = 0;
@@ -127,17 +127,14 @@ static int dk_emu_find(Emu *e) {
     for (char *t = strtok_r(progs, " ", &save); t; t = strtok_r(NULL, " ", &save)) {
         if (!dk_prog_here(t)) continue;
         for (int i = 0; i < nd; i++) if (dk_emu_in(dirs[i], t, 0, e->path, sizeof e->path)) return 1;
-        if (!strpbrk(t, "*?[") && dk_in_path(t, e->path, sizeof e->path)) return 1;
+        if (!strpbrk(t, "*?[") && dk_host_which(t, e->path, sizeof e->path)) return 1;
     }
     e->path[0] = 0;
 #ifdef _WIN32
-    (void)a; (void)b;
     return 0;                               /* no Flatpak */
 #endif
-    if (!e->flatpak[0]) return 0;
-    snprintf(a, sizeof a, "%s/.local/share/flatpak/app/%s", home, e->flatpak);
-    snprintf(b, sizeof b, "/var/lib/flatpak/app/%s", e->flatpak);
-    if ((file_exists(a) || file_exists(b)) && dk_in_path("flatpak", e->path, sizeof e->path)) return e->is_flatpak = 1;
+    /* the Flatpak: how most people install emulators on SteamOS and Bazzite */
+    if (dk_flatpak_has(e->flatpak) && dk_host_which("flatpak", e->path, sizeof e->path)) return e->is_flatpak = 1;
     e->path[0] = 0;
     return 0;
 }
@@ -204,15 +201,33 @@ static int dk_folder_game(const System *s, const char *dir, char *out, size_t n)
 /* ---------- starting one ---------- */
 /* the command line of a game or emulator, kept here until it has started */
 typedef struct {
-    char *argv[48];
+    char *argv[48], *hostv[48];
     char log[PATH_LEN + 80], file[PATH_LEN * 2], fs[PATH_LEN * 2 + 32], expanded[PATH_LEN * 2], args[256];
 } DkCmd;
+
+/* from inside Ember's Flatpak: the same command, started on the computer
+   through flatpak-spawn --host (desktop.h). Elsewhere g stays as it is */
+static void dk_host_cmd(DkCmd *c, PfGame *g) {
+#ifdef _WIN32
+    (void)c; (void)g;
+#else
+    if (!dk_sandboxed()) return;
+    int n = 0;
+    c->hostv[n++] = "flatpak-spawn";
+    c->hostv[n++] = "--host";
+    c->hostv[n++] = (char *)dk_host_path(g->program ? g->program : g->argv[0]);
+    for (int i = 1; g->argv[i] && n < 47; i++) c->hostv[n++] = (char *)dk_host_path(g->argv[i]);
+    c->hostv[n] = NULL;
+    g->program = NULL;                     /* flatpak-spawn from the PATH */
+    g->argv = c->hostv;
+#endif
+}
 
 /* how to start it (into c and g): its own process group, its output in
    logs/<id>.log. s and rom NULL: the emulator by itself */
 static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGame *g) {
     char dir[PATH_LEN * 2], id[PATH_LEN] = "", *save = NULL, *file = c->file, *fs = c->fs, *args = c->args, **argv = c->argv;
-    int a = 0;
+    int a = 0, bigpic = 0;
     snprintf(c->log, sizeof c->log, "%s/logs/%s.log", dk_data_dir, e->id);
     g->program = e->path;
     g->argv = argv;
@@ -230,14 +245,18 @@ static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGam
             FILE *f = fopen(file, "r");
             if (f) { if (!fgets(id, sizeof id, f)) id[0] = 0; fclose(f); }
             trim(id);
+            /* Steam Big Picture's file ("-gamepadui"): Steam's own address for it */
+            bigpic = !strcmp(e->id, "steam") && id[0] == '-';
             if (id[0] == '-') id[0] = 0;
         }
     }
     if (e->is_flatpak) {
         argv[a++] = "run";
-        if (rom) {
-            snprintf(fs, sizeof c->fs, "--filesystem=%s", dk_roms_dir);
+        if (rom && strcmp(e->id, "steam") && strcmp(e->id, "heroic")) {
+            /* the game's own folder too, wherever it is */
+            snprintf(fs, sizeof c->fs, "--filesystem=%s", dir);
             argv[a++] = fs;
+            a = dk_flatpak_fs(argv, a, 20, 0);
         }
         argv[a++] = e->flatpak;
     }
@@ -245,7 +264,8 @@ static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGam
     for (char *t = strtok_r(args, " ", &save); t && a < 39; t = strtok_r(NULL, " ", &save)) {
         size_t l = strlen(t);
         char *id_pos = strstr(t, "{id}");
-        if (id_pos) {
+        if (id_pos && bigpic) argv[a++] = "steam://open/bigpicture";
+        else if (id_pos) {
             snprintf(c->expanded, sizeof c->expanded, "%.*s%s%s", (int)(id_pos - t), t, id, id_pos + 4);
             argv[a++] = c->expanded;
         } else if (!strcmp(t, "{rom}")) argv[a++] = file;
@@ -254,16 +274,57 @@ static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGam
         else argv[a++] = t;
     }
     argv[a] = NULL;
+    dk_host_cmd(c, g);
+}
+
+/* ---------- Steam games: Steam starts them, Ember waits while they run ----------
+   "steam steam://rungameid/N" hands the game to the Steam already running and
+   ends at once, so Steam's own note of the game it runs (RunningAppID in
+   registry.vdf, 0 when none) tells when the game started and ended. Started
+   through Steam, a game has the overlay, Proton, Steam Input and its play time. */
+static int dk_steam_running(void) {
+    static const char *where[] = {".steam/registry.vdf", ".var/app/com.valvesoftware.Steam/.steam/registry.vdf"};
+    for (int i = 0; i < 2; i++) {
+        char p[PATH_LEN], line[256], v[32];
+        snprintf(p, sizeof p, "%s/%s", env_or("HOME", ""), where[i]);
+        FILE *f = fopen(p, "r");
+        if (!f) continue;
+        int id = -1;
+        while (id < 0 && fgets(line, sizeof line, f)) if (steam_parse_kv(line, "RunningAppID", v, sizeof v)) id = atoi(v);
+        fclose(f);
+        if (id >= 0) return id;
+    }
+    return -1;                               /* not known: no waiting */
+}
+/* the Steam game's number, for a .steam file; 0 for none */
+static int dk_steam_appid(const System *s, const char *rom) {
+    char id[32] = "";
+    if (!s || !rom || strcmp(s->core, "app:steam")) return 0;
+    read_line(rom, id, sizeof id);
+    return atoi(id);
 }
 
 /* waits for it to end; START + SELECT held for over a second closes it (it has
-   its own ways too). Returns 1 when we closed it */
-static int dk_emu_wait(pf_pid pid, const Emu *e, int *code) {
-    Uint32 held = 0, stop = 0, scan = 0;
+   its own ways too), or stops waiting for a Steam game. Returns 1 when we closed it */
+static int dk_emu_wait(pf_pid pid, const Emu *e, int *code, int steam_app) {
+    Uint32 held = 0, stop = 0, scan = 0, since = SDL_GetTicks();
+    int started = 0;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     for (;;) {
-        if (pf_done(pid, code)) break;
         Uint32 now = SDL_GetTicks();
+        if (pid > 0) {
+            if (pf_done(pid, code)) {
+                pid = 0;
+                /* then the Steam game itself, as long as Steam says one runs */
+                if (stop || steam_app <= 0 || dk_steam_running() < 0) break;
+            }
+        }
+        if (pid == 0) {
+            int run = dk_steam_running();
+            if (run == steam_app) started = 1;
+            /* it ended, or never began (2 minutes: Steam may update it first) */
+            if ((started && run != steam_app) || (!started && now - since > 120000) || run < 0 || stop) break;
+        }
         SDL_PumpEvents();
         SDL_GameControllerUpdate();
         if (!stop && SDL_HasEvent(SDL_QUIT)) { G.running = 0; held = now > 1300 ? now - 1300 : 1; }    /* Ember is asked to end: logging out */
@@ -275,19 +336,20 @@ static int dk_emu_wait(pf_pid pid, const Emu *e, int *code) {
                     SDL_GameControllerGetButton(dk_pads[i], SDL_CONTROLLER_BUTTON_BACK);
         if (!both && G.running) held = 0;
         else if (!held) held = now ? now : 1;
+        if (!stop && held && now - held > 1200 && pid == 0) break;     /* Steam's game: Ember stops waiting */
         if (!stop && held && now - held > 1200) {
             stop = now ? now : 1;
             fprintf(stderr, "ember: closing %s\n", e->name);
             if (e->is_flatpak) {
-                char *argv[] = {(char *)e->path, "kill", (char *)e->flatpak, NULL};
-                cmd_capture(argv, NULL, 0);
+                char *argv[] = {"flatpak-spawn", "--host", "flatpak", "kill", (char *)e->flatpak, NULL};
+                cmd_capture(dk_sandboxed() ? argv : argv + 2, NULL, 0);
             }
             pf_stop(pid, 0);
         }
-        if (stop && now - stop > 8000) { pf_stop(pid, 1); stop = now; }
-        SDL_Delay(50);
+        if (stop && pid > 0 && now - stop > 8000) { pf_stop(pid, 1); stop = now; }
+        SDL_Delay(pid ? 50 : 250);
     }
-    if (stop) pf_stop(pid, 1);             /* nothing of it stays behind */
+    if (stop && pid > 0) pf_stop(pid, 1);             /* nothing of it stays behind */
     dk_close_pads();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     return stop != 0;
@@ -367,11 +429,11 @@ static void dk_defaults_pcsx2(const Emu *e) {
     /* (a whole file: PCSX2 skips its first-run questions, the BIOS is looked for
        in Ember's bios folder) */
     fprintf(f, "[UI]\nSettingsVersion = 1\nSetupWizardIncomplete = false\nConfirmShutdown = false\n\n"
-               "[Folders]\nBios = %s/bios\n\n[EmuCore]\nEnableFastBoot = true\n\n"
+               "[Folders]\nBios = %s\n\n[EmuCore]\nEnableFastBoot = true\n\n"
                "[InputSources]\nKeyboard = true\nMouse = true\nSDL = true\nSDLControllerEnhancedMode = true\nSDLPS5PlayerLED = true\n\n"
                "[Hotkeys]\nToggleFullscreen = Keyboard/Alt & Keyboard/Return\nOpenPauseMenu = Keyboard/Escape\n"
                "OpenPauseMenu = SDL-0/Guide\nScreenshot = Keyboard/F8\nSaveStateToSlot = Keyboard/F1\nLoadStateFromSlot = Keyboard/F3\n"
-               "ToggleTurbo = Keyboard/Tab\n\n", dk_roms_dir);
+               "ToggleTurbo = Keyboard/Tab\n\n", dk_bios_dir());
     for (int pad = 0; pad < 2; pad++) {
         fprintf(f, "[Pad%d]\nType = DualShock2\n", pad + 1);
         for (size_t i = 0; i < sizeof B / sizeof *B; i++) {
@@ -481,8 +543,8 @@ static int dk_emu_ready(Emu *e) {
     dk_mkdirs(p);
     if (!dk_emu_find(e)) return 0;
 #ifndef _WIN32
-    if (access(e->path, X_OK) != 0) chmod(e->path, 0755);
-    if (access(e->path, X_OK) != 0) return 0;
+    if (!dk_host_runnable(e->path)) chmod(e->path, 0755);
+    if (!dk_host_runnable(e->path)) return 0;
 #endif
     dk_emu_defaults(e);
     return 1;
@@ -529,12 +591,66 @@ static int dk_power(void) {
     return power = best;
 }
 
+/* ---------- installing one from Flathub ----------
+   On SteamOS and Bazzite the system can't be changed, and emulators come as
+   Flatpaks: A on one that isn't installed installs its Flatpak for this user
+   (no password; Flathub added for this user first if it isn't there). */
+static int dk_can_flatpak(const Emu *e) {
+#ifdef _WIN32
+    (void)e;
+    return 0;
+#else
+    char p[PATH_LEN];
+    return e->flatpak[0] && dk_host_which("flatpak", p, sizeof p);
+#endif
+}
+static pf_pid dk_install_pid;
+static char dk_installing[40];
+static void dk_emu_install(const Emu *e) {
+    if (dk_install_pid > 0) { toast("One moment: another emulator is being installed"); return; }
+    char *argv[] = {"flatpak-spawn", "--host", "sh", "-c",
+                    "flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&"
+                    " flatpak install --user -y --noninteractive flathub \"$0\"", (char *)e->flatpak, NULL};
+    char log[PATH_LEN + 32];
+    snprintf(log, sizeof log, "%s/logs/install.log", dk_data_dir);
+    PfGame g = {NULL, dk_sandboxed() ? argv : argv + 2, -1, log, PF_NO_INPUT};
+    pf_pid pid = pf_spawn_game(&g);
+    if (pid <= 0) { toast("Could not start the installation"); return; }
+    dk_install_pid = pid;
+    snprintf(dk_installing, sizeof dk_installing, "%s", e->name);
+    char m[120];
+    snprintf(m, sizeof m, "Installing %s from Flathub. It says Ready here when done.", e->name);
+    toast(m);
+    G.toast_until = SDL_GetTicks() + 5000;
+}
+/* while the Emulators page is open: the installation's end, and a fresh look now and then */
+static void dk_emus_tick(void) {
+    static Uint32 next;
+    int st = -1;
+    if (dk_install_pid > 0 && pf_done(dk_install_pid, &st)) {
+        char m[160];
+        dk_install_pid = 0;
+        if (st == 0) snprintf(m, sizeof m, "%s is installed", dk_installing);
+        else snprintf(m, sizeof m, "%s could not be installed (see logs/install.log in Ember's folder)", dk_installing);
+        toast(m);
+        G.toast_until = SDL_GetTicks() + 6000;
+        next = 0;
+    }
+    if (next && !SDL_TICKS_PASSED(SDL_GetTicks(), next)) return;
+    for (int i = 0; i < dk_nemus; i++) dk_emu_find(&dk_emus[i]);
+    next = SDL_GetTicks() + 4000;
+}
+
+/* in Steam's Game Mode (gamescope): no browser to open a website in */
+static int dk_game_mode(void);
+
 /* ---------- Settings > Library > Emulators ---------- */
 static void emus_open(void) {
     for (int i = 0; i < dk_nemus; i++) dk_emu_find(&dk_emus[i]);
     emu_sel = emu_top = 0;
 }
 static void draw_emus(void) {
+    dk_emus_tick();
     draw_header("Emulators");
     int rows = 6, row_h = 54, y0 = 58;
     if (emu_sel < emu_top) emu_top = emu_sel;
@@ -551,7 +667,13 @@ static void draw_emus(void) {
         fill_round(12, y, SCREEN_W - 28, 46, 12, sel ? C_ACCENT : C_PANEL);
         draw_text(G.f_med, e->name, 30, y + 9, sel ? C_DARK : C_TEXT, 0, 130);
         draw_text(G.f_small, who, 170, y + 13, sel ? C_DARK : C_DIM, 0, 250);
-        draw_text(G.f_small, !e->path[0] ? "Not installed" : e->weight > dk_power() ? "Ready, may be slow here" : "Ready",
+        const char *how = e->is_flatpak ? "f" : "";
+        char st[64];
+        if (dk_install_pid > 0 && !strcmp(dk_installing, e->name) && !e->path[0]) snprintf(st, sizeof st, "Installing...");
+        else if (!e->path[0]) snprintf(st, sizeof st, "Not installed");
+        else if (*how) snprintf(st, sizeof st, "%s (Flatpak)", e->weight > dk_power() ? "May be slow here" : "Ready");
+        else snprintf(st, sizeof st, "%s", e->weight > dk_power() ? "Ready, may be slow here" : "Ready");
+        draw_text(G.f_small, st,
                   SCREEN_W - 34, y + 13, sel ? C_DARK : e->path[0] ? C_ACCENT2 : C_DIM, 2, 260);
     }
     if (dk_nemus > rows) {
@@ -565,8 +687,10 @@ static void draw_emus(void) {
         if (e->needs[0]) snprintf(n, sizeof n, "Needs: %s", e->needs);
         else if (e->weight > dk_power()) snprintf(n, sizeof n, "Wants a stronger graphics card than this computer seems to have");
         if (n[0]) draw_text(G.f_small, n, SCREEN_W / 2, y0 + rows * row_h + 4, C_ACCENT2, 1, SCREEN_W - 40);
-        draw_text(G.f_small, "Install it, or put its AppImage in the emulators folder of your games", SCREEN_W / 2, y0 + rows * row_h + 28, C_DIM, 1, SCREEN_W - 40);
-        draw_footer(e->path[0] ? "A  open it to set it up     B  back" : "A  open its website     B  back");
+        draw_text(G.f_small, dk_can_flatpak(e) ? "Install its Flatpak with A, or put its AppImage in the emulators folder of your games"
+                                               : "Install it, or put its AppImage in the emulators folder of your games",
+                  SCREEN_W / 2, y0 + rows * row_h + 28, C_DIM, 1, SCREEN_W - 40);
+        draw_footer(e->path[0] ? "A  open it to set it up     B  back" : dk_can_flatpak(e) ? "A  install from Flathub     B  back" : "A  open its website     B  back");
     }
 }
 static void music_stop(void);
@@ -583,14 +707,21 @@ static void emus_handle(enum Action a) {
     if (a != A_OK) return;
     Emu *e = &dk_emus[emu_sel];
     if (!dk_emu_ready(e)) {
+        if (dk_can_flatpak(e)) { dk_emu_install(e); return; }
         if (strncmp(e->site, "https://", 8)) { toast("Not installed"); return; }
+        char m[160];
+        if (dk_game_mode()) {
+            snprintf(m, sizeof m, "Get it at %s (in Desktop Mode)", e->site + 8);
+            toast(m);
+            G.toast_until = SDL_GetTicks() + 6000;
+            return;
+        }
 #ifdef _WIN32
         pf_open_url(e->site);
 #else
         char *argv[] = {"xdg-open", e->site, NULL};
         cmd_background(argv);
 #endif
-        char m[160];
         snprintf(m, sizeof m, "Opening %s", e->site + 8);
         toast(m);
         return;
@@ -603,7 +734,7 @@ static void emus_handle(enum Action a) {
     PfGame g;
     dk_emu_cmd(NULL, e, NULL, &c, &g);
     pf_pid pid = pf_spawn_game(&g);
-    int code = 127, closed = pid > 0 ? dk_emu_wait(pid, e, &code) : 0;
+    int code = 127, closed = pid > 0 ? dk_emu_wait(pid, e, &code, 0) : 0;
     if (!G.running) return;
     if (video_up() != 0) { G.running = 0; return; }
     open_pads();

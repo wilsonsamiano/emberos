@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 620" width="1920" height="620">
+<rect width="1920" height="620" fill="#121014"/>
+<radialGradient id="g1920" cx=".78" cy=".6" r=".55"><stop offset="0" stop-color="#ff7a30" stop-opacity=".3"/><stop offset="1" stop-color="#ff7a30" stop-opacity="0"/></radialGradient><rect width="1920" height="620" fill="url(#g1920)"/>
+<g opacity=".55"><defs>
+  <linearGradient id="sho" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffba49"/><stop offset=".45" stop-color="#ff7a30"/><stop offset="1" stop-color="#e8462a"/></linearGradient>
+  <linearGradient id="shi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffba49"/></linearGradient>
+</defs>
+<path d="M1570.00 -17.60 C1620.40 111.20 1771.60 195.20 1771.60 385.60 C1771.60 520.00 1682.00 609.60 1570.00 609.60 C1458.00 609.60 1368.40 520.00 1368.40 391.20 C1368.40 301.60 1413.20 240.00 1463.60 189.60 C1463.60 262.40 1491.60 307.20 1536.40 324.00 C1508.40 212.00 1530.80 88.80 1570.00 -17.60 Z" fill="url(#sho)"/>
+<path d="M1586.80 240.00 C1609.20 312.80 1682.00 352.00 1682.00 458.40 C1682.00 525.60 1631.60 570.40 1570.00 570.40 C1508.40 570.40 1458.00 525.60 1458.00 469.60 C1458.00 430.40 1480.40 402.40 1502.80 385.60 C1502.80 424.80 1519.60 447.20 1547.60 452.80 C1536.40 385.60 1553.20 307.20 1586.80 240.00 Z" fill="url(#shi)"/>
+<ellipse cx="1570.00" cy="503.20" rx="39.20" ry="47.60" fill="#fff4dc"/></g>
+</svg>
