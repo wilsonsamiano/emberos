@@ -310,7 +310,6 @@ PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
     return 0;
 }
 
-
 /* pf_stop: a polite close is WM_CLOSE to each of its windows (what the close
    button sends); emulators then save and end the way they do on their own */
 typedef struct { DWORD ids[64]; int n; } PfIds;
@@ -428,6 +427,21 @@ PF_FN int pf_which(const char *name, char *out, size_t n) {
 PF_FN int pf_find_program(const char *name) {
     char p[MAX_PATH * 4];
     return pf_which(name, p, sizeof p);
+}
+
+/* the user's Documents folder (it may be moved, to OneDrive or another
+   drive), '/' between folders; "" when unknown */
+/* (from shlobj.h, which can't be included: its VIEW_ names clash with ours) */
+#ifndef CSIDL_PERSONAL
+#define CSIDL_PERSONAL 0x0005
+#endif
+DECLSPEC_IMPORT HRESULT WINAPI SHGetFolderPathW(HWND, int, HANDLE, DWORD, LPWSTR);
+PF_FN const char *pf_documents_dir(void) {
+    static char d[MAX_PATH * 3];
+    wchar_t w[MAX_PATH];
+    if (!d[0] && SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, w) == S_OK && WideCharToMultiByte(CP_UTF8, 0, w, -1, d, sizeof d, NULL, NULL) > 0)
+        for (char *c = d; *c; c++) if (*c == '\\') *c = '/';
+    return d;
 }
 
 /* a web page in the browser, a folder in Explorer */
@@ -557,18 +571,17 @@ PF_FN int strverscmp(const char *a, const char *b) {
     return (unsigned char)*a - (unsigned char)*b;
 }
 
-PF_FN char *strcasestr(const char *h, const char *n) {
-    size_t l = strlen(n);
-    for (; *h; h++) if (!_strnicmp(h, n, l)) return (char *)h;
-    return l ? NULL : (char *)h;
-}
-
-/* (heroic.h) */
 PF_FN char *strndup(const char *s, size_t n) {
     size_t l = strnlen(s, n);
     char *d = malloc(l + 1);
     if (d) { memcpy(d, s, l); d[l] = 0; }
     return d;
+}
+
+PF_FN char *strcasestr(const char *h, const char *n) {
+    size_t l = strlen(n);
+    for (; *h; h++) if (!_strnicmp(h, n, l)) return (char *)h;
+    return l ? NULL : (char *)h;
 }
 
 PF_FN ssize_t getline(char **line, size_t *cap, FILE *f) {

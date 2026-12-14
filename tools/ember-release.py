@@ -59,6 +59,7 @@ def main():
     root_size, root_sha = os.path.getsize(root), sha256(root)
     # the system image is the same for every device: published once
     shutil.copy(os.path.join(push.CACHE, "rootfs.ext4.gz"), os.path.join(OUT, f"{DEVICE}.rootfs.ext4.gz"))
+    packed = []
     for dev, name, status in devices():
         boot = os.path.join(IMAGES, "boot.vfat" if dev == DEVICE else f"boot-{dev}.vfat")
         img_src = os.path.join(IMAGES, f"emberos-{dev}.img")
@@ -66,6 +67,7 @@ def main():
             print(f"  (no build for {dev}, skipped)")
             continue
         print(f"Packing {name} ({status})...")
+        packed.append((dev, name, status))
         gz(boot, os.path.join(OUT, f"{dev}.boot.vfat.gz"))
         with open(os.path.join(OUT, f"{dev}.manifest"), "w") as m:
             m.write(f"version={version}\ndevice={dev}\n")
@@ -81,9 +83,17 @@ def main():
     for n in sorted(os.listdir(OUT)):
         print(f"  {n}  {os.path.getsize(os.path.join(OUT, n)) // 1024} KB")
 
+    exp = [name for dev, name, status in packed if status != "supported"]
+    if exp:
+        print("Experimental (not yet run on the device): " + ", ".join(exp))
     if len(sys.argv) >= 4 and sys.argv[1] == "--publish":
         tag, title = sys.argv[2], sys.argv[3]
         notes = os.path.join(HERE, "..", "RELEASE_NOTES.md")
+        # every image in the release should be in the notes' device table, with its status
+        text = open(notes).read() if os.path.exists(notes) else ""
+        missing = [f"{name} (emberos-{dev}-)" for dev, name, status in packed if f"emberos-{dev}-" not in text]
+        if missing:
+            print("Warning: RELEASE_NOTES.md doesn't name these images: " + ", ".join(missing))
         cmd = ["gh", "release", "create", tag, "--title", title]
         cmd += ["--notes-file", notes] if os.path.exists(notes) else ["--notes", title]
         if "--prerelease" in sys.argv:

@@ -7,6 +7,28 @@ built with Buildroot from open-source parts, with its own launcher.
 > rough edges. Keep a copy of your saves. The RG34XX-SP and other H700 devices
 > are not supported yet.
 
+## Devices
+
+Each device has its own card image, `emberos-<id>-<version>.img.xz`
+(`external/board/rg34xx/devices.txt` lists them).
+
+| Device | Image id | Status | Screen |
+|---|---|---|---|
+| Anbernic RG34XX | `rg34xx` | Supported | 720×480 |
+| Anbernic RG34XX-SP | `rg34xx-sp`, newer screen `rg34xx-sp-v2-panel` | Experimental | 720×480 |
+| Anbernic RG35XX Plus / H / SP / 2024 | `rg35xx-plus`, `rg35xx-h`, `rg35xx-sp`, `rg35xx-2024` | Experimental | 640×480 |
+| Anbernic RG40XX H | `rg40xx-h`, newer screen `rg40xx-h-v2-panel` | Experimental | 640×480, two sticks |
+| Anbernic RG40XX V | `rg40xx-v`, newer screen `rg40xx-v-v2-panel` | Experimental | 640×480 |
+| Anbernic RG CubeXX | `rgcubexx` | Experimental | 720×720: the 4:3 layout, a little larger |
+| Anbernic RG28XX | `rg28xx` | Experimental | 480×640 panel on its side: the picture is turned |
+
+Experimental means it builds and should work, but nobody has run it on that
+handheld yet. If the screen stays black or is upside down, or buttons are wrong,
+please open an issue with the device and screen version. On the RG28XX, if the
+picture is upside down, put a file named `lcd_rotate` holding `90` in
+`ROMS/.ember/` and restart. The stick lights on the RG40XX and CubeXX aren't
+controlled yet.
+
 ## Features
 
 - **Launcher**: a quick home screen of your systems, plus Favorites (press Y on a game), Recent,
@@ -30,6 +52,11 @@ built with Buildroot from open-source parts, with its own launcher.
   the genres you play most, and changes every day. Video previews play when you rest on a
   game. An "About this game" page shows its details. After a few idle minutes a
   screensaver plays game footage from your library; press A to play that game.
+- **Your library, your way**: Ember counts how long you play each game (shown in Recent and
+  About this game, added to any play time Knulli/Batocera recorded), and a Most played list
+  ranks them. Make your own collections ("Couch co-op", "RPGs to finish") from a game's X menu;
+  each one becomes a Home tile. Hide games you never want to see (BIOS files, duplicates,
+  translations) with X > Hide game; Settings > Library > Hidden games brings them back.
 - **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own, made with a live
   preview in the companion app's Themes tab: colours, wallpaper, font, corner roundness,
   flat/glass/gloss style, console pictures, a start-up picture and sound. Game lists show as a
@@ -81,7 +108,9 @@ built with Buildroot from open-source parts, with its own launcher.
   below 50% is first charged back to your limit (or 80%). There's a battery history chart,
   performance modes (battery saver, balanced, maximum, also per game), and auto power-off
   after a long sleep, with your game saved first.
-- **Save sync** with your computer or phone through Syncthing.
+- **Save sync** with your computer or phone through Syncthing, and **cloud saves**: backups
+  and sync between the handheld, PC and Android through Google Drive, Dropbox, OneDrive and
+  more with rclone ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - **Music player** for MP3/OGG/FLAC while you browse.
 - **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
   download saves; change settings; see the battery chart; install updates; and run
@@ -93,6 +122,11 @@ built with Buildroot from open-source parts, with its own launcher.
   addresses, accounts or game names, to attach to an [issue](../../issues). Nothing is
   sent by itself.
 - RetroAchievements, sleep on the power button, and per-game options (X on a game).
+- **Choose the emulator** for a game or a whole console: X on a game > Emulator. LEFT/RIGHT
+  picks one for that game, A makes it the default for all of that console's games. Only
+  emulators this device runs well are offered (on the handheld: Gambatte or mGBA for Game Boy,
+  Genesis Plus GX or PicoDrive for Sega, FBNeo or MAME 2003-Plus for arcade...). Other light
+  cores can be put in a `cores` folder on the games card.
 
 ## Install
 
@@ -168,7 +202,7 @@ Needs about 30 GB free and these host tools (Arch:
 | Layer        | What                                                                         |
 |--------------|------------------------------------------------------------------------------|
 | Bootloader   | TF-A v2.12 (BL31) + U-Boot 2026.01, LPDDR4 settings from ROCKNIX             |
-| Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and RG34XX device tree                  |
+| Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and device trees                        |
 | Graphics     | Mesa Panfrost (Mali-G31), KMS/DRM, GLES                                      |
 | Front end    | `launcher/`: Ember, our own C + SDL2 launcher, web companion and daemons     |
 | Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed, Mupen64Plus-Next, DeSmuME 2015, PPSSPP, Flycast, FBNeo, MAME 2003-Plus, PicoDrive, Beetle PCE Fast/NeoPop/WonderSwan/VB, Stella 2014, ProSystem, Handy, blueMSX |
@@ -199,7 +233,7 @@ Ember OS's own code (launcher, scripts, build setup) is licensed under
 - RetroArch RGUI themes and wallpapers from
   [retroarch-assets](https://github.com/libretro/retroarch-assets) (CC BY 4.0), in
   `launcher/themes/retroarch/`.
-- [Syncthing](https://syncthing.net) (MPL-2.0), [Moonlight Embedded](https://github.com/moonlight-stream/moonlight-embedded)
+- [Syncthing](https://syncthing.net) (MPL-2.0), [rclone](https://rclone.org) (MIT), [Moonlight Embedded](https://github.com/moonlight-stream/moonlight-embedded)
   (GPL-3.0), [FFmpeg](https://ffmpeg.org), libretro's [GLSL shaders](https://github.com/libretro/glsl-shaders)
   and cheat database.
 - [PortMaster](https://portmaster.games) is downloaded on the device on request and is not

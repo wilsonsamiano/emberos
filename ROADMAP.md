@@ -79,12 +79,13 @@ Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2
       choice of emulator per system and per game, and presets for N64, PSP and Dreamcast.
 
 ## Then: the features people love elsewhere
-- [ ] **Play activity tracker**: time played per game, most-played lists.
+- [x] **Play activity tracker**: time played per game, most-played lists.
 - [ ] **Richer game info**: our own ScreenScraper downloads (descriptions and videos for
-      games no other OS scraped yet), game search, A-Z jump, hiding games, custom
-      collections, genre and decade lists.
+      games no other OS scraped yet), game search, A-Z jump, genre and decade lists.
+      Done: hiding games and custom collections.
 - [ ] **muOS theme compatibility**: use themes from the biggest theme community.
-- [ ] **Cloud save backup** (Google Drive, Dropbox via rclone) next to Syncthing.
+- [x] **Cloud save backup** (Google Drive, Dropbox, OneDrive via rclone) next to Syncthing,
+      and save sync through the cloud between the handheld, PC and Android ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.
 
 ## Ember on portable gaming handhelds
@@ -98,7 +99,7 @@ Ember is meant for three kinds of portable gaming handhelds:
    missing), can't start games (it needs to hand them to RetroArch for Android), can't find
    ROMs on the SD card, and has no way out to other Android apps. See "Android app" below.
 3. **PC Handhelds (x86-64 Linux)**:
-   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` or portable bundle.
+   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` (adds itself to Steam with its artwork) or portable bundle; a Flatpak for Flathub is in `flatpak/`. Finds EmuDeck's and RetroDECK's games and Flatpak emulators, and installs missing emulators' Flatpaks.
 
 ## Ember beyond the handheld
 In this order; each step reuses the one before:

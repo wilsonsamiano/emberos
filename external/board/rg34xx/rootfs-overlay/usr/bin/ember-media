@@ -9,6 +9,8 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
             gamelist.xml next to the games (Knulli, Batocera, ROCKNIX, ES)
             ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia}
             muOS's MUOS/info/catalogue/<System>/{box,preview,text}
+            ScreenScraper info and media EmberOS downloaded (ember-ss:
+            DATA/screenscraper/<system>/gamelist.xml)
             EmberOS's own downloaded box art (DATA/boxart/<system>) and
             cartridge pictures (DATA/cartart/<system>)
   export  the other way round: box art EmberOS downloaded is copied to
@@ -18,8 +20,9 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
 Index columns (tab-separated, one game per line, \\n and \\t escaped):
   path name image thumbnail marquee video desc year genre developer publisher
-  players rating playcount gametime lastplayed favorite cartridge
-  (cartridge: a picture of the cartridge or disc itself, for the Cartridges view)
+  players rating playcount gametime lastplayed favorite cartridge fanart manual
+  (cartridge: a picture of the cartridge or disc itself, for the Cartridges view;
+  marquee: the game's logo)
 """
 import hashlib, os, sys, re, shutil, time
 import xml.etree.ElementTree as ET
@@ -30,8 +33,9 @@ ROOTS = os.environ.get("EMBER_ROOTS", "/roms /sd2").split()
 OUT = os.path.join(DATA, "media")
 STATUS = os.environ.get("EMBER_MEDIA_STATUS", "/tmp/ember-media.status")
 COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
-        "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite", "cartridge"]
-INDEX_VERSION = "2"   # (changing it rescans every system once: new columns)
+        "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite", "cartridge",
+        "fanart", "manual"]
+INDEX_VERSION = "3"   # (changing it rescans every system once: new columns)
 IMG = (".png", ".jpg", ".jpeg")
 
 
@@ -151,7 +155,7 @@ def read_gamelist(d):
         rd = (g.findtext("releasedate") or "").strip()
         if len(rd) >= 4 and rd[:4].isdigit():
             info["year"] = rd[:4]
-        for k in ("image", "thumbnail", "marquee", "video", "cartridge"):
+        for k in ("image", "thumbnail", "marquee", "video", "cartridge", "fanart", "manual"):
             v = (g.findtext(k) or "").strip()
             if v:
                 mp = tidy(os.path.join(d, v))
@@ -212,6 +216,7 @@ def signature(sysd, dirs):
     extras = [os.path.join(e, "physicalmedia") for e in esde_dirs(sysd)]
     for d in dirs:
         extras.append(os.path.join(d, "images"))
+    extras.append(os.path.join(DATA, "screenscraper", sysd["id"], "gamelist.xml"))
     for extra in esde_dirs(sysd) + muos_dirs(sysd) + extras + [os.path.join(DATA, "boxart", sysd["id"]), os.path.join(DATA, "cartart", sysd["id"])]:
         try:
             parts.append(f"{extra}:{os.stat(extra).st_mtime_ns}")
@@ -251,6 +256,7 @@ def scan(force=False):
             gl.update(read_gamelist(d))
         ed, md = esde_dirs(sysd), muos_dirs(sysd)
         own = os.path.join(DATA, "boxart", sysd["id"])
+        ssgl = read_gamelist(os.path.join(DATA, "screenscraper", sysd["id"]))
         rows = []
         for g in games:
             g = tidy(g)
@@ -287,6 +293,9 @@ def scan(force=False):
                             put("desc", open(t, encoding="utf-8", errors="replace").read().strip())
                         except OSError:
                             pass
+            # ScreenScraper (ember-ss) fills what the cards didn't have
+            for k, v in ssgl.get(g, {}).items():
+                put(k, v)
             if not info.get("image"):
                 p = find_named(own, n, IMG)
                 if p:

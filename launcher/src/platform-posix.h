@@ -194,6 +194,13 @@ PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
     return kill(pid, sig == PF_KILL ? SIGKILL : sig == PF_PAUSE ? SIGSTOP : SIGCONT);
 }
 
+PF_FN int pf_net_init(void) { return 0; }
+PF_FN void pf_sock_close(int fd) { if (fd >= 0) close(fd); }
+PF_FN int pf_sock_nonblock(int fd) {
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+}
+
 /* a process of its own (the child's memory is already a copy of ours) */
 PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
     (void)size;
@@ -204,13 +211,6 @@ PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
     pf_child_setup(PF_QUIET | PF_NO_INPUT, 0);
     fn((void *)arg);
     _exit(0);
-}
-
-PF_FN int pf_net_init(void) { return 0; }
-PF_FN void pf_sock_close(int fd) { if (fd >= 0) close(fd); }
-PF_FN int pf_sock_nonblock(int fd) {
-    fcntl(fd, F_SETFD, FD_CLOEXEC);
-    return fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 }
 
 PF_FN long pf_read(int fd, void *buf, size_t n) { return (long)read(fd, buf, n); }

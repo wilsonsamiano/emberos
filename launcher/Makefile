@@ -12,12 +12,12 @@ endif
 
 all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
 
-ember: src/main.c src/platform.h src/platform-posix.h
+ember: src/main.c src/cores.h src/cloud.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/cores.h src/cloud.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -34,6 +34,36 @@ ember.exe: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-win32
 	cd windows && $(WIN_WINDRES) ember.rc -O coff -o ../ember-res.o
 	$(WIN_CC) $(WIN_CFLAGS) -o $@ src/main.c ember-res.o $(WIN_LIBS)
 	rm -f ember-res.o
+
+# the helpers it starts (player counts, box art)
+ember-players.exe: src/players.c
+	$(WIN_CC) $(WARN) -O2 -o $@ $< -static-libgcc
+ember-scrape.exe: src/scrape.c
+	$(WIN_CC) $(WARN) -O2 -o $@ $< -static-libgcc
+
+# a folder to unzip anywhere and run (Ember/bin/ember.exe), and its zip:
+#   make windows-zip   ->  Ember-windows-x64.zip   (UNTESTED ON WINDOWS)
+WIN_OUT ?= dist-windows/Ember
+windows-dir: ember.exe ember-players.exe ember-scrape.exe
+	rm -rf $(WIN_OUT)
+	@# (as install-desktop, less the Linux programs and scripts)
+	install -d $(addprefix $(WIN_OUT)/share/ember/,icons/hd lang sounds themes rumble fonts bin ports-get-pc) $(WIN_OUT)/bin $(WIN_OUT)/lib/ember/cores
+	install -m644 icons/png/*.png $(WIN_OUT)/share/ember/icons/
+	install -m644 icons/png-hd/*.png $(WIN_OUT)/share/ember/icons/hd/
+	install -m644 lang/*.txt $(WIN_OUT)/share/ember/lang/
+	install -m644 sounds/*.wav $(WIN_OUT)/share/ember/sounds/
+	cp -r themes/. $(WIN_OUT)/share/ember/themes/
+	cp -r rumble/. $(WIN_OUT)/share/ember/rumble/
+	install -m644 fonts/* $(WIN_OUT)/share/ember/fonts/
+	install -m644 ports.cfg $(WIN_OUT)/share/ember/
+	install -m644 ports-get-pc/*.eport $(WIN_OUT)/share/ember/ports-get-pc/
+	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(WIN_OUT)/share/ember/systems.cfg
+	install -m644 emulators.cfg $(WIN_OUT)/share/ember/
+	install -m644 ember.exe ember-players.exe ember-scrape.exe $(WIN_SDL)/bin/SDL2.dll $(WIN_SDL)/bin/SDL2_ttf.dll $(WIN_SDL)/bin/SDL2_image.dll $(WIN_OUT)/bin/
+	install -m644 windows/README.txt $(WIN_OUT)/
+windows-zip: windows-dir
+	rm -f Ember-windows-x64.zip
+	cd $(dir $(WIN_OUT)) && zip -qr $(CURDIR)/Ember-windows-x64.zip $(notdir $(WIN_OUT))
 
 # install DESTDIR/PREFIX (the app and what it needs, without the games)
 PREFIX ?= /usr/local
@@ -52,11 +82,22 @@ install-desktop: ember-desktop ember-players ember-scrape
 	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
+	# the Ports library (ports.h, ember-ports)
+	install -m755 ember-ports $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m644 ports.cfg $(DESTDIR)$(PREFIX)/share/ember/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc
+	install -m644 ports-get-pc/*.eport $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
-	for p in ember-media ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	install -m755 ember-steam-shortcut $(DESTDIR)$(PREFIX)/bin/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/steam
+	install -m644 steam/*.png $(DESTDIR)$(PREFIX)/share/ember/steam/
+	for p in ember-media ember-netplay ember-ss; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	@# ScreenScraper developer ID: from SCREENSCRAPER_DEVID/SCREENSCRAPER_DEVPASSWORD
+	@# (CI secrets of the same names) or the untracked file ../screenscraper-dev
+	@sh ../tools/ss-devid.sh $(DESTDIR)$(PREFIX)/share/ember/screenscraper-dev
 	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
 	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
 
@@ -86,6 +127,7 @@ ember-scrape: src/scrape.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 clean:
+	rm -rf dist-windows Ember-windows-x64.zip ember-players.exe ember-scrape.exe
 	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
 
 .PHONY: all clean install-desktop

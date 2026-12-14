@@ -47,6 +47,9 @@ static const char *dk_rp(const char *p) {
     return dk_intern(dk_run_dir, b ? b + 1 : p);
 }
 static const char *dk_share(const char *sub) { return dk_intern(dk_share_dir, sub); }
+#ifdef __ANDROID__
+#include "android.h"             /* the Android app: games in other apps, touch */
+#endif
 
 #ifdef _WIN32
 #define CORE_EXT ".dll"
@@ -73,6 +76,7 @@ static const char *dk_detect_card(void) {
     }
 #elif defined(__ANDROID__)
     if (file_exists("/storage/ROMS")) return "/storage/ROMS";
+    (void)found; (void)user; (void)path;
 #else
     const char *prefixes[] = {"/run/media", "/media", "/mnt", NULL};
     for (int p = 0; prefixes[p]; p++) {
@@ -87,6 +91,8 @@ static const char *dk_detect_card(void) {
     return NULL;
 }
 
+static int dk_game_mode(void);
+#include "libraries.h"
 #include "steam.h"
 static int dk_in_path(const char *prog, char *out, size_t n);
 #include "heroic.h"
@@ -124,6 +130,7 @@ static void dk_init(int argc, char **argv) {
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s", internal ? internal : "/data/data/org.emberos.launcher/files");
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
+    (void)home; (void)x;
 #elif defined(_WIN32)
     (void)x;
     const char *appdata = getenv("APPDATA");
@@ -185,6 +192,7 @@ static void dk_init(int argc, char **argv) {
     setenv("EMBER_PLAYERS", dk_intern(dk_data_dir, "players"), 1);
     setenv("EMBER_SCRAPE_STATUS", dk_rp("/tmp/ember-scrape.status"), 1);
     setenv("EMBER_MEDIA_STATUS", dk_rp("/tmp/ember-media.status"), 1);
+    setenv("EMBER_SS_STATUS", dk_rp("/tmp/ember-ss.status"), 1);
     setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
@@ -195,6 +203,9 @@ static void dk_init(int argc, char **argv) {
 
 /* a folder for each console, so it is clear where games go */
 static void dk_make_rom_dirs(void) {
+#ifdef __ANDROID__
+    if (1) { an_make_dirs(); return; }
+#endif
     char p[PATH_LEN + 64], mark[PATH_LEN + 32], had[8] = "";
     /* (folders Ember made before it knew the newer consoles get those, once) */
     snprintf(mark, sizeof mark, "%s/ember/folders", dk_data_dir);
@@ -231,27 +242,137 @@ static int dk_in_path(const char *prog, char *out, size_t n) {
     return 0;
 }
 
+/* ---------- the computer's own programs, also from inside Ember's Flatpak ----------
+   In a Flatpak (Flathub's Ember), the emulators, RetroArch and Steam are outside
+   Ember's sandbox: they are looked for and started on the computer itself
+   through flatpak-spawn --host (the manifest allows it: org.freedesktop.Flatpak).
+   Outside a Flatpak all of this is the plain PATH and exec. */
+static int dk_sandboxed(void) {
+    static int s = -1;
+    if (s < 0) s = getenv("EMBER_SANDBOX") ? atoi(getenv("EMBER_SANDBOX")) : file_exists("/.flatpak-info");
+    return s;
+}
+#ifndef _WIN32                           /* (not needed there) */
+/* a path in the sandbox's view of the computer's /usr (host-os) as the computer sees it */
+static const char *dk_host_path(const char *p) { return !strncmp(p, "/run/host/usr/", 14) ? p + 9 : p; }
+#endif
+
+/* a program of the computer: found in its PATH (asked once a minute at most) */
+static int dk_host_which(const char *prog, char *out, size_t n) {
+    static struct { char prog[48], path[PATH_LEN]; Uint32 at; } cache[24];
+    static int nc;
+    if (!dk_sandboxed()) return dk_in_path(prog, out, n);
+    Uint32 now = SDL_GetTicks();
+    int k = 0;
+    while (k < nc && strcmp(cache[k].prog, prog)) k++;
+    if (k < nc && now - cache[k].at < 60000) { snprintf(out, n, "%s", cache[k].path); return out[0] != 0; }
+    char *argv[] = {"flatpak-spawn", "--host", "sh", "-c", "command -v \"$0\"", (char *)prog, NULL}, got[PATH_LEN] = "";
+    if (cmd_capture(argv, got, sizeof got) != 0 || got[0] != '/') got[0] = 0;
+    got[strcspn(got, "\r\n")] = 0;
+    if (k == nc && nc < 24) nc++;
+    if (k < nc) { snprintf(cache[k].prog, sizeof cache[k].prog, "%s", prog); snprintf(cache[k].path, PATH_LEN, "%s", got); cache[k].at = now ? now : 1; }
+    snprintf(out, n, "%s", got);
+    return out[0] != 0;
+}
+#ifndef _WIN32
+/* the computer's program can be started: what the sandbox can't see, the PATH lookup vouched for */
+static int dk_host_runnable(const char *path) {
+    const char *home = env_or("HOME", "/");
+    if (dk_sandboxed() && strncmp(path, home, strlen(home))) return path[0] == '/';
+    return access(path, X_OK) == 0;
+}
+#endif
+
+/* a Flatpak app installed on this computer (for this user or for everyone) */
+static int dk_flatpak_has(const char *id) {
+    static char list[8192];
+    static Uint32 at;
+    char a[PATH_LEN + 128], key[80];
+    if (!id || !*id) return 0;
+    if (!dk_sandboxed()) {
+        snprintf(a, sizeof a, "%s/.local/share/flatpak/app/%s", env_or("HOME", ""), id);
+        snprintf(key, sizeof key, "/var/lib/flatpak/app/%s", id);
+        return file_exists(a) || file_exists(key);
+    }
+    Uint32 now = SDL_GetTicks();
+    if (!at || now - at > 5000) {
+        char *argv[] = {"flatpak-spawn", "--host", "flatpak", "list", "--app", "--columns=application", NULL};
+        if (cmd_capture(argv, list + 1, sizeof list - 2) != 0) list[1] = 0;
+        list[0] = '\n';
+        size_t l = strlen(list);
+        list[l] = '\n';
+        list[l + 1] = 0;
+        at = now ? now : 1;
+    }
+    snprintf(key, sizeof key, "\n%s\n", id);
+    return strstr(list, key) != NULL;
+}
+
+/* flatpak run: the folders an emulator's Flatpak must see for this game (the
+   games, EmuDeck's or RetroDECK's, the BIOS and, for RetroArch, Ember's settings) */
+static const char *dk_bios_dir(void);
+static int dk_flatpak_fs(char **argv, int a, int max, int ember_data) {
+    static char fs[DK_MAX_LIBS + 3][PATH_LEN + 16];
+    int k = 0;
+    snprintf(fs[k++], sizeof fs[0], "--filesystem=%s", dk_roms_dir);
+    for (int i = 0; i < dk_nlibs; i++) snprintf(fs[k++], sizeof fs[0], "--filesystem=%s", dk_libs[i].roms);
+    snprintf(fs[k++], sizeof fs[0], "--filesystem=%s", dk_bios_dir());
+    if (ember_data) snprintf(fs[k++], sizeof fs[0], "--filesystem=%s", dk_data_dir);
+    for (int i = 0; i < k && a < max; i++) argv[a++] = fs[i];
+    return a;
+}
+
+/* ---------- Steam's Game Mode (SteamOS, Bazzite): Ember runs inside gamescope ---------- */
+static int dk_game_mode(void) {
+    const char *d = getenv("XDG_CURRENT_DESKTOP");
+    return getenv("GAMESCOPE_WAYLAND_DISPLAY") || (d && strstr(d, "gamescope"));
+}
+/* Power > Switch to Desktop: SteamOS's and Bazzite's way from Game Mode to the
+   desktop; elsewhere Ember just ends */
+static void dk_to_desktop(void) {
+    char p[PATH_LEN];
+    if (!dk_host_which("steamos-session-select", p, sizeof p)) return;
+    char *argv[] = {"flatpak-spawn", "--host", "sh", "-c", "steamos-session-select plasma || steamos-session-select desktop", NULL};
+    cmd_capture(dk_sandboxed() ? argv : argv + 2, NULL, 0);
+}
+
 static int dk_flatpak;                   /* RetroArch is the Flatpak one */
+#ifdef _WIN32
+static char dk_ra_cores[PATH_LEN];       /* Windows: the cores folder beside the RetroArch found */
+#endif
 static int dk_bundled;                   /* it is ours */
 static int dk_find_retroarch(char *out, size_t n) {
     const char *e = getenv("EMBER_RETROARCH");
     dk_flatpak = dk_bundled = 0;
+#ifdef _WIN32
+    dk_ra_cores[0] = 0;
+#endif
     if (e && *e) { snprintf(out, n, "%s", e); return pf_is_program(out); }
 #ifdef _WIN32
     snprintf(out, n, "%s/retroarch.exe", dk_lib_dir);
     if (pf_is_program(out)) return dk_bundled = 1;
-    if (dk_in_path("retroarch.exe", out, n)) return 1;
+    if (dk_in_path("retroarch.exe", out, n)) goto found;
     /* its installer's place, and where people unzip it */
     static const char *const W[] = {"SystemDrive", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"};
     for (int i = 0; i < 4; i++) {
         const char *d = getenv(W[i]);
         if (!d || !*d) continue;
         snprintf(out, n, i ? "%s/RetroArch/retroarch.exe" : "%s/RetroArch-Win64/retroarch.exe", d);
-        if (pf_is_program(out)) return 1;
-        if (i == 3) { snprintf(out, n, "%s/Programs/RetroArch/retroarch.exe", d); if (pf_is_program(out)) return 1; }
+        if (pf_is_program(out)) goto found;
+        if (i == 3) { snprintf(out, n, "%s/Programs/RetroArch/retroarch.exe", d); if (pf_is_program(out)) goto found; }
     }
     out[0] = 0;
     return 0;
+found:
+    {
+        /* its cores are in "cores" beside it */
+        snprintf(dk_ra_cores, sizeof dk_ra_cores, "%s", out);
+        char *sl = strrchr(dk_ra_cores, '/'), *bs = strrchr(dk_ra_cores, '\\');
+        if (bs > sl) sl = bs;
+        if (sl) snprintf(sl, sizeof dk_ra_cores - (size_t)(sl - dk_ra_cores), "/cores");
+        else dk_ra_cores[0] = 0;
+    }
+    return 1;
 #endif
     snprintf(out, n, "%s/retroarch", dk_lib_dir);
     if (access(out, X_OK) == 0) return dk_bundled = 1;
@@ -266,16 +387,14 @@ static int dk_find_retroarch(char *out, size_t n) {
         }
     }
 #endif
-    if (dk_in_path("retroarch", out, n)) return 1;
-    char a[PATH_LEN];
-    snprintf(a, sizeof a, "%s/.local/share/flatpak/app/org.libretro.RetroArch", env_or("HOME", ""));
-    if ((file_exists("/var/lib/flatpak/app/org.libretro.RetroArch") || file_exists(a)) && dk_in_path("flatpak", out, n)) { dk_flatpak = 1; return 1; }
+    if (dk_host_which("retroarch", out, n)) return 1;
+    if (dk_flatpak_has("org.libretro.RetroArch") && dk_host_which("flatpak", out, n)) { dk_flatpak = 1; return 1; }
     return 0;
 }
 
 static int dk_core_path(const char *core, char *out, size_t n) {
     const char *home = env_or("HOME", "");
-    char dirs[12][PATH_LEN];
+    char dirs[14][PATH_LEN];
     int nd = 0;
     if (getenv("EMBER_CORES")) snprintf(dirs[nd++], PATH_LEN, "%s", getenv("EMBER_CORES"));
     snprintf(dirs[nd++], PATH_LEN, "%s", dk_intern(dk_lib_dir, "cores"));
@@ -283,13 +402,14 @@ static int dk_core_path(const char *core, char *out, size_t n) {
     snprintf(dirs[nd++], PATH_LEN, "%s/Library/Application Support/RetroArch/cores", home);
 #endif
 #ifdef _WIN32
+    if (dk_ra_cores[0]) snprintf(dirs[nd++], PATH_LEN, "%s", dk_ra_cores);
     if (getenv("APPDATA")) snprintf(dirs[nd++], PATH_LEN, "%s/RetroArch/cores", getenv("APPDATA"));
 #endif
     if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
     snprintf(dirs[nd++], PATH_LEN, "%s/retroarch/cores", env_or("XDG_CONFIG_HOME", dk_intern(home, ".config")));
     static const char *sysd[] = {"/usr/lib/libretro", "/usr/lib64/libretro", "/usr/lib/x86_64-linux-gnu/libretro",
                                  "/usr/lib/aarch64-linux-gnu/libretro", "/usr/local/lib/libretro"};
-    for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s", sysd[i]);
+    for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s%s", dk_sandboxed() && !dk_bundled ? "/run/host" : "", sysd[i]);
     for (int i = 0; i < nd; i++) {
         snprintf(out, n, "%s/%s_libretro" CORE_EXT, dirs[i], core);
         if (file_exists(out)) return 1;
@@ -317,12 +437,15 @@ static int dk_psx_bios(void) {
     static const char *N[3] = {"scph5500.bin", "scph5501.bin", "scph5502.bin"};
     char p[PATH_LEN + 32];
     for (int i = 0; i < 3; i++) {
-        snprintf(p, sizeof p, "%s/bios/%s", dk_roms_dir, N[i]);
+        snprintf(p, sizeof p, "%s/%s", dk_bios_dir(), N[i]);
         if (!file_exists(p)) return 0;
     }
     return 1;
 }
+/* the game menu's choice for this game (cores.h): s->core as it is, no other */
+static int dk_core_pinned;
 static int dk_core(System *s, int netplay, char *out, size_t n) {
+    if (dk_core_pinned) return dk_core_path(s->core, out, n);
     static struct { System *s; char core[64]; } first[MAX_SYSTEMS];      /* as systems.cfg has it */
     static int nf;
     int k = 0;
@@ -410,7 +533,7 @@ static int dk_shader(const char *rel, char *out, size_t n) {
 static void dk_ppsspp_files(void) {
     char from[PATH_LEN + 16], to[PATH_LEN + 32], mark[PATH_LEN + 64];
     snprintf(from, sizeof from, "%s/ppsspp/.", dk_lib_dir);
-    snprintf(to, sizeof to, "%s/bios/PPSSPP", dk_roms_dir);
+    snprintf(to, sizeof to, "%s/PPSSPP", dk_bios_dir());
     snprintf(mark, sizeof mark, "%s/ppge_atlas.zim", to);
     if (file_exists(mark) || !file_exists(from)) return;
     dk_mkdirs(to);
@@ -427,8 +550,8 @@ static void dk_ppsspp_files(void) {
 /* written for each game, as the games folder can change */
 static void dk_write_dirs(FILE *f) {
     const char *r = dk_roms_dir;
-    fprintf(f, "system_directory = \"%s/bios\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
-               "screenshot_directory = \"%s/screenshots\"\n", r, r, r, r);
+    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
+               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, r, r);
 }
 
 #include "emus.h"
@@ -477,10 +600,10 @@ static void dk_game_cmd(const System *s, const char *rom, const char *ra, const 
     snprintf(c->log, sizeof c->log, "%s/logs/retroarch.log", dk_data_dir);
     int a = 0;
     argv[a++] = (char *)ra;
-    if (dk_flatpak) { argv[a++] = "run"; argv[a++] = "org.libretro.RetroArch"; }
+    if (dk_flatpak) { argv[a++] = "run"; a = dk_flatpak_fs(argv, a, 12, 1); argv[a++] = "org.libretro.RetroArch"; }
     argv[a++] = "--config";
     argv[a++] = (char *)dk_ra_cfg();
-    for (int i = 0; extra[i] && a < 28; i++) argv[a++] = extra[i];
+    for (int i = 0; extra[i] && a < 34; i++) argv[a++] = extra[i];
     argv[a++] = "-L";
     argv[a++] = (char *)core;
     argv[a++] = (char *)rom;
@@ -489,6 +612,7 @@ static void dk_game_cmd(const System *s, const char *rom, const char *ra, const 
     g->argv = argv;
     g->log = c->log;
     g->flags = 0;
+    if (!dk_bundled) dk_host_cmd(c, g);    /* RetroArch of the computer, also from a Flatpak */
 }
 
 /* where ffmpeg plays sound */

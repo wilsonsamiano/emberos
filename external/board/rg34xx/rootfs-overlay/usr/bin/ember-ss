@@ -1,0 +1,728 @@
+#!/usr/bin/env python3
+"""ember-ss scrape [SYSTEM...] [--force] [--all] | check | status
+
+Full game info from ScreenScraper (screenscraper.fr): descriptions, release
+year, genre, developer, publisher, players, rating, and pictures and videos
+(box, screenshot, logo, cartridge, fan art, video; manuals when asked).
+
+  scrape  looks up every game on the cards. Games are matched by the file's
+          CRC/MD5/SHA1 (files up to 256 MB) and by file name. Each game is
+          asked for once: answers are kept in DATA/screenscraper/<system>/
+          games.json, games that weren't found are asked again after 30 days
+          (or with --force). Games that already have a picture, a video and a
+          description from another frontend are skipped (--all asks anyway).
+          Then `ember-media scan` indexes it all for the launcher.
+  check   signs in and prints the account's level, threads and today's quota.
+  status  prints what is set up (never the passwords).
+
+Accounts. ScreenScraper needs two things:
+  - a developer ID for the program (devid/devpassword/softname). Ember's own
+    comes with the build, in /etc/ember/screenscraper-dev or
+    <share>/ember/screenscraper-dev (two lines: devid=... devpassword=...),
+    never in the source. SCREENSCRAPER_DEVID / SCREENSCRAPER_DEVPASSWORD (or EMBER_SS_*)
+    override it,
+    and so do devid=/devpassword= in the user's own settings file.
+  - optionally, the user's own free account (ssid/sspassword) for more
+    lookups a day and more at once: DATA/ember/screenscraper.cfg, lines
+    user=..., password=..., set from Settings > Library > Game info.
+
+Other settings in that file: videos=normalized|full|off (normalized: small
+videos made for frontends, the default), manuals=0|1, region=us (box art and
+name region first tried: us, eu, wor, jp, ...), lang=en (descriptions).
+
+Output: DATA/screenscraper/<system>/gamelist.xml (EmulationStation format,
+absolute game paths) with media in covers/, screenshots/, logos/, videos/,
+cartridges/, fanart/, manuals/. ember-media reads it after the gamelists on
+the cards, so pictures other frontends already put there win.
+
+Progress for the launcher: $EMBER_SS_STATUS (default /tmp/ember-ss.status):
+  listing N | running done/total found new name | done done/total found new
+  | stop REASON done/total found new | error REASON
+REASON: nodev, devlogin, login, closed, blacklisted, quota, notfoundquota,
+network, nosystems.
+"""
+import binascii, hashlib, json, os, re, sys, threading, time, subprocess
+import urllib.error, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+
+CFG = os.environ.get("EMBER_SYSTEMS", "/etc/ember/systems.cfg")
+DATA = os.environ.get("EMBER_DATA", "/roms/.ember")
+ROOTS = os.environ.get("EMBER_ROOTS", "/roms /sd2").split()
+OUT = os.path.join(DATA, "screenscraper")
+USER_CFG = os.path.join(DATA, "ember", "screenscraper.cfg")
+STATUS = os.environ.get("EMBER_SS_STATUS", "/tmp/ember-ss.status")
+API = os.environ.get("EMBER_SS_API", "https://api.screenscraper.fr/api2")
+HERE = os.path.dirname(os.path.realpath(__file__))
+DEV_FILES = ["/etc/ember/screenscraper-dev", os.path.join(HERE, "..", "screenscraper-dev"),
+             os.path.join(os.environ.get("EMBER_SHARE", "/nonexistent"), "screenscraper-dev")]
+HASH_MAX = 256 * 1024 * 1024
+MISS_RETRY = 30 * 86400
+DB_VERSION = 1
+
+# Ember system id (any of a system's folder names) -> ScreenScraper systemeid
+SS_SYSTEMS = {
+    "gb": 9, "gbc": 10, "gba": 12, "nes": 3, "fc": 3, "famicom": 3, "fds": 106,
+    "snes": 4, "sfc": 4, "superfamicom": 4, "md": 1, "megadrive": 1, "genesis": 1,
+    "sms": 2, "mastersystem": 2, "gg": 21, "gamegear": 21, "psx": 57, "ps1": 57,
+    "playstation": 57, "sg1000": 109, "segacd": 20, "megacd": 20, "sega32x": 19,
+    "32x": 19, "n64": 14, "nds": 15, "virtualboy": 11, "vb": 11, "psp": 61,
+    "dreamcast": 23, "dc": 23, "naomi": 56, "atomiswave": 53, "fbneo": 75,
+    "arcade": 75, "mame": 75, "mame2003": 75, "neogeo": 142, "neogeocd": 70,
+    "pcengine": 31, "pce": 31, "tg16": 31, "pcenginecd": 114, "tg16cd": 114,
+    "supergrafx": 105, "ngp": 25, "ngpc": 82, "wswan": 45, "wswanc": 46,
+    "atari2600": 26, "atari5200": 40, "atari7800": 41, "lynx": 28, "jaguar": 27,
+    "msx": 113, "msx1": 113, "msx2": 116, "gc": 13, "gamecube": 13, "ngc": 13,
+    "wii": 16, "wiiu": 18, "ps2": 58, "playstation2": 58, "ps3": 59, "ps4": 60,
+    "psvita": 62, "vita": 62, "xbox": 32, "xbox360": 33, "x360": 33, "n3ds": 17,
+    "3ds": 17, "saturn": 22, "3do": 29, "c64": 66, "amiga": 64, "amigacd32": 130,
+    "colecovision": 48, "intellivision": 115, "vectrex": 102, "pokemini": 211,
+    "gameandwatch": 52, "gw": 52, "dos": 135, "scummvm": 123, "pico8": 234,
+    "tic80": 222, "zxspectrum": 76, "amstradcpc": 65, "satellaview": 107,
+    "sufami": 108, "odyssey2": 104, "videopac": 104, "supervision": 207,
+    "megaduck": 90, "arduboy": 263, "openbor": 214, "easyrpg": 231,
+}
+ARCADE = {75, 56, 53, 142}          # matched by the ROM set's file name
+NO_SCRAPE = {"ports", "steam", "heroic", "gog", "android", "apps"}
+
+# kinds of media: (folder, gamelist tag, ScreenScraper types, first one wins)
+MEDIA = [
+    ("covers", "image", ["box-2D"]),
+    ("screenshots", "thumbnail", ["ss", "sstitle"]),
+    ("logos", "marquee", ["wheel-hd", "wheel", "wheel-carbon"]),
+    ("cartridges", "cartridge", ["support-2D"]),
+    ("fanart", "fanart", ["fanart"]),
+]
+
+_status_lock = threading.Lock()
+
+
+def status(s):
+    with _status_lock:
+        try:
+            with open(STATUS + ".tmp", "w") as f:
+                f.write(s + "\n")
+            os.replace(STATUS + ".tmp", STATUS)
+        except OSError:
+            pass
+
+
+# ---------- settings ----------
+def read_kv(path):
+    out = {}
+    try:
+        for line in open(path, encoding="utf-8", errors="replace"):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            out[k.strip().lower()] = v.strip()
+    except OSError:
+        pass
+    return out
+
+
+def version():
+    v = os.environ.get("EMBER_VERSION", "")
+    if not v:
+        try:
+            v = open("/etc/emberos-version").read().split()[0]
+        except (OSError, IndexError):
+            v = "desktop"
+    return re.sub(r"[^A-Za-z0-9._-]", "", v)[:24] or "dev"
+
+
+def settings():
+    s = {"videos": "normalized", "manuals": "0", "region": "us", "lang": "en"}
+    for p in DEV_FILES:                 # Ember's own developer ID (from the build)
+        d = read_kv(p)
+        if d.get("devid") and d.get("devpassword"):
+            s.update({"devid": d["devid"], "devpassword": d["devpassword"]})
+            if d.get("softname"):
+                s["softname"] = d["softname"]
+            break
+    s.update({k: v for k, v in read_kv(USER_CFG).items() if v != ""})
+    for pre in ("EMBER_SS_", "SCREENSCRAPER_"):
+        if os.environ.get(pre + "DEVID") and os.environ.get(pre + "DEVPASSWORD"):
+            s["devid"] = os.environ[pre + "DEVID"]
+            s["devpassword"] = os.environ[pre + "DEVPASSWORD"]
+            break
+    s.setdefault("softname", "EmberOS-" + version())
+    return s
+
+
+# ---------- the API ----------
+class Stop(Exception):
+    """a reason to stop the whole run (quota, wrong login, API closed...)"""
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class NotFound(Exception):
+    pass
+
+
+class Client:
+    def __init__(self, s):
+        self.s = s
+        self.base = {"devid": s.get("devid", ""), "devpassword": s.get("devpassword", ""),
+                     "softname": s["softname"], "output": "json"}
+        if s.get("user") and s.get("password"):
+            self.base.update({"ssid": s["user"], "sspassword": s["password"]})
+        self.threads = 1
+        self.today = self.maxday = 0
+        self.lock = threading.Lock()
+        self.last = 0.0
+
+    def _get(self, url, timeout=40):
+        req = urllib.request.Request(url, headers={"User-Agent": self.s["softname"]})
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def call(self, endpoint, params):
+        q = dict(self.base)
+        q.update(params)
+        url = f"{API}/{endpoint}?{urllib.parse.urlencode(q)}"
+        for attempt in range(5):
+            # at most a request every 1.2 s per thread allowed
+            with self.lock:
+                wait = self.last + 1.2 / max(1, self.threads) - time.time()
+                if wait > 0:
+                    time.sleep(wait)
+                self.last = time.time()
+            try:
+                with self._get(url) as r:
+                    body = r.read()
+                code = 200
+            except urllib.error.HTTPError as e:
+                code, body = e.code, e.read() or b""
+            except (urllib.error.URLError, OSError, TimeoutError):
+                time.sleep(3 * (attempt + 1))
+                continue
+            # errors come as plain text (French or English); answers as JSON
+            text = body[:600].decode("utf-8", "replace")
+            if text.lstrip().startswith("{"):
+                text = ""
+            if code == 404 or "non trouv" in text:
+                raise NotFound()
+            if code == 429 or "maximum threads" in text:
+                time.sleep(5 * (attempt + 1))      # too many at once right now: wait
+                continue
+            if code == 430 or "quota de scrape" in text:
+                raise Stop("quota")
+            if code == 431:
+                raise Stop("notfoundquota")
+            if code == 426 or "blacklist" in text:
+                raise Stop("blacklisted")
+            if code == 423 or "totalement ferm" in text:
+                raise Stop("closed")
+            if code == 401 or "non membres" in text or "non-registered" in text:
+                raise Stop("closed")       # closed to guests for now: an account helps
+            if code == 403 or "identifiants d" in text.lower() or "developpeur" in text.lower():
+                raise Stop("devlogin")
+            if "Erreur de login" in text:
+                raise Stop("login")
+            if code >= 500:
+                time.sleep(5 * (attempt + 1))
+                continue
+            if code != 200:
+                raise NotFound()
+            try:
+                # ScreenScraper sometimes leaves a comma before a closing brace
+                data = json.loads(body.decode("utf-8", "replace").replace("],\n\t\t}", "]\n\t\t}"))
+            except ValueError:
+                time.sleep(3)
+                continue
+            self._account(data.get("response", {}).get("ssuser"))
+            return data.get("response", {})
+        raise Stop("network")
+
+    def _account(self, u):
+        if not isinstance(u, dict):
+            return
+        try:
+            self.threads = max(1, min(int(u.get("maxthreads") or 1), 4))
+            self.today = int(u.get("requeststoday") or 0)
+            self.maxday = int(u.get("maxrequestsperday") or 0)
+        except ValueError:
+            pass
+        if self.maxday and self.today >= self.maxday:
+            raise Stop("quota")
+
+    def check(self):
+        if not self.base["devid"]:
+            raise Stop("nodev")
+        if "ssid" in self.base:
+            r = self.call("ssuserInfos.php", {})
+            return r.get("ssuser") or {}
+        self.call("ssinfraInfos.php", {})
+        return {}
+
+    def download(self, url, dest):
+        tmp = dest + ".part"
+        for attempt in range(3):
+            try:
+                with self._get(url, timeout=180) as r, open(tmp, "wb") as f:
+                    while True:
+                        b = r.read(1 << 16)
+                        if not b:
+                            break
+                        f.write(b)
+                if os.path.getsize(tmp) < 64:      # "NOMEDIA" / error text
+                    os.remove(tmp)
+                    return False
+                os.replace(tmp, dest)
+                return True
+            except (urllib.error.URLError, OSError, TimeoutError):
+                time.sleep(3 * (attempt + 1))
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+# ---------- games on the cards (as ember-media and the launcher find them) ----------
+def systems():
+    out = []
+    for line in open(CFG, encoding="utf-8", errors="replace"):
+        if line.startswith("#") or "|" not in line:
+            continue
+        p = [x.strip() for x in line.split("|")]
+        if len(p) < 4 or not p[0]:
+            continue
+        names = p[0].split()
+        out.append({"id": names[0], "names": names, "name": p[1], "exts": set(p[2].lower().split())})
+    return out
+
+
+def ss_id(sysd):
+    if sysd["id"] in NO_SCRAPE or "sh" in sysd["exts"]:
+        return None
+    for n in sysd["names"]:
+        if n.lower() in SS_SYSTEMS:
+            return SS_SYSTEMS[n.lower()]
+    return None
+
+
+def ci_child(base, name):
+    try:
+        for e in os.listdir(base):
+            if e.lower() == name.lower():
+                return os.path.join(base, e)
+    except OSError:
+        pass
+    return None
+
+
+def system_dirs(sysd):
+    dirs = []
+    for root in ROOTS:
+        if not os.path.isdir(root):
+            continue
+        bases = [root]
+        r = ci_child(root, "roms")
+        if r:
+            bases.append(r)
+        for b in bases:
+            for n in sysd["names"]:
+                d = ci_child(b, n)
+                if d and os.path.isdir(d) and d not in dirs:
+                    dirs.append(d)
+    return dirs
+
+
+def games_in(d, sysd):
+    out = []
+    try:
+        entries = sorted(os.listdir(d))
+    except OSError:
+        return out
+    for e in entries:
+        if e.startswith("."):
+            continue
+        p = os.path.join(d, e)
+        if os.path.isdir(p):
+            if e.lower() in ("images", "videos", "manuals", "media", "downloaded_images"):
+                continue
+            try:
+                for e2 in sorted(os.listdir(p)):
+                    if os.path.splitext(e2)[1][1:].lower() in sysd["exts"]:
+                        out.append(os.path.join(p, e2))
+            except OSError:
+                pass
+        elif os.path.splitext(e)[1][1:].lower() in sysd["exts"]:
+            out.append(p)
+    # a .m3u stands for its discs: don't also look up each disc on its own
+    m3u_discs = set()
+    for g in out:
+        if g.lower().endswith(".m3u"):
+            try:
+                for line in open(g, encoding="utf-8", errors="replace"):
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        m3u_discs.add(os.path.normpath(os.path.join(os.path.dirname(g), line)))
+            except OSError:
+                pass
+    return [os.path.normpath(g) for g in out if os.path.normpath(g) not in m3u_discs]
+
+
+def already_covered(sysd):
+    """games that already have a picture, a video and a description from
+    another frontend (DATA/media/<system>.tsv from ember-media), minus our own"""
+    p = os.path.join(DATA, "media", sysd["id"] + ".tsv")
+    have = set()
+    try:
+        for line in open(p, encoding="utf-8", errors="replace"):
+            f = line.rstrip("\n").split("\t")
+            if len(f) > 6 and f[2] and f[5] and f[6] and "/screenscraper/" not in f[2]:
+                have.add(f[0])
+    except OSError:
+        pass
+    return have
+
+
+def file_hashes(path):
+    size = os.path.getsize(path)
+    if size > HASH_MAX:
+        return size, None
+    crc, md5, sha1 = 0, hashlib.md5(), hashlib.sha1()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                break
+            crc = binascii.crc32(b, crc)
+            md5.update(b)
+            sha1.update(b)
+    return size, ("%08X" % (crc & 0xFFFFFFFF), md5.hexdigest(), sha1.hexdigest())
+
+
+# ---------- picking from the answer ----------
+def regions(s):
+    order = [s.get("region", "us").lower(), "wor", "us", "eu", "ss", "uk", "jp", "cus"]
+    return list(dict.fromkeys(order))
+
+
+def pick_text(items, key, prefs):
+    if not isinstance(items, list):
+        return ""
+    for want in prefs:
+        for it in items:
+            if isinstance(it, dict) and it.get(key, "").lower() == want and it.get("text"):
+                return it["text"].strip()
+    for it in items:
+        if isinstance(it, dict) and it.get("text"):
+            return it["text"].strip()
+    return ""
+
+
+def pick_media(medias, types, prefs):
+    if not isinstance(medias, list):
+        return None
+    for t in types:
+        cands = [m for m in medias if isinstance(m, dict) and m.get("type") == t and m.get("url")]
+        if not cands:
+            continue
+        for want in prefs:
+            for m in cands:
+                if (m.get("region") or "").lower() == want:
+                    return m
+        return cands[0]
+    return None
+
+
+def meta_of(jeu, s):
+    prefs = regions(s)
+    langs = list(dict.fromkeys([s.get("lang", "en").lower(), "en", "fr", "es", "de"]))
+    m = {"ssid": str(jeu.get("id", ""))}
+    m["name"] = pick_text(jeu.get("noms"), "region", prefs)
+    m["desc"] = pick_text(jeu.get("synopsis"), "langue", langs)
+    d = pick_text(jeu.get("dates"), "region", prefs)
+    if re.match(r"^\d{4}", d):
+        mo = re.match(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?", d)
+        m["releasedate"] = f"{mo.group(1)}{mo.group(2) or '01'}{mo.group(3) or '01'}T000000"
+    genres = []
+    for g in jeu.get("genres") or []:
+        if isinstance(g, dict) and (g.get("principale") in (None, "1")):
+            n = pick_text(g.get("noms"), "langue", langs)
+            if n and n not in genres:
+                genres.append(n)
+    m["genre"] = " / ".join(genres[:2])
+    for k, src in (("developer", "developpeur"), ("publisher", "editeur"), ("players", "joueurs")):
+        v = jeu.get(src)
+        m[k] = (v.get("text", "") if isinstance(v, dict) else "").strip()
+    note = jeu.get("note")
+    try:
+        n = float(note.get("text")) if isinstance(note, dict) else -1
+        if n >= 0:
+            m["rating"] = "%.2f" % (n / 20.0)
+    except (TypeError, ValueError):
+        pass
+    return {k: v for k, v in m.items() if v}
+
+
+def safe_name(stem):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem)[:150]
+
+
+# ---------- one system ----------
+def load_db(path):
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+        if d.get("v") == DB_VERSION:
+            return d.get("games", {})
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {}
+
+
+def save_db(path, games):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"v": DB_VERSION, "games": games}, f, ensure_ascii=False, indent=0, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def write_gamelist(sysdir, games):
+    root = ET.Element("gameList")
+    for path in sorted(games):
+        e = games[path]
+        if e.get("miss"):
+            continue
+        g = ET.SubElement(root, "game", {"id": e.get("ssid", ""), "source": "ScreenScraper.fr"})
+        ET.SubElement(g, "path").text = path
+        for k in ("name", "desc", "releasedate", "genre", "developer", "publisher", "players", "rating"):
+            if e.get(k):
+                ET.SubElement(g, k).text = e[k]
+        for tag, rel in sorted((e.get("media") or {}).items()):
+            if os.path.isfile(os.path.join(sysdir, rel)):
+                ET.SubElement(g, tag).text = "./" + rel
+    tree = ET.ElementTree(root)
+    if hasattr(ET, "indent"):
+        ET.indent(tree, space="\t")
+    tmp = os.path.join(sysdir, "gamelist.xml.tmp")
+    tree.write(tmp, encoding="utf-8", xml_declaration=True)
+    os.replace(tmp, os.path.join(sysdir, "gamelist.xml"))
+
+
+def first_disc(m3u):
+    try:
+        for line in open(m3u, encoding="utf-8", errors="replace"):
+            line = line.strip()
+            if line and not line.startswith("#"):
+                p = os.path.normpath(os.path.join(os.path.dirname(m3u), line))
+                if os.path.isfile(p):
+                    return p
+    except OSError:
+        pass
+    return m3u
+
+
+def lookup(cl, s, sysid, path):
+    if path.lower().endswith(".m3u"):
+        path = first_disc(path)             # a playlist is known by its first disc
+    size, h = file_hashes(path)
+    base = os.path.basename(path)
+    p = {"systemeid": sysid, "romtype": "rom", "romtaille": size}
+    if sysid in ARCADE:
+        p["romnom"] = base                  # arcade: the ROM set's name is the key
+    else:
+        p["romnom"] = base
+        if h:
+            p.update({"crc": h[0], "md5": h[1], "sha1": h[2]})
+    try:
+        r = cl.call("jeuInfos.php", p)
+    except NotFound:
+        if h and sysid not in ARCADE:       # hashes unknown to them: try the name alone
+            r = cl.call("jeuInfos.php", {"systemeid": sysid, "romtype": "rom", "romnom": base})
+        else:
+            raise
+    jeu = r.get("jeu")
+    if not isinstance(jeu, dict) or not jeu.get("id"):
+        raise NotFound()
+    name = str(jeu.get("nom", "") or "").lower()
+    if "notgame" in name or name in ("zzz", ""):
+        if not jeu.get("noms"):
+            raise NotFound()
+    return jeu
+
+
+def fetch_media(cl, s, jeu, sysdir, stem, have):
+    """download what is missing; returns {gamelist tag: relative path}"""
+    prefs = regions(s)
+    medias = jeu.get("medias")
+    out = dict(have)
+    kinds = list(MEDIA)
+    if s.get("videos", "normalized") != "off":
+        vt = ["video-normalized", "video"] if s.get("videos") != "full" else ["video", "video-normalized"]
+        kinds.append(("videos", "video", vt))
+    if s.get("manuals") == "1":
+        kinds.append(("manuals", "manual", ["manuel"]))
+    new = 0
+    for folder, tag, types in kinds:
+        if tag in out and os.path.isfile(os.path.join(sysdir, out[tag])):
+            continue
+        m = pick_media(medias, types, prefs)
+        if not m:
+            continue
+        ext = re.sub(r"[^a-z0-9]", "", (m.get("format") or "").lower()) or ("mp4" if tag == "video" else "png")
+        rel = f"{folder}/{safe_name(stem)}.{ext}"
+        os.makedirs(os.path.join(sysdir, folder), exist_ok=True)
+        if cl.download(m["url"], os.path.join(sysdir, rel)):
+            out[tag] = rel
+            new += 1
+    return out, new
+
+
+def scrape(only, force=False, everything=False):
+    s = settings()
+    if not s.get("devid") or not s.get("devpassword"):
+        status("error nodev")
+        print("No ScreenScraper developer ID in this build (see ember-ss --help).")
+        return 3
+    try:
+        os.nice(19)
+    except (OSError, AttributeError):
+        pass
+    cl = Client(s)
+    try:
+        cl.check()
+    except Stop as e:
+        status("error " + e.reason)
+        print("ScreenScraper:", e.reason)
+        return 4
+    except NotFound:
+        pass
+
+    status("listing 0")
+    work = []                               # (system, sysdir, db, dbpath, [games])
+    for sysd in systems():
+        sid = ss_id(sysd)
+        if not sid or (only and sysd["id"] not in only):
+            continue
+        games = []
+        for d in system_dirs(sysd):
+            games += games_in(d, sysd)
+        if not games:
+            continue
+        sysdir = os.path.join(OUT, sysd["id"])
+        os.makedirs(sysdir, exist_ok=True)
+        dbp = os.path.join(sysdir, "games.json")
+        db = load_db(dbp)
+        skip = set() if everything else already_covered(sysd)
+        todo = []
+        now = time.time()
+        for g in games:
+            e = db.get(g)
+            if g in skip and not e:
+                continue
+            if e and not force:
+                if e.get("miss") and now - e.get("t", 0) < MISS_RETRY:
+                    continue
+                if not e.get("miss") and e.get("media_done"):
+                    continue
+            todo.append(g)
+        work.append((sysd, sid, sysdir, db, dbp, todo))
+        status(f"listing {sum(len(w[5]) for w in work)}")
+    if not work:
+        status("error nosystems")
+        return 0
+
+    total = sum(len(w[5]) for w in work)
+    done = found = new = 0
+    stop = None
+    counter = threading.Lock()
+
+    def one(sysd, sid, sysdir, db, path):
+        nonlocal done, found, new
+        stem = os.path.splitext(os.path.basename(path))[0]
+        got = 0
+        try:
+            jeu = lookup(cl, s, sid, path)
+            meta = meta_of(jeu, s)
+            have = (db.get(path) or {}).get("media") or {}
+            media, got = fetch_media(cl, s, jeu, sysdir, stem, have)
+            meta["media"] = media
+            meta["media_done"] = 1
+            meta["t"] = int(time.time())
+            db[path] = meta
+            ok = True
+        except NotFound:
+            db[path] = {"miss": 1, "t": int(time.time())}
+            ok = False
+        with counter:
+            done += 1
+            found += ok
+            new += 1 if got else 0
+            status(f"running {done}/{total} {found} {new} {stem}")
+
+    for sysd, sid, sysdir, db, dbp, todo in work:
+        if stop:
+            break
+        if not todo:
+            write_gamelist(sysdir, db)
+            continue
+        try:
+            with ThreadPoolExecutor(max_workers=cl.threads) as ex:
+                futs = [ex.submit(one, sysd, sid, sysdir, db, g) for g in todo]
+                for f in futs:
+                    try:
+                        f.result()
+                    except Stop as e:
+                        stop = e.reason
+                        for x in futs:
+                            x.cancel()
+                        break
+        finally:
+            save_db(dbp, db)
+            write_gamelist(sysdir, db)
+
+    have_all = sum(1 for w in work for e in w[3].values() if not e.get("miss"))
+    tail = f"{done}/{total} {found} {new}"
+    status("media " + tail)
+    subprocess.call(["ember-media", "scan"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    status((f"stop {stop} " if stop else "done ") + tail)
+    print(f"{found} of {done} looked up found ({new} with new pictures or videos); "
+          f"{have_all} games have ScreenScraper info" + (f"; stopped: {stop}" if stop else ""))
+    return 5 if stop else 0
+
+
+def check():
+    s = settings()
+    cl = Client(s)
+    try:
+        u = cl.check()
+    except Stop as e:
+        print("error", e.reason)
+        status("error " + e.reason)
+        return 4
+    if u:
+        print(f"ok user={u.get('id', '')} level={u.get('niveau', '')} threads={u.get('maxthreads', '')} "
+              f"today={u.get('requeststoday', '')}/{u.get('maxrequestsperday', '')}")
+    else:
+        print("ok guest (no ScreenScraper account set: fewer lookups a day)")
+    return 0
+
+
+def show_status():
+    s = settings()
+    print("developer ID:", "set" if s.get("devid") and s.get("devpassword") else "missing")
+    print("softname:", s["softname"])
+    print("account:", s.get("user") or "none (guest)")
+    print("videos:", s.get("videos"), " manuals:", s.get("manuals"), " region:", s.get("region"), " lang:", s.get("lang"))
+    return 0
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    cmd = args[0] if args else ""
+    rest = [a for a in args[1:] if not a.startswith("--")]
+    if cmd == "scrape":
+        sys.exit(scrape(set(rest), force="--force" in args, everything="--all" in args))
+    elif cmd == "check":
+        sys.exit(check())
+    elif cmd == "status":
+        sys.exit(show_status())
+    print(__doc__)
+    sys.exit(2)
