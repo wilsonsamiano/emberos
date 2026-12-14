@@ -302,7 +302,10 @@ static int dk_psx_bios(void) {
     }
     return 1;
 }
+/* the game menu's choice for this game (cores.h): s->core as it is, no other */
+static int dk_core_pinned;
 static int dk_core(System *s, int netplay, char *out, size_t n) {
+    if (dk_core_pinned) return dk_core_path(s->core, out, n);
     static struct { System *s; char core[64]; } first[MAX_SYSTEMS];      /* as systems.cfg has it */
     static int nf;
     int k = 0;

@@ -115,6 +115,11 @@ controlled yet.
   addresses, accounts or game names, to attach to an [issue](../../issues). Nothing is
   sent by itself.
 - RetroAchievements, sleep on the power button, and per-game options (X on a game).
+- **Choose the emulator** for a game or a whole console: X on a game > Emulator. LEFT/RIGHT
+  picks one for that game, A makes it the default for all of that console's games. Only
+  emulators this device runs well are offered (on the handheld: Gambatte or mGBA for Game Boy,
+  Genesis Plus GX or PicoDrive for Sega, FBNeo or MAME 2003-Plus for arcade...). Other light
+  cores can be put in a `cores` folder on the games card.
 
 ## Install
 
