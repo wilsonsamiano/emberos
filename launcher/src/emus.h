@@ -296,6 +296,41 @@ static int dk_emu_wait(pf_pid pid, const Emu *e, int *code) {
 /* ---------- first settings for an emulator that has none yet: controllers ---------- */
 /* Only files that don't exist are written, so nobody's own settings change. (The
    one exception: Dolphin's controller name, as long as it is the one we wrote.) */
+#ifdef _WIN32
+/* Windows: rest as the Linux path ("PCSX2/inis/PCSX2.ini", "dolphin-emu/X.ini",
+   "azahar-emu/qt-config.ini") -> where that emulator's Windows version keeps
+   it: beside the program when it is a portable copy, else its user folder.
+   GUESS from each project's documentation; not checked on Windows. */
+static const char *dk_emu_conf(const Emu *e, char *out, size_t n, const char *rest) {
+    char dir[PATH_LEN], mark[PATH_LEN + 32];
+    const char *docs = pf_documents_dir(), *appdata = env_or("APPDATA", ""), *file = strchr(rest, '/');
+    file = file ? file + 1 : rest;
+    snprintf(dir, sizeof dir, "%s", e->path);
+    char *sl = strrchr(dir, '/'), *bs = strrchr(dir, '\\');
+    if (bs > sl) sl = bs;
+    if (sl) *sl = 0;
+#define DK_HAS(x) (snprintf(mark, sizeof mark, "%s/%s", dir, x), file_exists(mark))
+    if (!strncmp(rest, "PCSX2/", 6)) {
+        /* portable.ini (or .txt) beside it, else Documents\PCSX2 */
+        if (DK_HAS("portable.ini") || DK_HAS("portable.txt")) snprintf(out, n, "%s/%s", dir, rest + 6);
+        else snprintf(out, n, "%s/PCSX2/%s", docs, rest + 6);
+    } else if (!strncmp(rest, "dolphin-emu/", 12)) {
+        /* portable.txt: User\ beside it; else Documents\Dolphin Emulator when
+           that exists (older versions), else %APPDATA%\Dolphin Emulator */
+        char d[PATH_LEN + 32];
+        snprintf(d, sizeof d, "%s/Dolphin Emulator", docs);
+        if (DK_HAS("portable.txt")) snprintf(out, n, "%s/User/Config/%s", dir, file);
+        else if (file_exists(d)) snprintf(out, n, "%s/Config/%s", d, file);
+        else snprintf(out, n, "%s/Dolphin Emulator/Config/%s", appdata, file);
+    } else if (!strncmp(rest, "azahar-emu/", 11)) {
+        /* a "user" folder beside it: portable; else %APPDATA%\Azahar */
+        if (DK_HAS("user")) snprintf(out, n, "%s/user/config/%s", dir, file);
+        else snprintf(out, n, "%s/Azahar/config/%s", appdata, file);
+    } else snprintf(out, n, "%s/%s", appdata, rest);
+#undef DK_HAS
+    return out;
+}
+#else
 static const char *dk_emu_conf(const Emu *e, char *out, size_t n, const char *rest) {
     const char *home = env_or("HOME", "/tmp");
     if (e->is_flatpak) snprintf(out, n, "%s/.var/app/%s/config/%s", home, e->flatpak, rest);
@@ -306,6 +341,7 @@ static const char *dk_emu_conf(const Emu *e, char *out, size_t n, const char *re
     }
     return out;
 }
+#endif
 static FILE *dk_emu_new(const char *file) {
     char dir[PATH_LEN];
     if (file_exists(file)) return NULL;
@@ -433,13 +469,6 @@ static void dk_defaults_dolphin(const Emu *e) {
 }
 
 static void dk_emu_defaults(const Emu *e) {
-#ifdef _WIN32
-    /* GUESS: their Windows versions keep settings elsewhere (Documents,
-       %APPDATA%, or beside a portable copy); until that is checked, they
-       start with their own first-run setup */
-    (void)e;
-    return;
-#endif
     if (!strcmp(e->id, "pcsx2")) dk_defaults_pcsx2(e);
     else if (!strcmp(e->id, "azahar")) dk_defaults_azahar(e);
     else if (!strcmp(e->id, "dolphin")) dk_defaults_dolphin(e);

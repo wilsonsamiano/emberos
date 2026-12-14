@@ -429,6 +429,21 @@ PF_FN int pf_find_program(const char *name) {
     return pf_which(name, p, sizeof p);
 }
 
+/* the user's Documents folder (it may be moved, to OneDrive or another
+   drive), '/' between folders; "" when unknown */
+/* (from shlobj.h, which can't be included: its VIEW_ names clash with ours) */
+#ifndef CSIDL_PERSONAL
+#define CSIDL_PERSONAL 0x0005
+#endif
+DECLSPEC_IMPORT HRESULT WINAPI SHGetFolderPathW(HWND, int, HANDLE, DWORD, LPWSTR);
+PF_FN const char *pf_documents_dir(void) {
+    static char d[MAX_PATH * 3];
+    wchar_t w[MAX_PATH];
+    if (!d[0] && SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, w) == S_OK && WideCharToMultiByte(CP_UTF8, 0, w, -1, d, sizeof d, NULL, NULL) > 0)
+        for (char *c = d; *c; c++) if (*c == '\\') *c = '/';
+    return d;
+}
+
 /* a web page in the browser, a folder in Explorer */
 PF_FN void pf_open_url(const char *url) {
     wchar_t *w = pf_wide(url);

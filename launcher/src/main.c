@@ -6678,12 +6678,19 @@ static void rescan(void) {
 /* re-read gamelist.xml player counts (and with online, libretro's lists) */
 static void players_refresh(int online) {
     if (G.players_pid > 0) return;
+#ifdef _WIN32
+    /* no nice or sh there: ember-players.exe alone, below normal priority.
+       (ember-media is a Python script; GUESS: it needs Python, so it isn't
+       run on Windows yet and the pictures/videos index stays empty) */
+    char *argv[] = {"ember-players", online ? "--online" : NULL, NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_LOW_PRIORITY);
+#else
     /* player counts, then the pictures/videos/info index, at the lowest
-       priority: the menus and games always come first. GUESS: Windows has
-       no nice or sh; there it needs to run the two programs in turn itself. */
+       priority: the menus and games always come first */
     char *argv[] = {"nice", "-n", "19", "sh", "-c",
                     online ? "ember-players --online; ember-media scan" : "ember-players; ember-media scan", NULL};
     pf_pid pid = pf_spawn(argv, PF_QUIET);
+#endif
     if (pid > 0) G.players_pid = pid;
 }
 

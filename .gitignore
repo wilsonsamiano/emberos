@@ -18,3 +18,7 @@ __pycache__/
 /screenscraper-dev
 /launcher/ember.exe
 /launcher/windows/sdl/
+/launcher/dist-windows/
+/launcher/Ember-windows-x64.zip
+/launcher/ember-players.exe
+/launcher/ember-scrape.exe

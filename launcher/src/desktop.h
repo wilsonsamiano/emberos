@@ -230,26 +230,42 @@ static int dk_in_path(const char *prog, char *out, size_t n) {
 }
 
 static int dk_flatpak;                   /* RetroArch is the Flatpak one */
+#ifdef _WIN32
+static char dk_ra_cores[PATH_LEN];       /* Windows: the cores folder beside the RetroArch found */
+#endif
 static int dk_bundled;                   /* it is ours */
 static int dk_find_retroarch(char *out, size_t n) {
     const char *e = getenv("EMBER_RETROARCH");
     dk_flatpak = dk_bundled = 0;
+#ifdef _WIN32
+    dk_ra_cores[0] = 0;
+#endif
     if (e && *e) { snprintf(out, n, "%s", e); return pf_is_program(out); }
 #ifdef _WIN32
     snprintf(out, n, "%s/retroarch.exe", dk_lib_dir);
     if (pf_is_program(out)) return dk_bundled = 1;
-    if (dk_in_path("retroarch.exe", out, n)) return 1;
+    if (dk_in_path("retroarch.exe", out, n)) goto found;
     /* its installer's place, and where people unzip it */
     static const char *const W[] = {"SystemDrive", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"};
     for (int i = 0; i < 4; i++) {
         const char *d = getenv(W[i]);
         if (!d || !*d) continue;
         snprintf(out, n, i ? "%s/RetroArch/retroarch.exe" : "%s/RetroArch-Win64/retroarch.exe", d);
-        if (pf_is_program(out)) return 1;
-        if (i == 3) { snprintf(out, n, "%s/Programs/RetroArch/retroarch.exe", d); if (pf_is_program(out)) return 1; }
+        if (pf_is_program(out)) goto found;
+        if (i == 3) { snprintf(out, n, "%s/Programs/RetroArch/retroarch.exe", d); if (pf_is_program(out)) goto found; }
     }
     out[0] = 0;
     return 0;
+found:
+    {
+        /* its cores are in "cores" beside it */
+        snprintf(dk_ra_cores, sizeof dk_ra_cores, "%s", out);
+        char *sl = strrchr(dk_ra_cores, '/'), *bs = strrchr(dk_ra_cores, '\\');
+        if (bs > sl) sl = bs;
+        if (sl) snprintf(sl, sizeof dk_ra_cores - (size_t)(sl - dk_ra_cores), "/cores");
+        else dk_ra_cores[0] = 0;
+    }
+    return 1;
 #endif
     snprintf(out, n, "%s/retroarch", dk_lib_dir);
     if (access(out, X_OK) == 0) return dk_bundled = 1;
@@ -274,6 +290,7 @@ static int dk_core_path(const char *core, char *out, size_t n) {
     snprintf(dirs[nd++], PATH_LEN, "%s/Library/Application Support/RetroArch/cores", home);
 #endif
 #ifdef _WIN32
+    if (dk_ra_cores[0]) snprintf(dirs[nd++], PATH_LEN, "%s", dk_ra_cores);
     if (getenv("APPDATA")) snprintf(dirs[nd++], PATH_LEN, "%s/RetroArch/cores", getenv("APPDATA"));
 #endif
     if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
