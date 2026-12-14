@@ -4399,6 +4399,8 @@ static void netplay_name(char *out, size_t n) {
     if (!out[0]) snprintf(out, n, "%s", G.ra_user[0] ? G.ra_user : "Ember OS player");
 }
 
+#include "cloud.h"
+
 enum { KB_LAYER, KB_SPACE, KB_DEL, KB_SHOW, KB_DONE, KB_NSPECIAL };
 static const int KB_SPECIAL_W[KB_NSPECIAL] = {110, 220, 100, 100, 120};
 
@@ -5180,7 +5182,8 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE,
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
@@ -5193,11 +5196,15 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
      {SET_CONFIRM, SET_FFKEYS, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
      {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
+    {"Saves", "Cloud backup, saves in step across devices", "saves",
+     {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
      {SET_LANG, SET_NICK, SET_SUPPORT, SET_ABOUT, -1}},
 #else
-    {"Network", "Wi-Fi, Bluetooth, companion app, save sync", "wifi",
-     {SET_WIFI, SET_BT, SET_WEB, SET_SYNC, SET_STREAM, SET_NICK, -1}},
+    {"Network", "Wi-Fi, Bluetooth, companion app, streaming", "wifi",
+     {SET_WIFI, SET_BT, SET_WEB, SET_STREAM, SET_NICK, -1}},
+    {"Saves", "Save sync, cloud backup", "saves",
+     {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters", "display",
      {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
@@ -5322,7 +5329,8 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble",
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -5436,6 +5444,7 @@ static void draw_settings(void) {
         case SET_NIGHT: snprintf(val, sizeof val, "%s", NIGHT_NAMES[pref_int("ember/night", 0) % 3]); break;
         case SET_WARMTH: snprintf(val, sizeof val, "%s", WARMTH_NAMES[pref_int("ember/night_warmth", 1) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
+        case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
         case SET_ABOUT: {
@@ -6617,6 +6626,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     /* the game time was play, not idling: the idle count (screensaver, sleep)
        starts again now, or a game longer than the sleep time ends in sleep */
     G.last_input = SDL_GetTicks();
+    cloud_auto();                          /* the game's new saves to the cloud (if on) */
 
 #ifdef EMBER_DESKTOP
     if (!G.running) return;
@@ -7523,6 +7533,7 @@ static void settings_change(int d) {
         tcache_clear();
         break;
     }
+    case SET_CLOUD: cloud_change(d); break;
     case SET_BOOTLOGO: {
         int m = (pref_int("ember/bootlogo", 0) % 3 + 3 + d) % 3;
         pref_set_int("ember/bootlogo", m);
@@ -7627,6 +7638,10 @@ static void settings_select(void) {
         toast(on ? "Save sync on: pair it from your computer (address in About)" : "Save sync off");
         break;
     }
+    case SET_CLOUD: cloud_toggle(); break;
+    case SET_CLOUDNOW: cloud_now(CLOUD_SYNC); break;
+    case SET_CLOUDBAK: cloud_now(CLOUD_BACKUP); break;
+    case SET_CLOUDRES: cloud_now(CLOUD_RESTORE); break;
     case SET_RESCAN: rescan(); break;
     case SET_UPDATE: update_open(); break;
 #ifdef EMBER_DESKTOP
@@ -9578,6 +9593,7 @@ int main(int argc, char **argv) {
         if (f) handle(map[f - m]);
     }
 
+    cloud_auto();                          /* saves made on other devices (if on) */
     Uint32 last_scan = SDL_GetTicks();
     while (G.running) {
         SDL_Event e;
@@ -9668,7 +9684,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

@@ -84,7 +84,8 @@ Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2
       games no other OS scraped yet), game search, A-Z jump, hiding games, custom
       collections, genre and decade lists.
 - [ ] **muOS theme compatibility**: use themes from the biggest theme community.
-- [ ] **Cloud save backup** (Google Drive, Dropbox via rclone) next to Syncthing.
+- [x] **Cloud save backup** (Google Drive, Dropbox, OneDrive via rclone) next to Syncthing,
+      and save sync through the cloud between the handheld, PC and Android ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.
 
 ## Ember on portable gaming handhelds

@@ -43,7 +43,40 @@ android {
             assets.srcDirs = ['src/main/assets']
         }
     }
+
+    // rclone (cloud saves) is a program, not a library: it has to be unpacked
+    // to nativeLibraryDir to be run, so native libraries are kept unpacked
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
 }
+
+// Cloud saves (launcher/src/cloud.h) need rclone's Android build, packaged as
+// lib/arm64-v8a/librclone.so. rclone publishes Android builds with each
+// release under beta.rclone.org/<version>/testbuilds/. Without it the app
+// works, and Settings > Saves says cloud saves need rclone.
+//   ./gradlew assembleDebug -Prclone=/path/to/rclone-android-21-armv8a   (a file you have)
+//   ./gradlew assembleDebug -PrcloneVersion=v1.76.0                        (downloads it)
+def rcloneOut = file('src/main/jniLibs/arm64-v8a/librclone.so')
+task fetchRclone {
+    onlyIf { project.hasProperty('rclone') || project.hasProperty('rcloneVersion') }
+    outputs.file rcloneOut
+    doLast {
+        rcloneOut.parentFile.mkdirs()
+        if (project.hasProperty('rclone')) {
+            copy { from project.property('rclone'); into rcloneOut.parentFile; rename { 'librclone.so' } }
+        } else {
+            def v = project.property('rcloneVersion')
+            def gz = new File(temporaryDir, 'rclone.gz')
+            new URL("https://beta.rclone.org/${v}/testbuilds/rclone-android-21-armv8a.gz").withInputStream { i -> gz.withOutputStream { it << i } }
+            new java.util.zip.GZIPInputStream(new FileInputStream(gz)).withStream { i -> rcloneOut.withOutputStream { it << i } }
+        }
+        rcloneOut.setExecutable(true, false)
+    }
+}
+preBuild.dependsOn fetchRclone
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'

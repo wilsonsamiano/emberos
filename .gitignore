@@ -16,3 +16,4 @@ __pycache__/
 /launcher/ember-scrape
 /launcher/ember-cec
 /screenscraper-dev
+/android/app/src/main/jniLibs/
