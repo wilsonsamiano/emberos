@@ -15,6 +15,7 @@ __pycache__/
 /launcher/ember-players
 /launcher/ember-scrape
 /launcher/ember-cec
+/screenscraper-dev
 
 # flatpak-builder
 .flatpak-builder/

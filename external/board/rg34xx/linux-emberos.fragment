@@ -1,8 +1,10 @@
 # EmberOS changes on top of ROCKNIX's H700 kernel config
 CONFIG_LOCALVERSION="-ember"
 CONFIG_INITRAMFS_SOURCE=""
-# panel init sequence built in; Wi-Fi/BT firmware loads from the rootfs
-CONFIG_EXTRA_FIRMWARE="panels/anbernic,rg34xx-panel.panel"
+# every device's panel init sequence built in: the panel driver asks for it
+# before the rootfs is mounted, so a panel missing here is a blank screen
+# (post-image.sh checks). Wi-Fi/BT firmware loads from the rootfs.
+CONFIG_EXTRA_FIRMWARE="panels/anbernic,rg34xx-panel.panel panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel panels/anbernic,rg35xx-plus-panel.panel panels/anbernic,rg40xx-panel.panel panels/anbernic,rg40xx-v2-panel.panel panels/anbernic,rgcubexx-panel.panel panels/anbernic,rg28xx-panel.panel"
 CONFIG_EXTRA_FIRMWARE_DIR="external-firmware"
 CONFIG_RTW88=m
 CONFIG_RTW88_CORE=m

@@ -33,6 +33,12 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/rumble
 	mkdir -p $(TARGET_DIR)/usr/share/ember/rumble
 	cp -r $(@D)/rumble/. $(TARGET_DIR)/usr/share/ember/rumble/
+	# the Ports library: decomp/recomp ports through PortMaster (ports.h)
+	$(INSTALL) -D -m 0755 $(@D)/ember-ports $(TARGET_DIR)/usr/bin/ember-ports
+	$(INSTALL) -D -m 0644 $(@D)/ports.cfg $(TARGET_DIR)/usr/share/ember/ports.cfg
+	rm -rf $(TARGET_DIR)/usr/share/ember/ports-get
+	mkdir -p $(TARGET_DIR)/usr/share/ember/ports-get
+	$(INSTALL) -m 0644 $(@D)/ports-get/*.eport $(TARGET_DIR)/usr/share/ember/ports-get/
 endef
 
 $(eval $(generic-package))

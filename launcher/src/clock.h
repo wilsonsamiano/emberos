@@ -112,8 +112,8 @@ static void clk_path(char *p, size_t n) { snprintf(p, n, "%s/ember/clock.cfg", G
 static void clk_save(void) {
     char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    mkdir(G.data_dir, 0755);
-    mkdir(dir, 0755);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
     clk_path(p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "w");

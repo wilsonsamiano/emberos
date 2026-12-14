@@ -799,7 +799,7 @@ static void draw_field(float dt, int moving) {
     if (flash_t > 0) { eg_rect(FX, 0, FW, FH, alpha(flash_c, flash_t * 4)); flash_t -= dt; }
     FX = saved;
     if (to_tx) {
-        SDL_SetRenderTarget(eg.ren, NULL);
+        eg_to_screen();
         SDL_RenderSetClipRect(eg.ren, &clip);
         SDL_Rect dst = {FX + (int)sx, (int)sy, FW, FH};
         SDL_RenderCopy(eg.ren, field_tx, NULL, &dst);
