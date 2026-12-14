@@ -199,6 +199,12 @@ to the launcher.
 - [ ] Netplay through RetroArch's relay and the lobby list.
 - [ ] Moonlight: pair with a PIN, stream, START + M ends the stream.
 - [ ] Syncthing: pair, a save made on the device appears on the PC and the other way.
+- [ ] Cloud saves: sign in on the PC app with the card in (Settings > Saves), the handheld
+      then shows the login; turn it on; play on the handheld, the save appears in the cloud
+      drive's Ember/saves and on the PC after it starts; the same save changed on both keeps
+      a .conflict1 copy; Back up saves, then Restore last backup puts it back and keeps the
+      replaced save in .ember/cloud/undo; with Wi-Fi off it says why and nothing is lost.
+- [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
 - [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,

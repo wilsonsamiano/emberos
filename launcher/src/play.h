@@ -81,6 +81,7 @@ static struct {
     struct { char key[64], val[64], choices[512]; } var[256];
     int nvar;
     int running, menu, menu_sel, msg_until;
+    Uint32 played_ms;                  /* time in the game itself (not paused, not in the background) */
     char msg[160];
     void *rom_data;
     char tmp_rom[PATH_LEN];
@@ -102,7 +103,10 @@ static struct {
 
 /* the libretro cores to try for a console's core, or NULL */
 static const char *const *pl_cores_for(const char *core) {
+    static const char *one[2];
     for (int i = 0; PL_CORES[i][0]; i++) if (!strcmp(core, PL_CORES[i][0])) return PL_CORES[i] + 1;
+    /* another libretro core chosen for the game (cores.h): that one, as named */
+    if (strncmp(core, "app:", 4) && strcmp(core, "port") && *core) { one[0] = core; one[1] = NULL; return one; }
     return NULL;
 }
 
@@ -1059,6 +1063,12 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
         prev_combo = combo;
 
         if (PL.menu) { pl_draw(); SDL_Delay(16); next = SDL_GetTicks(); continue; }
+        {
+            static Uint32 last;
+            Uint32 now = SDL_GetTicks();
+            if (last && now - last < 1000) PL.played_ms += now - last;     /* a gap: paused or away */
+            last = now;
+        }
         if (PL.ctx) SDL_GL_MakeCurrent(G.win, PL.ctx);
         PL.run();
         pl_flush_audio();
@@ -1076,6 +1086,7 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
     pl_sram(1);
     pl_state(1, ".auto");
     SDL_RenderSetVSync(G.ren, 1);
+    play_add(s->id, rom, (long)(PL.played_ms / 1000));      /* play time (main.c) */
     pl_close();
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     return 1;
@@ -1102,6 +1113,7 @@ static int play_try(const System *s, const char *rom) {
         toast(why);
         G.toast_until = SDL_GetTicks() + 6000;
     }
+    cloud_auto();                          /* the game's new saves to the cloud (if on) */
     G.last_input = SDL_GetTicks();
     G.held = A_NONE;
     return 1;

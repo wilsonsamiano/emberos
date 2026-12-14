@@ -103,13 +103,31 @@ static int an_call(const char *name, const char *const *args, int nargs, char *o
     return ret;
 }
 
+/* a game in an emulator app: counted as played until Ember is back in front */
+static struct { char sys[32], rom[PATH_LEN]; time_t t0; } an_away;
+static void play_add(const char *sys, const char *path, long secs);
+static void cloud_auto(void);
+
 /* starts the game in its emulator app; a message when it couldn't */
 static void an_launch(const System *s, const char *rom) {
     static char msg[256];
     const char *args[] = {s->id, s->name, s->core, rom};
     __android_log_print(ANDROID_LOG_INFO, "ember", "launching %s (%s, %s)", rom, s->id, s->core);
     if (an_call("launchGame", args, 4, msg, sizeof msg) != 0) snprintf(msg, sizeof msg, "Could not start the emulator");
-    if (msg[0]) { toast(msg); G.toast_until = SDL_GetTicks() + 6000; }
+    if (msg[0]) { toast(msg); G.toast_until = SDL_GetTicks() + 6000; return; }
+    snprintf(an_away.sys, sizeof an_away.sys, "%s", s->id);
+    snprintf(an_away.rom, sizeof an_away.rom, "%s", rom);
+    an_away.t0 = time(NULL);
+}
+
+/* back from an emulator app: its play time (GUESS: the time away, at most
+   12 hours, as Android doesn't say when the game itself ended), its saves */
+static void an_back(void) {
+    if (!an_away.t0) return;
+    long secs = (long)(time(NULL) - an_away.t0);
+    if (secs > 0 && secs < 12 * 3600) play_add(an_away.sys, an_away.rom, secs);
+    an_away.t0 = 0;
+    cloud_auto();
 }
 
 /* a built-in emulator (play.h): <files>/cores/<core>_libretro_android.so,
@@ -191,6 +209,7 @@ static void an_click(int button, float fx, float fy) {
 static int an_event(const SDL_Event *e) {
     switch (e->type) {
     case SDL_APP_DIDENTERFOREGROUND:
+        an_back();
         an_folder_check();
         G.last_input = SDL_GetTicks();
         return 0;

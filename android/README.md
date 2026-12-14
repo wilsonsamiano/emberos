@@ -110,6 +110,26 @@ in the Linux app:
 To use another app or fix a line, put your own `emulators-android.cfg` in your
 games folder; its lines win.
 
+## Features shared with the desktop app
+
+These came from the desktop branch (PRs 24, 25 and 26, merged into this
+branch; they are not on `desktop-launcher` yet, so merging this PR brings them
+along):
+
+- Per-game emulator choice (Game menu, "Emulator"): pick another libretro
+  core for one game. On Android every core counts as installed because Ember
+  downloads it on first use; heavy cores follow the device tier.
+- Play time: counted by Ember's player while a game runs. For games handed to
+  another app (RetroArch, PPSSPP...), Ember counts the time until you come
+  back, up to 12 hours, so leaving the app in the background adds to it.
+- Collections and hidden games (Game menu; Settings > Library > Hidden games).
+- Cloud saves (Settings > Saves): rclone is packaged inside the APK for
+  arm64 phones and tablets only (both of Wilson's devices are arm64). Setting
+  up a remote needs `rclone config` on a computer; copy its rclone.conf to
+  `<games folder>/rclone.conf` or `Download/rclone.conf` (see CLOUD-SAVES.md).
+
+Not on Android: box art scraping, the companion web app, Ports.
+
 ## Not tested on a real device
 
 Everything here was written and compiled without a phone or tablet:
@@ -135,6 +155,8 @@ In particular, unverified:
 - Touch: swipe distances and long-press timing may feel wrong.
 - Bluetooth controllers: button layout and whether B also triggers Android's back.
 - Coming back to Ember after a game (it should be where you left it).
+- Cloud saves with rclone on Android (the binary is run from the APK's
+  native library folder), and play time for games in other apps.
 
 Not there yet: netplay, box art downloads, music player, video previews, the
 companion app, Ember's own built-in games, PortMaster ports, RetroArch

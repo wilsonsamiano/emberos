@@ -59,7 +59,7 @@ jobs:
         run: |
           export EMBER_VERSION="$(git describe --tags --always)-android"
           export EMBER_VERSION_CODE="${{ github.run_number }}"
-          gradle -p android --no-daemon assembleRelease
+          gradle -p android --no-daemon assembleRelease -PrcloneVersion=v1.76.0
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/ember-$EMBER_VERSION.apk"
           ls -l out

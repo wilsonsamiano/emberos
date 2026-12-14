@@ -69,6 +69,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // rclone (cloud saves) is a program, not a library: it has to be unpacked
+    // to nativeLibraryDir to be run, so native libraries are kept unpacked
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+
     lint {
         // QUERY_ALL_PACKAGES and All files access are for a sideloaded app;
         // the Play Store would want a case made for them
@@ -86,3 +94,36 @@ def prepareEmberAssets = tasks.register('prepareEmberAssets', Exec) {
     outputs.dir "$buildDir/ember-assets"
 }
 preBuild.dependsOn prepareEmberAssets
+
+// Cloud saves (launcher/src/cloud.h) need rclone's Android build, packaged as
+// lib/arm64-v8a/librclone.so (64-bit ARM only: rclone publishes no others).
+// rclone publishes Android builds with each release under
+// beta.rclone.org/<version>/testbuilds/. Without it the app works, and
+// Settings > Saves says cloud saves need rclone.
+//   gradle assembleRelease -Prclone=/path/to/rclone-android-21-armv8a   (a file you have)
+//   gradle assembleRelease -PrcloneVersion=v1.69.1                       (downloads it)
+def rcloneOut = file("$buildDir/rclone-lib/arm64-v8a/librclone.so")
+def fetchRclone = tasks.register('fetchRclone') {
+    onlyIf { project.hasProperty('rclone') || project.hasProperty('rcloneVersion') }
+    outputs.file rcloneOut
+    doLast {
+        rcloneOut.parentFile.mkdirs()
+        try {
+            if (project.hasProperty('rclone')) {
+                copy { from project.property('rclone'); into rcloneOut.parentFile; rename { 'librclone.so' } }
+            } else {
+                def v = project.property('rcloneVersion')
+                def gz = new File(temporaryDir, 'rclone.gz')
+                new URL("https://beta.rclone.org/${v}/testbuilds/rclone-android-21-armv8a.gz").withInputStream { i -> gz.withOutputStream { it << i } }
+                new java.util.zip.GZIPInputStream(new FileInputStream(gz)).withStream { i -> rcloneOut.withOutputStream { it << i } }
+            }
+            rcloneOut.setExecutable(true, false)
+        } catch (Exception e) {
+            // no cloud saves in this build; everything else works
+            logger.warn("rclone not packaged: ${e}")
+            rcloneOut.delete()
+        }
+    }
+}
+android.sourceSets.main.jniLibs.srcDirs += ["$buildDir/rclone-lib"]
+preBuild.dependsOn fetchRclone

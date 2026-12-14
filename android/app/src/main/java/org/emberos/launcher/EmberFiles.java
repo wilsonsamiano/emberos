@@ -163,6 +163,10 @@ final class EmberFiles {
             Os.setenv("EMBER_SHARE", share.getAbsolutePath(), true);
             Os.setenv("HOME", c.getFilesDir().getAbsolutePath(), true);
             Os.setenv("TMPDIR", c.getCacheDir().getAbsolutePath(), true);
+            /* cloud saves (launcher/src/cloud.h): rclone is packaged as
+               lib/<abi>/librclone.so, as Android only runs programs from the
+               app's native library folder */
+            Os.setenv("EMBER_NATIVE_LIB_DIR", c.getApplicationInfo().nativeLibraryDir, true);
             Os.setenv("EMBER_TIER", String.valueOf(DeviceTier.tier(c)), true);
             Os.setenv("EMBER_DEVICE", DeviceTier.describe(c), true);
             Log.i(TAG, DeviceTier.describe(c));

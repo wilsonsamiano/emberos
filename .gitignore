@@ -22,3 +22,4 @@ __pycache__/
 /android/app/.cxx/
 /android/local.properties
 /screenscraper-dev
+/android/app/src/main/jniLibs/

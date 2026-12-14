@@ -89,7 +89,9 @@ static const struct { const char *ids, *core, *lib; int weight; } CORE_OPTS[] = 
 /* how strong this device is, on the weights' scale */
 static int core_level(void) {
     if (getenv("EMBER_SHOW_ALL") && *getenv("EMBER_SHOW_ALL") == '1') return 99;
-#ifdef EMBER_DESKTOP
+#ifdef __ANDROID__
+    return atoi(env_or("EMBER_TIER", "0"));   /* the device's tier (android.h, DeviceTier.java) */
+#elif defined(EMBER_DESKTOP)
     return dk_power();
 #else
     return 0;
@@ -134,7 +136,12 @@ static int core_installed(const char *core) {
         return 0;
     }
     char p[PATH_LEN + 64];
-#ifdef EMBER_DESKTOP
+#ifdef __ANDROID__
+    /* Ember's player downloads cores when first used (play.h); one the build
+       server doesn't have for this device goes to an emulator app */
+    (void)p;
+    return 1;
+#elif defined(EMBER_DESKTOP)
     return dk_core_path(core, p, sizeof p);
 #else
     /* the image's own, or one put in the games card's cores folder (ember-run) */
