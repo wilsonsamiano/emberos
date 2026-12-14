@@ -23,3 +23,9 @@ __pycache__/
 /android/local.properties
 /screenscraper-dev
 /android/app/src/main/jniLibs/
+/launcher/ember.exe
+/launcher/windows/sdl/
+/launcher/dist-windows/
+/launcher/Ember-windows-x64.zip
+/launcher/ember-players.exe
+/launcher/ember-scrape.exe

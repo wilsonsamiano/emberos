@@ -53,11 +53,6 @@ static const char *dk_share(const char *sub) { return dk_intern(dk_share_dir, su
 
 #ifdef _WIN32
 #define CORE_EXT ".dll"
-static int safe_setenv(const char *name, const char *val, int overwrite) {
-    if (!overwrite && getenv(name)) return 0;
-    return _putenv_s(name, val);
-}
-#define setenv safe_setenv
 #elif defined(__APPLE__)
 #define CORE_EXT ".dylib"
 #else
@@ -72,6 +67,7 @@ static const char *dk_detect_card(void) {
 #ifdef __APPLE__
     if (file_exists("/Volumes/ROMS")) return "/Volumes/ROMS";
 #elif defined(_WIN32)
+    (void)user;
     for (char d = 'D'; d <= 'Z'; d++) {
         snprintf(path, sizeof path, "%c:/saves", d);
         if (file_exists(path)) { snprintf(found, sizeof found, "%c:/", d); return found; }
@@ -132,6 +128,7 @@ static void dk_init(int argc, char **argv) {
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
     (void)home; (void)x;
 #elif defined(_WIN32)
+    (void)x;
     const char *appdata = getenv("APPDATA");
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else if (appdata && *appdata) snprintf(dk_data_dir, sizeof dk_data_dir, "%s/Ember", appdata);
@@ -180,7 +177,7 @@ static void dk_init(int argc, char **argv) {
     /* the library helpers (box art, players, media) and our games */
     char path[PATH_LEN * 8];
     base = SDL_GetBasePath();
-    snprintf(path, sizeof path, "%s/bin:%s:%s", dk_share_dir, base ? base : ".", env_or("PATH", "/usr/local/bin:/usr/bin:/bin"));
+    snprintf(path, sizeof path, "%s/bin" PF_PATH_SEP_S "%s" PF_PATH_SEP_S "%s", dk_share_dir, base ? base : ".", env_or("PATH", "/usr/local/bin:/usr/bin:/bin"));
     SDL_free(base);
     setenv("PATH", path, 1);
     setenv("EMBER_DATA", dk_data_dir, 1);
@@ -227,6 +224,9 @@ static void dk_close_pads(void);
 static SDL_GameController *dk_pads[MAX_PADS];
 /* ---------- RetroArch: the one that comes with Ember, else the computer's ---------- */
 static int dk_in_path(const char *prog, char *out, size_t n) {
+#ifdef _WIN32
+    return pf_which(prog, out, n);      /* ';' between folders, and name.exe */
+#endif
     char path[PATH_LEN * 8], *save = NULL;
     snprintf(path, sizeof path, "%s", env_or("PATH", ""));
     for (char *d = strtok_r(path, ":", &save); d; d = strtok_r(NULL, ":", &save)) {
@@ -238,18 +238,45 @@ static int dk_in_path(const char *prog, char *out, size_t n) {
 }
 
 static int dk_flatpak;                   /* RetroArch is the Flatpak one */
+#ifdef _WIN32
+static char dk_ra_cores[PATH_LEN];       /* Windows: the cores folder beside the RetroArch found */
+#endif
 static int dk_bundled;                   /* it is ours */
 static int dk_find_retroarch(char *out, size_t n) {
     const char *e = getenv("EMBER_RETROARCH");
     dk_flatpak = dk_bundled = 0;
-    if (e && *e) { snprintf(out, n, "%s", e); return access(out, X_OK) == 0; }
-    snprintf(out, n, "%s/retroarch", dk_lib_dir);
-    if (access(out, X_OK) == 0) return dk_bundled = 1;
+#ifdef _WIN32
+    dk_ra_cores[0] = 0;
+#endif
+    if (e && *e) { snprintf(out, n, "%s", e); return pf_is_program(out); }
 #ifdef _WIN32
     snprintf(out, n, "%s/retroarch.exe", dk_lib_dir);
-    if (access(out, F_OK) == 0) return dk_bundled = 1;
-    if (dk_in_path("retroarch.exe", out, n)) return 1;
+    if (pf_is_program(out)) return dk_bundled = 1;
+    if (dk_in_path("retroarch.exe", out, n)) goto found;
+    /* its installer's place, and where people unzip it */
+    static const char *const W[] = {"SystemDrive", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"};
+    for (int i = 0; i < 4; i++) {
+        const char *d = getenv(W[i]);
+        if (!d || !*d) continue;
+        snprintf(out, n, i ? "%s/RetroArch/retroarch.exe" : "%s/RetroArch-Win64/retroarch.exe", d);
+        if (pf_is_program(out)) goto found;
+        if (i == 3) { snprintf(out, n, "%s/Programs/RetroArch/retroarch.exe", d); if (pf_is_program(out)) goto found; }
+    }
+    out[0] = 0;
+    return 0;
+found:
+    {
+        /* its cores are in "cores" beside it */
+        snprintf(dk_ra_cores, sizeof dk_ra_cores, "%s", out);
+        char *sl = strrchr(dk_ra_cores, '/'), *bs = strrchr(dk_ra_cores, '\\');
+        if (bs > sl) sl = bs;
+        if (sl) snprintf(sl, sizeof dk_ra_cores - (size_t)(sl - dk_ra_cores), "/cores");
+        else dk_ra_cores[0] = 0;
+    }
+    return 1;
 #endif
+    snprintf(out, n, "%s/retroarch", dk_lib_dir);
+    if (access(out, X_OK) == 0) return dk_bundled = 1;
 #ifdef __APPLE__
     snprintf(out, n, "/Applications/RetroArch.app/Contents/MacOS/RetroArch");
     if (access(out, X_OK) == 0) return 1;
@@ -271,6 +298,7 @@ static int dk_core_path(const char *core, char *out, size_t n) {
     snprintf(dirs[nd++], PATH_LEN, "%s/Library/Application Support/RetroArch/cores", home);
 #endif
 #ifdef _WIN32
+    if (dk_ra_cores[0]) snprintf(dirs[nd++], PATH_LEN, "%s", dk_ra_cores);
     if (getenv("APPDATA")) snprintf(dirs[nd++], PATH_LEN, "%s/RetroArch/cores", getenv("APPDATA"));
 #endif
     if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
@@ -441,23 +469,27 @@ static const char *dk_missing(System *s, int netplay, char *ra, size_t rn, char 
     return NULL;
 }
 
-/* the child process: never returns. extra: --appendconfig and netplay options */
-static void dk_exec(const System *s, const char *rom, const char *ra, const char *core, char *const *extra) {
+/* How to start a game (into c and g): RetroArch, a separate emulator, or a
+   port's script. extra: --appendconfig and netplay options. g->in_fd is left
+   as the caller set it (RetroArch's command input). */
+static void dk_game_cmd(const System *s, const char *rom, const char *ra, const char *core, char *const *extra, DkCmd *c, PfGame *g) {
+    char **argv = c->argv;
     if (!strcmp(s->core, "port")) {
+        /* GUESS: ports are shell scripts made for the handheld; on Windows
+           only a .bat or .cmd one could run */
 #ifdef _WIN32
-        _spawnlp(_P_OVERLAY, "cmd.exe", "cmd.exe", "/c", rom, (char *)NULL);
-        _exit(127);
+        argv[0] = "cmd.exe"; argv[1] = "/c"; argv[2] = (char *)rom; argv[3] = NULL;
 #else
-        execlp("sh", "sh", rom, (char *)NULL);
-        _exit(127);
+        argv[0] = "sh"; argv[1] = (char *)rom; argv[2] = NULL;
 #endif
+        g->program = NULL;
+        g->argv = argv;
+        g->log = NULL;
+        g->flags = 0;
+        return;
     }
-    if (dk_is_app(s)) dk_emu_exec(s, dk_emu(s), rom);
-    char log[PATH_LEN + 32];
-    snprintf(log, sizeof log, "%s/logs/retroarch.log", dk_data_dir);
-    int fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
-    char *argv[32];
+    if (dk_is_app(s)) { dk_emu_cmd(s, dk_emu(s), rom, c, g); return; }
+    snprintf(c->log, sizeof c->log, "%s/logs/retroarch.log", dk_data_dir);
     int a = 0;
     argv[a++] = (char *)ra;
     if (dk_flatpak) { argv[a++] = "run"; argv[a++] = "org.libretro.RetroArch"; }
@@ -468,12 +500,10 @@ static void dk_exec(const System *s, const char *rom, const char *ra, const char
     argv[a++] = (char *)core;
     argv[a++] = (char *)rom;
     argv[a] = NULL;
-#ifdef _WIN32
-    _spawnv(_P_OVERLAY, ra, (const char *const *)argv);
-#else
-    execv(ra, argv);
-#endif
-    _exit(127);
+    g->program = ra;
+    g->argv = argv;
+    g->log = c->log;
+    g->flags = 0;
 }
 
 /* where ffmpeg plays sound */
@@ -568,12 +598,22 @@ static Uint32 dk_next_rw, dk_next_scan;
    (MSG_NOSIGNAL) and not a SIGPIPE; 0 when there is none */
 static int dk_cmd_open(int fds[2]) {
 #ifdef _WIN32
+    /* a pipe (pf_spawn_game hands RetroArch its own copy of the read end).
+       PIPE_NOWAIT: a write to a full pipe is dropped, not waited on; one to
+       a RetroArch that is gone fails. GUESS: RetroArch for Windows reads its
+       stdin commands from a pipe (stdin_cmd_enable); if not, its own quit
+       combo (START + SELECT, in our retroarch.cfg) still ends the game */
     HANDLE hRead, hWrite;
-    SECURITY_ATTRIBUTES sa = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
-    if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return 0;
-    SetHandleInformation(hWrite, HANDLE_FLAG_INHERIT, 0);
-    fds[0] = _open_osfhandle((intptr_t)hRead, 0);
-    fds[1] = _open_osfhandle((intptr_t)hWrite, 0);
+    DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+    if (!CreatePipe(&hRead, &hWrite, NULL, 4096)) return 0;
+    SetNamedPipeHandleState(hWrite, &mode, NULL, NULL);
+    fds[0] = _open_osfhandle((intptr_t)hRead, _O_RDONLY | _O_BINARY);
+    fds[1] = _open_osfhandle((intptr_t)hWrite, _O_WRONLY | _O_BINARY);
+    if (fds[0] < 0 || fds[1] < 0) {
+        if (fds[0] >= 0) _close(fds[0]); else CloseHandle(hRead);
+        if (fds[1] >= 0) _close(fds[1]); else CloseHandle(hWrite);
+        return 0;
+    }
     return 1;
 #else
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return 0;
@@ -597,7 +637,7 @@ static void dk_cmd(const char *c) {
     char line[64];
     int n = snprintf(line, sizeof line, "%s\n", c);
 #ifdef _WIN32
-    write(dk_cmd_fd, line, (unsigned int)n);
+    if (_write(dk_cmd_fd, line, (unsigned int)n) < 0) { /* full or closed: skip it */ }
 #else
     if (send(dk_cmd_fd, line, (size_t)n, MSG_NOSIGNAL) < 0) { /* full or closed: skip it */ }
 #endif
