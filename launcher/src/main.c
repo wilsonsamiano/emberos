@@ -169,7 +169,8 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SETTINGS };
+#define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
 /* a game RetroArch's lobby says someone is hosting */
@@ -189,8 +190,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -213,14 +214,15 @@ static struct {
     int nroms;
     enum TileKind list_kind;    /* what SCR_GAMES shows: T_SYS (cur_sys) or a collection */
 
-    Tile tiles[MAX_SYSTEMS + T_SETTINGS + 1];   /* every console, every list tile, Settings */
+    Tile tiles[MAX_SYSTEMS + T_SETTINGS + 1 + MAX_COLLS];   /* every console, every list tile, your collections, Settings */
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[10];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos tiles shown */
+    int home_flags[11];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played tiles shown */
     char genres[64][40];        /* the Genres list: main genre names */
     int genre_n[64], ngenres, genre_sel, genre_top;
     char cur_genre[40];         /* the genre whose games are listed */
+    char cur_coll[48];          /* the collection whose games are listed (T_COLL) */
     char search_query[64];
     int search_sys;             /* console searched, -1 = every console */
     enum Screen search_ret;
@@ -233,7 +235,7 @@ static struct {
     char ra_config_dir[PATH_LEN];
 
     /* game options menu */
-    int gm_sys, gm_sel, gm_n, gm_items[20];
+    int gm_sys, gm_sel, gm_n, gm_top, gm_items[24];
     int gm_del_armed;           /* Delete game pressed once: the next A deletes */
     char gm_path[PATH_LEN], gm_label[256];
     enum Screen gm_ret;
@@ -470,6 +472,9 @@ static int cmp_rom_fav(const void *a, const void *b) {
 }
 
 static int is_fav(const char *path);
+static int is_hidden(const char *path);
+static int hidden_shown(void);
+static int hidden_skip(const char *path);
 
 /* a system's folder under root: any of its names, any letter case ("GBA",
    "megadrive"), also inside a roms/ folder as Knulli/Batocera cards have it.
@@ -659,6 +664,18 @@ static int scan_system(const System *s, Rom *out, int max) {
         }
         n = m;
     }
+    /* hidden games: left out, or marked when Settings shows them */
+    if (!hidden_shown()) {
+        int m = 0;
+        for (int i = 0; i < n; i++) if (!is_hidden(out[i].path)) { if (m != i) out[m] = out[i]; m++; }
+        n = m;
+    } else if (out != count_buf) {
+        for (int i = 0; i < n; i++)
+            if (is_hidden(out[i].path)) {
+                size_t l = strlen(out[i].label);
+                snprintf(out[i].label + l, sizeof out[i].label - l, "  (hidden)");
+            }
+    }
     if (out != count_buf) {
         for (int i = 0; i < n; i++) out[i].fav = (signed char)is_fav(out[i].path);
         qsort(out, (size_t)n, sizeof *out, cmp_rom_fav);
@@ -697,7 +714,7 @@ static void load_recent(void) {
         char *tab = strchr(line, '\t');
         if (!tab) continue;
         *tab = 0;
-        if (!file_exists(tab + 1)) continue;
+        if (!file_exists(tab + 1) || hidden_skip(tab + 1)) continue;
         Recent *r = &G.recent[G.nrecent++];
         snprintf(r->sys, sizeof r->sys, "%s", line);
         snprintf(r->path, sizeof r->path, "%s", tab + 1);
@@ -731,9 +748,11 @@ static void push_recent(const char *sys, const char *path) {
 }
 
 /* ---------- per-game settings and favourites ---------- */
+static int hid_dirty;           /* the hidden games' list needs building again (hidden games, below) */
 static void gopt_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/games.txt", G.data_dir); }
 
 static void gopt_load(void) {
+    hid_dirty = 1;
     for (int i = 0; i < G.ngopts; i++) free(G.gopts[i].path);
     free(G.gopts);
     G.gopts = NULL;
@@ -790,6 +809,7 @@ static int gopt_int(const char *path, const char *key, int def) {
 
 /* val NULL removes the setting */
 static void gopt_set(const char *path, const char *key, const char *val) {
+    if (!strcmp(key, "hide")) hid_dirty = 1;
     for (int i = 0; i < G.ngopts; i++)
         if (!strcmp(G.gopts[i].key, key) && !strcmp(G.gopts[i].path, path)) {
             if (val) snprintf(G.gopts[i].val, sizeof G.gopts[i].val, "%s", val);
@@ -807,6 +827,203 @@ static void gopt_set(const char *path, const char *key, const char *val) {
 }
 
 static int is_fav(const char *path) { return gopt_get(path, "fav") != NULL; }
+
+/* ---------- hidden games ----------
+   gopt "hide": the game stays on the card but is left out of every list
+   (consoles, Favorites, Recent, Search, Discover, Genres, collections) until
+   Settings > Library > Hidden games shows them again. Looked up in a sorted
+   copy of the hidden paths: scan_system asks for every game on the card. */
+static int pref_int(const char *name, int def);
+static char **hid;
+static int nhid, hid_dirty = 1, hid_show = -1;
+static void hid_build(void) {
+    for (int i = 0; i < nhid; i++) free(hid[i]);
+    free(hid);
+    hid = NULL;
+    nhid = 0;
+    hid_dirty = 0;
+    int n = 0;
+    for (int i = 0; i < G.ngopts; i++) n += !strcmp(G.gopts[i].key, "hide");
+    if (!n || !(hid = malloc(sizeof *hid * (size_t)n))) return;
+    for (int i = 0; i < G.ngopts; i++)
+        if (!strcmp(G.gopts[i].key, "hide") && (hid[nhid] = strdup(G.gopts[i].path))) nhid++;
+    qsort(hid, (size_t)nhid, sizeof *hid, cmp_str);
+}
+static int is_hidden(const char *path) {
+    if (hid_dirty) hid_build();
+    return nhid && bsearch(&path, hid, (size_t)nhid, sizeof *hid, cmp_str) != NULL;
+}
+static int hidden_shown(void) {
+    if (hid_show < 0) hid_show = pref_int("ember/show_hidden", 0) != 0;
+    return hid_show;
+}
+/* left out of the lists: hidden, and hidden games aren't being shown */
+static int hidden_skip(const char *path) { return !hidden_shown() && is_hidden(path); }
+
+/* ---------- play time ----------
+   Ember's own count, per game (gopts): "ptime" seconds played, "plays" times
+   started, "plast" when it was last played (Unix time), "psys" its system. Time asleep doesn't
+   count: SDL's ticks stop while the device sleeps. */
+static long play_secs(const char *path) {
+    const char *v = gopt_get(path, "ptime");
+    return v ? atol(v) : 0;
+}
+
+static void play_add(const char *sys, const char *path, long secs) {
+    if (secs < 10) return;                  /* a game that didn't start, or closed at once */
+    gopt_set(path, "psys", sys);          /* for Most played */
+    char v[24];
+    snprintf(v, sizeof v, "%ld", play_secs(path) + secs);
+    gopt_set(path, "ptime", v);
+    snprintf(v, sizeof v, "%d", gopt_int(path, "plays", 0) + 1);
+    gopt_set(path, "plays", v);
+    snprintf(v, sizeof v, "%lld", (long long)time(NULL));
+    gopt_set(path, "plast", v);
+}
+
+/* "45m", "3h 05m", "under a minute" */
+static void fmt_playtime(long sec, char *b, size_t n) {
+    if (sec < 60) snprintf(b, n, "under a minute");
+    else if (sec < 3600) snprintf(b, n, "%ldm", sec / 60);
+    else snprintf(b, n, "%ldh %02ldm", sec / 3600, sec / 60 % 60);
+}
+
+/* ---------- your own collections ----------
+   DATA/ember/collections.txt, "name<TAB>system<TAB>path" per game, in the
+   order they were added. A collection is there while it has a game in it;
+   each one is a tile on the Home screen. */
+typedef struct { char name[48]; char sys[32]; char *path; } CEnt;
+static CEnt *cents;
+static int ncents;
+static char coll_names[MAX_COLLS][48];
+static int coll_n[MAX_COLLS], ncolls;
+
+static void coll_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/collections.txt", G.data_dir); }
+
+static void coll_index(void) {
+    ncolls = 0;
+    for (int i = 0; i < ncents; i++) {
+        int k = 0;
+        while (k < ncolls && strcmp(coll_names[k], cents[i].name)) k++;
+        if (k == ncolls) {
+            if (ncolls == MAX_COLLS) continue;
+            snprintf(coll_names[ncolls], sizeof coll_names[0], "%s", cents[i].name);
+            coll_n[ncolls++] = 0;
+        }
+        coll_n[k]++;
+    }
+}
+
+static void coll_load(void) {
+    for (int i = 0; i < ncents; i++) free(cents[i].path);
+    free(cents);
+    cents = NULL;
+    ncents = 0;
+    char p[PATH_LEN];
+    coll_path(p, sizeof p);
+    FILE *f = fopen(p, "r");
+    if (f) {
+        char line[PATH_LEN + 128];
+        int cap = 0;
+        while (fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            char *sy = strchr(line, '\t');
+            if (!sy) continue;
+            *sy++ = 0;
+            char *pa = strchr(sy, '\t');
+            if (!pa || !line[0] || !*++pa) continue;
+            pa[-1] = 0;
+            if (ncents == cap) {
+                cap = cap ? cap * 2 : 64;
+                CEnt *nc = realloc(cents, sizeof(CEnt) * (size_t)cap);
+                if (!nc) break;
+                cents = nc;
+            }
+            CEnt *c = &cents[ncents];
+            snprintf(c->name, sizeof c->name, "%s", line);
+            snprintf(c->sys, sizeof c->sys, "%s", sy);
+            if ((c->path = strdup(pa))) ncents++;
+        }
+        fclose(f);
+    }
+    coll_index();
+}
+
+static void coll_save(void) {
+    char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN];
+    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
+    coll_path(p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    FILE *f = fopen(tmp, "w");
+    if (f) {
+        for (int i = 0; i < ncents; i++) fprintf(f, "%s\t%s\t%s\n", cents[i].name, cents[i].sys, cents[i].path);
+        if (fclose(f) == 0) rename(tmp, p);
+    }
+    coll_index();
+}
+
+static int coll_find(const char *name) {
+    for (int k = 0; k < ncolls; k++) if (!strcmp(coll_names[k], name)) return k;
+    return -1;
+}
+
+static int coll_has(const char *name, const char *path) {
+    for (int i = 0; i < ncents; i++) if (!strcmp(cents[i].name, name) && !strcmp(cents[i].path, path)) return 1;
+    return 0;
+}
+
+/* how many collections a game is in */
+static int coll_count_of(const char *path) {
+    int n = 0;
+    for (int i = 0; i < ncents; i++) n += !strcmp(cents[i].path, path);
+    return n;
+}
+
+static void coll_drop(int i) {
+    free(cents[i].path);
+    memmove(&cents[i], &cents[i + 1], sizeof(CEnt) * (size_t)(ncents - i - 1));
+    ncents--;
+}
+
+/* in it -> out of it, and the other way; returns 1 when it is in it now */
+static int coll_toggle(const char *name, const char *sys, const char *path) {
+    for (int i = 0; i < ncents; i++)
+        if (!strcmp(cents[i].name, name) && !strcmp(cents[i].path, path)) { coll_drop(i); coll_save(); return 0; }
+    if (coll_find(name) < 0 && ncolls >= MAX_COLLS) return -1;
+    CEnt *nc = realloc(cents, sizeof(CEnt) * (size_t)(ncents + 1));
+    if (!nc) return -1;
+    cents = nc;
+    CEnt *c = &cents[ncents];
+    snprintf(c->name, sizeof c->name, "%s", name);
+    snprintf(c->sys, sizeof c->sys, "%s", sys);
+    if (!(c->path = strdup(path))) return -1;
+    ncents++;
+    coll_save();
+    return 1;
+}
+
+static void coll_delete(const char *name) {
+    for (int i = 0; i < ncents;) if (!strcmp(cents[i].name, name)) coll_drop(i); else i++;
+    coll_save();
+}
+
+static void coll_rename(const char *from, const char *to) {
+    for (int i = 0; i < ncents; i++) {
+        if (strcmp(cents[i].name, from)) continue;
+        if (coll_has(to, cents[i].path)) { coll_drop(i--); continue; }   /* already in the one it joins */
+        snprintf(cents[i].name, sizeof cents[i].name, "%s", to);
+    }
+    coll_save();
+}
+
+/* a deleted game leaves every collection */
+static void coll_forget(const char *path) {
+    int was = ncents;
+    for (int i = 0; i < ncents;) if (!strcmp(cents[i].path, path)) coll_drop(i); else i++;
+    if (ncents != was) coll_save();
+}
 
 /* ---------- how many players a game supports ---------- */
 /* "Super Bomberman 2 (USA).zip" -> "superbomberman2" (same as ember-players) */
@@ -982,12 +1199,21 @@ static void media_index_check(void) {
     }
 }
 
+/* play time: Ember's own, plus what another system on the card counted
+   (Knulli/Batocera's gamelist.xml, through the media index) */
+static long play_total(int sys, const char *path) {
+    MEnt *m = media_get(sys, path);
+    long t = play_secs(path);
+    if (m && m->f[MF_GAMETIME] && atol(m->f[MF_GAMETIME]) > 0) t += atol(m->f[MF_GAMETIME]);
+    return t;
+}
+
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[10] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos"};
-static const char *HOME_NAME[10] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos"};
-#define NHOME 10
-static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : 9; }
+static const char *HOME_PREF[11] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most"};
+static const char *HOME_NAME[11] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played"};
+#define NHOME 11
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : 9; }
 
 static void home_flags_load(void) {
     /* every list is shown at first except Genres */
@@ -1001,6 +1227,8 @@ static void build_tiles(void) {
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
+    if (G.home_flags[10]) G.tiles[G.ntiles++] = (Tile){T_MOST, -1};
+    for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
     if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
     if (G.home_flags[5]) G.tiles[G.ntiles++] = (Tile){T_SEARCH, -1};
     if (G.home_flags[6]) G.tiles[G.ntiles++] = (Tile){T_GENRE, -1};
@@ -1024,6 +1252,9 @@ static const char *sys_name(int sys) { return sys >= 0 && sys < G.nsys ? G.syste
 static void media_load(int sys);
 static MEnt *media_get(int sys, const char *path);
 static int is_fav(const char *path);
+static int is_hidden(const char *path);
+static int hidden_shown(void);
+static int hidden_skip(const char *path);
 /* ---------- Discover: a daily pick of games worth trying ----------
    Scores every game the media index knows: its rating, whether its genre is
    one you play (favorites and recent games), whether you have never played it,
@@ -1081,7 +1312,7 @@ static int discover_build(Rom *out, int max) {
     if (n) qsort(pk, (size_t)n, sizeof *pk, cmp_pick);
     int k = 0;
     for (int i = 0; i < n && k < max && k < 40; i++) {
-        if (!file_exists(pk[i].m->path)) continue;
+        if (!file_exists(pk[i].m->path) || hidden_skip(pk[i].m->path)) continue;
         Rom *r = &out[k++];
         snprintf(r->path, sizeof r->path, "%s", pk[i].m->path);
         const char *b = strrchr(r->path, '/');
@@ -1091,6 +1322,64 @@ static int discover_build(Rom *out, int max) {
         r->players = 0;
     }
     free(pk);
+    return k;
+}
+
+/* ---------- Most played: Ember's play time and what other systems counted ---------- */
+typedef struct { const char *path; int sys; long t; } MostP;
+static int cmp_most(const void *a, const void *b) {
+    long x = ((const MostP *)a)->t, y = ((const MostP *)b)->t;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static int most_build(Rom *out, int max) {
+    MostP *v = NULL;
+    int n = 0, cap = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        int cnt = pass == 0 ? G.ngopts : G.nvis;
+        for (int i = 0; i < cnt; i++) {
+            /* pass 0: games Ember timed; pass 1: games another system timed (and Ember didn't) */
+            int sys, ne = 1;
+            if (pass == 0) {
+                if (strcmp(G.gopts[i].key, "ptime")) continue;
+                const char *sid = gopt_get(G.gopts[i].path, "psys");
+                if (!sid || (sys = find_system(sid)) < 0) continue;
+            } else { sys = G.vis[i]; media_load(sys); ne = mtab[sys].n; }
+            for (int k = 0; k < ne; k++) {
+                const char *path = pass == 0 ? G.gopts[i].path : mtab[sys].e[k].path;
+                if (pass == 1 && (!mtab[sys].e[k].f[MF_GAMETIME] || atol(mtab[sys].e[k].f[MF_GAMETIME]) <= 0 || gopt_get(path, "ptime"))) continue;
+                long t = play_total(sys, path);
+                if (t < 60) continue;
+                if (n == cap) {
+                    cap = cap ? cap * 2 : 64;
+                    MostP *nv = realloc(v, sizeof *v * (size_t)cap);
+                    if (!nv) { free(v); return 0; }
+                    v = nv;
+                }
+                v[n++] = (MostP){path, sys, t};
+            }
+        }
+    }
+    if (n) qsort(v, (size_t)n, sizeof *v, cmp_most);
+    int k = 0;
+    for (int i = 0; i < n && k < max && k < 50; i++) {
+        if (!file_exists(v[i].path) || hidden_skip(v[i].path)) continue;
+        if (out) {
+            Rom *r = &out[k];
+            snprintf(r->path, sizeof r->path, "%s", v[i].path);
+            const char *b = strrchr(r->path, '/');
+            char pt[48];
+            make_label(b ? b + 1 : r->path, r->label, sizeof r->label);
+            fmt_playtime(v[i].t, pt, sizeof pt);
+            size_t l = strlen(r->label);
+            snprintf(r->label + l, sizeof r->label - l, "  \xC2\xB7  %s", pt);
+            r->sys = (short)v[i].sys;
+            r->fav = (signed char)is_fav(r->path);
+            r->players = 0;
+        }
+        k++;
+    }
+    free(v);
     return k;
 }
 
@@ -1169,7 +1458,7 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
         for (int i = 0; i < G.ngopts && n < max; i++) {
             if (strcmp(G.gopts[i].key, "fav")) continue;
             int sys = find_system(G.gopts[i].val);
-            if (sys < 0 || !file_exists(G.gopts[i].path)) continue;
+            if (sys < 0 || !file_exists(G.gopts[i].path) || hidden_skip(G.gopts[i].path)) continue;
             if (out) {
                 Rom *r = &out[n];
                 snprintf(r->path, sizeof r->path, "%s", G.gopts[i].path);
@@ -1181,6 +1470,25 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
             }
             n++;
         }
+    } else if (kind == T_COLL) {
+        for (int i = 0; i < ncents && n < max; i++) {
+            if (strcmp(cents[i].name, G.cur_coll)) continue;
+            int sys = find_system(cents[i].sys);
+            if (sys < 0 || !file_exists(cents[i].path) || hidden_skip(cents[i].path)) continue;
+            if (out) {
+                Rom *r = &out[n];
+                snprintf(r->path, sizeof r->path, "%s", cents[i].path);
+                const char *b = strrchr(r->path, '/');
+                make_label(b ? b + 1 : r->path, r->label, sizeof r->label);
+                if (is_hidden(r->path)) { size_t l = strlen(r->label); snprintf(r->label + l, sizeof r->label - l, "  (hidden)"); }
+                r->sys = (short)sys;
+                r->fav = (signed char)is_fav(r->path);
+                r->players = 0;
+            }
+            n++;
+        }
+    } else if (kind == T_MOST) {
+        return most_build(out, max);            /* already in its own order */
     } else if (kind == T_DISCOVER) {
         if (out) n = discover_build(out, max);
         return n;                               /* already in its own order */
@@ -1194,7 +1502,7 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
                 MEnt *m = &mtab[sys].e[i];
                 char g[40];
                 genre_main(m->f[MF_GENRE], g, sizeof g);
-                if (strcasecmp(g, G.cur_genre) || !file_exists(m->path)) continue;
+                if (strcasecmp(g, G.cur_genre) || !file_exists(m->path) || hidden_skip(m->path)) continue;
                 Rom *r = &out[n++];
                 snprintf(r->path, sizeof r->path, "%s", m->path);
                 const char *b = strrchr(r->path, '/');
@@ -1248,6 +1556,7 @@ static void coll_counts(void) {
     G.coll_count[T_FAV] = coll_build(T_FAV, NULL, MAX_ROMS);
     G.coll_count[T_MULTI] = G.home_flags[2] || G.home_flags[3] ? coll_build(T_MULTI, NULL, MAX_ROMS) : 0;
     G.coll_count[T_PARTY] = G.home_flags[3] ? coll_build(T_PARTY, NULL, MAX_ROMS) : 0;
+    G.coll_count[T_MOST] = G.home_flags[10] ? coll_build(T_MOST, NULL, MAX_ROMS) : 0;
 }
 
 /* ---------- content checksum (matches what RetroArch's netplay lobby shows) ---------- */
@@ -3009,11 +3318,16 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         snprintf(sub, n, "%d %s", k, tr(k == 1 ? "game on this Wi-Fi" : "games on this Wi-Fi"));
         break;
     }
-    case T_FAV: case T_MULTI: case T_PARTY:
+    case T_COLL:
+        *title = t->sys >= 0 && t->sys < ncolls ? coll_names[t->sys] : "Collection";
+        c = t->sys >= 0 && t->sys < ncolls ? coll_n[t->sys] : 0;
+        snprintf(sub, n, "%d game%s", c, c == 1 ? "" : "s");
+        break;
+    case T_FAV: case T_MULTI: case T_PARTY: case T_MOST:
         *title = HOME_NAME[home_idx(t->kind)];
         c = G.coll_count[t->kind];
         if (c) snprintf(sub, n, "%d game%s", c, c == 1 ? "" : "s");
-        else snprintf(sub, n, "%s", t->kind == T_FAV ? "press Y on a game" : "none found yet");
+        else snprintf(sub, n, "%s", t->kind == T_FAV ? "press Y on a game" : t->kind == T_MOST ? "play a game first" : "none found yet");
         break;
     default:
         *title = "Settings";
@@ -3034,6 +3348,8 @@ static const char *tile_icon_id(const Tile *t) {
     case T_CLOCK: return "clock";
     case T_CALENDAR: return "calendar";
     case T_PHOTOS: return "photos";
+    case T_COLL: return "collection";
+    case T_MOST: return "mostplayed";
     default: return "settings";
     }
 }
@@ -3133,6 +3449,19 @@ static void draw_list(const char *title, int count, int sel, int *top,
                 tx += 26;
             }
         }
+        if (lab[0] == '\x03' || lab[0] == '\x04') {   /* a check box: \x03 ticked, \x04 not */
+            int on = lab[0] == '\x03';
+            lab++;
+            fill_round(tx - 2, y + 7, 22, 22, 5, i == sel ? C_DARK : C_ACCENT2);
+            if (!on) fill_round(tx + 1, y + 10, 16, 16, 3, i == sel ? C_ACCENT : C_BG);
+            else {                              /* a tick */
+                Col k = i == sel ? C_ACCENT : C_BG;
+                SDL_SetRenderDrawColor(G.ren, k.r, k.g, k.b, 255);
+                quad_line(tx + 3, y + 18, tx + 7.5f, y + 23, 3.0f, 1);
+                quad_line(tx + 7.5f, y + 23, tx + 15, y + 12, 3.0f, 1);
+            }
+            tx += 30;
+        }
         draw_text(G.f_med, lab, tx, y + 6, i == sel ? C_DARK : C_TEXT, 0, list_w - 52 - tx);
     }
     if (count > rows) {
@@ -3168,6 +3497,13 @@ static const char *recent_label(int i, char *b, size_t n) {
     int si = find_system(G.recent[i].sys);
     snprintf(b, n, "%s%s  ·  %s", is_fav(G.recent[i].path) ? "\x01" : "", lab,
              si >= 0 ? G.systems[si].name : G.recent[i].sys);
+    long sec = play_total(si, G.recent[i].path);
+    if (sec >= 60) {
+        char pt[48];
+        fmt_playtime(sec, pt, sizeof pt);
+        size_t l = strlen(b);
+        snprintf(b + l, n - l, "  ·  %s", pt);
+    }
     return b;
 }
 
@@ -4421,7 +4757,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -4442,7 +4778,7 @@ static void kb_close(void) {
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
-             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
+             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
              : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? SCR_SCRAPE : SCR_CHEEVOS;
 }
 
@@ -4461,8 +4797,18 @@ static void kb_backspace(void) {
 
 static void clk_label_done(const char *text);
 static void cal_kb_done(const char *text);
+static void colls_named(int rename, const char *name);
 static void kb_done(void) {
     size_t len = strlen(G.kb_text);
+    if (G.kb_for == KB_COLL || G.kb_for == KB_COLLREN) {
+        char t[48];
+        snprintf(t, sizeof t, "%s", G.kb_text);
+        trim(t);
+        int ren = G.kb_for == KB_COLLREN;
+        kb_close();
+        if (t[0]) colls_named(ren, t);
+        return;
+    }
     if (G.kb_for == KB_CAL) {
         char t[200];
         snprintf(t, sizeof t, "%s", G.kb_text);
@@ -4595,7 +4941,8 @@ static void draw_keyboard(void) {
     if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER || G.kb_for == KB_SS_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
                                  : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20"
-                                 : G.kb_for == KB_SEARCH ? "Part of a game's name" : "Enter password", 40, 75, C_DIM, 0, 0);
+                                 : G.kb_for == KB_SEARCH ? "Part of a game's name"
+                                 : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? "Collection name, e.g. Couch co-op" : "Enter password", 40, 75, C_DIM, 0, 0);
     if ((SDL_GetTicks() / 500) % 2) fill(40 + tw + 2, 74, 2, 28, C_ACCENT);
     char count[16];
     snprintf(count, sizeof count, "%zu", len);
@@ -5180,7 +5527,7 @@ static void draw_bathist(void) {
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
-       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_COUNT };
+       SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
@@ -5192,7 +5539,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
     {"System", "Language, netplay name, about", "system",
      {SET_LANG, SET_NICK, SET_SUPPORT, SET_ABOUT, -1}},
 #else
@@ -5205,7 +5552,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
      {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_GAMEVIEW, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, battery history", "battery",
@@ -5215,7 +5562,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
-static int cat_count(int c) { int n = 0; while (n < 10 && SET_CATS[c].items[n] >= 0) n++; return n; }
+static int cat_count(int c) { int n = 0; while (n < 11 && SET_CATS[c].items[n] >= 0) n++; return n; }
 
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
@@ -5322,7 +5669,7 @@ static void draw_settings(void) {
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
-                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
+                                    "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
     if (G.set_pos >= G.set_top + rows) G.set_top = G.set_pos - rows + 1;
@@ -5405,6 +5752,13 @@ static void draw_settings(void) {
         }
         case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On" : "Off"); break;
+        case SET_HIDDEN: {
+            int k = 0;
+            for (int i = 0; i < G.ngopts; i++) k += !strcmp(G.gopts[i].key, "hide");
+            if (k) snprintf(val, sizeof val, "< %s (%d) >", hidden_shown() ? "Shown" : "Left out", k);
+            else snprintf(val, sizeof val, "%s", tr("None: X on a game > Hide game"));
+            break;
+        }
         case SET_FFKEYS: snprintf(val, sizeof val, "< %s >", FFKEYS_NAMES[pref_int("ember/ffrw_keys", 0) % 3]); break;
         case SET_FULLSCREEN: snprintf(val, sizeof val, "< %s >", G.windowed ? "Off" : "On"); break;
         case SET_STYLE: snprintf(val, sizeof val, "< %s >", STYLE_NAMES[ui_style]); break;
@@ -5459,7 +5813,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -6564,6 +6918,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
     int cmdfd[2] = {-1, -1};
     if (!dk_is_app(s) && strcmp(s->core, "port") && !dk_cmd_open(cmdfd)) cmdfd[0] = cmdfd[1] = -1;
 #endif
+    Uint32 play_t0 = SDL_GetTicks();      /* play time (play_add) */
     pid_t pid = fork();
     if (pid == 0) {
 #ifdef EMBER_DESKTOP
@@ -6608,6 +6963,9 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_CONTROLLERDEVICEREMAPPED);   /* the game's presses aren't the launcher's */
     }
 #endif
+    /* the time it was open goes on the game's play time (not when it couldn't start) */
+    if (pid > 0 && !(WIFEXITED(status) && WEXITSTATUS(status) == 127))
+        play_add(s->id, rom, (long)((SDL_GetTicks() - play_t0) / 1000));
     unlink(dpad_run);
     unlink(rmb_run);
     unlink(perf_run);
@@ -6717,7 +7075,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -6740,12 +7098,12 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME]);
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0;
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
@@ -6762,10 +7120,11 @@ static void gmenu_open(int sys, const char *path) {
             G.gm_items[G.gm_n++] = items[i];
     if (tap_kind(sys)) G.gm_items[G.gm_n++] = GM_TAP;
     if (G.screen == SCR_GAMES) G.gm_items[G.gm_n++] = GM_VIEW;     /* how the list looks */
+    G.gm_items[G.gm_n++] = GM_HIDE;
     struct stat st;
     if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) G.gm_items[G.gm_n++] = GM_DELETE;   /* (a whole folder isn't deleted from here) */
     G.gm_del_armed = 0;
-    G.gm_sel = 0;
+    G.gm_sel = G.gm_top = 0;
     G.gm_ret = G.screen;
     G.screen = SCR_GMENU;
 }
@@ -6829,6 +7188,11 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
+    case GM_COLL: {
+        int k = coll_count_of(G.gm_path);
+        if (k) snprintf(out, n, "in %d", k);
+        break;
+    }
     case GM_TAP: {
         int k = tap_kind(G.gm_sys), m = gopt_int(G.gm_path, "tap", -1), eff = tap_mode(G.gm_sys, G.gm_path);
         const char *nm = eff == 0 ? "Off" : k == 2 ? (eff == 2 ? "4-Way Play" : "Team Player") : "On";
@@ -6842,6 +7206,8 @@ static const char *gm_name(int item) {
     switch (item) {
     case GM_PLAY: return "Play";
     case GM_FAV: return is_fav(G.gm_path) ? "Remove from Favorites" : "Add to Favorites";
+    case GM_COLL: return "Collections";
+    case GM_HIDE: return is_hidden(G.gm_path) ? "Unhide game" : "Hide game";
     case GM_HOST_NET: return "Host online game";
     case GM_HOST_LAN: return DESKTOP ? "Host on this network" : "Host on this Wi-Fi";
     case GM_JOIN: return "Join a game";
@@ -6867,14 +7233,27 @@ static void draw_gmenu(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 170});
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
-    int row = (SCREEN_H - 34 - 84) / (G.gm_n ? G.gm_n : 1);
+    /* rows of at least 30 (it scrolls when there are more than fit) */
+    int vis = G.gm_n ? G.gm_n : 1, row = (SCREEN_H - 34 - 84) / vis;
+    if (row < 30) { row = 30; vis = (SCREEN_H - 34 - 84) / row; }
     if (row > 42) row = 42;
-    int w = 600, h = 64 + G.gm_n * row + 8, x = (SCREEN_W - w) / 2, y = (SCREEN_H - 34 - h) / 2;
+    if (G.gm_sel < G.gm_top) G.gm_top = G.gm_sel;
+    if (G.gm_sel >= G.gm_top + vis) G.gm_top = G.gm_sel - vis + 1;
+    if (G.gm_top > G.gm_n - vis) G.gm_top = G.gm_n - vis;
+    if (G.gm_top < 0) G.gm_top = 0;
+    int shown = G.gm_n < vis ? G.gm_n : vis;
+    int w = 600, h = 64 + shown * row + 8, x = (SCREEN_W - w) / 2, y = (SCREEN_H - 34 - h) / 2;
     fill_round(x, y, w, h, 18, C_PANEL);
     draw_text(G.f_med, G.gm_label, SCREEN_W / 2, y + 14, C_ACCENT2, 1, w - 40);
+    if (G.gm_n > shown) {                  /* scrollbar */
+        int track = shown * row - 4, bar = track * shown / G.gm_n;
+        int by = y + 56 + (track - bar) * G.gm_top / (G.gm_n - shown);
+        fill_round(x + w - 9, y + 56, 4, track, 2, C_BG);
+        fill_round(x + w - 9, by, 4, bar, 2, C_ACCENT2);
+    }
     char val[64];
-    for (int i = 0; i < G.gm_n; i++) {
-        int yy = y + 56 + i * row, sel = i == G.gm_sel;
+    for (int i = G.gm_top; i < G.gm_top + shown; i++) {
+        int yy = y + 56 + (i - G.gm_top) * row, sel = i == G.gm_sel;
         if (sel) fill_round(x + 12, yy, w - 24, row - 4, 10, C_ACCENT);
         Col tc = sel ? C_DARK : C_TEXT;
         int ty = yy + (row - 4 - 26) / 2;
@@ -7142,6 +7521,9 @@ static int delete_game(int sys, const char *path) {
         else i++;
     }
     gopt_save();
+    hid_dirty = 1;
+    coll_forget(path);
+    build_tiles();
     int j = 0;
     for (int i = 0; i < G.nrecent; i++) if (strcmp(G.recent[i].path, path)) G.recent[j++] = G.recent[i];
     if (j != G.nrecent) { G.nrecent = j; save_recent(); }
@@ -7154,6 +7536,140 @@ static int delete_game(int sys, const char *path) {
     if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0;
     G.coll_dirty = 1;
     return n;
+}
+
+/* ---------- hiding a game (X > Hide game) ---------- */
+/* the "  (hidden)" mark on the list on screen */
+static void list_mark_hidden(const char *path, int on) {
+    for (int i = 0; i < G.nroms; i++) {
+        if (strcmp(G.roms[i].path, path)) continue;
+        char *m = strstr(G.roms[i].label, "  (hidden)");
+        if (m) *m = 0;
+        size_t l = strlen(G.roms[i].label);
+        if (on) snprintf(G.roms[i].label + l, sizeof G.roms[i].label - l, "  (hidden)");
+    }
+}
+
+static void hide_toggle(int sys, const char *path) {
+    int on = !is_hidden(path);
+    gopt_set(path, "hide", on ? "1" : NULL);
+    G.coll_dirty = 1;
+    if (!on) { list_mark_hidden(path, 0); toast("Back in the lists"); return; }
+    if (hidden_shown()) { list_mark_hidden(path, 1); toast("Hidden. It still shows while Settings > Library > Hidden games is Shown"); return; }
+    /* out of the lists on screen, and the menu closes (its game is gone) */
+    int j = 0;
+    for (int i = 0; i < G.nroms; i++) if (strcmp(G.roms[i].path, path)) G.roms[j++] = G.roms[i];
+    G.nroms = j;
+    if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0;
+    j = 0;
+    for (int i = 0; i < G.nrecent; i++) if (strcmp(G.recent[i].path, path)) G.recent[j++] = G.recent[i];
+    G.nrecent = j;
+    if (G.recent_sel >= G.nrecent) G.recent_sel = G.nrecent ? G.nrecent - 1 : 0;
+    if (sys >= 0 && sys < G.nsys && G.systems[sys].rom_count > 0 && --G.systems[sys].rom_count == 0) refresh_systems();
+    toast("Hidden. Settings > Library > Hidden games shows it again");
+    G.screen = G.gm_ret;
+}
+
+/* ---------- collections picker (X > Collections): which of yours the game is in ---------- */
+static int cp_sel, cp_top, cp_del_armed, cp_list_stale;
+static char cp_ren[48];                    /* the collection being renamed */
+
+static void colls_open(void) {
+    cp_sel = cp_top = cp_del_armed = 0;
+    G.screen = SCR_COLLS;
+}
+
+static const char *colls_label(int i, char *b, size_t n) {
+    if (i >= ncolls) { snprintf(b, n, "New collection..."); return b; }
+    snprintf(b, n, "%c%s  \xC2\xB7  %d game%s", coll_has(coll_names[i], G.gm_path) ? '\x03' : '\x04',
+             coll_names[i], coll_n[i], coll_n[i] == 1 ? "" : "s");
+    return b;
+}
+
+/* the Home tiles, and the list on screen if it is a collection */
+static void colls_changed(void) {
+    build_tiles();
+    if (G.list_kind == T_COLL) cp_list_stale = 1;
+    if (cp_sel > ncolls) cp_sel = ncolls;
+}
+
+static void colls_leave(void) {
+    G.screen = SCR_GMENU;
+    if (!cp_list_stale) return;
+    cp_list_stale = 0;
+    if (G.list_kind != T_COLL || G.gm_ret != SCR_GAMES || !G.roms) return;
+    G.nroms = coll_build(T_COLL, G.roms, MAX_ROMS);
+    if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0;
+}
+
+/* from the keyboard: a new collection with this game in it, or a new name */
+static void colls_named(int rename, const char *name) {
+    char m[160];
+    if (rename) {
+        if (!strcmp(cp_ren, name) || coll_find(cp_ren) < 0) return;
+        int merge = coll_find(name) >= 0;
+        coll_rename(cp_ren, name);
+        if (!strcmp(G.cur_coll, cp_ren)) snprintf(G.cur_coll, sizeof G.cur_coll, "%s", name);
+        snprintf(m, sizeof m, merge ? "Joined with %s" : "Renamed to %s", name);
+    } else if (coll_has(name, G.gm_path)) {
+        snprintf(m, sizeof m, "Already in %s", name);
+    } else if (coll_toggle(name, G.systems[G.gm_sys].id, G.gm_path) < 0) {
+        snprintf(m, sizeof m, "That's the most collections (%d). Delete one first", MAX_COLLS);
+    } else snprintf(m, sizeof m, "Added to %s", name);
+    toast(m);
+    int k = coll_find(name);
+    if (k >= 0) cp_sel = k;
+    colls_changed();
+}
+
+static void draw_colls(void) {
+    char t[320];
+    snprintf(t, sizeof t, "Collections  \xC2\xB7  %s", G.gm_label);
+    draw_list(t, ncolls + 1, cp_sel, &cp_top, colls_label);
+    if (!ncolls) draw_text(G.f_small, "Your own lists of games, each a tile on the Home screen", SCREEN_W / 2, 120, C_DIM, 1, SCREEN_W - 40);
+    if (cp_sel >= ncolls) draw_footer("A  new collection with this game     B  back");
+    else if (cp_del_armed) draw_footer("Deletes the collection, not its games.   X  delete     B  cancel");
+    else draw_footer("A  add / take out     Y  rename     X  delete collection     B  back");
+}
+
+static void colls_input(enum Action a) {
+    int n = ncolls + 1;
+    if (a != A_X && a != A_NONE) {
+        if (cp_del_armed && a == A_BACK) { cp_del_armed = 0; return; }
+        cp_del_armed = 0;
+    }
+    if (a == A_UP && cp_sel > 0) cp_sel--;
+    if (a == A_DOWN && cp_sel < n - 1) cp_sel++;
+    if (a == A_PGUP) cp_sel = cp_sel > 8 ? cp_sel - 8 : 0;
+    if (a == A_PGDN) cp_sel = cp_sel + 8 < n ? cp_sel + 8 : n - 1;
+    if (a == A_BACK) { colls_leave(); return; }
+    if (a == A_OK) {
+        if (cp_sel >= ncolls) {
+            if (ncolls >= MAX_COLLS) { char m[96]; snprintf(m, sizeof m, "That's the most collections (%d). Delete one first", MAX_COLLS); toast(m); }
+            else kb_open("New collection", KB_COLL, "");
+            return;
+        }
+        char name[48], m[160];
+        snprintf(name, sizeof name, "%s", coll_names[cp_sel]);
+        int r = coll_toggle(name, G.systems[G.gm_sys].id, G.gm_path);
+        snprintf(m, sizeof m, r > 0 ? "Added to %s" : r == 0 ? "Taken out of %s" : "Could not change %s", name);
+        toast(m);
+        colls_changed();
+    }
+    if (a == A_Y && cp_sel < ncolls) {
+        snprintf(cp_ren, sizeof cp_ren, "%s", coll_names[cp_sel]);
+        kb_open("Rename collection", KB_COLLREN, cp_ren);
+    }
+    if (a == A_X && cp_sel < ncolls) {
+        if (!cp_del_armed) { cp_del_armed = 1; return; }
+        cp_del_armed = 0;
+        char name[48], m[160];
+        snprintf(name, sizeof name, "%s", coll_names[cp_sel]);
+        coll_delete(name);
+        snprintf(m, sizeof m, "Deleted the collection %s", name);
+        toast(m);
+        colls_changed();
+    }
 }
 
 static void gm_select(void) {
@@ -7169,6 +7685,8 @@ static void gm_select(void) {
         if (G.gm_ret == SCR_GAMES && G.nroms && !strcmp(G.roms[G.game_sel].path, path)) list_toggle_fav();
         else toggle_fav(G.gm_sys, path);
         break;
+    case GM_COLL: colls_open(); break;
+    case GM_HIDE: hide_toggle(G.gm_sys, path); break;
     case GM_HOST_NET: case GM_HOST_LAN: {
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
         Net net = {it == GM_HOST_NET ? NET_HOST_INTERNET : NET_HOST_LAN, "", 0, ""};
@@ -7326,10 +7844,10 @@ static void join_go(const char *ip, int port, const char *session) {
 static void draw_homeset(void) {
     draw_header("Home screen");
     for (int i = 0; i < NHOME; i++) {
-        int y = 50 + i * 35, sel = i == G.homeset_sel;
-        fill_round(12, y, SCREEN_W - 28, 32, 12, sel ? C_ACCENT : C_PANEL);
-        draw_text(G.f_med, HOME_NAME[i], 30, y + 2, sel ? C_DARK : C_TEXT, 0, 0);
-        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 2, sel ? C_DARK : C_DIM, 2, 0);
+        int y = 50 + i * 33, sel = i == G.homeset_sel;
+        fill_round(12, y, SCREEN_W - 28, 30, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, HOME_NAME[i], 30, y + 1, sel ? C_DARK : C_TEXT, 0, 0);
+        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 1, sel ? C_DARK : C_DIM, 2, 0);
     }
     static const char *about[NHOME] = {"Games you marked with Y.", "The games you played last.",
         "Every game two or more people can play together.", "Every game three or four people can play together.",
@@ -7337,8 +7855,9 @@ static void draw_homeset(void) {
         "Every console's games grouped by kind: platform, RPG, racing...",
         "The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.",
         "A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.",
-        "Your photos, and a photo frame for the house. Add them from the companion app's Photos page."};
-    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * 35 + 2, C_DIM, 0, SCREEN_W - 60);
+        "Your photos, and a photo frame for the house. Add them from the companion app's Photos page.",
+        "The games you've played longest, with their play time."};
+    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * 33 + 2, C_DIM, 0, SCREEN_W - 60);
     draw_footer("A  show/hide     B  back");
 }
 
@@ -7483,6 +8002,15 @@ static void settings_change(int d) {
         pref_set_int("ember/border", !pref_int("ember/border", 0));
         if (pref_int("ember/border", 0)) toast("Handheld games get a border in the theme's colours");
         break;
+    case SET_HIDDEN:
+        if (!hidden_shown() && !(hid_dirty ? (hid_build(), nhid) : nhid)) { toast("No hidden games yet: X on a game > Hide game"); break; }
+        hid_show = !hidden_shown();
+        pref_set_int("ember/show_hidden", hid_show);
+        refresh_systems();
+        load_recent();
+        toast(hid_show ? "Hidden games show in the lists, marked (hidden). X > Unhide game puts one back for good"
+                       : "Hidden games are left out of every list");
+        break;
     case SET_REWIND:
         pref_set_int("ember/rewind", !pref_int("ember/rewind", 1));
         toast(pref_int("ember/rewind", 1) ? "Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag"
@@ -7604,7 +8132,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8806,11 +9334,25 @@ static void draw_info(void) {
         int stars = (int)(atof(m->f[MF_RATING]) * 5 + 0.5);
         snprintf(line2 + strlen(line2), sizeof line2 - strlen(line2), "%sRating %d/5", line2[0] ? "  ·  " : "", stars);
     }
-    if (m && m->f[MF_GAMETIME] && atol(m->f[MF_GAMETIME]) > 0) {
-        long sec = atol(m->f[MF_GAMETIME]);
-        snprintf(line2 + strlen(line2), sizeof line2 - strlen(line2), "%sPlayed %ldh %02ldm", line2[0] ? "  ·  " : "", sec / 3600, sec / 60 % 60);
-    }
     if (line2[0]) { draw_text(G.f_small, line2, tx, y, C_DIM, 0, tw); y += 30; }
+    /* play time: how long, how often, when last */
+    long sec = play_total(G.gm_sys, G.gm_path);
+    if (sec > 0) {
+        char pt[48], line3[200];
+        fmt_playtime(sec, pt, sizeof pt);
+        snprintf(line3, sizeof line3, "Played %s", pt);
+        int times = gopt_int(G.gm_path, "plays", 0);
+        if (times > 0) snprintf(line3 + strlen(line3), sizeof line3 - strlen(line3), "  \xC2\xB7  %d time%s", times, times == 1 ? "" : "s");
+        time_t last = (time_t)atoll(gopt_get(G.gm_path, "plast") ? gopt_get(G.gm_path, "plast") : "0");
+        struct tm tm;
+        if (last > 0 && localtime_r(&last, &tm)) {
+            char d[40];
+            strftime(d, sizeof d, "%B %-d, %Y", &tm);
+            snprintf(line3 + strlen(line3), sizeof line3 - strlen(line3), "  \xC2\xB7  last %s", d);
+        }
+        draw_text(G.f_small, line3, tx, y, C_ACCENT2, 0, tw);
+        y += 30;
+    }
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
@@ -9007,12 +9549,18 @@ static void handle(enum Action a) {
             case T_SYS: open_system(t->sys); break;
             case T_NEARBY: near_open_screen(); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
-            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: open_collection(t->kind); break;
+            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: open_collection(t->kind); break;
             case T_SEARCH: search_open(-1); break;
             case T_GENRE: genres_build(); G.genre_sel = G.genre_top = 0; G.screen = SCR_GENRES; break;
             case T_CLOCK: clock_open(); break;
             case T_CALENDAR: calendar_open(); break;
             case T_PHOTOS: photos_open(); break;
+            case T_COLL:
+                if (t->sys >= 0 && t->sys < ncolls) {
+                    snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
+                    open_collection(T_COLL);
+                }
+                break;
             default: G.set_cat = -1; G.screen = SCR_SETTINGS; G.wifi_poll_at = 0; break;
             }
         }
@@ -9191,6 +9739,7 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_SCRAPE: scrape_input(a); break;
+    case SCR_COLLS: colls_input(a); break;
     case SCR_CHEEVOS:
         if (a == A_UP) G.ra_sel = (G.ra_sel + RA_COUNT - 1) % RA_COUNT;
         if (a == A_DOWN) G.ra_sel = (G.ra_sel + 1) % RA_COUNT;
@@ -9287,7 +9836,7 @@ static void render(void) {
     case SCR_GAMES: {
         char t[96];
         const char *tn = G.list_kind == T_SYS ? G.systems[G.cur_sys].name
-                       : G.list_kind == T_GENRE ? G.cur_genre : HOME_NAME[home_idx(G.list_kind)];
+                       : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : HOME_NAME[home_idx(G.list_kind)];
         if (G.list_kind == T_SEARCH)
             snprintf(t, sizeof t, "\"%s\"%s%s  (%d)", G.search_query, G.search_sys >= 0 ? "  \xC2\xB7  " : "",
                      G.search_sys >= 0 ? G.systems[G.search_sys].name : "", G.nroms);
@@ -9313,6 +9862,7 @@ static void render(void) {
                 if (art) draw_art(art, px + 10, 66 + PV_H + 8, 252, 360 - PV_H - 8);
             } else draw_art(art, px + 10, 66, 252, 360);
         }
+        if (!G.nroms && G.list_kind == T_MOST) draw_text(G.f_small, "Play a game for a minute or more and it shows up here", SCREEN_W / 2, 240, C_DIM, 1, SCREEN_W - 40);
         if (!G.nroms && G.list_kind == T_FAV) draw_text(G.f_small, "Press Y on any game to add it here", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && G.list_kind == T_SEARCH) draw_text(G.f_small, "No games found. Press R2 to search again.", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && (G.list_kind == T_MULTI || G.list_kind == T_PARTY))
@@ -9341,6 +9891,7 @@ static void render(void) {
     case SCR_ABOUT: draw_about(); break;
     case SCR_CHEEVOS: draw_cheevos(); break;
     case SCR_SCRAPE: draw_scrape(); break;
+    case SCR_COLLS: draw_colls(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_RECENT: {
         static int top = 0;
@@ -9535,6 +10086,7 @@ int main(int argc, char **argv) {
 #endif
     home_flags_load();
     gopt_load();
+    coll_load();
     players_check();
     media_check(1);
     refresh_systems();

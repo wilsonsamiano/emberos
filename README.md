@@ -52,6 +52,11 @@ controlled yet.
   the genres you play most, and changes every day. Video previews play when you rest on a
   game. An "About this game" page shows its details. After a few idle minutes a
   screensaver plays game footage from your library; press A to play that game.
+- **Your library, your way**: Ember counts how long you play each game (shown in Recent and
+  About this game, added to any play time Knulli/Batocera recorded), and a Most played list
+  ranks them. Make your own collections ("Couch co-op", "RPGs to finish") from a game's X menu;
+  each one becomes a Home tile. Hide games you never want to see (BIOS files, duplicates,
+  translations) with X > Hide game; Settings > Library > Hidden games brings them back.
 - **Look**: 8 built-in themes, all 28 RetroArch RGUI themes, and your own, made with a live
   preview in the companion app's Themes tab: colours, wallpaper, font, corner roundness,
   flat/glass/gloss style, console pictures, a start-up picture and sound. Game lists show as a
