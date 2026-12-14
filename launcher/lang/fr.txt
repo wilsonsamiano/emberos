@@ -365,6 +365,7 @@ Hold R2 / L2	Maintenir R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Maintenez SELECT + L2 en jeu pour revenir en arrière (8/16 bits)
+Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Maintenir R2 va à cette vitesse. En jeu, SELECT + R2 passe par 2x, 3x, 4x, 6x, Max puis arrêt
 Home screen	Écran d'accueil
 Home screen, previews, box art, ports, achievements	Accueil, aperçus, jaquettes, ports, succès
 Host on this Wi-Fi	Héberger sur ce Wi-Fi

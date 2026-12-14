@@ -6963,6 +6963,10 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", RP("/run/ember-ffrw"));
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
+    /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
+       stepped through the others (ember-padd) */
+    const char *ffsp_run = env_or("EMBER_FFSPEED_RUN", RP("/run/ember-ffspeed"));
+    write_int_file(ffsp_run, FF_SPEEDS[ff_speed_index()]);
     /* Bluetooth/USB controllers (ember-padd): player 1 with the built-in
        controls, or players 2+ (Settings > Other controllers; Auto: 2+ in games
        for two or more players on the built-in screen. Not on a TV, where the
@@ -7071,6 +7075,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     unlink(perf_run);
     unlink(touch_run);
     unlink(ffrw_run);
+    unlink(ffsp_run);
     unlink(sep_run);
     /* the game time was play, not idling: the idle count (screensaver, sleep)
        starts again now, or a game longer than the sleep time ends in sleep */
@@ -8139,8 +8144,12 @@ static void settings_change(int d) {
     case SET_FFSPEED: {
         int k = (ff_speed_index() + NFF_SPEEDS + d) % NFF_SPEEDS;
         pref_set_int("ember/ff_speed", FF_SPEEDS[k]);
+#ifdef EMBER_DESKTOP
         toast(FF_SPEEDS[k] ? "Fast-forward up to this speed. Heavier consoles go as fast as this device can run them"
                            : "Fast-forward as fast as this device can run the game");
+#else
+        toast("Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off");
+#endif
         break;
     }
     case SET_FFKEYS: {
