@@ -9,6 +9,10 @@ REV="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || true)"
 echo "$VER${REV:+ ($REV)}" > "$TARGET_DIR/etc/emberos-version"
 echo "Ember OS $VER for Anbernic RG34XX" > "$TARGET_DIR/etc/emberos-release"
 
+# ScreenScraper developer ID for ember-ss (from the environment or the
+# untracked file screenscraper-dev; never in the repository)
+sh "$REPO/tools/ss-devid.sh" "$TARGET_DIR/etc/ember/screenscraper-dev"
+
 # who we are, for programs that ask (PortMaster's ports read NAME)
 rm -f "$TARGET_DIR/etc/os-release"
 printf 'NAME=EmberOS\nID=emberos\nVERSION="%s"\nVERSION_ID=%s\nPRETTY_NAME="Ember OS %s"\n' \

@@ -133,11 +133,11 @@ $('f-table').addEventListener('click', async e => {
   loadFiles();
 });
 
-function upload(url, file, queueEl) {
+function upload(url, file, queueEl, label) {
   return new Promise(res => {
     const d = document.createElement('div');
     d.className = 'q';
-    d.innerHTML = `${esc(file.name)} <span class="dim"></span><div class="meter"><i></i></div>`;
+    d.innerHTML = `${esc(label || file.name)} <span class="dim"></span><div class="meter"><i></i></div>`;
     queueEl.appendChild(d);
     const x = new XMLHttpRequest();
     x.open('PUT', url);
@@ -156,19 +156,66 @@ function upload(url, file, queueEl) {
     x.send(file);
   });
 }
+/* Dropped or picked files as [{ file, path }]. A dropped folder is walked, so
+   path keeps its folders ("Album/01 Intro.mp3"); the device makes them. */
+const JUNK = /^(\.|thumbs\.db$|desktop\.ini$)/i;   /* .DS_Store, ._x, .git/, Windows extras */
+const keep = p => p.split('/').every(c => c && !JUNK.test(c));
+const MAX_FOLDERS = 8;                             /* the device's limit (MAXDEPTH in web.c) */
+function dropped(e) {
+  /* entries must be taken now: the list is emptied once the event is over */
+  const ents = [...(e.dataTransfer.items || [])].filter(i => i.kind === 'file')
+    .map(i => i.webkitGetAsEntry ? i.webkitGetAsEntry() : null);
+  if (!ents.length || ents.some(x => !x))           /* no folder support: plain files only */
+    return Promise.resolve([...e.dataTransfer.files].filter(f => f.size || f.type).map(f => ({ file: f, path: f.name })));
+  return (async () => {
+    const out = [];
+    const walk = async (ent, pre) => {
+      if (ent.isFile) {
+        const f = await new Promise((ok, no) => ent.file(ok, no)).catch(() => null);
+        if (f) out.push({ file: f, path: pre + ent.name });
+      } else if (ent.isDirectory) {
+        const r = ent.createReader();
+        for (;;) {                                  /* readEntries hands them out in batches */
+          const batch = await new Promise((ok, no) => r.readEntries(ok, no)).catch(() => []);
+          if (!batch.length) break;
+          for (const c of batch) await walk(c, pre + ent.name + '/');
+        }
+      }
+    };
+    for (const x of ents) await walk(x, '');
+    return out;
+  })();
+}
+const picked = input => [...input.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name }));
 async function sendFiles(list) {
+  const junk = list.filter(x => !keep(x.path)).length;
+  list = list.filter(x => keep(x.path));
+  const deep = list.filter(x => x.path.split('/').length > MAX_FOLDERS + 1);
+  list = list.filter(x => x.path.split('/').length <= MAX_FOLDERS + 1);
+  if (!list.length && !deep.length) { toast(junk ? 'Only hidden or system files there – nothing to send' : 'Nothing to send – that looked like an empty folder'); return; }
   let ok = 0;
-  for (const f of list) ok += await upload('/api/upload?' + qs({ st, dir, name: f.name }), f, $('queue'));
+  for (const x of list) ok += await upload('/api/upload?' + qs({ st, dir, name: x.path }), x.file, $('queue'), x.path);
   if (ok) toast(`${ok} file${ok === 1 ? '' : 's'} sent – the device picks them up by itself`);
+  if (deep.length) toast(`${deep.length} file${deep.length === 1 ? ' was' : 's were'} skipped: more than ${MAX_FOLDERS} folders deep`);
   loadFiles();
   loadInfo();
 }
 const drop = $('drop');
-$('pick').addEventListener('change', e => { sendFiles([...e.target.files]); e.target.value = ''; });
-drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('pick').click(); } });
-drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
-drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); sendFiles([...e.dataTransfer.files]); });
+$('pick').addEventListener('change', e => { sendFiles(picked(e.target)); e.target.value = ''; });
+$('pick-dir').addEventListener('change', e => { sendFiles(picked(e.target)); e.target.value = ''; });
+$('pick-dir-go').addEventListener('click', () => $('pick-dir').click());
+if (!('webkitdirectory' in $('pick-dir'))) $('pick-dir-go').hidden = true;
+/* a drop zone: highlight while something is over it, hand the files to send() */
+function dropZone(d, input, send) {
+  d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  d.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; d.classList.add('over'); });
+  d.addEventListener('dragleave', e => { if (!d.contains(e.relatedTarget)) d.classList.remove('over'); });
+  d.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); d.classList.remove('over'); send(await dropped(e)); });
+}
+dropZone(drop, $('pick'), sendFiles);
+/* a drop that misses the box must not open the file in place of this page */
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); if ([...(e.dataTransfer.types || [])].includes('Files')) toast('Drop it on the dashed box'); });
 
 let artTimer;
 async function pollArt() {
@@ -523,13 +570,9 @@ async function sendPhotos(files) {
 }
 $('ph-add').addEventListener('click', () => $('ph-pick').click());
 $('ph-pick').addEventListener('change', e => { sendPhotos([...e.target.files]); e.target.value = ''; });
-{
-  const d = $('ph-drop');
-  d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('ph-pick').click(); } });
-  d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
-  d.addEventListener('dragleave', () => d.classList.remove('over'));
-  d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); sendPhotos([...e.dataTransfer.files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))); });
-}
+/* photos sit side by side on the device: a dropped folder's pictures go in flat */
+dropZone($('ph-drop'), $('ph-pick'), list => sendPhotos(list.filter(x => keep(x.path)).map(x => x.file)
+  .filter(f => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp|bmp|gif)$/i.test(f.name))));
 $('ph-grid').addEventListener('click', async e => {
   const b = e.target.closest('button[data-n]');
   if (!b || !confirm('Delete this photo from the device?')) return;
