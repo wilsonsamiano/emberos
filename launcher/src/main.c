@@ -5126,6 +5126,7 @@ static int ff_speed_index(void) {
     for (int i = 0; i < NFF_SPEEDS - 1; i++) if (FF_SPEEDS[i] <= v) k = i;
     return k;
 }
+static int ff_speed_now(void) { return FF_SPEEDS[ff_speed_index()]; }
 static int ffrw_plain(const System *s) {
     int m = pref_int("ember/ffrw_keys", 0) % 3;
     if (m == 1) return 1;
@@ -6846,7 +6847,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
        (RetroArch skips bits to keep up), 1 sped up (higher and faster), 2 muted */
     int ffs = pref_int("ember/ff_sound", 0) % 3;
     fprintf(f, "fastforward_ratio = \"%d.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
-            FF_SPEEDS[ff_speed_index()], ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
+            ff_speed_now(), ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
     int fit = picture_fit(), tvw = 0, tvh = 0;
@@ -6966,7 +6967,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
        stepped through the others (ember-padd) */
     const char *ffsp_run = env_or("EMBER_FFSPEED_RUN", RP("/run/ember-ffspeed"));
-    write_int_file(ffsp_run, FF_SPEEDS[ff_speed_index()]);
+    write_int_file(ffsp_run, ff_speed_now());
     /* Bluetooth/USB controllers (ember-padd): player 1 with the built-in
        controls, or players 2+ (Settings > Other controllers; Auto: 2+ in games
        for two or more players on the built-in screen. Not on a TV, where the

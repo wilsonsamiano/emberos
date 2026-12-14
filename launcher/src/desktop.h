@@ -682,10 +682,18 @@ static int dk_dir_held(int a) {
      hold R2 / L2 (older consoles)           fast-forward / rewind
      SELECT + R2, hold SELECT + L2 (others)  fast-forward on/off, rewind
    Settings > Controls > Fast-forward & rewind picks between the last two, as on
-   the console. */
+   the console. With Ember's own RetroArch (patch 0002: SET_FASTFORWARD_RATIO),
+   SELECT + R2 steps through the speeds on every console instead, as on the
+   handhelds: 2x, 3x, 4x, 6x, 8x, 10x, Max, then off. Another RetroArch (the
+   one installed on Windows, macOS, or beside the Flatpak) can't change the
+   speed during a game, so there it stays on/off at Settings' speed. */
 static int dk_cmd_fd = -1;               /* RetroArch's stdin, while a game runs */
 static unsigned dk_gb_was;               /* GB_ buttons held at the last look */
 static int dk_home_used, dk_ff_held;
+static const int DK_FF_STEPS[] = {2, 3, 4, 6, 8, 10, 0};     /* 0 = Max */
+#define DK_NFF_STEPS ((int)(sizeof DK_FF_STEPS / sizeof DK_FF_STEPS[0]))
+static int dk_ff_step = -1, dk_r2_cycled;  /* SELECT + R2's speed (-1 off); R2 went to it */
+static int ff_speed_now(void);             /* Settings' speed (main.c) */
 static Uint32 dk_next_rw, dk_next_scan;
 
 /* RetroArch's stdin (fds[0] goes to the game, Ember writes to fds[1]): a
@@ -723,7 +731,8 @@ static void dk_game_cmds(int fd) {
     if (dk_cmd_fd >= 0) close(dk_cmd_fd);
     dk_cmd_fd = fd;
     dk_gb_was = 0;
-    dk_home_used = dk_ff_held = 0;
+    dk_home_used = dk_ff_held = dk_r2_cycled = 0;
+    dk_ff_step = -1;
     dk_next_rw = dk_next_scan = 0;
 }
 
@@ -764,6 +773,34 @@ static unsigned dk_game_buttons(void) {
     return b | trig;
 }
 
+/* SELECT + R2 with Ember's RetroArch: the next speed, or off after Max */
+static void dk_ff_cycle(void) {
+    char m[48];
+    if (dk_ff_held) { dk_cmd("FAST_FORWARD"); dk_ff_held = 0; }
+    dk_ff_step = dk_ff_step + 1 >= DK_NFF_STEPS ? -1 : dk_ff_step + 1;
+    if (dk_ff_step < 0) {
+        dk_cmd("FAST_FORWARD");
+        snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", ff_speed_now());   /* holding R2: Settings' speed */
+        dk_cmd(m);
+        dk_cmd("SHOW_MSG Fast-forward off");
+        return;
+    }
+    int sp = DK_FF_STEPS[dk_ff_step];
+    snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", sp);
+    dk_cmd(m);
+    if (dk_ff_step == 0) dk_cmd("FAST_FORWARD");
+    if (sp) snprintf(m, sizeof m, "SHOW_MSG Fast-forward %dx", sp);
+    else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
+    dk_cmd(m);
+}
+static int dk_ff_steps_ok(void) {
+#ifdef _WIN32
+    return 0;            /* a "bundled" retroarch.exe there is one people unzip from retroarch.com */
+#else
+    return dk_bundled;
+#endif
+}
+
 /* called every few ms while a RetroArch game runs. plain: R2/L2 alone
    fast-forward and rewind; else SELECT + R2/L2 */
 static void dk_game_tick(int plain) {
@@ -786,9 +823,13 @@ static void dk_game_tick(int plain) {
         if (PRESSED(GB_RIGHT)) dk_cmd("STATE_SLOT_PLUS");
         if (PRESSED(GB_LEFT)) dk_cmd("STATE_SLOT_MINUS");
         if (PRESSED(GB_TOP)) dk_cmd("SCREENSHOT");
-        if (!plain && PRESSED(GB_R2)) dk_cmd("FAST_FORWARD");
+        if (PRESSED(GB_R2) && dk_ff_steps_ok()) { dk_ff_cycle(); dk_r2_cycled = 1; }
+        else if (!plain && PRESSED(GB_R2)) dk_cmd("FAST_FORWARD");
     }
-    if (plain && !ON(GB_R2) != !dk_ff_held) { dk_ff_held = !dk_ff_held; dk_cmd("FAST_FORWARD"); }   /* on while held */
+    if (!ON(GB_R2)) dk_r2_cycled = 0;
+    /* on while held (not while SELECT + R2's speed is on, nor for that press) */
+    int hold = plain && ON(GB_R2) && !dk_r2_cycled && dk_ff_step < 0;
+    if (!hold != !dk_ff_held) { dk_ff_held = !dk_ff_held; dk_cmd("FAST_FORWARD"); }
     /* rewind goes one step for each command: sent while it is held */
     if (ON(GB_L2) && (plain || ON(GB_SEL)) && SDL_TICKS_PASSED(now, dk_next_rw)) { dk_cmd("REWIND"); dk_next_rw = now + 8; }
 #undef ON
