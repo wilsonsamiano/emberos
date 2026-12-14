@@ -117,7 +117,7 @@ In this order; each step reuses the one before:
              newer have no usable emulator.
        - [ ] **PC games**: Steam, GOG, Epic, Amazon (Heroic), and programs added by hand.
        - [ ] **Streaming tiles** (YouTube, Netflix...) that open in the browser.
-2. [ ] **Windows and macOS apps**: replace what is Linux-only (starting programs, the
+2. [ ] **Windows and macOS apps** (started: `launcher/src/platform.h`): replace what is Linux-only (starting programs, the
        shell helpers for box art and player counts), and installers.
 3. [ ] **Android app**: touch, Android's storage rules, games through RetroArch for Android.
 4. [ ] **Ember OS for PCs** (x86-64): boots from a USB stick and runs as the operating

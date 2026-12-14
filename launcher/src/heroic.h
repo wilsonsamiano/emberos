@@ -21,8 +21,6 @@
 #ifndef EMBER_HEROIC_H
 #define EMBER_HEROIC_H
 
-#include <sys/wait.h>
-
 /* ---------- a small JSON reader: each object's own text and true/false/number fields ---------- */
 #define HJ_MAXF 24
 typedef struct { const char *k[HJ_MAXF]; char *v[HJ_MAXF]; int n; } HjObj;
@@ -224,30 +222,28 @@ static int hr_root(char *out, size_t n) {
 /* covers not there yet: fetched one after another by a child of its own, so
    the launcher doesn't wait (and doesn't care if there is no network) */
 typedef struct { char url[256], dest[PATH_LEN + 160]; } HrArt;
-static void hr_fetch_art(HrArt *a, int n) {
-    char curl[PATH_LEN];
-    if (n == 0 || !dk_in_path("curl", curl, sizeof curl)) return;
-    pid_t pid = fork();
-    if (pid != 0) { if (pid > 0) waitpid(pid, NULL, 0); return; }
-    if (fork() != 0) _exit(0);      /* the grandchild does it; nobody waits for it */
-    setsid();
-    int nul = open("/dev/null", O_RDWR);
-    if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); }
-    for (int i = 0; i < n; i++) {
+typedef struct { char curl[PATH_LEN]; int n; HrArt a[]; } HrFetch;
+static void hr_fetch_run(void *p) {
+    HrFetch *f = p;
+    for (int i = 0; i < f->n; i++) {
         char part[PATH_LEN + 170];
-        snprintf(part, sizeof part, "%s.part", a[i].dest);
-        pid_t c = fork();
-        if (c == 0) {
-            char *argv[] = {curl, "-sfL", "--max-time", "30", "-o", part, a[i].url, NULL};
-            execv(curl, argv);
-            _exit(127);
-        }
-        int st = 1;
-        if (c > 0) waitpid(c, &st, 0);
-        if (WIFEXITED(st) && WEXITSTATUS(st) == 0) rename(part, a[i].dest);
+        snprintf(part, sizeof part, "%s.part", f->a[i].dest);
+        char *argv[] = {f->curl, "-sfL", "--max-time", "30", "-o", part, f->a[i].url, NULL};
+        if (pf_run(argv, PF_QUIET | PF_NO_INPUT) == 0) rename(part, f->a[i].dest);
         else unlink(part);
     }
-    _exit(0);
+}
+static void hr_fetch_art(HrArt *a, int n) {
+    if (n == 0) return;
+    size_t size = sizeof(HrFetch) + (size_t)n * sizeof *a;
+    HrFetch *f = malloc(size);
+    if (!f) return;
+    if (dk_in_path("curl", f->curl, sizeof f->curl)) {
+        f->n = n;
+        memcpy(f->a, a, (size_t)n * sizeof *a);
+        pf_detach_call(hr_fetch_run, f, size);
+    }
+    free(f);
 }
 
 /* a game file for each installed game, once (renamed or deleted ones stay as
