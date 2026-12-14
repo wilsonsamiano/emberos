@@ -51,6 +51,7 @@
 < Green >	< Verde >
 < Grid >	< Grade >
 < List >	< Lista >
+< Max >	< Máximo >
 < Maximum >	< Máximo >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Mudo >
@@ -314,10 +315,13 @@ Every year	Todo ano
 Failed	Falhou
 Family	Família
 Fast-forward & rewind	Avanço rápido e voltar
+Fast-forward as fast as this device can run the game	Avanço rápido o mais rápido que este aparelho conseguir rodar o jogo
 Fast-forward is silent	Ao acelerar, sem som
 Fast-forward keeps the music at its normal pitch (with small skips)	Ao acelerar, a música mantém o tom normal (com pequenos saltos)
 Fast-forward plays the sound faster and higher	Ao acelerar, o som fica mais rápido e agudo
 Fast-forward sound	Som ao acelerar
+Fast-forward speed	Velocidade do avanço rápido
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Avanço rápido até esta velocidade. Consoles mais pesados vão tão rápido quanto este aparelho conseguir
 Favorites	Favoritos
 Fighting	Luta
 Fill the screen: off (turn on)	Preencher a tela: desligado (ligar)

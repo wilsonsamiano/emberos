@@ -51,6 +51,7 @@
 < Green >	< Grün >
 < Grid >	< Raster >
 < List >	< Liste >
+< Max >	< Maximal >
 < Maximum >	< Maximal >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Stumm >
@@ -314,10 +315,13 @@ Every year	Jedes Jahr
 Failed	Fehlgeschlagen
 Family	Familie
 Fast-forward & rewind	Vor- & Zurückspulen
+Fast-forward as fast as this device can run the game	Vorspulen so schnell, wie dieses Gerät das Spiel ausführen kann
 Fast-forward is silent	Vorspulen ohne Ton
 Fast-forward keeps the music at its normal pitch (with small skips)	Beim Vorspulen behält die Musik ihre normale Tonhöhe (mit kleinen Sprüngen)
 Fast-forward plays the sound faster and higher	Beim Vorspulen ist der Ton schneller und höher
 Fast-forward sound	Ton beim Vorspulen
+Fast-forward speed	Vorspul-Tempo
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Vorspulen bis zu diesem Tempo. Anspruchsvollere Konsolen laufen so schnell, wie dieses Gerät es schafft
 Favorites	Favoriten
 Fighting	Kampfspiel
 Fill the screen: off (turn on)	Bildschirm füllen: aus (einschalten)

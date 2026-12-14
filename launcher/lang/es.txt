@@ -51,6 +51,7 @@
 < Green >	< Verde >
 < Grid >	< Cuadrícula >
 < List >	< Lista >
+< Max >	< Máximo >
 < Maximum >	< Máximo >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Silenciado >
@@ -314,10 +315,13 @@ Every year	Cada año
 Failed	Error
 Family	Familia
 Fast-forward & rewind	Avance rápido y rebobinar
+Fast-forward as fast as this device can run the game	Avance rápido tan rápido como este dispositivo pueda ejecutar el juego
 Fast-forward is silent	Al avanzar rápido no hay sonido
 Fast-forward keeps the music at its normal pitch (with small skips)	Al avanzar rápido la música mantiene su tono normal (con pequeños saltos)
 Fast-forward plays the sound faster and higher	Al avanzar rápido el sonido va más rápido y agudo
 Fast-forward sound	Sonido al avanzar rápido
+Fast-forward speed	Velocidad del avance rápido
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Avance rápido hasta esta velocidad. Las consolas más exigentes van tan rápido como este dispositivo pueda
 Favorites	Favoritos
 Fighting	Lucha
 Fill the screen: off (turn on)	Llenar la pantalla: no (activar)

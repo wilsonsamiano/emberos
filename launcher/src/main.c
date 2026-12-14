@@ -5107,6 +5107,25 @@ static const int AUTOSLEEP_MIN[] = {0, 3, 5, 10, 15, 30, 60};
    Settings > Controls > Fast-forward & rewind can make it R2/L2 alone on every
    console (those games then lose L2/R2) or SELECT+R2/L2 on all of them */
 static const char *FFKEYS_NAMES[3] = {"Auto (R2 alone on older consoles)", "R2 / L2 alone", "SELECT + R2 / L2"};
+/* Settings > Controls > Fast-forward speed: RetroArch's fastforward_ratio, a
+   top speed (0 = no limit). A game only goes as fast as the device can run it,
+   so the handhelds' small chip gets fewer steps: 4x and up is only reached by
+   8/16-bit consoles there, and PlayStation and heavier mostly stay near 2x,
+   whatever the setting. A computer gets the bigger steps too. */
+#ifdef EMBER_DESKTOP
+static const int FF_SPEEDS[] = {2, 3, 4, 6, 8, 10, 0};
+#else
+static const int FF_SPEEDS[] = {2, 3, 4, 6, 0};
+#endif
+#define NFF_SPEEDS ((int)(sizeof FF_SPEEDS / sizeof FF_SPEEDS[0]))
+/* the chosen step (a saved speed this device doesn't list, such as one copied
+   from a computer, goes to the nearest step below it, or Max) */
+static int ff_speed_index(void) {
+    int v = pref_int("ember/ff_speed", 2), k = 0;
+    if (v <= 0) return NFF_SPEEDS - 1;
+    for (int i = 0; i < NFF_SPEEDS - 1; i++) if (FF_SPEEDS[i] <= v) k = i;
+    return k;
+}
 static int ffrw_plain(const System *s) {
     int m = pref_int("ember/ffrw_keys", 0) % 3;
     if (m == 1) return 1;
@@ -5550,7 +5569,7 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
@@ -5575,7 +5594,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
-     {SET_CONFIRM, SET_FFKEYS, SET_REWIND, -1}},
+     {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
      {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
@@ -5592,7 +5611,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -5712,7 +5731,7 @@ static void draw_settings(void) {
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -5806,6 +5825,12 @@ static void draw_settings(void) {
             break;
         }
         case SET_FFKEYS: snprintf(val, sizeof val, "< %s >", FFKEYS_NAMES[pref_int("ember/ffrw_keys", 0) % 3]); break;
+        case SET_FFSPEED: {
+            int sp = FF_SPEEDS[ff_speed_index()];
+            if (sp) snprintf(val, sizeof val, "< %dx >", sp);
+            else snprintf(val, sizeof val, "%s", "< Max >");
+            break;
+        }
         case SET_FULLSCREEN: snprintf(val, sizeof val, "< %s >", G.windowed ? "Off" : "On"); break;
         case SET_STYLE: snprintf(val, sizeof val, "< %s >", STYLE_NAMES[ui_style]); break;
         case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
@@ -5859,7 +5884,7 @@ static void draw_settings(void) {
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
-             G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS ||
+             G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
@@ -6816,11 +6841,12 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     /* X > Start over: from the game's beginning (the in-game saves are kept;
        closing it makes a new resume point as usual) */
     if (no_resume) { fprintf(f, "savestate_auto_load = \"false\"\n"); no_resume = 0; }
-    /* fast-forward at 2x; its sound (Settings > Fast-forward sound): 0 normal pitch
+    /* fast-forward speed (Settings > Fast-forward speed, 2x unless changed; 0 =
+       as fast as it goes); its sound (Settings > Fast-forward sound): 0 normal pitch
        (RetroArch skips bits to keep up), 1 sped up (higher and faster), 2 muted */
     int ffs = pref_int("ember/ff_sound", 0) % 3;
-    fprintf(f, "fastforward_ratio = \"2.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
-            ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
+    fprintf(f, "fastforward_ratio = \"%d.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
+            FF_SPEEDS[ff_speed_index()], ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
     int vx, vy, vw, vh;
     char ovl[PATH_LEN];
     int fit = picture_fit(), tvw = 0, tvh = 0;
@@ -8110,6 +8136,13 @@ static void settings_change(int d) {
         toast(pref_int("ember/rewind", 1) ? "Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag"
                                           : "Rewind off: fast-forward still works");
         break;
+    case SET_FFSPEED: {
+        int k = (ff_speed_index() + NFF_SPEEDS + d) % NFF_SPEEDS;
+        pref_set_int("ember/ff_speed", FF_SPEEDS[k]);
+        toast(FF_SPEEDS[k] ? "Fast-forward up to this speed. Heavier consoles go as fast as this device can run them"
+                           : "Fast-forward as fast as this device can run the game");
+        break;
+    }
     case SET_FFKEYS: {
         int m = (pref_int("ember/ffrw_keys", 0) + 3 + d) % 3;
         pref_set_int("ember/ffrw_keys", m);
@@ -8227,7 +8260,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
