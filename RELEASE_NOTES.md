@@ -1,4 +1,4 @@
-**Ember OS 0.2.3 beta**: four more handhelds, decomp ports like Ship of Harkinian, full game info from ScreenScraper, rumble in games that have it and 4,100 more, brightness on M + the volume rocker, sleep that saves the battery, and Bluetooth controllers that wake the device. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.4 beta**: cloud saves, play time and your own collections, the emulator you want for each game, and whole folders from the companion app. Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -9,12 +9,22 @@
 | Anbernic RG35XX H | `emberos-rg35xx-h-*.img.xz` | Experimental |
 | Anbernic RG35XX SP | `emberos-rg35xx-sp-*.img.xz` | Experimental |
 | Anbernic RG35XX 2024 | `emberos-rg35xx-2024-*.img.xz` | Experimental |
-| Anbernic RG40XX H | `emberos-rg40xx-h-*.img.xz` (newer screen: `emberos-rg40xx-h-v2-panel-*.img.xz`) | Experimental, new |
-| Anbernic RG40XX V | `emberos-rg40xx-v-*.img.xz` (newer screen: `emberos-rg40xx-v-v2-panel-*.img.xz`) | Experimental, new |
-| Anbernic RG CubeXX | `emberos-rgcubexx-*.img.xz` | Experimental, new |
-| Anbernic RG28XX | `emberos-rg28xx-*.img.xz` | Experimental, new |
+| Anbernic RG40XX H | `emberos-rg40xx-h-*.img.xz` (newer screen: `emberos-rg40xx-h-v2-panel-*.img.xz`) | Experimental |
+| Anbernic RG40XX V | `emberos-rg40xx-v-*.img.xz` (newer screen: `emberos-rg40xx-v-v2-panel-*.img.xz`) | Experimental |
+| Anbernic RG CubeXX | `emberos-rgcubexx-*.img.xz` | Experimental |
+| Anbernic RG28XX | `emberos-rg28xx-*.img.xz` | Experimental |
 
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
+
+### New in 0.2.4
+- **Cloud saves**: a new Settings › Saves keeps your saves in Google Drive, Dropbox, OneDrive, pCloud or Box, synced when Ember starts and after each game. If the same save changed on two devices, the newer one wins and the other is kept beside it. Back up saves keeps dated copies, and Restore last backup brings them back (anything it replaces is kept too). Sign in once from Ember on your PC with the card as its games folder, or copy an `rclone.conf` to the card with the companion app. Save sync (Syncthing) moves to the same page. How it works: [CLOUD-SAVES.md](CLOUD-SAVES.md).
+- **Play time and Most played**: Ember times every game it starts (sleep doesn't count). About this game shows the time, how often and when you last played, and a new Most played row on Home ranks your games. Play time another frontend recorded is added in.
+- **Your own collections**: X › Collections on any game puts it in one of your collections or starts a new one. Each collection gets its own tile on Home. Rename with Y, delete with X twice.
+- **Hide games**: X › Hide game takes a game out of every list, search and count. Settings › Library › Hidden games shows them again.
+- **Choose the emulator**: X › Emulator on a game picks which emulator (core) plays it; A makes it the default for the whole console. Only emulators this device can run are offered. Cores you put in the card's `cores` folder are used too.
+- **Whole folders from the companion app**: drop or choose a folder (an album, a multi-disc game) and it arrives with its folders kept. Games in folders up to two levels down now show up, and the music player keeps an album's tracks in order.
+- **Game info & art**: the rows now read "Download full game info" and "Free box art instead", and say which ScreenScraper account is used.
+- The game options menu scrolls when it has more items than fit.
 
 ### New in 0.2.3
 - **Four more handhelds** (experimental, above): the RG40XX H, RG40XX V, RG CubeXX and RG28XX. On the CubeXX's square screen Ember is drawn larger; on the RG28XX it's turned to fit the sideways screen (if it comes out upside down, put `90` in `ROMS/.ember/lcd_rotate`).

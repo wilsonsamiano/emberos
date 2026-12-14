@@ -15,7 +15,8 @@ gantt
     axisFormat %b %Y
     section Handheld
     0.2.2 beta (looks and fixes)          :done, b022, 2026-12-01, 2026-12-11
-    0.2.3 beta (rumble, sleep, BT wake)   :active, b023, 2026-12-08, 2026-12-20
+    0.2.3 beta (rumble, sleep, BT wake)   :done, b023, 2026-12-08, 2026-12-12
+    0.2.4 beta (cloud saves, play time)   :active, b024, 2026-12-13, 2026-12-21
     0.3 beta (every H700, fast boot)      :b03, 2027-01-04, 2027-03-15
     0.4 beta (play tracker, game info)    :b04, 2027-03-15, 2027-05-31
     TV mode (Kodi, TV remote)             :tv, 2027-05-01, 2027-07-31
@@ -26,7 +27,14 @@ gantt
     Android app, Ember OS for PCs         :and, 2028-01-01, 2028-06-30
 ```
 
-### 0.2.3 beta: rumble and sleep (December 2026)
+### 0.2.4 beta: cloud saves and play time (December 2026)
+- **Cloud saves**: Google Drive, Dropbox, OneDrive, pCloud or Box, synced at start-up and
+  after each game, with dated backups and restore ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
+- **Play time and Most played**, **your own collections** and **hidden games**.
+- **Choose the emulator** per game or per console, only from those the device can run.
+- **Whole folders** from the companion app, and games found two folders down.
+
+### 0.2.3 beta: rumble and sleep (released December 12, 2026)
 - **RG40XX H/V, RG CubeXX and RG28XX** as experimental builds, and the screen fix for the other experimental images.
 - **Decomp ports** (Ship of Harkinian, Starship, Perfect Dark...) installed from PortMaster with your own N64 game.
 - **Full game info from ScreenScraper**: descriptions, screenshots, logos and videos.
@@ -64,8 +72,8 @@ added (RG40XX, RG28XX, RG CubeXX), one card for all of them, start-up under 10
 seconds, a card writer and the Knulli/muOS import in the welcome.
 
 ### 0.4 beta: what people love elsewhere (March to May 2027)
-The "Then" list below: play time per game, richer game info and search, muOS themes,
-cloud save backup, Bluetooth headphones and "hours left".
+The "Then" list below that is still open: richer game info and search, muOS themes,
+Bluetooth headphones and "hours left" (play time and cloud saves came early, in 0.2.4).
 
 ### TV mode (May to July 2027)
 Kodi as a mode you switch into, your TV's remote over HDMI-CEC, Bluetooth remotes,
