@@ -169,6 +169,8 @@ to the launcher.
 - [ ] Neo Geo Pocket/Color, PC Engine/CD, WonderSwan/Color
 - [ ] Atari 2600/7800/Lynx, MSX
 - [ ] Screen filters and picture sizes, also per game.
+- [ ] Emulator choice (X on a game > Emulator): a game started with mGBA/PicoDrive/MAME 2003-Plus
+      instead of the usual core, and A making it the default for the whole console.
 - [ ] Fast-forward, rewind, screenshots, cheats, RetroAchievements login.
 - [ ] Missing BIOS: a clear message, not a black screen.
 
