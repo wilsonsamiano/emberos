@@ -290,6 +290,26 @@ PF_FN int pf_signal(pf_pid pid, enum PfSignal sig) {
     return f && f(p->proc) >= 0 ? 0 : -1;
 }
 
+/* GUESS: a thread instead of a process. Unlike the Linux version it shares
+   the launcher's memory, so fn must touch nothing but its arg. */
+typedef struct { void (*fn)(void *); size_t size; } PfCall;
+static unsigned __stdcall pf_call_thread(void *p) {
+    PfCall *c = p;
+    c->fn(c + 1);
+    free(c);
+    return 0;
+}
+PF_FN int pf_detach_call(void (*fn)(void *), const void *arg, size_t size) {
+    PfCall *c = malloc(sizeof *c + size);
+    if (!c) return -1;
+    c->fn = fn; c->size = size;
+    memcpy(c + 1, arg, size);
+    uintptr_t t = _beginthreadex(NULL, 0, pf_call_thread, c, 0, NULL);
+    if (!t) { free(c); return -1; }
+    CloseHandle((HANDLE)t);
+    return 0;
+}
+
 /* pf_stop: a polite close is WM_CLOSE to each of its windows (what the close
    button sends); emulators then save and end the way they do on their own */
 typedef struct { DWORD ids[64]; int n; } PfIds;
@@ -534,6 +554,13 @@ PF_FN int strverscmp(const char *a, const char *b) {
         b++;
     }
     return (unsigned char)*a - (unsigned char)*b;
+}
+
+PF_FN char *strndup(const char *s, size_t n) {
+    size_t l = strnlen(s, n);
+    char *d = malloc(l + 1);
+    if (d) { memcpy(d, s, l); d[l] = 0; }
+    return d;
 }
 
 PF_FN char *strcasestr(const char *h, const char *n) {

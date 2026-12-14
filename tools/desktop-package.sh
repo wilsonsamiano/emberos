@@ -1,6 +1,6 @@
 #!/bin/bash
 # tools/desktop-package.sh - package the Ember Linux desktop app into a portable
-# standalone distribution (tar.gz and AppImage if appimagetool is available).
+# standalone distribution: a tar.gz and an AppImage (see make_appimage below).
 # The libraries the app, RetroArch and the cores need are bundled in usr/lib,
 # found through each binary's own RUNPATH, except the ones every desktop has
 # and that must match the computer (glibc, graphics drivers, X11/Wayland,
@@ -8,6 +8,8 @@
 # whose glibc is at least the build's: "make package-desktop" builds it in
 # Debian 12 (tools/desktop-container.sh) for that reason.
 #   EMBER_DESKTOP_DIR   an app already built (default: build output/desktop)
+#   APPIMAGE            no: only the tarball; required: fail if the AppImage fails
+#   APPIMAGETOOL        the appimagetool to use (default: the PATH's, else downloaded)
 set -e
 
 TOP=$(cd "$(dirname "$0")/.." && pwd)
@@ -97,13 +99,50 @@ TAR_NAME="ember-desktop-${VERSION}-linux-${ARCH}.tar.gz"
 echo "==> Packing portable tarball: $RELEASE/$TAR_NAME..."
 tar -czf "$RELEASE/$TAR_NAME" -C "$(dirname "$APPDIR")" Ember.AppDir
 
-# If appimagetool is present, also create .AppImage
-if command -v appimagetool >/dev/null 2>&1; then
-    echo "==> Creating AppImage..."
-    ARCH=$ARCH appimagetool "$APPDIR" "$RELEASE/Ember-${VERSION}-${ARCH}.AppImage"
-else
-    echo "==> Note: appimagetool not found; skipped AppImage generation."
-    echo "    Portable package ready at: $RELEASE/$TAR_NAME"
+# The AppImage: one file to download, mark as a program and run. appimagetool
+# is the one in the PATH, else $APPIMAGETOOL, else AppImage's own build,
+# downloaded once into output/tools (APPIMAGE=no skips all of this). It runs
+# unpacked (APPIMAGE_EXTRACT_AND_RUN), so the build machine needs no FUSE.
+# APPIMAGE=required makes a failure here fail the build. The AppImage holds
+# AppImage's static runtime, so the computers running it need no libfuse2.
+make_appimage() {
+    local tool=${APPIMAGETOOL:-$(command -v appimagetool || true)}
+    if [ -z "$tool" ]; then
+        tool=$OUT/tools/appimagetool-$ARCH.AppImage
+        if [ ! -x "$tool" ]; then
+            echo "==> Downloading appimagetool..."
+            mkdir -p "$OUT/tools"
+            curl -fL --retry 3 -o "$tool.part" \
+                "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage" || return 1
+            chmod +x "$tool.part" && mv "$tool.part" "$tool"
+        fi
+    fi
+    # what appimaged and software centres show; AppStream wants a metainfo file
+    mkdir -p "$APPDIR/usr/share/metainfo"
+    cat > "$APPDIR/usr/share/metainfo/org.emberos.Ember.appdata.xml" <<META
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.emberos.Ember</id>
+  <name>Ember</name>
+  <summary>Play your retro games with a controller</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <launchable type="desktop-id">ember.desktop</launchable>
+  <url type="homepage">https://github.com/wilsonsamiano/emberos</url>
+  <description><p>A game launcher for controllers: retro consoles through RetroArch, newer ones through their own emulators, and Steam, GOG, Epic and Amazon games.</p></description>
+  <content_rating type="oars-1.1"/>
+</component>
+META
+    local out="$RELEASE/Ember-${VERSION}-${ARCH}.AppImage"
+    echo "==> Creating AppImage $out..."
+    APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$ARCH "$tool" --no-appstream "$APPDIR" "$out" || return 1
+    chmod +x "$out"
+}
+if [ "${APPIMAGE:-yes}" = no ]; then
+    echo "    Portable package ready at: $RELEASE/$TAR_NAME (no AppImage: APPIMAGE=no)"
+elif ! make_appimage; then
+    echo "==> The AppImage couldn't be made; the tarball is ready: $RELEASE/$TAR_NAME"
+    [ "${APPIMAGE:-}" != required ] || exit 1
 fi
 
 echo "==> Linux package build complete."

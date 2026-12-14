@@ -2,15 +2,20 @@
 (ROMS/music, or upload them in the companion app)	(ROMS/music oder per Begleit-App hochladen)
 + Add a city	+ Stadt hinzufügen
 + New alarm	+ Neuer Wecker
+16 hours	16 Stunden
 2 Players	2 Spieler
 24 hours	24 Stunden
 3-4 Players	3-4 Spieler
 30 days	30 Tage
+4 days	4 Tage
 4-player adapter	4-Spieler-Adapter
 4-way	4-Wege
 4-way: no diagonals at all	4-Wege: keine Diagonalen
+60 days	60 Tage
 7 days	7 Tage
+8 hours	8 Stunden
 8-63 characters	8-63 Zeichen
+90 days	90 Tage
 < 4-way >	< 4-Wege >
 < 8 PM to 7 AM >	< 20 bis 7 Uhr >
 < A confirms, B cancels >	< A bestätigt, B bricht ab >

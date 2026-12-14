@@ -7,6 +7,28 @@ built with Buildroot from open-source parts, with its own launcher.
 > rough edges. Keep a copy of your saves. The RG34XX-SP and other H700 devices
 > are not supported yet.
 
+## Devices
+
+Each device has its own card image, `emberos-<id>-<version>.img.xz`
+(`external/board/rg34xx/devices.txt` lists them).
+
+| Device | Image id | Status | Screen |
+|---|---|---|---|
+| Anbernic RG34XX | `rg34xx` | Supported | 720×480 |
+| Anbernic RG34XX-SP | `rg34xx-sp`, newer screen `rg34xx-sp-v2-panel` | Experimental | 720×480 |
+| Anbernic RG35XX Plus / H / SP / 2024 | `rg35xx-plus`, `rg35xx-h`, `rg35xx-sp`, `rg35xx-2024` | Experimental | 640×480 |
+| Anbernic RG40XX H | `rg40xx-h`, newer screen `rg40xx-h-v2-panel` | Experimental | 640×480, two sticks |
+| Anbernic RG40XX V | `rg40xx-v`, newer screen `rg40xx-v-v2-panel` | Experimental | 640×480 |
+| Anbernic RG CubeXX | `rgcubexx` | Experimental | 720×720: the 4:3 layout, a little larger |
+| Anbernic RG28XX | `rg28xx` | Experimental | 480×640 panel on its side: the picture is turned |
+
+Experimental means it builds and should work, but nobody has run it on that
+handheld yet. If the screen stays black or is upside down, or buttons are wrong,
+please open an issue with the device and screen version. On the RG28XX, if the
+picture is upside down, put a file named `lcd_rotate` holding `90` in
+`ROMS/.ember/` and restart. The stick lights on the RG40XX and CubeXX aren't
+controlled yet.
+
 ## Features
 
 - **Launcher**: a quick home screen of your systems, plus Favorites (press Y on a game), Recent,
@@ -168,7 +190,7 @@ Needs about 30 GB free and these host tools (Arch:
 | Layer        | What                                                                         |
 |--------------|------------------------------------------------------------------------------|
 | Bootloader   | TF-A v2.12 (BL31) + U-Boot 2026.01, LPDDR4 settings from ROCKNIX             |
-| Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and RG34XX device tree                  |
+| Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and device trees                        |
 | Graphics     | Mesa Panfrost (Mali-G31), KMS/DRM, GLES                                      |
 | Front end    | `launcher/`: Ember, our own C + SDL2 launcher, web companion and daemons     |
 | Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed, Mupen64Plus-Next, DeSmuME 2015, PPSSPP, Flycast, FBNeo, MAME 2003-Plus, PicoDrive, Beetle PCE Fast/NeoPop/WonderSwan/VB, Stella 2014, ProSystem, Handy, blueMSX |

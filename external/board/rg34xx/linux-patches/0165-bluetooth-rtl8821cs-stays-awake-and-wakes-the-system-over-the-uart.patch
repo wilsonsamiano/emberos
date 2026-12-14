@@ -1,0 +1,168 @@
+From: EmberOS <emberos@localhost>
+Subject: [PATCH] Bluetooth: RTL8821CS stays awake in sleep and wakes the system over the UART
+
+"realtek,rtl8821cs-bt" had no entry in hci_h5 and matched the rtl8723bs
+fallback, whose WAKEUP_DISABLE cuts the controller's power on every system
+suspend and reprobes it on resume: paired controllers could never wake the
+system. Its host-wake line can't be used instead: the controller holds it
+high all the time.
+
+hci_h5: give the RTL8821CS its own entry that leaves the controller powered
+and awake in system sleep (the HCI suspend notifier then lets paired devices
+that may wake the host connect while asleep). Runtime PM stays off for it, as
+before.
+
+serial_core: a port whose serdev controller (serialN in sysfs) has
+power/wakeup enabled keeps running in system sleep with its interrupt as a
+wake source, so what the controller sends wakes the system. Off by default;
+ember-hwd enables it for a sleep when a Bluetooth controller is paired.
+
+---
+--- a/drivers/bluetooth/hci_h5.c
++++ b/drivers/bluetooth/hci_h5.c
+@@ -60,6 +60,7 @@
+ 	H5_WAKEUP_DISABLE,	/* Device cannot wake host */
+ 	H5_HW_FLOW_CONTROL,	/* Use HW flow control */
+ 	H5_CRC,			/* Use CRC */
++	H5_STAY_AWAKE,		/* Stays powered and awake in system sleep */
+ };
+ 
+ struct h5 {
+@@ -106,6 +107,7 @@
+ 
+ enum h5_driver_info {
+ 	H5_INFO_WAKEUP_DISABLE = BIT(0),
++	H5_INFO_STAY_AWAKE = BIT(1),
+ };
+ 
+ struct h5_vnd {
+@@ -890,6 +892,8 @@
+ 
+ 	if (data->driver_info & H5_INFO_WAKEUP_DISABLE)
+ 		set_bit(H5_WAKEUP_DISABLE, &h5->flags);
++	if (data->driver_info & H5_INFO_STAY_AWAKE)
++		set_bit(H5_STAY_AWAKE, &h5->flags);
+ 
+ 	h5->enable_gpio = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_LOW);
+ 	if (IS_ERR(h5->enable_gpio))
+@@ -1002,7 +1006,8 @@
+ 	serdev_device_set_parity(h5->hu->serdev, SERDEV_PARITY_EVEN);
+ 	serdev_device_set_baudrate(h5->hu->serdev, 115200);
+ 
+-	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags)) {
++	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags) &&
++	    !test_bit(H5_STAY_AWAKE, &h5->flags)) {
+ 		pm_runtime_set_active(&h5->hu->serdev->dev);
+ 		pm_runtime_use_autosuspend(&h5->hu->serdev->dev);
+ 		pm_runtime_set_autosuspend_delay(&h5->hu->serdev->dev,
+@@ -1023,7 +1028,8 @@
+ 
+ static void h5_btrtl_close(struct h5 *h5)
+ {
+-	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags))
++	if (!test_bit(H5_WAKEUP_DISABLE, &h5->flags) &&
++	    !test_bit(H5_STAY_AWAKE, &h5->flags))
+ 		pm_runtime_disable(&h5->hu->serdev->dev);
+ 
+ 	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+@@ -1038,6 +1044,14 @@
+  */
+ static int h5_btrtl_suspend(struct h5 *h5)
+ {
++	/*
++	 * Left as it is: the UART keeps running (see uart_suspend_port) and
++	 * what the controller sends, such as a paired device connecting,
++	 * wakes the system.
++	 */
++	if (test_bit(H5_STAY_AWAKE, &h5->flags))
++		return 0;
++
+ 	serdev_device_set_flow_control(h5->hu->serdev, false);
+ 	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+ 
+@@ -1069,6 +1083,9 @@
+ 
+ static int h5_btrtl_resume(struct h5 *h5)
+ {
++	if (test_bit(H5_STAY_AWAKE, &h5->flags))
++		return 0;
++
+ 	if (test_bit(H5_WAKEUP_DISABLE, &h5->flags)) {
+ 		struct h5_btrtl_reprobe *reprobe;
+ 
+@@ -1115,6 +1132,12 @@
+ 	.vnd = &rtl_vnd,
+ };
+ 
++/* RTL8821CS: stays awake in system sleep so paired devices can wake it */
++static const struct h5_device_data h5_data_rtl8821cs = {
++	.driver_info = H5_INFO_STAY_AWAKE,
++	.vnd = &rtl_vnd,
++};
++
+ static const struct h5_device_data h5_data_rtl8723bs = {
+ 	.driver_info = H5_INFO_WAKEUP_DISABLE,
+ 	.vnd = &rtl_vnd,
+@@ -1141,6 +1164,8 @@
+ #ifdef CONFIG_BT_HCIUART_RTL
+ 	{ .compatible = "realtek,rtl8822cs-bt",
+ 	  .data = (const void *)&h5_data_rtl8822cs },
++	{ .compatible = "realtek,rtl8821cs-bt",
++	  .data = (const void *)&h5_data_rtl8821cs },
+ 	{ .compatible = "realtek,rtl8723bs-bt",
+ 	  .data = (const void *)&h5_data_rtl8723bs },
+ 	{ .compatible = "realtek,rtl8723cs-bt",
+--- a/drivers/tty/serial/serial_core.c
++++ b/drivers/tty/serial/serial_core.c
+@@ -2293,6 +2293,25 @@
+ 	return dev->devt == devt; /* Actually, only one tty per port */
+ }
+ 
++/*
++ * A serdev device on this port (such as a Bluetooth controller) whose
++ * controller, serialN in sysfs, has power/wakeup enabled: the port keeps
++ * running in system sleep and what it receives wakes the system.
++ */
++static int serial_match_serdev_wake(struct device *dev, const void *data)
++{
++	return !dev->devt && device_may_wakeup(dev);
++}
++
++static bool uart_serdev_wake(struct uart_port *uport)
++{
++	struct device *dev;
++
++	dev = device_find_child(&uport->port_dev->dev, NULL, serial_match_serdev_wake);
++	put_device(dev);
++	return dev;
++}
++
+ int uart_suspend_port(struct uart_driver *drv, struct uart_port *uport)
+ {
+ 	struct uart_state *state = drv->state + uport->line;
+@@ -2310,6 +2329,12 @@
+ 	}
+ 	put_device(tty_dev);
+ 
++	if (uart_serdev_wake(uport)) {
++		enable_irq_wake(uport->irq);
++		device_set_awake_path(uport->dev);
++		return 0;
++	}
++
+ 	/*
+ 	 * Nothing to do if the console is not suspending
+ 	 * except stop_rx to prevent any asynchronous data
+@@ -2381,6 +2406,12 @@
+ 	guard(mutex)(&port->mutex);
+ 
+ 	tty_dev = device_find_child(&uport->port_dev->dev, &match, serial_match_port);
++	if (!uport->suspended && !tty_dev) {
++		/* kept running for a serdev device that may wake the system */
++		if (irqd_is_wakeup_set(irq_get_irq_data(uport->irq)))
++			disable_irq_wake(uport->irq);
++		return 0;
++	}
+ 	if (!uport->suspended && device_may_wakeup(tty_dev)) {
+ 		if (irqd_is_wakeup_set(irq_get_irq_data((uport->irq))))
+ 			disable_irq_wake(uport->irq);

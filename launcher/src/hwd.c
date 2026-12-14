@@ -260,13 +260,13 @@ static void drain_devices(void) {
         while (read(devs[i], &ev, sizeof ev) > 0) {}
 }
 
-/* ---- deep sleep: after DATA/sleep_poweroff minutes asleep (default 60,
+/* ---- deep sleep: after DATA/sleep_poweroff minutes asleep (default 2,
    0 = never) the device wakes on the RTC alarm, lets the game save its resume
    point and powers off, so a forgotten console doesn't drain flat ---- */
 static int sleep_limit_s(void) {
     char p[256];
     snprintf(p, sizeof p, "%s/sleep_poweroff", DATA);
-    int m = read_int(p, 60);
+    int m = read_int(p, 2);
     return m > 0 && m <= 24 * 60 ? m * 60 : 0;
 }
 
@@ -328,11 +328,16 @@ static void power_off_saving(void) {
 }
 
 /* ---- radios while asleep: Wi-Fi and Bluetooth are switched off (rfkill)
-   and back on when waking, unless a Bluetooth controller is connected: then
-   Bluetooth stays on, so the controller can wake the device ---- */
+   and back on when waking, unless Bluetooth is on and a controller (or other
+   Bluetooth input device) is paired: then Bluetooth stays on so it can wake
+   the device. The kernel drops every link as it suspends ("host powered
+   off") and then accepts connections only from paired devices allowed to
+   wake it (BlueZ allows input devices), so pressing a controller's Home
+   button reconnects it, and that wakes the device ---- */
 #define MAX_RFK 8
 static char rfk_path[MAX_RFK][128];
 static int nrfk;
+static int bt_wake;                 /* this sleep: Bluetooth kept on to wake it */
 
 static int bt_connected(void) {
     glob_t g;
@@ -341,9 +346,84 @@ static int bt_connected(void) {
     return n > 0;
 }
 
+/* a paired input device (HID, or HID over LE) in BlueZ's store: read from
+   the files, as bluetoothd may be slow to answer */
+static int bt_input_paired(void) {
+    glob_t g;
+    int found = 0;
+    if (glob("/var/lib/bluetooth/*/*/info", 0, NULL, &g) != 0) return 0;
+    for (size_t i = 0; i < g.gl_pathc && !found; i++) {
+        FILE *f = fopen(g.gl_pathv[i], "r");
+        if (!f) continue;
+        char line[1024];
+        int key = 0, hid = 0;
+        while (fgets(line, sizeof line, f)) {
+            /* classic: [LinkKey]; LE: [LongTermKey] or, on newer BlueZ,
+               [PeripheralLongTermKey] / [SlaveLongTermKey] */
+            if (line[0] == '[' && (!strncmp(line, "[LinkKey]", 9) || strstr(line, "LongTermKey]"))) key = 1;
+            if (!strncmp(line, "Services=", 9) &&
+                (strstr(line, "00001124-") || strstr(line, "00001812-"))) hid = 1;
+        }
+        fclose(f);
+        found = key && hid;
+    }
+    globfree(&g);
+    return found;
+}
+
+/* "Wake with controller" (DATA/bt_wake, default on) */
+static int bt_wake_wanted(void) {
+    char p[256];
+    snprintf(p, sizeof p, "%s/bt_wake", DATA);
+    return read_int(p, 1) != 0;
+}
+
+/* how often the interrupt called name has fired, on every CPU (-1: none) */
+static long irq_count(const char *name) {
+    FILE *f = fopen("/proc/interrupts", "r");
+    if (!f) return -1;
+    char line[512];
+    long total = -1;
+    while (fgets(line, sizeof line, f)) {
+        char *end = line + strcspn(line, "\n");
+        *end = 0;
+        size_t nl = strlen(name);
+        if ((size_t)(end - line) < nl || strcmp(end - nl, name) || end[-(long)nl - 1] != ' ') continue;
+        char *q = strchr(line, ':');
+        if (!q) continue;
+        total = 0;
+        for (q++;;) {
+            char *e;
+            long v = strtol(q, &e, 10);
+            if (e == q) break;
+            total += v;
+            q = e;
+        }
+        break;
+    }
+    fclose(f);
+    return total;
+}
+/* The Bluetooth chip's UART (ttyS1 on these boards) stays running while
+   asleep and wakes the device when the chip sends something (a kernel patch:
+   when its serdev controller's power/wakeup is enabled) */
+#define BT_SERDEV_WAKE "/sys/bus/serial/devices/serial0/power/wakeup"
+#define BT_UART_IRQ "ttyS1"
+#define POWER_KEY_IRQ "axp20x-pek-dbf"
+
+/* woken by Bluetooth: does a device connect within s seconds? */
+static int bt_link_within(double s) {
+    double end = now() + s;
+    do {
+        if (bt_connected()) return 1;
+        usleep(200 * 1000);
+    } while (now() < end);
+    return 0;
+}
+
 static void radios_off(void) {
     nrfk = 0;
-    int keep_bt = bt_connected();
+    int keep_bt = bt_wake_wanted() && access(BT_SERDEV_WAKE, W_OK) == 0 && bt_input_paired();
     glob_t g;
     if (glob("/sys/class/rfkill/rfkill*", 0, NULL, &g) != 0) return;
     for (size_t i = 0; i < g.gl_pathc && nrfk < MAX_RFK; i++) {
@@ -353,19 +433,24 @@ static void radios_off(void) {
         if (f) { if (!fgets(type, sizeof type, f)) type[0] = 0; fclose(f); }
         type[strcspn(type, "\n")] = 0;
         int wlan = !strcmp(type, "wlan"), bt = !strcmp(type, "bluetooth");
-        if (!wlan && !(bt && !keep_bt)) continue;
+        if (!wlan && !bt) continue;
         snprintf(p, sizeof p, "%s/soft", g.gl_pathv[i]);
-        if (read_int(p, 1) != 0) continue;           /* already off: leave it so */
+        if (read_int(p, 1) != 0) { if (bt) keep_bt = 0; continue; }   /* already off: leave it so */
+        if (bt && keep_bt) continue;
         write_str(p, "1");
         snprintf(rfk_path[nrfk++], sizeof rfk_path[0], "%s", p);
     }
     globfree(&g);
-    fprintf(stderr, "hwd: radios off for sleep (%d)%s\n", nrfk, keep_bt ? ", Bluetooth kept on for the controller" : "");
+    bt_wake = keep_bt;
+    write_str(BT_SERDEV_WAKE, keep_bt ? "enabled" : "disabled");
+    fprintf(stderr, "hwd: radios off for sleep (%d)%s\n", nrfk, keep_bt ? ", Bluetooth kept on: a controller can wake it" : "");
 }
 
 static void radios_on(void) {
     for (int i = 0; i < nrfk; i++) write_str(rfk_path[i], "0");
     nrfk = 0;
+    if (bt_wake) write_str(BT_SERDEV_WAKE, "disabled");
+    bt_wake = 0;
 }
 
 /* Waiting asleep for a Clock alarm on battery: is there charge enough to
@@ -425,7 +510,7 @@ static void go_to_sleep(void) {
     time_t bat_since = slept_at;            /* on battery since, with cap0 then */
     int cap0 = read_int("/sys/class/power_supply/battery/capacity", 100);
     double slept_mono = now();
-    int ok = 1, first = 1, was_plugged = 0;
+    int ok = 1, first = 1, was_plugged = 0, bt_false = 0;
     for (;;) {
         time_t t = time(NULL);
         long at = 0;
@@ -448,11 +533,25 @@ static void go_to_sleep(void) {
         if (alarm_s) rtc_alarm(alarm_s);
         if (for_clock && first) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
         time_t before = time(NULL);
+        long bt0 = bt_wake ? irq_count(BT_UART_IRQ) : -1, pek0 = irq_count(POWER_KEY_IRQ);
         ok = try_suspend("mem") == 0 || try_suspend("freeze") == 0;
         first = 0;
         if (!ok) break;
         if (alarm_s) rtc_alarm(0);
         int by_timer = alarm_s && time(NULL) - before >= alarm_s - 5;
+        /* Bluetooth woke it (not the power key): a controller reconnecting
+           wakes the device; anything else (a phone, a link the chip still
+           finished) goes back to sleep, screen still off */
+        if (!by_timer && bt0 >= 0 && irq_count(BT_UART_IRQ) > bt0 && irq_count(POWER_KEY_IRQ) == pek0) {
+            if (bt_link_within(5)) { fprintf(stderr, "hwd: a Bluetooth controller woke the device\n"); break; }
+            fprintf(stderr, "hwd: Bluetooth woke the device but nothing connected, back to sleep\n");
+            if (++bt_false >= 3) {          /* it keeps doing that: not for the rest of this sleep */
+                fprintf(stderr, "hwd: Bluetooth keeps waking the device, it no longer can until it wakes\n");
+                write_str(BT_SERDEV_WAKE, "disabled");
+                bt_wake = 0;
+            }
+            continue;
+        }
         if (!by_timer || for_clock) break;                    /* the power key, or the Clock: wake up */
         /* the power-off time came: keep sleeping while plugged in or an alarm waits */
         plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
@@ -646,8 +745,9 @@ static void charge_check(void) {
 }
 
 /* ---- charge history: DATA/battery-history.csv, "time,percent,plugged,charging"
-   every 5 minutes and whenever the charger or charging changes; about the last
-   5 weeks are kept. Shown in Settings > Battery history and the companion app. ---- */
+   every 5 minutes and whenever the charger or charging changes; at least the
+   last 90 days are kept (a line is about 18 bytes, 288 a day while on).
+   Shown in Settings > Battery history and the companion app. ---- */
 static int history_force;          /* a sample now: going to sleep or just woken */
 static void history_log(void) {
     static int last_plugged = -1, last_charging = -1;
@@ -666,7 +766,7 @@ static void history_log(void) {
     last_at = t; last_plugged = plugged; last_charging = charging;
     snprintf(p, sizeof p, "%s/battery-history.csv", DATA);
     struct stat sb;
-    if (stat(p, &sb) == 0 && sb.st_size > 300 * 1024) {
+    if (stat(p, &sb) == 0 && sb.st_size > 768 * 1024) {
         /* keep the newer two thirds */
         FILE *in = fopen(p, "r");
         char tmp[300];

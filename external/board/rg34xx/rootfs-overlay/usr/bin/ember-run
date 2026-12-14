@@ -21,4 +21,26 @@ rm -f "$FIFO"; mkfifo -m 600 "$FIFO"
 LOG=/roms/.ember/logs/retroarch.log
 mkdir -p /roms/.ember/logs
 [ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
+# a panel on its side (RG28XX): the launcher turns its picture by
+# EMBER_LCD_ROTATE degrees clockwise; RetroArch's screen_orientation counts
+# quarter turns the other way. Added to any per-game --appendconfig.
+case "$EMBER_LCD_ROTATE" in
+90) ORIENT=3 ;;
+270) ORIENT=1 ;;
+*) ORIENT= ;;
+esac
+if [ -n "$ORIENT" ]; then
+	ROT=/run/ember-ra-rotate.cfg
+	echo "screen_orientation = \"$ORIENT\"" > "$ROT"
+	n=$#; found=
+	while [ "$n" -gt 0 ]; do
+		a=$1; shift; n=$((n - 1))
+		if [ "$a" = --appendconfig ] && [ "$n" -gt 0 ]; then
+			set -- "$@" "$a" "$1|$ROT"; shift; n=$((n - 1)); found=1
+		else
+			set -- "$@" "$a"
+		fi
+	done
+	[ -n "$found" ] || set -- "$@" --appendconfig "$ROT"
+fi
 exec /usr/bin/retroarch --config "$CFG" "$@" -L "$CORE" "$ROM" <> "$FIFO" > "$LOG" 2>&1

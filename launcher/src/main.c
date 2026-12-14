@@ -52,11 +52,19 @@
 #else
 #define OS_NAME "Ember OS"
 #endif
-/* the built-in screen: 720x480 on the RG34XX, 640x480 on the RG35XX family
-   (read from the panel at start); on a widescreen TV the launcher is laid out
-   wider (854x480, 16:9) */
+/* the built-in screen: 720x480 on the RG34XX, 640x480 on the RG35XX and RG40XX
+   families (read from the panel at start); on a widescreen TV the launcher is
+   laid out wider (854x480, 16:9). Panels that aren't 480 tall: the RG CubeXX's
+   720x720 gets the 640x480 layout drawn a little larger (bars above and below),
+   the RG28XX's 480x640 panel is mounted on its side: the frame is drawn at
+   640x480 and turned (lcd_rot) when it is shown. */
 static int lcd_w = 720;
 #define LCD_W lcd_w
+static int lcd_pw, lcd_ph;          /* the panel's own mode (0: not known) */
+static int lcd_rot;                 /* degrees clockwise the frame is turned on the panel: 0, 90 or 270 */
+static int lcd_turn;                /* the same for the panel, also while a TV is in use (boot logo) */
+static float lcd_scale = 1.0f;      /* the layout is drawn this much larger on the panel */
+static SDL_Texture *rot_tex;        /* lcd_rot: the frame, drawn upright */
 static int screen_w = 720;
 static float ui_scale = 1.0f;       /* text is drawn this much larger than laid out (desktop windows) */
 #define SCREEN_W screen_w
@@ -184,8 +192,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -303,8 +311,12 @@ static struct {
     char ra_user[64], ra_pass[64];
     int ra_on, ra_hardcore, ra_sel;
 
-    /* box art download (ember-scrape) and system update (ember-update) */
+    /* box art download (ember-scrape, or ember-ss for ScreenScraper's full
+       game info) and system update (ember-update) */
     pf_pid scrape_pid, update_pid;
+    int scrape_kind;            /* the last download: 0 box art, 1 ScreenScraper */
+    char ss_user[64], ss_pass[64];
+    int ss_sel, ss_videos;      /* ss_videos: 0 small, 1 full size, 2 none */
     pf_pid pm_pid;              /* ember-portmaster install */
     Uint32 chg_until;           /* charger popup open until (ticks), 0 = closed */
     int chg_sel;
@@ -507,8 +519,9 @@ static int media_dir(const char *n) {
     return 0;
 }
 
-/* games in dir, and in one level of folders below it (a PlayStation game in a
-   folder of its own, "Final Fantasy VII/... (Disc 1).cue"). Scripts (Ports) stay
+/* games in dir, and in two levels of folders below it (a PlayStation game in a
+   folder of its own, "Final Fantasy VII/... (Disc 1).cue", or a whole dropped
+   folder of them, "My PS1 games/Final Fantasy VII/..."). Scripts (Ports) stay
    at the top: their folders hold the game's own files. */
 static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n, int max) {
     DIR *d = opendir(dir);
@@ -526,7 +539,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
             out[n].fav = 0;
             out[n].players = 0;
             n++;
-        } else if (depth == 0 && !scripts && !media_dir(e->d_name)) {
+        } else if (depth < 2 && !scripts && !media_dir(e->d_name)) {
             struct stat st;
             if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
 #ifdef EMBER_DESKTOP
@@ -541,7 +554,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
                 continue;
             }
 #endif
-            n = scan_dir(s, p, 1, out, n, max);
+            n = scan_dir(s, p, depth + 1, out, n, max);
         }
     }
     closedir(d);
@@ -633,6 +646,10 @@ static int scan_system(const System *s, Rom *out, int max) {
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
     if (strstr(s->exts, " sh ")) n = scan_dir(s, env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), 0, out, n, max);
+    /* ports Ember can get (ports.h); after the cards, so an installed one hides its .eport
+       (on a computer: PC Ports, all from share/ember) */
+    if (strstr(s->exts, " eport ") && (!DESKTOP || strcmp(s->core, "port")))
+        n = scan_dir(s, env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), 0, out, n, max);
     n = fold_discs(out, n);
     /* ports: the same script on both cards (PortMaster on this card and on a
        Knulli card) shows once, the games card's copy first */
@@ -3395,6 +3412,7 @@ static void ra_load(void);
 
 static int video_up(void);
 static void video_down(void);
+static void ren_present(void);
 /* TV connected or disconnected (ember-hwd): start the picture again so it
    goes to the right screen */
 static void hdmi_check(void) {
@@ -3797,6 +3815,10 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
         snprintf(p, pn, "%s/%s/%s.png", G.art_dir, sys, name);
         found = file_exists(p);
     }
+    if (!found) {           /* Steam's and Heroic's covers are JPEGs */
+        snprintf(p, pn, "%s/%s/%s.jpg", G.art_dir, sys, name);
+        found = file_exists(p);
+    }
     if (!found) {
         /* art scraped by Knulli/Batocera/EmulationStation, next to the game */
         static const char *suffix[] = {"-image.png", "-thumb.png", "-boxart.png", ".png", "-image.jpg", "-thumb.jpg"};
@@ -3830,24 +3852,48 @@ static void draw_art(SDL_Texture *t, int x, int y, int w, int h) {
     SDL_RenderCopy(G.ren, t, NULL, &r);
 }
 
-static void scrape_start(void) {
-    if (G.scrape_pid > 0) return;
+/* the progress file of the last (or current) download */
+static const char *scrape_file(void) {
+    return G.scrape_kind ? RP("/tmp/ember-ss.status") : RP("/tmp/ember-scrape.status");
+}
+
+/* kind 0: box art (libretro-thumbnails, no account); 1: ScreenScraper's full
+   game info (descriptions, screenshots, logos, videos...) with ember-ss */
+static void scrape_start_kind(int kind) {
+    if (G.scrape_pid > 0) { toast("A download is already running"); return; }
+#ifndef EMBER_DESKTOP
     if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
-    char *argv[] = {"ember-scrape", NULL};
-    pf_pid pid = pf_spawn(argv, PF_QUIET);
+#endif
+    char *ss[] = {"ember-ss", "scrape", NULL}, *art[] = {"ember-scrape", NULL};
+    pf_pid pid = pf_spawn(kind ? ss : art, PF_QUIET);
     if (pid > 0) {
-        unlink(RP("/tmp/ember-scrape.status"));     /* not the last run's "done" */
+        G.scrape_kind = kind;
+        unlink(scrape_file());                       /* not the last run's "done" */
         G.scrape_pid = pid;
-        toast("Downloading box art. It takes a few minutes: you can keep using Ember meanwhile");
+        toast(kind ? "Downloading game info from ScreenScraper. You can keep using Ember meanwhile"
+                   : "Downloading box art. It takes a few minutes: you can keep using Ember meanwhile");
     }
 }
 
 /* ember-scrape's progress: "listing N" (finding your games), "running
    done/total found new name" (asking for each game's box), "players ..."
    (how many can play each game), "done total/total found new" */
+static const char *ss_reason(const char *r) {
+    if (!strncmp(r, "nodev", 5)) return "This build has no ScreenScraper access yet";
+    if (!strncmp(r, "devlogin", 8)) return "ScreenScraper refused Ember's developer ID";
+    if (!strncmp(r, "login", 5)) return "Wrong ScreenScraper username or password";
+    if (!strncmp(r, "closed", 6)) return "ScreenScraper is closed or busy. A free account helps";
+    if (!strncmp(r, "blacklisted", 11)) return "ScreenScraper has blocked this version of Ember";
+    if (!strncmp(r, "quota", 5)) return "Today's ScreenScraper limit reached. Carry on tomorrow";
+    if (!strncmp(r, "notfoundquota", 13)) return "Too many unknown games today. Carry on tomorrow";
+    if (!strncmp(r, "network", 7)) return "Can't reach ScreenScraper";
+    if (!strncmp(r, "nosystems", 9)) return "No games to look up";
+    return "ScreenScraper stopped";
+}
+
 static void scrape_status(char *out, size_t n) {
     char line[400] = "";
-    FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+    FILE *f = fopen(scrape_file(), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     int a = 0, b = 0, found = 0, fresh = 0;
@@ -3856,9 +3902,15 @@ static void scrape_status(char *out, size_t n) {
             snprintf(out, n, "%d%%  \xC2\xB7  %d of %d  \xC2\xB7  %d %s", a * 100 / b, a, b, fresh, tr("new"));
         else if (sscanf(line, "listing %d", &a) == 1) snprintf(out, n, "%s %d", tr("Finding your games..."), a);
         else if (!strncmp(line, "players", 7)) snprintf(out, n, "%s", tr("Player counts..."));
+        else if (!strncmp(line, "media", 5)) snprintf(out, n, "%s", tr("Adding it to your library..."));
         else snprintf(out, n, "%s", tr("Starting..."));
+    } else if (!strncmp(line, "error ", 6)) snprintf(out, n, "%s", tr(ss_reason(line + 6)));
+    else if (!strncmp(line, "stop ", 5)) {
+        char why[32] = "";
+        sscanf(line + 5, "%31s %d/%d %d %d", why, &a, &b, &found, &fresh);
+        snprintf(out, n, "%s", tr(ss_reason(why)));
     } else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) >= 3)
-        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr("have art"), tr("A again"));
+        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr(G.scrape_kind ? "found" : "have art"), tr("A again"));
     else snprintf(out, n, "%s", tr("Download"));
 }
 
@@ -3868,7 +3920,7 @@ static void scrape_current(char *out, size_t n) {
     out[0] = 0;
     if (G.scrape_pid <= 0) return;
     char line[400] = "";
-    FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+    FILE *f = fopen(scrape_file(), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     if (strncmp(line, "running ", 8)) return;
@@ -3882,16 +3934,167 @@ static void scrape_reap(void) {
         G.scrape_pid = 0;
         art_clear();
         char line[200] = "";
-        FILE *f = fopen(RP("/tmp/ember-scrape.status"), "r");
+        FILE *f = fopen(scrape_file(), "r");
         if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+        line[strcspn(line, "\n")] = 0;
         int a = 0, b = 0, found = 0, fresh = 0;
         char msg[200];
-        if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4) {
+        if (G.scrape_kind) {
+            char why[32] = "";
+            if (!strncmp(line, "error ", 6)) snprintf(msg, sizeof msg, "%s", tr(ss_reason(line + 6)));
+            else if (sscanf(line, "stop %31s %d/%d %d %d", why, &a, &b, &found, &fresh) == 5)
+                snprintf(msg, sizeof msg, "%s. %d %s", tr(ss_reason(why)), found, tr("games got new info"));
+            else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4)
+                snprintf(msg, sizeof msg, "ScreenScraper: %d %s %d. %d %s", found, tr("found of"), b, b - found, tr("unknown to them"));
+            else snprintf(msg, sizeof msg, "%s", tr("Game info updated"));
+            toast(msg);
+        } else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4) {
             if (fresh) snprintf(msg, sizeof msg, "%s: %d %s. %d %s", tr("Box art"), fresh, tr("new pictures"), b - found, tr("games have none online"));
             else snprintf(msg, sizeof msg, "%s: %s. %d %s", tr("Box art"), tr("nothing new"), b - found, tr("games have none online"));
             toast(msg);
         } else toast("Box art updated");
     }
+}
+
+/* ---------- Settings > Library > Game info & art ----------
+   The ScreenScraper account lives in DATA/ember/screenscraper.cfg (user=,
+   password=, videos=normalized|full|off), read by ember-ss. Other lines
+   (region=, lang=, manuals=, a developer ID of the user's own) are kept. */
+static const char *SS_VIDEO_KEYS[3] = {"normalized", "full", "off"};
+static const char *SS_VIDEO_NAMES[3] = {"Small (for this screen)", "Full size", "None"};
+
+static void ss_cfg_path(char *p, size_t n) { snprintf(p, n, "%s/ember/screenscraper.cfg", G.data_dir); }
+
+static void ss_load(void) {
+    char p[PATH_LEN], line[256];
+    ss_cfg_path(p, sizeof p);
+    G.ss_user[0] = G.ss_pass[0] = 0;
+    G.ss_videos = 0;
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "user=", 5)) snprintf(G.ss_user, sizeof G.ss_user, "%s", line + 5);
+        else if (!strncmp(line, "password=", 9)) snprintf(G.ss_pass, sizeof G.ss_pass, "%s", line + 9);
+        else if (!strncmp(line, "videos=", 7))
+            for (int i = 0; i < 3; i++) if (!strcmp(line + 7, SS_VIDEO_KEYS[i])) G.ss_videos = i;
+    }
+    fclose(f);
+}
+
+static void ss_save(void) {
+    char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN], line[256];
+    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
+    pf_mkdir(G.data_dir);
+    pf_mkdir(dir);
+    ss_cfg_path(p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    FILE *in = fopen(p, "r"), *out = fopen(tmp, "w");
+    if (!out) { if (in) fclose(in); return; }
+#ifndef _WIN32
+    fchmod(fileno(out), 0600);                  /* it holds a password */
+#endif
+    fprintf(out, "user=%s\npassword=%s\nvideos=%s\n", G.ss_user, G.ss_pass, SS_VIDEO_KEYS[G.ss_videos % 3]);
+    while (in && fgets(line, sizeof line, in))
+        if (strncmp(line, "user=", 5) && strncmp(line, "password=", 9) && strncmp(line, "videos=", 7)) fputs(line, out);
+    if (in) fclose(in);
+    if (fclose(out) == 0) rename(tmp, p);
+}
+
+enum { SS_FULL, SS_USER, SS_PASS, SS_VIDEOS, SS_BOX, SS_COUNT };
+
+/* this build carries Ember's ScreenScraper developer ID (tools/ss-devid.sh),
+   or the user's settings file has one of their own */
+static int ss_build_ready(void) {
+    if (getenv("SCREENSCRAPER_DEVID") || getenv("EMBER_SS_DEVID")) return 1;
+#ifdef EMBER_DESKTOP
+    if (file_exists(dk_share("screenscraper-dev"))) return 1;
+#endif
+    if (file_exists("/etc/ember/screenscraper-dev")) return 1;
+    char p[PATH_LEN], line[256];
+    ss_cfg_path(p, sizeof p);
+    FILE *f = fopen(p, "r");
+    int ok = 0;
+    while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "devid=", 6) && line[6] > ' ') ok = 1;
+    if (f) fclose(f);
+    return ok;
+}
+
+/* rows shown: the box-art-only download only while there is no account
+   (or no ScreenScraper access in this build) */
+static int ss_rows(void) { return G.ss_user[0] && G.ss_pass[0] && ss_build_ready() ? SS_BOX : SS_COUNT; }
+
+static void scrape_open(void) {
+    ss_load();
+    G.ss_sel = 0;
+    G.screen = SCR_SCRAPE;
+}
+
+static void draw_scrape(void) {
+    draw_header("Game info & art");
+    /* the last row is the other download, for people without a ScreenScraper
+       account (libretro box art). With an account it isn't needed: hidden */
+    const char *names[SS_COUNT] = {"Download full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Box art without an account"};
+    for (int i = 0; i < ss_rows(); i++) {
+        int y = 62 + i * 54, sel = i == G.ss_sel;
+        fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, tr(names[i]), 30, y + 9, sel ? C_DARK : C_TEXT, 0, 0);
+        char val[160] = "";
+        if (i == SS_FULL) {
+            if (G.scrape_kind == 1 || G.scrape_pid <= 0) {
+                int keep = G.scrape_kind;
+                G.scrape_kind = 1;
+                scrape_status(val, sizeof val);
+                if (G.scrape_pid <= 0) G.scrape_kind = keep;
+            } else snprintf(val, sizeof val, "%s", tr("Box art is downloading"));
+        }
+        if (i == SS_BOX) {
+            if (G.scrape_kind == 0 || G.scrape_pid <= 0) {
+                int keep = G.scrape_kind;
+                G.scrape_kind = 0;
+                scrape_status(val, sizeof val);
+                if (G.scrape_pid <= 0) G.scrape_kind = keep;
+            } else snprintf(val, sizeof val, "%s", tr("Game info is downloading"));
+        }
+        if (i == SS_USER) snprintf(val, sizeof val, "%s", G.ss_user[0] ? G.ss_user : tr("Not set"));
+        if (i == SS_PASS) snprintf(val, sizeof val, "%s", G.ss_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : tr("Not set"));
+        if (i == SS_VIDEOS) snprintf(val, sizeof val, "< %s >", tr(SS_VIDEO_NAMES[G.ss_videos % 3]));
+        draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 330);
+    }
+    int y = 62 + ss_rows() * 54 + 4;
+    char acct[200];
+    if (!ss_build_ready()) snprintf(acct, sizeof acct, "%s", tr("This build has no ScreenScraper access yet: only free box art works."));
+    else if (G.ss_user[0] && G.ss_pass[0]) snprintf(acct, sizeof acct, "%s %s", tr("Using your ScreenScraper account:"), G.ss_user);
+    else snprintf(acct, sizeof acct, "%s", tr("No ScreenScraper account yet: it works, with fewer downloads a day."));
+    draw_text(G.f_small, acct, 30, y, C_ACCENT2, 0, SCREEN_W - 60);
+    draw_text(G.f_small, tr("Descriptions, screenshots, logos and videos from ScreenScraper.fr."), 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    draw_text(G.f_small, ss_rows() > SS_BOX ? tr("No account? \"Box art without an account\" gets just the box pictures.")
+                                           : tr("Needs Wi-Fi. Pictures and info stay on the card."), 30, y + 48, C_DIM, 0, SCREEN_W - 60);
+    const char *hint = G.ss_sel == SS_VIDEOS ? "LEFT/RIGHT  change     B  back" : "A  select     B  back";
+    char cur_hint[200];
+    if ((G.ss_sel == SS_FULL || G.ss_sel == SS_BOX) && G.scrape_pid > 0) {
+        char cur[160];
+        scrape_current(cur, sizeof cur);
+        if (cur[0]) { snprintf(cur_hint, sizeof cur_hint, "%s %s", tr("Looking up:"), cur); hint = cur_hint; }
+    }
+    draw_footer(hint);
+}
+
+static void kb_open(const char *ssid, enum KbFor what, const char *initial);
+static void scrape_input(enum Action a) {
+    int n = ss_rows();
+    if (G.ss_sel >= n) G.ss_sel = n - 1;
+    if (a == A_UP) G.ss_sel = (G.ss_sel + n - 1) % n;
+    if (a == A_DOWN) G.ss_sel = (G.ss_sel + 1) % n;
+    if (G.ss_sel == SS_VIDEOS && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
+        G.ss_videos = (G.ss_videos + (a == A_LEFT ? 2 : 1)) % 3;
+        ss_save();
+    }
+    if (a == A_OK && G.ss_sel == SS_FULL) scrape_start_kind(1);
+    if (a == A_OK && G.ss_sel == SS_BOX) scrape_start_kind(0);
+    if (a == A_OK && G.ss_sel == SS_USER) kb_open("ScreenScraper username", KB_SS_USER, G.ss_user);
+    if (a == A_OK && G.ss_sel == SS_PASS) kb_open("ScreenScraper password", KB_SS_PASS, NULL);
+    if (a == A_BACK) G.screen = SCR_SETTINGS;
 }
 
 /* ---------- PortMaster (ports: decomp games and other PC-style games) ---------- */
@@ -3928,6 +4131,8 @@ static void pm_reap(void) {
         else { toast("PortMaster is ready under Ports"); refresh_systems(); }
     }
 }
+
+#include "ports.h"      /* the Ports library: decomp/recomp ports through PortMaster */
 
 /* ---------- system update (ember-update; files arrive from `make push`) ---------- */
 static void os_version(char *out, size_t n) {
@@ -4036,7 +4241,7 @@ static void draw_installing(void) {
     SDL_RenderClear(G.ren);
     draw_text(G.f_med, "Installing update...", SCREEN_W / 2, 190, C_ACCENT, 1, 0);
     draw_text(G.f_small, "Don't turn the device off. It restarts by itself.", SCREEN_W / 2, 236, C_DIM, 1, 0);
-    SDL_RenderPresent(G.ren);
+    ren_present();
 }
 
 /* ---------- About / system info ---------- */
@@ -4223,7 +4428,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -4244,7 +4449,8 @@ static void kb_close(void) {
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
-             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR : SCR_CHEEVOS;
+             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
+             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? SCR_SCRAPE : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -4319,6 +4525,14 @@ static void kb_done(void) {
         join_go(ip, port, NULL);
         return;
     }
+    if (G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS) {
+        if (!len) { toast("Type something first"); return; }
+        snprintf(G.kb_for == KB_SS_USER ? G.ss_user : G.ss_pass, sizeof G.ss_user, "%s", G.kb_text);
+        ss_save();
+        kb_close();
+        toast("Saved");
+        return;
+    }
     if (G.kb_for != KB_WIFI) {
         if (!len) { toast("Type something first"); return; }
         if (G.kb_for == KB_RA_USER) {
@@ -4385,7 +4599,7 @@ static void draw_keyboard(void) {
     if (G.kb_show) snprintf(shown, sizeof shown, "%s", G.kb_text);
     else for (size_t i = 0; i < len && i < 63; i++) strcat(shown, "\xE2\x80\xA2");   /* bullet */
     int tw = len ? draw_text(G.f_med, shown, 40, 75, C_TEXT, 0, SCREEN_W - 100) : 0;
-    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
+    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER || G.kb_for == KB_SS_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
                                  : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_SEARCH ? "Part of a game's name" : "Enter password", 40, 75, C_DIM, 0, 0);
@@ -4521,8 +4735,8 @@ static int night_preset(const char *base, char *out, size_t n) {
 static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
-static const int SLEEP_OFF_MIN[] = {0, 15, 30, 60, 120, 240};
-#define NSLEEP_OFF 6
+static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
+#define NSLEEP_OFF 8
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
 static const char *VIEW_NAMES[NVIEWS] = {"List", "Grid", "Box art"};
@@ -4863,13 +5077,20 @@ static int picture_fit(void) {
 }
 
 /* ---------- battery history (ember-hwd writes DATA/battery-history.csv) ---------- */
-static int bathist_days = 1;
+/* the spans LEFT/RIGHT step through, in hours */
+static const int BATHIST_H[] = {8, 16, 24, 96, 168, 720, 1440, 2160};
+static const char *BATHIST_NAMES[] = {"8 hours", "16 hours", "24 hours", "4 days", "7 days", "30 days", "60 days", "90 days"};
+#define NBATHIST 8
+static int bathist_sel = 2;                 /* 24 hours */
+/* the file read once, and again only when it changes (it can hold 90 days) */
+static struct { long t; signed char pc, pl, ch; } *bh_rows;
+static int bh_n;
 
 static void draw_bathist(void) {
     draw_header("Battery history");
     char p[PATH_LEN + 32];
     snprintf(p, sizeof p, "%s/battery-history.csv", G.data_dir);
-    time_t now = time(NULL), span = (time_t)bathist_days * 86400, t0 = now - span;
+    time_t now = time(NULL), span = (time_t)BATHIST_H[bathist_sel] * 3600, t0 = now - span;
     int X0 = 64, X1 = SCREEN_W - 24, Y0 = 92, Y1 = 400;
     /* grid */
     for (int pc = 0; pc <= 100; pc += 25) {
@@ -4886,23 +5107,41 @@ static void draw_bathist(void) {
         struct tm tm;
         localtime_r(&t, &tm);
         char l[24];
-        if (bathist_days == 1) strftime(l, sizeof l, "%H:%M", &tm);
-        else strftime(l, sizeof l, "%a %d", &tm);
+        if (span <= 86400) strftime(l, sizeof l, "%H:%M", &tm);
+        else if (span <= 7 * 86400) strftime(l, sizeof l, "%a %d", &tm);
+        else strftime(l, sizeof l, "%d %b", &tm);
         int x = X0 + (X1 - X0) * k / 4;
         draw_text(G.f_small, l, x, Y1 + 8, C_DIM, k == 0 ? 0 : k == 4 ? 2 : 1, 0);
     }
-    FILE *f = fopen(p, "r");
+    static time_t bh_mtime;
+    static off_t bh_size = -1;
+    struct stat sb;
+    if (stat(p, &sb) != 0) { bh_n = 0; bh_size = -1; }
+    else if (sb.st_mtime != bh_mtime || sb.st_size != bh_size) {
+        bh_mtime = sb.st_mtime; bh_size = sb.st_size; bh_n = 0;
+        static int bh_cap;
+        FILE *f = fopen(p, "r");
+        char line[96];
+        while (f && fgets(line, sizeof line, f)) {
+            long t;
+            int pc, pl, ch;
+            if (sscanf(line, "%ld,%d,%d,%d", &t, &pc, &pl, &ch) != 4 || pc < 0 || pc > 100) continue;
+            if (bh_n == bh_cap) { bh_cap = bh_cap ? bh_cap * 2 : 4096; bh_rows = realloc(bh_rows, (size_t)bh_cap * sizeof *bh_rows); }
+            bh_rows[bh_n].t = t; bh_rows[bh_n].pc = (signed char)pc; bh_rows[bh_n].pl = (signed char)pl; bh_rows[bh_n].ch = (signed char)ch;
+            bh_n++;
+        }
+        if (f) fclose(f);
+    }
     int n = 0, lowest = 101, last_pc = -1, last_pl = 0, last_ch = 0;
     long plug_s = 0, total_s = 0;
     static struct { short x, y; char join, plug, gap; } *pt;
     static int cap;
-    if (f) {
-        char line[96];
+    {
         long prev_t = 0;
-        while (fgets(line, sizeof line, f)) {
-            long t;
-            int pc, pl, ch;
-            if (sscanf(line, "%ld,%d,%d,%d", &t, &pc, &pl, &ch) != 4 || t < t0 - 600 || pc < 0 || pc > 100) continue;
+        for (int r = 0; r < bh_n; r++) {
+            long t = bh_rows[r].t;
+            int pc = bh_rows[r].pc, pl = bh_rows[r].pl, ch = bh_rows[r].ch;
+            if (t < t0 - 600) continue;
             if (n == cap) { cap = cap ? cap * 2 : 1024; pt = realloc(pt, (size_t)cap * sizeof *pt); }
             pt[n].x = (short)(X0 + (int)(((double)(t < t0 ? t0 : t) - t0) * (X1 - X0) / span));
             pt[n].y = (short)(Y1 - (Y1 - Y0) * pc / 100);
@@ -4915,7 +5154,6 @@ static void draw_bathist(void) {
             last_pc = pc; last_pl = pl; last_ch = ch;
             n++;
         }
-        fclose(f);
     }
     /* the stretches asleep or off: a faint line from before to after */
     SDL_SetRenderDrawColor(G.ren, C_DIM.r, C_DIM.g, C_DIM.b, 255);
@@ -4943,7 +5181,7 @@ static void draw_bathist(void) {
                   last_ch ? "charging" : last_pl ? "plugged in" : "on battery", lowest, total_s ? plug_s * 100 / total_s : 0);
     draw_text(G.f_small, sum, SCREEN_W / 2, 60, C_TEXT, 1, SCREEN_W - 40);
     char foot[96];
-    snprintf(foot, sizeof foot, "LEFT/RIGHT  %s     B  back", bathist_days == 1 ? "24 hours" : bathist_days == 7 ? "7 days" : "30 days");
+    snprintf(foot, sizeof foot, "LEFT/RIGHT  %s     B  back", tr(BATHIST_NAMES[bathist_sel]));
     draw_footer(foot);
 }
 
@@ -5090,7 +5328,7 @@ static void draw_settings(void) {
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
-                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Box art & players", "Share art with other systems", "PortMaster (ports)", "Rescan games",
+                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble"};
     int rows = 7, row_h = 54, y0 = 58, cn = cat_count(G.set_cat);
     if (G.set_pos < G.set_top) G.set_top = G.set_pos;
@@ -5189,7 +5427,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_SLEEPOFF: {
-            int m = pref_int("sleep_poweroff", 60);
+            int m = pref_int("sleep_poweroff", 2);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
             else if (m < 60) snprintf(val, sizeof val, "< %d min on battery >", m);
             else snprintf(val, sizeof val, "< %d h on battery >", m / 60);
@@ -5371,6 +5609,83 @@ static void fullscreen_set(int on) {
     desktop_layout();
 }
 
+/* the panel's mode (pw x ph) decides the layout: lcd_w wide, 480 tall, drawn
+   lcd_scale times larger; a portrait panel in a landscape handheld (RG28XX)
+   turns the frame. use: the panel is what's shown (not a TV). */
+static void panel_fit(int pw, int ph, int use) {
+    if (pw <= 0 || ph <= 0) return;
+    lcd_pw = pw;
+    lcd_ph = ph;
+    lcd_turn = 0;
+    if (ph > pw) {
+        /* the RG28XX: the panel is mounted with its left side up (its
+           firmware's "rotation 270"), so the frame is turned a quarter
+           anticlockwise: 270 clockwise. DATA/lcd_rotate holding 90 turns it
+           the other way, should a panel be mounted the other way round.
+           Games started from here (RetroArch, the built-in games) turn their
+           picture the same way: EMBER_LCD_ROTATE. */
+        char rp[PATH_LEN + 16];
+        snprintf(rp, sizeof rp, "%s/lcd_rotate", G.data_dir);
+        FILE *rf = fopen(rp, "r");
+        int want = 270;
+        if (rf) { if (fscanf(rf, "%d", &want) != 1 || (want != 90 && want != 270)) want = 270; fclose(rf); }
+        lcd_turn = want;
+        if (use) lcd_rot = want;
+        int t = pw; pw = ph; ph = t;
+    }
+    if (ph == SCREEN_H && pw >= 480 && pw <= 1024) { lcd_w = pw; return; }
+    /* not 480 tall (the CubeXX's 720x720): the layout closest to its shape,
+       at least 640 wide like the RG35XX's, scaled up to fill the panel */
+    int lw = (SCREEN_H * pw / ph + 1) & ~1;
+    if (lw < 640) lw = 640;
+    if (lw > 1024) lw = 1024;
+    lcd_w = lw;
+    float sc = fminf((float)pw / lw, (float)ph / SCREEN_H);
+    if (use && sc > 0.5f) lcd_scale = fminf(sc, 2.0f);
+}
+
+/* lcd_rot: everything is drawn into rot_tex, which ren_present() shows turned */
+static void rot_up(void) {
+    rot_tex = NULL;
+    if (!lcd_rot) return;
+    int w = (int)lroundf(SCREEN_W * ui_scale), h = (int)lroundf(SCREEN_H * ui_scale);
+    rot_tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (rot_tex && SDL_SetRenderTarget(G.ren, rot_tex) == 0) {
+        SDL_SetTextureBlendMode(rot_tex, SDL_BLENDMODE_NONE);
+        return;
+    }
+    fprintf(stderr, "ember: can't turn the picture for this panel: %s\n", SDL_GetError());
+    if (rot_tex) SDL_DestroyTexture(rot_tex);
+    rot_tex = NULL;
+    lcd_rot = 0;
+}
+
+/* the window is never given a logical size while the frame is turned: the
+   frame (rot_tex) is drawn in layout units at ui_scale, and shown 1:1 */
+static void ren_logical(void) {
+    if (rot_tex) SDL_RenderSetScale(G.ren, ui_scale, ui_scale);
+    else SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
+}
+
+static void ren_present(void) {
+    if (!rot_tex) { SDL_RenderPresent(G.ren); return; }
+    int ow = 0, oh = 0, tw = 0, th = 0;
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(G.ren, &r, &g, &b, &a);
+    SDL_SetRenderTarget(G.ren, NULL);
+    SDL_GetRendererOutputSize(G.ren, &ow, &oh);
+    SDL_QueryTexture(rot_tex, NULL, NULL, &tw, &th);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 255);
+    SDL_RenderClear(G.ren);
+    /* turned about its middle, which is the panel's middle */
+    SDL_Rect d = {(ow - tw) / 2, (oh - th) / 2, tw, th};
+    SDL_RenderCopyEx(G.ren, rot_tex, NULL, &d, lcd_rot, NULL, SDL_FLIP_NONE);
+    SDL_RenderPresent(G.ren);
+    SDL_SetRenderTarget(G.ren, rot_tex);
+    ren_logical();
+    SDL_SetRenderDrawColor(G.ren, r, g, b, a);
+}
+
 static int video_up(void) {
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "ember: SDL video: %s\n", SDL_GetError());
@@ -5393,18 +5708,27 @@ static int video_up(void) {
         G.win = SDL_CreateWindow(OS_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
     if (!G.win) { fprintf(stderr, "ember: window: %s\n", SDL_GetError()); return -1; }
-    /* the built-in panel's width (640 or 720; all of them are 480 tall): from
-       the panel's own mode list, else the screen SDL got */
+    /* the built-in panel's size: from the panel's own mode list, else the
+       screen SDL got (EMBER_PANEL=480x640: dev aid, another panel's layout) */
+    lcd_rot = 0;
+    lcd_scale = 1.0f;
     if (!G.windowed && !DESKTOP) {
         glob_t gp;
-        if (glob("/sys/class/drm/card*-DSI-*/modes", 0, NULL, &gp) == 0) {
+        int pw = 0, ph = 0;
+        if (getenv("EMBER_PANEL")) {
+            if (sscanf(getenv("EMBER_PANEL"), "%dx%d", &pw, &ph) != 2) pw = ph = 0;
+        } else if (glob("/sys/class/drm/card*-DSI-*/modes", 0, NULL, &gp) == 0) {
             FILE *mf = fopen(gp.gl_pathv[0], "r");
-            int pw = 0, ph = 0;
-            if (mf) { if (fscanf(mf, "%dx%d", &pw, &ph) != 2) pw = 0; fclose(mf); }
-            if (ph == SCREEN_H && pw >= 480 && pw <= 1024) lcd_w = pw;
+            if (mf) { if (fscanf(mf, "%dx%d", &pw, &ph) != 2) pw = ph = 0; fclose(mf); }
             globfree(&gp);
         }
+        panel_fit(pw, ph, !tw && !hdmi_active());
     }
+    if (lcd_rot) {
+        char r[8];
+        snprintf(r, sizeof r, "%d", lcd_rot);
+        setenv("EMBER_LCD_ROTATE", r, 1);
+    } else unsetenv("EMBER_LCD_ROTATE");
     if (!tw && !G.windowed && !DESKTOP) {
         SDL_DisplayMode dm;
         if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h == SCREEN_H && dm.w >= 480 && dm.w <= 1024 && !hdmi_active())
@@ -5413,7 +5737,7 @@ static int video_up(void) {
     /* widescreen TV: a wider layout, same height */
     screen_w = tw && th ? (SCREEN_H * tw / th + 1) & ~1 : LCD_W;
     /* on a TV the text is made finer to match (720p: 1.5 times the panel) */
-    if (!DESKTOP) ui_scale = th > SCREEN_H ? fminf((float)th / SCREEN_H, 1.5f) : 1.0f;
+    if (!DESKTOP) ui_scale = th > SCREEN_H ? fminf((float)th / SCREEN_H, 1.5f) : lcd_scale;
     if (tw) {
         SDL_DisplayMode want = {0, tw, th, 60, NULL}, got;
         if (SDL_GetClosestDisplayMode(0, &want, &got)) SDL_SetWindowDisplayMode(G.win, &got);
@@ -5421,7 +5745,8 @@ static int video_up(void) {
     G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!G.ren) G.ren = SDL_CreateRenderer(G.win, -1, SDL_RENDERER_SOFTWARE);
     if (!G.ren) { fprintf(stderr, "ember: renderer: %s\n", SDL_GetError()); return -1; }
-    SDL_RenderSetLogicalSize(G.ren, SCREEN_W, SCREEN_H);
+    rot_up();
+    ren_logical();
     list_w = SCREEN_W;
     SDL_ShowCursor((DESKTOP && G.windowed) || mouse_seen ? SDL_ENABLE : SDL_DISABLE);
     desktop_layout();
@@ -5436,6 +5761,8 @@ static void video_down(void) {
     glass_clear();
     if (G.wall) SDL_DestroyTexture(G.wall);
     G.wall = NULL;
+    if (rot_tex) SDL_DestroyTexture(rot_tex);
+    rot_tex = NULL;
     if (G.ren) SDL_DestroyRenderer(G.ren);
     ren_gen++;                           /* every texture went with it */
     if (G.win) SDL_DestroyWindow(G.win);
@@ -6131,7 +6458,7 @@ static void splash(const char *title, const char *l1, const char *l2, Uint32 ms)
     draw_text(G.f_med, title, SCREEN_W / 2, 150, C_ACCENT2, 1, SCREEN_W - 60);
     if (l1) draw_text(G.f_small, l1, SCREEN_W / 2, 210, C_TEXT, 1, SCREEN_W - 60);
     if (l2) draw_text(G.f_small, l2, SCREEN_W / 2, 245, C_DIM, 1, SCREEN_W - 60);
-    SDL_RenderPresent(G.ren);
+    ren_present();
     SDL_Delay(ms);
 }
 
@@ -6163,6 +6490,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
         pads_read();
         if (pads_others() + !hdmi_active() >= 2) { pads_open(sys_idx, rom); return; }
     }
+    if (eport_check(sys_idx, rom)) return;
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
@@ -6734,6 +7062,8 @@ static int delete_media(int sys, const char *rom) {
     if (sys >= 0 && sys < G.nsys) {
         snprintf(p, sizeof p, "%s/%s/%s.png", G.art_dir, G.systems[sys].id, name);
         n += del_media_file(p, rom);
+        snprintf(p, sizeof p, "%s/%s/%s.jpg", G.art_dir, G.systems[sys].id, name);
+        n += del_media_file(p, rom);
     }
     static const char *beside[] = {"images/%s-image.png", "images/%s-thumb.png", "images/%s-boxart.png", "images/%s-marquee.png",
                                    "images/%s.png", "images/%s-image.jpg", "images/%s-thumb.jpg", "images/%s-marquee.jpg",
@@ -7230,7 +7560,7 @@ static void settings_change(int d) {
         break;
     }
     case SET_SLEEPOFF: {
-        int cur = pref_int("sleep_poweroff", 60), k = 3;
+        int cur = pref_int("sleep_poweroff", 2), k = 1;
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
         k = (k + NSLEEP_OFF + d) % NSLEEP_OFF;
         pref_set_int("sleep_poweroff", SLEEP_OFF_MIN[k]);
@@ -7285,7 +7615,7 @@ static void settings_select(void) {
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
-    case SET_ART: if (G.scrape_pid <= 0) scrape_start(); break;
+    case SET_ART: scrape_open(); break;
     case SET_PORTMASTER: pm_start(); break;
     case SET_SHAREART:
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
@@ -7513,16 +7843,14 @@ static void songs_scan_dir(const char *dir, int depth) {
         snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
         struct stat st;
         if (stat(p, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode) && depth < 2) songs_scan_dir(p, depth + 1);
+        if (S_ISDIR(st.st_mode) && depth < 4) songs_scan_dir(p, depth + 1);   /* Artist/Album/CD1, like the web app allows */
         else if (S_ISREG(st.st_mode) && song_ext(e->d_name)) snprintf(songs[nsongs++], PATH_LEN, "%s", p);
     }
     closedir(d);
 }
 
-static int cmp_song(const void *a, const void *b) {
-    const char *x = strrchr((const char *)a, '/'), *y = strrchr((const char *)b, '/');
-    return strcasecmp(x ? x + 1 : a, y ? y + 1 : b);
-}
+/* by folder, then name: an album's tracks stay together and in order */
+static int cmp_song(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
 
 static void songs_scan(void) {
     if (!songs) songs = calloc(MAX_SONGS, PATH_LEN);
@@ -7622,10 +7950,41 @@ static void music_input(enum Action a) {
 }
 
 /* ---------- boot logo: DATA/bootlogo.raw, copied to the screen at boot
-   (S06bootlogo) as raw 720x480 32-bit pixels. "ember/bootlogo": 0 the theme's
+   (S06bootlogo) as raw 32-bit pixels, the panel's size (720x480 on the RG34XX). "ember/bootlogo": 0 the theme's
    (name on the theme colours), 1 your picture (ROMS/bootlogo.png or .jpg), 2 off ---------- */
 
 static void logo_rects(int w, SDL_Rect *mark, SDL_Rect *word);
+
+/* the LCD_W x 480 picture as the panel takes it, or NULL when it already is */
+static SDL_Surface *bootlogo_panel(SDL_Surface *sf) {
+    int pw = lcd_pw, ph = lcd_ph;
+    if (pw <= 0 || ph <= 0 || (pw == sf->w && ph == sf->h)) return NULL;
+    SDL_Surface *out = SDL_CreateRGBSurfaceWithFormat(0, pw, ph, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!out) return NULL;
+    SDL_FillRect(out, NULL, SDL_MapRGB(out->format, C_BG.r, C_BG.g, C_BG.b));
+    if (lcd_turn && pw == sf->h && ph == sf->w) {
+        /* turned: panel pixel (x, y) shows picture pixel (W-1-y, x) at 270
+           (left side up), (y, H-1-x) at 90 */
+        SDL_LockSurface(sf);
+        SDL_LockSurface(out);
+        for (int y = 0; y < ph; y++) {
+            Uint32 *row = (Uint32 *)((Uint8 *)out->pixels + y * out->pitch);
+            for (int x = 0; x < pw; x++) {
+                int sx = lcd_turn == 270 ? sf->w - 1 - y : y, sy = lcd_turn == 270 ? x : sf->h - 1 - x;
+                row[x] = *(Uint32 *)((Uint8 *)sf->pixels + sy * sf->pitch + sx * 4);
+            }
+        }
+        SDL_UnlockSurface(out);
+        SDL_UnlockSurface(sf);
+        return out;
+    }
+    double k = fmin((double)pw / sf->w, (double)ph / sf->h);
+    SDL_Rect r = {0, 0, (int)(sf->w * k), (int)(sf->h * k)};
+    r.x = (pw - r.w) / 2; r.y = (ph - r.h) / 2;
+    SDL_BlitScaled(sf, NULL, out, &r);
+    return out;
+}
+
 static void bootlogo_write(void) {
     if (DESKTOP) return;
     char out[PATH_LEN];
@@ -7689,12 +8048,17 @@ static void bootlogo_write(void) {
             if (t1) { SDL_Rect r = {(LCD_W - t1->w) / 2, SCREEN_H / 2 - t1->h, 0, 0}; SDL_BlitSurface(t1, NULL, sf, &r); SDL_FreeSurface(t1); }
         }
     }
+    /* the panel's own size, which is what S06bootlogo finds in fb0: the
+       CubeXX's 720x720 (the picture larger, bars above and below), the
+       RG28XX's 480x640 (turned like the launcher) */
+    SDL_Surface *pf = bootlogo_panel(sf);
+    if (pf) { SDL_FreeSurface(sf); sf = pf; }
     char tmp[PATH_LEN + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", out);
     FILE *f = fopen(tmp, "wb");
     if (f) {
         SDL_LockSurface(sf);
-        for (int y = 0; y < SCREEN_H; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, LCD_W, f);
+        for (int y = 0; y < sf->h; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, sf->w, f);
         SDL_UnlockSurface(sf);
         if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
     }
@@ -8398,12 +8762,31 @@ static int draw_wrapped(TTF_Font *font, const char *text, int x, int y, int w, i
 
 static int info_lines;
 
+/* the game's logo (the "marquee" other frontends and ScreenScraper call it) */
+static SDL_Texture *info_logo(const char *path) {
+    static SDL_Texture *t;
+    static char for_path[PATH_LEN];
+    if (!path || !path[0]) return NULL;
+    if (strcmp(for_path, path)) {
+        if (t) SDL_DestroyTexture(t);
+        t = NULL;
+        snprintf(for_path, sizeof for_path, "%s", path);
+        SDL_Surface *sf = load_art_cached(path);
+        if (sf) { t = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+    }
+    return t;
+}
+
 static void draw_info(void) {
     MEnt *m = media_get(G.gm_sys, G.gm_path);
     draw_header(m && m->f[MF_NAME] ? m->f[MF_NAME] : G.gm_label);
     SDL_Texture *art = art_for(G.systems[G.gm_sys].id, G.gm_path);
     int tx = 20, tw = SCREEN_W - 40;
     if (art) { fill_round(SCREEN_W - 214, 56, 196, 260, 12, C_PANEL); draw_art(art, SCREEN_W - 208, 62, 184, 248); tw = SCREEN_W - 260; }
+    /* from ScreenScraper: say so (their terms ask for it) */
+    int from_ss = m && ((m->f[MF_DESC] && m->f[MF_IMAGE] && strstr(m->f[MF_IMAGE], "/screenscraper/")) ||
+                        (m->f[MF_MARQUEE] && strstr(m->f[MF_MARQUEE], "/screenscraper/")));
+    if (art && from_ss) draw_text(G.f_small, "ScreenScraper.fr", SCREEN_W - 116, 320, C_DIM, 1, 196);
     char facts[400] = "";
     if (m) {
         const char *bits[] = {m->f[MF_YEAR], m->f[MF_GENRE], m->f[MF_DEV], m->f[MF_PUB] && (!m->f[MF_DEV] || strcmp(m->f[MF_PUB], m->f[MF_DEV])) ? m->f[MF_PUB] : NULL};
@@ -8411,6 +8794,18 @@ static void draw_info(void) {
             if (bits[i]) snprintf(facts + strlen(facts), sizeof facts - strlen(facts), "%s%s", facts[0] ? "  ·  " : "", bits[i]);
     }
     int y = 58;
+    SDL_Texture *logo = m ? info_logo(m->f[MF_MARQUEE]) : NULL;
+    if (logo) {
+        int lw = 0, lh0 = 0;
+        SDL_QueryTexture(logo, NULL, NULL, &lw, &lh0);
+        int boxh = 64, boxw = tw < 320 ? tw : 320;
+        if (lw > 0 && lh0 > 0) {
+            double k = SDL_min((double)boxw / lw, (double)boxh / lh0);
+            SDL_Rect r = {tx, y, (int)(lw * k), (int)(lh0 * k)};
+            SDL_RenderCopy(G.ren, logo, NULL, &r);
+            y += r.h + 8;
+        }
+    }
     if (facts[0]) y += 24 * draw_wrapped(G.f_small, facts, tx, y, tw, 24, 0, 3, C_ACCENT2);
     char line2[200] = "";
     if (m && m->f[MF_PLAYERS]) snprintf(line2, sizeof line2, "%s player%s", m->f[MF_PLAYERS], strcmp(m->f[MF_PLAYERS], "1") ? "s" : "");
@@ -8467,6 +8862,10 @@ static void chg_check(void) {
         G.chg_sel = 0;
     }
     if (!now) G.chg_until = 0;
+    /* plugging in or unplugging is using the device: a fresh idle count, or
+       unplugging after a while idle on the charger slept at once (the battery's
+       idle limit had long passed) */
+    if (was >= 0 && now != was) G.last_input = SDL_GetTicks();
     was = now;
     if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
 }
@@ -8700,8 +9099,8 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_BATHIST:
-        if (a == A_LEFT) bathist_days = bathist_days == 1 ? 30 : bathist_days == 7 ? 1 : 7;
-        if (a == A_RIGHT) bathist_days = bathist_days == 1 ? 7 : bathist_days == 7 ? 30 : 1;
+        if (a == A_LEFT) bathist_sel = (bathist_sel + NBATHIST - 1) % NBATHIST;
+        if (a == A_RIGHT) bathist_sel = (bathist_sel + 1) % NBATHIST;
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_HOMESET:
@@ -8798,6 +9197,7 @@ static void handle(enum Action a) {
         if (a == A_DOWN) G.about_scroll++;
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
+    case SCR_SCRAPE: scrape_input(a); break;
     case SCR_CHEEVOS:
         if (a == A_UP) G.ra_sel = (G.ra_sel + RA_COUNT - 1) % RA_COUNT;
         if (a == A_DOWN) G.ra_sel = (G.ra_sel + 1) % RA_COUNT;
@@ -8947,6 +9347,7 @@ static void render(void) {
     case SCR_BT: draw_bt(); break;
     case SCR_ABOUT: draw_about(); break;
     case SCR_CHEEVOS: draw_cheevos(); break;
+    case SCR_SCRAPE: draw_scrape(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_RECENT: {
         static int top = 0;
@@ -9030,7 +9431,7 @@ shot:
         slow_logged = SDL_GetTicks();
         fprintf(stderr, "ember: slow frame %.0f ms (screen %d, view %d, held %d)\n", draw_ms, G.screen, game_view(), G.held);
     }
-    SDL_RenderPresent(G.ren);
+    ren_present();
 }
 
 /* /run/ember-shot holds a file name: the next frame is saved there (then the
@@ -9255,6 +9656,7 @@ int main(int argc, char **argv) {
         bt_reap();
         scrape_reap();
         pm_reap();
+        eport_reap();
         players_reap();
         lobby_reap();
         wifi_poll();

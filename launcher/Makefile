@@ -17,7 +17,7 @@ ember: src/main.c src/platform.h src/platform-posix.h
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -52,11 +52,19 @@ install-desktop: ember-desktop ember-players ember-scrape
 	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
+	# the Ports library (ports.h, ember-ports)
+	install -m755 ember-ports $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m644 ports.cfg $(DESTDIR)$(PREFIX)/share/ember/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc
+	install -m644 ports-get-pc/*.eport $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
-	for p in ember-media ember-netplay; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	for p in ember-media ember-netplay ember-ss; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	@# ScreenScraper developer ID: from SCREENSCRAPER_DEVID/SCREENSCRAPER_DEVPASSWORD
+	@# (CI secrets of the same names) or the untracked file ../screenscraper-dev
+	@sh ../tools/ss-devid.sh $(DESTDIR)$(PREFIX)/share/ember/screenscraper-dev
 	install -Dm644 icons/png/brand-mark.png $(DESTDIR)$(PREFIX)/share/pixmaps/ember.png
 	install -Dm644 ember.desktop $(DESTDIR)$(PREFIX)/share/applications/ember.desktop
 

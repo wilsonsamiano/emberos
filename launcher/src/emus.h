@@ -211,7 +211,7 @@ typedef struct {
 /* how to start it (into c and g): its own process group, its output in
    logs/<id>.log. s and rom NULL: the emulator by itself */
 static void dk_emu_cmd(const System *s, Emu *e, const char *rom, DkCmd *c, PfGame *g) {
-    char dir[PATH_LEN * 2], id[128] = "", *save = NULL, *file = c->file, *fs = c->fs, *args = c->args, **argv = c->argv;
+    char dir[PATH_LEN * 2], id[PATH_LEN] = "", *save = NULL, *file = c->file, *fs = c->fs, *args = c->args, **argv = c->argv;
     int a = 0;
     snprintf(c->log, sizeof c->log, "%s/logs/%s.log", dk_data_dir, e->id);
     g->program = e->path;

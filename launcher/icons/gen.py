@@ -109,6 +109,7 @@ I["players4"] = icon(person(28, 2, .82) + person(72, 2, .82) + person(28, 52, .8
 # Ports: arcade joystick (PC-style games, decomp ports)
 I["ports"] = icon(circ(42, 22, 16) + rect(38, 30, 8, 40, 3) + rect(8, 64, 84, 30, 10),
                   circ(74, 79, 6) + rect(18, 77, 24, 4, 2))
+I["pcports"] = I["ports"]      # PC Ports on a computer (ports.h)
 
 # ---- the other systems: a few shapes shared by similar machines ----
 def cart(label_holes=""):        # cartridge with a label and grip lines
@@ -170,6 +171,11 @@ I["steam"] = icon(
     '<path d="M50,8 A42,42 0 1,0 92,50 A42,42 0 0,0 50,8 Z"/>',
     '<circle cx="68" cy="32" r="14"/><circle cx="35" cy="65" r="12"/><path d="M35,65 L68,32" stroke="#000" stroke-width="12" stroke-linecap="round"/>'
     + '</g><g fill="#fff">' + '<circle cx="68" cy="32" r="6.5"/><circle cx="35" cy="65" r="5"/>' + '</g><g fill="#000">')
+# Heroic (GOG, Epic, Amazon games): a shield. GOG installers: a boxed game with its disc
+I["heroic"] = icon('<path d="M50,4l40,14v28c0,26-17,42-40,50c-23-8-40-24-40-50v-28z"/>',
+                   '<path d="M50,22l7,15l16,2l-12,11l3,16l-14-8l-14,8l3-16l-12-11l16-2z"/>')
+I["gog"] = icon(rect(14, 6, 60, 88, 6) + circ(70, 50, 26), rect(20, 12, 40, 76, 3) + '</g><g fill="#fff">' + circ(70, 50, 20)
+                + '</g><g fill="#000">' + circ(70, 50, 6))
 I["music"] = icon('<path d="M38,14l50-10v60a12,12 0 1 1-8-11v-33l-34,7v47a12,12 0 1 1-8-11z"/>', "")
 
 # Discover: compass
