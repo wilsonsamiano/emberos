@@ -3,9 +3,12 @@
 A small, fast retro-gaming OS for the **Anbernic RG34XX** (Allwinner H700),
 built with Buildroot from open-source parts, with its own launcher.
 
-> **Alpha.** Ember OS works day to day on the developer's own RG34XX, but expect
-> rough edges. Keep a copy of your saves. The RG34XX-SP and other H700 devices
-> are not supported yet.
+> **Beta.** Ember OS works day to day on the developer's own RG34XX, but expect
+> rough edges. Keep a copy of your saves. The RG34XX-SP (including the newer
+> v2 screen), RG35XX Plus, RG35XX H, RG35XX SP and RG35XX 2024 have experimental
+> builds: they should work, but nobody has reported back on them yet. See
+> [Which file is mine?](RELEASE_NOTES.md) and tell us how it went in
+> [Issues](https://github.com/wilsonsamiano/emberos/issues).
 
 ## Devices
 
@@ -135,6 +138,8 @@ controlled yet.
 2. Write it to a microSD card (8 GB or more) with
    [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom")
    or [balenaEtcher](https://etcher.balena.io/). This erases the card.
+   On Linux, Ember's own [flasher](flasher/README.md) does steps 1 and 2:
+   `make flasher`, then `flasher/ember-flasher flash --model rg34xx`.
 3. Put the card in the **first** slot (TF1) and power on. On first boot the
    rest of the card becomes the `ROMS` drive (exFAT), which you can open from any
    computer.

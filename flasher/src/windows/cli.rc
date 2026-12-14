@@ -1,0 +1,4 @@
+// the command line: the same icon and manifest
+#include <winuser.h>
+1 ICON "ember-flasher.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "cli.manifest"
