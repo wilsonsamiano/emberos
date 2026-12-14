@@ -233,7 +233,7 @@ static struct {
     char ra_config_dir[PATH_LEN];
 
     /* game options menu */
-    int gm_sys, gm_sel, gm_n, gm_items[20];
+    int gm_sys, gm_sel, gm_n, gm_items[24];
     int gm_del_armed;           /* Delete game pressed once: the next A deletes */
     char gm_path[PATH_LEN], gm_label[256];
     enum Screen gm_ret;
@@ -4951,6 +4951,8 @@ static int dpad_mode(int sys, const char *path) {
 
 /* RetroArch input binds for player 1 (the built-in controls), written at every
    launch so nothing from an earlier game sticks */
+#include "cores.h"      /* choosing the emulator per game or per console */
+
 /* each core's name as RetroArch uses it for its remap folder */
 static const char *core_libname(const char *core) {
     static const char *T[][2] = {
@@ -4963,6 +4965,8 @@ static const char *core_libname(const char *core) {
         {"handy", "Handy"}, {"bluemsx", "blueMSX"},
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i][0], core)) return T[i][1];
+    for (int i = 0; i < NCORE_OPTS; i++)            /* the ones a game can be given (cores.h) */
+        if (!strcmp(CORE_OPTS[i].core, core) && CORE_OPTS[i].lib && strncmp(core, "app:", 4)) return CORE_OPTS[i].lib;
     return NULL;
 }
 
@@ -6470,7 +6474,25 @@ static void clk_check(int ingame);
 static void near_host_begin(int sys, const char *rom, int port);
 static void near_host_tick(void);
 static void near_host_end(void);
+static void launch_net_run(int sys_idx, const char *rom, const Net *net);
+/* with the emulator chosen for the game or its console (cores.h), if any */
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
+    System *s = &G.systems[sys_idx];
+    const char *pick = core_pick(sys_idx, rom);
+    if (!pick) { launch_net_run(sys_idx, rom, net); return; }
+    char keep[sizeof s->core];
+    snprintf(keep, sizeof keep, "%s", s->core);
+    snprintf(s->core, sizeof s->core, "%s", pick);
+#ifdef EMBER_DESKTOP
+    dk_core_pinned = strncmp(pick, "app:", 4) != 0;
+#endif
+    launch_net_run(sys_idx, rom, net);
+#ifdef EMBER_DESKTOP
+    dk_core_pinned = 0;
+#endif
+    snprintf(s->core, sizeof s->core, "%s", keep);
+}
+static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
 #ifdef EMBER_DESKTOP
     char ra[PATH_LEN], corep[PATH_LEN * 2];
@@ -6717,7 +6739,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_CORE };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -6740,8 +6762,9 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
+    int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
@@ -6755,6 +6778,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
+        else if (items[i] == GM_CORE && !cores) continue;
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
@@ -6829,6 +6853,7 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
+    case GM_CORE: core_menu_value(out, n); break;
     case GM_TAP: {
         int k = tap_kind(G.gm_sys), m = gopt_int(G.gm_path, "tap", -1), eff = tap_mode(G.gm_sys, G.gm_path);
         const char *nm = eff == 0 ? "Off" : k == 2 ? (eff == 2 ? "4-Way Play" : "Team Player") : "On";
@@ -6857,6 +6882,7 @@ static const char *gm_name(int item) {
     case GM_PERF: return "Performance";
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
     case GM_VIEW: return "View";
+    case GM_CORE: return "Emulator";
     case GM_FRESH: return "Start over";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
@@ -6884,6 +6910,12 @@ static void draw_gmenu(void) {
     }
     int it = G.gm_items[G.gm_sel];
     if (it == GM_FRESH) { draw_footer("Not from where you left off. In-game saves stay.   A  start   B  close"); return; }
+    if (it == GM_CORE) {
+        char f[160];
+        snprintf(f, sizeof f, "LEFT/RIGHT  this game     A  all %s games     B  close", G.systems[G.gm_sys].name);
+        draw_footer(f);
+        return;
+    }
     if (it == GM_DELETE && G.gm_del_armed) {
         draw_footer(DESKTOP ? "Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel"
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
@@ -6933,6 +6965,8 @@ static void gm_change(int item, int d) {
         gopt_set(G.gm_path, "pak", m > 0 ? v : NULL);
     } else if (item == GM_VIEW) {
         pref_set_int("ember/game_view", (game_view() + NVIEWS + d) % NVIEWS);
+    } else if (item == GM_CORE) {
+        core_menu_change(d);
     } else if (item == GM_TAP) {
         int max = tap_kind(G.gm_sys) == 2 ? 2 : 1;
         int m = gopt_int(G.gm_path, "tap", -1) + d;         /* -1 = auto */
@@ -7176,6 +7210,7 @@ static void gm_select(void) {
         launch_net(G.gm_sys, path, &net);
         break;
     }
+    case GM_CORE: core_menu_for_all(); break;
     case GM_JOIN:
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
         join_open();
