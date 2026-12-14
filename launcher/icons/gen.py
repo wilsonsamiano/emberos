@@ -189,6 +189,14 @@ I["search"] = icon(circ(42, 42, 32) + rect(58, 66, 34, 14, 7, 'transform="rotate
 I["genres"] = icon(rect(6, 6, 40, 40, 9) + circ(74, 26, 21) + '<path d="M26,54l22,40h-44z"/>'
     + '<path d="M74,52l22,22l-22,22l-22-22z"/>', "")
 
+# Collections (your own lists): a stack of game cases, the front one with a bookmark
+I["collection"] = icon(rect(30, 4, 58, 70, 7) + rect(20, 14, 58, 70, 7) + rect(10, 24, 60, 72, 8),
+    rect(36, 10, 46, 58, 3) + rect(26, 20, 46, 58, 3) + '</g><g fill="#fff">' + rect(10, 24, 60, 72, 8) + '</g><g fill="#000">'
+    + '<path d="M44,24h16v30l-8-7l-8,7z"/>')
+# Most played: a podium, the tallest step with a star
+I["mostplayed"] = icon(rect(4, 58, 30, 38, 4) + rect(35, 38, 30, 58, 4) + rect(66, 70, 30, 26, 4)
+    + '<path d="M50,4l5.3,10.7l11.8,1.7l-8.5,8.3l2,11.7l-10.6-5.6l-10.6,5.6l2-11.7l-8.5-8.3l11.8-1.7z"/>', "")
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 for k, v in I.items():

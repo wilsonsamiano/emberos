@@ -79,10 +79,10 @@ Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2
       choice of emulator per system and per game, and presets for N64, PSP and Dreamcast.
 
 ## Then: the features people love elsewhere
-- [ ] **Play activity tracker**: time played per game, most-played lists.
+- [x] **Play activity tracker**: time played per game, most-played lists.
 - [ ] **Richer game info**: our own ScreenScraper downloads (descriptions and videos for
-      games no other OS scraped yet), game search, A-Z jump, hiding games, custom
-      collections, genre and decade lists.
+      games no other OS scraped yet), game search, A-Z jump, genre and decade lists.
+      Done: hiding games and custom collections.
 - [ ] **muOS theme compatibility**: use themes from the biggest theme community.
 - [ ] **Cloud save backup** (Google Drive, Dropbox via rclone) next to Syncthing.
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.

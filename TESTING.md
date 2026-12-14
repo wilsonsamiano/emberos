@@ -147,6 +147,15 @@ photo of Settings › System › About.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
 - [ ] Music player during browsing; it stops for a game.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
+- [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the
+      time, the number of times played and the date. Time asleep in the game isn't counted.
+      A game with play time from a Knulli card shows both added together.
+- [ ] Most played: lists the longest-played games in order; can be switched off in Home screen.
+- [ ] Collections: X > Collections > New collection makes a Home tile; A adds/takes out a game,
+      Y renames, X twice deletes (the games stay). A deleted game leaves its collections.
+- [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.
+      Settings > Library > Hidden games shows them marked "(hidden)"; X > Unhide game.
+- [ ] A game options menu with more items than fit scrolls, with a scrollbar.
 
 ## 9. Second SD card
 
