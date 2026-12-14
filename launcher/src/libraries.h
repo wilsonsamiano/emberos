@@ -97,6 +97,9 @@ static void dk_lib_add(const char *name, const char *roms, const char *bios) {
     dk_nlibs++;
 }
 
+#ifndef GLOB_ONLYDIR                    /* Android (bionic) and macOS: only a hint anyway */
+#define GLOB_ONLYDIR 0
+#endif
 /* the first of pattern's matches that is a folder */
 static int dk_glob_dir(const char *pattern, char *out, size_t n) {
     glob_t g;
