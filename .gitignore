@@ -21,3 +21,4 @@ __pycache__/
 /android/app/build/
 /android/app/.cxx/
 /android/local.properties
+/screenscraper-dev

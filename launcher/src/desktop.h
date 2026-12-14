@@ -190,6 +190,7 @@ static void dk_init(int argc, char **argv) {
     setenv("EMBER_PLAYERS", dk_intern(dk_data_dir, "players"), 1);
     setenv("EMBER_SCRAPE_STATUS", dk_rp("/tmp/ember-scrape.status"), 1);
     setenv("EMBER_MEDIA_STATUS", dk_rp("/tmp/ember-media.status"), 1);
+    setenv("EMBER_SS_STATUS", dk_rp("/tmp/ember-ss.status"), 1);
     setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);

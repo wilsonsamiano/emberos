@@ -38,7 +38,7 @@ Fonctionnement prévu :
 - Tout est mis en cache sur la carte SD : chaque jeu n'est demandé qu'une
   fois, et uniquement lorsque l'utilisateur lance le téléchargement.
 - ScreenScraper est cité comme source dans l'application.
-- Nom du logiciel envoyé dans « softname » : EmberOS 0.1.1-alpha (puis la version en cours).
+- Nom du logiciel envoyé dans « softname » : EmberOS-<version> (la version en cours).
 
 Merci beaucoup pour votre travail et pour ce service à la communauté.
 
@@ -75,8 +75,24 @@ How it will work:
 - Everything is cached on the SD card: each game is requested once, and
   only when the user starts the download.
 - ScreenScraper is credited as the source in the app.
-- Software name sent as "softname": EmberOS 0.1.1-alpha (then the current version).
+- Software name sent as "softname": EmberOS-<version> (the current version).
 
 Thank you very much for your work and for this service to the community.
 
 Spider0407
+
+---
+
+## Once approved: where the developer ID goes
+
+The ID (devid and devpassword) must never be committed. `tools/ss-devid.sh`
+puts it into builds from either:
+
+- the environment: `SCREENSCRAPER_DEVID` and `SCREENSCRAPER_DEVPASSWORD`
+  (GitHub Actions: repository secrets of the same names, passed as `env:`), or
+- an untracked file `screenscraper-dev` at the top of the checkout
+  (git-ignored), with the lines `devid=...` and `devpassword=...`.
+
+The handheld build (post-build.sh) writes it to `/etc/ember/screenscraper-dev`,
+`make install-desktop` to `share/ember/screenscraper-dev`. `ember-ss status`
+says whether a build has it.
