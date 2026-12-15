@@ -285,6 +285,8 @@ Controllers	Controles
 Controllers & players	Controles e jogadores
 Controllers, fast-forward, rewind, d-pad	Controles, avanço rápido, voltar, direcional
 Controls	Controles
+Couch layout	Modo sofá
+Couch layout, picture size, controllers	Modo sofá, tamanho da imagem, controles
 Could not delete it (is the card read-only?)	Não foi possível apagar (o cartão está protegido?)
 Could not start the emulator	Não foi possível iniciar o emulador
 Couldn't connect - is it on and nearby?	Não foi possível conectar: está ligado e por perto?
@@ -316,6 +318,7 @@ Discover suggests well-rated games you haven't played, like the ones you play mo
 Display	Tela
 Display mode (the screen stays on)	Modo exibição (a tela fica ligada)
 Display mode: the screen stays on. Any button to leave	Modo de exibição: a tela fica ligada. Qualquer botão para sair
+Do nothing	Não fazer nada
 Don't turn the device off. It restarts by itself.	Não desligue o aparelho. Ele reinicia sozinho.
 Done	Pronto
 Download	Baixar
@@ -567,6 +570,7 @@ Performance	Desempenho
 Performance, charge limit, low battery	Desempenho, limite de carga, bateria fraca
 Photos	Fotos
 Picture size	Tamanho da imagem
+Picture size on the TV	Tamanho da imagem na TV
 Pinball	Pinball
 Pink	Rosa
 Platform	Plataforma
@@ -580,6 +584,7 @@ Play together is on Home	Jogar juntos está no Início
 Player	Jogador
 Player counts...	Número de jogadores...
 Players	Jogadores
+Playing on the TV	Jogando na TV
 Playing:	Tocando:
 Plug in the charger to keep playing	Ligue o carregador para continuar jogando
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Na tomada e sem uso, suspende após esse tempo. Os alarmes continuam tocando.
@@ -595,6 +600,7 @@ Power off when asleep	Desligar após suspensão
 Press A	Aperte A
 Press A again to delete	Aperte A de novo para apagar
 Press A on each controller to join, in player order. B leaves.	Aperte A em cada controle para entrar, na ordem dos jogadores. B sai.
+Press A on each controller to join, the handheld too. B leaves.	Aperte A em cada controle para entrar, no portátil também. B sai.
 Press X again to delete it	Aperte X de novo para apagar
 Press X again to delete it (every time it repeats)	Aperte X de novo para apagar (todas as repetições)
 Press Y on any game to add it here	Aperte Y em qualquer jogo para adicioná-lo aqui
@@ -701,6 +707,7 @@ Shoot'em Up	Shoot'em up
 Shooter	Tiro
 Short sessions: a game here and there.	Sessões curtas: um jogo aqui e ali.
 Show	Mostrar
+Show controllers	Mostrar controles
 Showing on the TV	Mostrando na TV
 Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
@@ -742,6 +749,7 @@ Support Ember OS	Apoiar o Ember OS
 Switch to a recent game	Trocar para um jogo recente
 System	Sistema
 System partition	Partição do sistema
+TV	TV
 Takes about a minute and restarts. Don't turn the device off.	Leva cerca de um minuto e reinicia. Não desligue o aparelho.
 Tap A to pair	Aperte A para parear
 Teal	Verde-azulado
@@ -819,6 +827,7 @@ Update ready: Settings > Update Ember OS	Atualização pronta: Ajustes > Atualiz
 Update received - checking it...	Atualização recebida, verificando...
 Use a 12-hour clock	Usar relógio de 12 horas
 Use a 24-hour clock	Usar relógio de 24 horas
+Used when a TV is connected	Usado quando uma TV está conectada
 Username	Usuário
 Using the default name	Usando o nome padrão
 Verifying checksums	Verificando somas de verificação
@@ -836,10 +845,12 @@ Weeks start on Sunday	As semanas começam no domingo
 Welcome! Let's get you set up.	Bem-vindo! Vamos configurar tudo.
 Well-rated games you haven't played, like the ones you play most.	Jogos bem avaliados que você não jogou, como os que mais joga.
 When plugged in	Ao conectar
+When the TV connects	Ao conectar a TV
 When the screen goes off, and when it turns off	Quando a tela apaga e quando o aparelho desliga
 When you play	Quando você joga
 Where	Onde
 Who's playing?	Quem vai jogar?
+Whole screen	Tela inteira
 Whole-pixel scaling	Escala por pixels inteiros
 Wi-Fi off	Wi-Fi desligado
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementar, sincronização de saves

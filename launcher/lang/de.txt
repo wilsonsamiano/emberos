@@ -285,6 +285,8 @@ Controllers	Controller
 Controllers & players	Controller & Spieler
 Controllers, fast-forward, rewind, d-pad	Controller, Vorspulen, Zurückspulen, Steuerkreuz
 Controls	Steuerung
+Couch layout	Sofa-Ansicht
+Couch layout, picture size, controllers	Sofa-Ansicht, Bildgröße, Controller
 Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not start the emulator	Emulator konnte nicht starten
 Couldn't connect - is it on and nearby?	Verbindung fehlgeschlagen: Ist es an und in der Nähe?
@@ -316,6 +318,7 @@ Discover suggests well-rated games you haven't played, like the ones you play mo
 Display	Anzeige
 Display mode (the screen stays on)	Anzeigemodus (der Bildschirm bleibt an)
 Display mode: the screen stays on. Any button to leave	Anzeigemodus: Der Bildschirm bleibt an. Beliebige Taste zum Beenden
+Do nothing	Nichts tun
 Don't turn the device off. It restarts by itself.	Gerät nicht ausschalten. Es startet von selbst neu.
 Done	Fertig
 Download	Laden
@@ -567,6 +570,7 @@ Performance	Leistung
 Performance, charge limit, low battery	Leistung, Ladegrenze, niedriger Akku
 Photos	Fotos
 Picture size	Bildgröße
+Picture size on the TV	Bildgröße am TV
 Pinball	Flipper
 Pink	Rosa
 Platform	Jump 'n' Run
@@ -580,6 +584,7 @@ Play together is on Home	Zusammen spielen ist auf Start
 Player	Spieler
 Player counts...	Spielerzahlen...
 Players	Spieler
+Playing on the TV	Spielen am TV
 Playing:	Läuft:
 Plug in the charger to keep playing	Ladegerät anschließen, um weiterzuspielen
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Am Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
@@ -595,6 +600,7 @@ Power off when asleep	Nach Standby ausschalten
 Press A	Drücke A
 Press A again to delete	Zum Löschen erneut A drücken
 Press A on each controller to join, in player order. B leaves.	Drücke A auf jedem Controller, in Spielerreihenfolge. B verlässt.
+Press A on each controller to join, the handheld too. B leaves.	Drück A auf jedem Controller zum Mitspielen, auch am Handheld. B steigt aus.
 Press X again to delete it	Nochmal X drücken zum Löschen
 Press X again to delete it (every time it repeats)	Nochmal X drücken zum Löschen (alle Wiederholungen)
 Press Y on any game to add it here	Y bei einem Spiel drücken, um es hier hinzuzufügen
@@ -701,6 +707,7 @@ Shoot'em Up	Shoot'em up
 Shooter	Shooter
 Short sessions: a game here and there.	Kurze Sitzungen: hier und da ein Spiel.
 Show	Zeigen
+Show controllers	Controller zeigen
 Showing on the TV	Bild auf dem Fernseher
 Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
@@ -742,6 +749,7 @@ Support Ember OS	Ember OS unterstützen
 Switch to a recent game	Zu einem letzten Spiel wechseln
 System	System
 System partition	Systempartition
+TV	TV
 Takes about a minute and restarts. Don't turn the device off.	Dauert etwa eine Minute, dann Neustart. Gerät nicht ausschalten.
 Tap A to pair	A zum Koppeln drücken
 Teal	Petrol
@@ -819,6 +827,7 @@ Update ready: Settings > Update Ember OS	Update bereit: Einstellungen > Ember OS
 Update received - checking it...	Update empfangen, wird geprüft...
 Use a 12-hour clock	12-Stunden-Uhr verwenden
 Use a 24-hour clock	24-Stunden-Uhr verwenden
+Used when a TV is connected	Gilt, wenn ein TV verbunden ist
 Username	Benutzername
 Using the default name	Standardname wird verwendet
 Verifying checksums	Prüfsummen werden geprüft
@@ -836,10 +845,12 @@ Weeks start on Sunday	Wochen beginnen am Sonntag
 Welcome! Let's get you set up.	Willkommen! Richten wir alles ein.
 Well-rated games you haven't played, like the ones you play most.	Gut bewertete, ungespielte Spiele, ähnlich wie deine liebsten.
 When plugged in	Wenn angesteckt
+When the TV connects	Wenn der TV verbunden wird
 When the screen goes off, and when it turns off	Wann der Bildschirm ausgeht und wann das Gerät ausgeht
 When you play	Wann du spielst
 Where	Ort
 Who's playing?	Wer spielt?
+Whole screen	Ganzer Bildschirm
 Whole-pixel scaling	Ganzzahlige Skalierung
 Wi-Fi off	WLAN aus
 Wi-Fi, Bluetooth, companion app, save sync	WLAN, Bluetooth, Begleit-App, Spielstand-Sync

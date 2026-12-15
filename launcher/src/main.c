@@ -64,7 +64,8 @@ static int lcd_pw, lcd_ph;          /* the panel's own mode (0: not known) */
 static int lcd_rot;                 /* degrees clockwise the frame is turned on the panel: 0, 90 or 270 */
 static int lcd_turn;                /* the same for the panel, also while a TV is in use (boot logo) */
 static float lcd_scale = 1.0f;      /* the layout is drawn this much larger on the panel */
-static SDL_Texture *rot_tex;        /* lcd_rot: the frame, drawn upright */
+static SDL_Texture *rot_tex;        /* lcd_rot: the frame, drawn upright (also on a TV shown smaller, tv_size) */
+static int tv_size = 100;           /* on the TV the picture is shown this % of the screen (TVs that cut the edges off) */
 static int screen_w = 720;
 static float ui_scale = 1.0f;       /* text is drawn this much larger than laid out (desktop windows) */
 #define SCREEN_W screen_w
@@ -193,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_STATS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_STATS };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -1748,6 +1749,7 @@ static int battery_percent_now(int *charging) {
 /* a TV is connected and in use (ember-hwd switches the picture over) */
 static int hdmi_active(void) {
     if (DESKTOP) return 0;
+    if (getenv("EMBER_TV")) return 1;    /* dev aid: EMBER_TV=1280x720, as if a TV were connected */
     static Uint32 at;                    /* read at most every 0.5 s */
     static int on;
     if (at && SDL_GetTicks() - at < 500) return on;
@@ -1766,6 +1768,7 @@ static int hdmi_active(void) {
    720x480, a 4:3 TV signal that widescreen TVs stretch out. */
 static void tv_mode(int *w, int *h) {
     *w = *h = 0;
+    if (getenv("EMBER_TV")) { if (sscanf(getenv("EMBER_TV"), "%dx%d", w, h) != 2) *w = *h = 0; return; }
     glob_t g;
     if (glob("/sys/class/drm/card*-HDMI-A-*/modes", 0, NULL, &g) != 0) return;
     int has720 = 0, has1080 = 0;
@@ -1782,6 +1785,10 @@ static void tv_mode(int *w, int *h) {
     if (has720) { *w = 1280; *h = 720; }
     else if (has1080) { *w = 1920; *h = 1080; }
 }
+
+/* TV mode (tv.h): on the TV the launcher is laid out for the couch (bigger
+   tiles, text and rows, box art) unless Settings > TV turns that off */
+static int tv_big(void) { return hdmi_active() && pref_int("ember/tv_layout", 1); }
 
 /* a charger is connected (also true while charging is paused) */
 static int battery_plugged(void) {
@@ -3072,12 +3079,15 @@ static void icons_clear(void) {
 
 static void fonts_open(const char *path) {
     static float opened = 1.0f;          /* the scale they were opened for */
-    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale) return;
+    static int opened_tv;                /* ...and whether for the TV's couch layout (a little larger) */
+    int tv = tv_big();
+    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale && opened_tv == tv) return;
     opened = ui_scale;
+    opened_tv = tv;
     char old[PATH_LEN];
     snprintf(old, sizeof old, "%s", G.font_path);
     snprintf(G.font_path, sizeof G.font_path, "%s", path);
-    TTF_Font *b = open_font(72), *m = open_font(22), *sm = open_font(16);
+    TTF_Font *b = open_font(72), *m = open_font(tv ? 24 : 22), *sm = open_font(tv ? 18 : 16);
     if (!b || !m || !sm) {                   /* a broken font file: keep what we had */
         if (b) TTF_CloseFont(b);
         if (m) TTF_CloseFont(m);
@@ -3460,8 +3470,9 @@ static void draw_home(void) {
     draw_header(OS_NAME);
     prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
     int n = home_count();
-    int tile_w = 260, tile_h = 220, gap = 24;
-    int cx = SCREEN_W / 2, cy = 80;
+    int tv = tv_big();                  /* the couch layout: bigger tiles and pictures */
+    int tile_w = tv ? 320 : 260, tile_h = tv ? 282 : 220, gap = tv ? 30 : 24;
+    int cx = SCREEN_W / 2, cy = tv ? 72 : 80;
     /* the row glides to the selected tile; wrapping round the ends snaps */
     static float pos;
     static Uint32 last;
@@ -3482,7 +3493,7 @@ static void draw_home(void) {
         home_tile_info(i, &title, sub, sizeof sub);
         int slot = G.tiles[i].kind == T_SYS ? G.tiles[i].sys : MAX_SYSTEMS + (int)G.tiles[i].kind;
         const char *iid = tile_icon_id(&G.tiles[i]);
-        int custom = 0, isz = sel ? 104 : 92;
+        int custom = 0, isz = tv ? (sel ? 144 : 124) : (sel ? 104 : 92);
         SDL_Texture *ic = G.tiles[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
         if (G.tiles[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
         else if (ic) {
@@ -3506,7 +3517,7 @@ static void draw_home(void) {
     int dot = 8, dg = 8, total = n * (dot + dg) - dg;
     int dx = (SCREEN_W - total) / 2;
     for (int i = 0; i < n; i++)
-        fill_round(dx + i * (dot + dg), 330, dot, dot, 4, i == G.home_sel ? C_ACCENT : C_PANEL);
+        fill_round(dx + i * (dot + dg), tv ? 372 : 330, dot, dot, 4, i == G.home_sel ? C_ACCENT : C_PANEL);
 
     if (G.nvis == 0) {
         char msg[PATH_LEN + 64];
@@ -3521,7 +3532,8 @@ static int list_w = 720;   /* narrower when box art is shown beside the list */
 static void draw_list(const char *title, int count, int sel, int *top,
                       const char *(*label_at)(int, char *, size_t)) {
     draw_header(title);
-    int row_h = 40, y0 = 56, rows = (SCREEN_H - 34 - y0 - 6) / row_h;
+    int row_h = tv_big() ? 46 : 40, y0 = 56, rows = (SCREEN_H - 34 - y0 - 6) / row_h;
+    int dy = (row_h - 40) / 2;           /* the row's contents, centred in a taller row */
     if (sel < *top) *top = sel;
     if (sel >= *top + rows) *top = sel - rows + 1;
     if (*top < 0) *top = 0;
@@ -3538,6 +3550,7 @@ static void draw_list(const char *title, int count, int sel, int *top,
         int i = *top + r;
         int y = y0 + r * row_h;
         hot_add(12, y, list_w - 24, row_h - 4, i, sel, A_DOWN, A_UP, 1);
+        y += dy;
         const char *lab = label_at(i, buf, sizeof buf);
         int tx = 28;
         if (lab[0] == '\x01') {            /* favourite: star picture */
@@ -3899,15 +3912,19 @@ static void video_down(void);
 static void ren_present(void);
 /* TV connected or disconnected (ember-hwd): start the picture again so it
    goes to the right screen */
+static void tv_connected(int on);       /* TV mode (tv.h): controllers when the TV connects */
+static void tv_tick(void);
 static void hdmi_check(void) {
     static int seen = -1;
     int on = hdmi_active();
-    if (seen == -1) { seen = on; return; }
+    tv_tick();
+    if (seen == -1) { seen = on; if (on) tv_connected(1); return; }
     if (on == seen) return;
     seen = on;
     video_down();
     if (video_up() != 0) { G.running = 0; return; }
     toast(on ? "Showing on the TV" : "Showing on the built-in screen");
+    tv_connected(on);
 }
 
 /* theme files added or removed (companion app upload, card swap) */
@@ -5329,7 +5346,9 @@ static const int LOWBAT_OFF[] = {0, 3, 4, 5, 8};
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
 static const char *VIEW_NAMES[NVIEWS] = {"List", "Grid", "Box art"};
-static int game_view(void) { int v = pref_int("ember/game_view", VIEW_LIST); return v >= 0 && v < NVIEWS ? v : VIEW_LIST; }
+/* the TV has its own choice, box art unless changed there (tv.h) */
+static const char *view_key(void) { return tv_big() ? "ember/tv_game_view" : "ember/game_view"; }
+static int game_view(void) { int v = pref_int(view_key(), tv_big() ? VIEW_CARTS : VIEW_LIST); return v >= 0 && v < NVIEWS ? v : VIEW_LIST; }
 static const int AUTOSLEEP_MIN[] = {0, 3, 5, 10, 15, 30, 60};
 #define NAUTOSLEEP 7
 
@@ -5824,9 +5843,14 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_STATS, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COUNT };
+static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
+static int tv_set_change(int item, int d);
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
+static void lights_open(void);        /* Settings > Controls > Stick lights (lights.h) */
+static const char *lights_value(void);
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
 /* Settings sections: each a list of the SET_ items above. Get themes & games
    (get.h) needs ember-get, a Python program: not on Windows */
@@ -5874,7 +5898,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -5883,6 +5907,8 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
      {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+    {"TV", "Couch layout, picture size, controllers", "display",
+     {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -6088,7 +6114,8 @@ static void draw_settings(void) {
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
-                                    "Who's playing", "Ask who's playing", "Play stats"};
+                                    "Who's playing", "Ask who's playing", "Stick lights",
+                                    "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6105,7 +6132,7 @@ static void draw_settings(void) {
         Col tc = sel ? C_DARK : C_TEXT;
         draw_text(G.f_med, names[i], 30, y + 9, tc, 0, 0);
         val[0] = 0;
-        switch (i) {
+        if (!tv_set_value(i, val, sizeof val)) switch (i) {
         case SET_WIFI:
             if (!strcmp(G.wstate, "COMPLETED") && G.wssid[0]) snprintf(val, sizeof val, "%s", G.wssid);
             else snprintf(val, sizeof val, "%s", wifi_summary());
@@ -6207,7 +6234,7 @@ static void draw_settings(void) {
         case SET_PERF: snprintf(val, sizeof val, "< %s >", pref_int("perf_mode", 3) == 3 ? "Auto (max when plugged in)" : PERF_NAMES[pref_int("perf_mode", 3) % 3]); break;
         case SET_GAMEVIEW: {
             static const char *vn[3] = {"< List >", "< Grid >", "< Box art >"};
-            snprintf(val, sizeof val, "%s", vn[pref_int("ember/game_view", 0) % 3]);
+            snprintf(val, sizeof val, "%s", vn[game_view() % 3]);
             break;
         }
         case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: {
@@ -6235,6 +6262,7 @@ static void draw_settings(void) {
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
         case SET_CHECK: chk_value(val, sizeof val); break;
+        case SET_LIGHTS: snprintf(val, sizeof val, "%s", lights_value()); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
         case SET_PORTUPD: eupd_value(val, sizeof val); break;
         case SET_NETSHARE: share_value(val, sizeof val); break;
@@ -6276,7 +6304,8 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
+             G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
@@ -6458,7 +6487,9 @@ static void panel_fit(int pw, int ph, int use) {
 /* lcd_rot: everything is drawn into rot_tex, which ren_present() shows turned */
 static void rot_up(void) {
     rot_tex = NULL;
-    if (!lcd_rot) return;
+    tv_size = hdmi_active() ? pref_int("ember/tv_size", 100) : 100;
+    if (tv_size < 80 || tv_size > 100) tv_size = 100;
+    if (!lcd_rot && tv_size == 100) return;
     int w = (int)lroundf(SCREEN_W * ui_scale), h = (int)lroundf(SCREEN_H * ui_scale);
     rot_tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
     if (rot_tex && SDL_SetRenderTarget(G.ren, rot_tex) == 0) {
@@ -6469,6 +6500,7 @@ static void rot_up(void) {
     if (rot_tex) SDL_DestroyTexture(rot_tex);
     rot_tex = NULL;
     lcd_rot = 0;
+    tv_size = 100;
 }
 
 /* the window is never given a logical size while the frame is turned: the
@@ -6488,7 +6520,13 @@ static void ren_present(void) {
     SDL_QueryTexture(rot_tex, NULL, NULL, &tw, &th);
     SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 255);
     SDL_RenderClear(G.ren);
-    /* turned about its middle, which is the panel's middle */
+    /* turned about its middle, which is the panel's middle; on a TV that
+       cuts the edges off, shown smaller in the middle (black round it) */
+    if (tv_size < 100) {
+        int sw = (int)lroundf(ow * tv_size / 100.0f), sh = (int)lroundf(oh * tv_size / 100.0f);
+        float k = fminf((float)sw / tw, (float)sh / th);
+        tw = (int)lroundf(tw * k); th = (int)lroundf(th * k);
+    }
     SDL_Rect d = {(ow - tw) / 2, (oh - th) / 2, tw, th};
     SDL_RenderCopyEx(G.ren, rot_tex, NULL, &d, lcd_rot, NULL, SDL_FLIP_NONE);
     SDL_RenderPresent(G.ren);
@@ -7873,7 +7911,7 @@ static void gm_change(int item, int d) {
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, "pak", m > 0 ? v : NULL);
     } else if (item == GM_VIEW) {
-        pref_set_int("ember/game_view", (game_view() + NVIEWS + d) % NVIEWS);
+        pref_set_int(view_key(), (game_view() + NVIEWS + d) % NVIEWS);
     } else if (item == GM_CORE) {
         core_menu_change(d);
     } else if (item == GM_BEZEL) {
@@ -8514,6 +8552,7 @@ static void theme_use_name(const char *name) {
     toast(m);
 }
 static void settings_change(int d) {
+    if (tv_set_change(G.set_sel, d)) return;
     switch (G.set_sel) {
     case SET_BRIGHT: if (G.bright >= 0) { brightness_set(G.bright + d); } break;
     case SET_VOL: volume_set(G.volume + d); break;
@@ -8700,7 +8739,7 @@ static void settings_change(int d) {
         if (!night_on()) toast("Turn Night light on to see it");
         break;
     }
-    case SET_GAMEVIEW: pref_set_int("ember/game_view", ((pref_int("ember/game_view", 0) % 3) + 3 + d) % 3); break;
+    case SET_GAMEVIEW: pref_set_int(view_key(), (game_view() + NVIEWS + d) % NVIEWS); break;
     case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: {
         const char *key = G.set_sel == SET_AUTOSLEEP ? "ember/auto_sleep" : "ember/auto_sleep_ac";
         int cur = pref_int(key, G.set_sel == SET_AUTOSLEEP ? 10 : 0), k = 0;
@@ -8773,7 +8812,8 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
@@ -8781,6 +8821,7 @@ static void settings_select(void) {
     case SET_ART: scrape_open(); break;
     case SET_BZGET: scrape_start_kind(2); break;
     case SET_CHECK: chk_open(); break;
+    case SET_LIGHTS: lights_open(); break;
     case SET_PORTMASTER: pm_start(); break;
     case SET_PORTUPD: eupd_select(); break;
     case SET_NETSHARE: share_open(); break;
@@ -8918,6 +8959,7 @@ static void switch_input(enum Action a) {
 
 #include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
 #include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
+#include "lights.h"              /* Stick lights (RG40XX H/V, CubeXX) */
 #include "stats.h"               /* Play stats: time per console and game, play style, a web page of it */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
@@ -10285,6 +10327,7 @@ static void draw_chg(void) {
 #include "views.h"
 #include "opts.h"
 #include "pads.h"
+#include "tv.h"             /* TV mode: couch layout, picture size, controllers when the TV connects */
 #include "netnear.h"
 
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
@@ -10648,6 +10691,7 @@ static void handle(enum Action a) {
     case SCR_SCRAPE: scrape_input(a); break;
     case SCR_COLLS: colls_input(a); break;
     case SCR_PROFILES: prof_input(a); break;
+    case SCR_LIGHTS: lights_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -10806,6 +10850,7 @@ static void render(void) {
     case SCR_SCRAPE: draw_scrape(); break;
     case SCR_COLLS: draw_colls(); break;
     case SCR_PROFILES: draw_profiles(); break;
+    case SCR_LIGHTS: draw_lights(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
@@ -11166,7 +11211,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); lights_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }
