@@ -787,13 +787,16 @@ static void history_log(void) {
     }
 }
 
-/* ---- performance mode: /run/ember-perf (one game's choice, set by the
-   launcher) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
+/* ---- performance mode: /run/ember-perf (one game's choice, or Auto's for
+   its console, set by the launcher; 4 = light console) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
    3 auto (maximum while plugged in, balanced on battery; the default) ---- */
 static void perf_check(void) {
     static int applied = -1;
     char p[256];
     int m = read_int("/run/ember-perf", -1);
+    /* 4: a light console's game (the launcher's Auto): Battery saver on
+       battery, Balanced when plugged in */
+    if (m == 4) m = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1 ? 0 : 1;
     if (m < 0 || m > 2) {
         snprintf(p, sizeof p, "%s/perf_mode", DATA);
         m = read_int(p, 3);
