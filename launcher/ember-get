@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+# ember-get - Ember's downloads: themes, and free games that their makers
+# share for anyone to play (Settings > Library > Get themes & games).
+#
+# Everything comes from a catalog, content.cfg: the copy that ships with Ember,
+# replaced by a newer one from Ember's own GitHub when there is one (so new
+# themes and games show up without a system update), plus a content.cfg in
+# the data folder of your own. It lists
+#   - themes: a folder of files, unpacked into ROMS/themes/<name>, where the
+#     launcher picks it up within a second (THEMES.md)
+#   - games: a file that goes into the folder of its console (ROMS/gb, ...)
+#   - sources: whole libraries of free games, such as Homebrew Hub
+#     (hh.gbdev.io: Game Boy, Game Boy Color and Game Boy Advance homebrew,
+#     each shared there with its maker's permission)
+#
+# Ember downloads nothing that isn't free to share: no commercial games,
+# no BIOS files.
+#
+#   ember-get list [--refresh]   write the list ($EMBER_GET_LIST), one line each:
+#                                id, kind, title, by, licence, size, installed
+#                                (0/1), about, picture (cached file or "")
+#   ember-get install ID         get it (a theme, or a game into its console's folder)
+#   ember-get remove ID          delete what install put there
+#   ember-get preview ID         download its picture to the cache; prints the path
+#
+# Progress goes to the status file ($EMBER_GET_STATUS, else
+# /tmp/ember-get.status): "running <text>", "done <text>" or "failed <text>".
+#
+# Where things go: $EMBER_ROMS (the games folder: /roms on a handheld) and
+# $EMBER_DATA (Ember's data folder; the cache and the list of what was
+# installed, ember/downloads.tsv).
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+import configparser, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, zipfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROMS = os.environ.get("EMBER_ROMS", "/roms")
+DATA = os.environ.get("EMBER_DATA", os.path.join(ROMS, ".ember") if os.path.isdir(ROMS) else tempfile.gettempdir())
+CACHE = os.environ.get("EMBER_GET_CACHE", os.path.join(DATA, "ember", "get-cache"))
+STATUS = os.environ.get("EMBER_GET_STATUS", "/tmp/ember-get.status")
+LIST = os.environ.get("EMBER_GET_LIST", "/tmp/ember-get.tsv")
+INSTALLED = os.path.join(DATA, "ember", "downloads.tsv")
+CATALOG_URL = os.environ.get("EMBER_GET_CATALOG",
+                             "https://raw.githubusercontent.com/wilsonsamiano/emberos/main/content/content.cfg")
+OFFLINE = os.environ.get("EMBER_GET_OFFLINE") == "1"      # (tests) no network at all
+AGENT = "ember-get (Ember OS)"
+CATALOG_AGE = 6 * 3600          # a fetched catalog is used this long before asking again
+SOURCE_AGE = 24 * 3600          # a source's whole list (Homebrew Hub) a day
+
+
+class Fail(Exception):
+    pass
+
+
+def status(word, text):
+    try:
+        with open(STATUS + ".tmp", "w") as f:
+            f.write(f"{word} {text}\n")
+        os.replace(STATUS + ".tmp", STATUS)
+    except OSError:
+        pass
+    if word != "running":
+        print(text)
+
+
+def human(n):
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return ""
+    if n <= 0:
+        return ""
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n} {unit}" if unit == "bytes" else f"{n:.1f} {unit}".replace(".0 ", " ")
+        n /= 1024
+
+
+def clean(s, keep=200):
+    """one line of text for the list (no tabs or line breaks)"""
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s if len(s) <= keep else s[:keep - 1].rstrip() + "…"
+
+
+def safe_name(s):
+    """a file or folder name from a title: no slashes or characters cards dislike"""
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", str(s)).strip(" .")
+    return re.sub(r"\s+", " ", s)[:100] or "download"
+
+
+# ---------- downloads ----------
+def curl(url, dest, max_time=900, label=None, total=0):
+    """downloads url to dest (through a .part file), reporting progress"""
+    if OFFLINE and not url.startswith("file:"):
+        raise Fail("No internet connection")
+    tmp = dest + ".part"
+    os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+    p = subprocess.Popen(["curl", "-fsL", "--connect-timeout", "10", "--max-time", str(max_time),
+                          "-A", AGENT, "-o", tmp, url])
+    last = 0
+    while p.poll() is None:
+        time.sleep(0.4)
+        if label and time.time() - last > 0.8:
+            last = time.time()
+            try:
+                got = os.path.getsize(tmp)
+            except OSError:
+                got = 0
+            if total > 0:
+                status("running", f"Downloading {label}  {min(99, got * 100 // total)}%")
+            elif got:
+                status("running", f"Downloading {label}  {human(got)}")
+    if p.returncode != 0:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        if p.returncode == 22:
+            raise Fail("It isn't available any more")
+        raise Fail("Download failed: check the internet connection")
+    os.replace(tmp, dest)
+
+
+def fetch_cached(url, name, age, refresh=False):
+    """a file from the web, kept in the cache; the cached copy when offline"""
+    path = os.path.join(CACHE, name)
+    fresh = os.path.isfile(path) and time.time() - os.path.getmtime(path) < age
+    if refresh or not fresh:
+        try:
+            curl(url, path, 180)
+        except Fail:
+            if not os.path.isfile(path):
+                return None
+    return path
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def unzip(zpath, dest):
+    """unpacks, refusing names outside dest"""
+    root = os.path.realpath(dest)
+    with zipfile.ZipFile(zpath) as z:
+        for i in z.infolist():
+            out = os.path.realpath(os.path.join(dest, i.filename))
+            if out != root and not out.startswith(root + os.sep):
+                raise Fail("The download has files in odd places; not installed")
+            if i.is_dir():
+                os.makedirs(out, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with z.open(i) as src, open(out + ".part", "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            os.replace(out + ".part", out)
+
+
+def free_space(path):
+    while path and not os.path.isdir(path):
+        path = os.path.dirname(path)
+    try:
+        s = os.statvfs(path or "/")
+        return s.f_bavail * s.f_frsize
+    except (OSError, AttributeError):
+        return -1
+
+
+# ---------- the catalog ----------
+def read_cfg(c, path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            c.read_string(f.read(), source=path)
+        return True
+    except (OSError, configparser.Error, UnicodeDecodeError):
+        return False
+
+
+def catalog(refresh=False):
+    """the shipped content.cfg, a newer one from GitHub over it, then the user's"""
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    for t in (os.environ.get("EMBER_GET_CFG"), os.path.join(HERE, "content.cfg"),
+              os.path.join(HERE, "..", "content.cfg"), os.path.join(HERE, "..", "share", "ember", "content.cfg"),
+              os.path.join(HERE, "..", "..", "content", "content.cfg"), "/usr/share/ember/content.cfg"):
+        if t and os.path.isfile(t) and read_cfg(c, t):
+            break
+    if CATALOG_URL and CATALOG_URL != "none":
+        p = fetch_cached(CATALOG_URL, "content.cfg", CATALOG_AGE, refresh)
+        if p:
+            newer = configparser.ConfigParser(interpolation=None, strict=False)
+            newer.optionxform = str
+            # only a catalog that reads cleanly and is for this format replaces ours
+            if read_cfg(newer, p) and newer.get("ember", "format", fallback="") == c.get("ember", "format", fallback="1"):
+                c = newer
+    read_cfg(c, os.path.join(DATA, "ember", "content.cfg"))
+    return c
+
+
+def installed():
+    """id -> path, for what install put on the card (and is still there)"""
+    out = {}
+    try:
+        with open(INSTALLED, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) >= 2 and os.path.exists(parts[1]):
+                    out[parts[0]] = parts[1]
+    except OSError:
+        pass
+    return out
+
+
+def set_installed(iid, path):
+    have = installed()
+    if path:
+        have[iid] = path
+    else:
+        have.pop(iid, None)
+    os.makedirs(os.path.dirname(INSTALLED), exist_ok=True)
+    with open(INSTALLED + ".tmp", "w", encoding="utf-8") as f:
+        for k, v in sorted(have.items()):
+            f.write(f"{k}\t{v}\n")
+    os.replace(INSTALLED + ".tmp", INSTALLED)
+
+
+def theme_items(c):
+    out = []
+    for sec in c.sections():
+        if not sec.startswith("theme:"):
+            continue
+        e = c[sec]
+        name = sec[6:]
+        base = e.get("base", "")
+        files = e.get("files", "").split()
+        if not files and not e.get("zip"):
+            continue
+        out.append({"id": sec, "kind": "themes", "title": e.get("title", name), "name": name,
+                    "by": e.get("by", ""), "license": e.get("license", ""), "size": e.get("size", ""),
+                    "about": e.get("about", ""), "base": base, "files": files, "zip": e.get("zip", ""),
+                    "sha256": e.get("sha256", ""),
+                    "preview": urllib.parse.urljoin(base, e["preview"]) if e.get("preview") else ""})
+    return out
+
+
+def game_items(c):
+    """single games listed in the catalog itself ([game:<console>:<name>])"""
+    out = []
+    for sec in c.sections():
+        if not sec.startswith("game:"):
+            continue
+        e = c[sec]
+        parts = sec.split(":", 2)
+        if len(parts) < 3 or not e.get("url"):
+            continue
+        out.append({"id": sec, "kind": parts[1], "title": e.get("title", parts[2]), "by": e.get("by", ""),
+                    "license": e.get("license", ""), "size": e.get("size", ""), "about": e.get("about", ""),
+                    "url": e["url"], "file": e.get("file", ""), "sha256": e.get("sha256", ""),
+                    "preview": e.get("preview", "")})
+    return out
+
+
+# ---------- Homebrew Hub (hh.gbdev.io): its API is documented in
+# github.com/gbdev/homebrewhub, API.md ----------
+def hh_people(v):
+    if isinstance(v, list):
+        return ", ".join(hh_people(x) for x in v if x)
+    if isinstance(v, dict):
+        return str(v.get("name") or v.get("nick") or "")
+    return str(v or "")
+
+
+def hh_entries(src, refresh=False):
+    """every entry of Homebrew Hub, from /all (cached a day); else page by page"""
+    api = src.get("api", "https://hh3.gbdev.io/api").rstrip("/")
+    path = os.path.join(CACHE, "homebrewhub.json")
+    fresh = os.path.isfile(path) and time.time() - os.path.getmtime(path) < SOURCE_AGE
+    if refresh or not fresh:
+        try:
+            curl(api + "/all", path + ".new", 300)
+            with open(path + ".new", encoding="utf-8") as f:
+                j = json.load(f)
+            os.replace(path + ".new", path)
+        except (Fail, ValueError, OSError):
+            try:
+                os.unlink(path + ".new")
+            except OSError:
+                pass
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if isinstance(j, dict):
+        j = j.get("results") or j.get("entries") or list(j.values())
+    return [e for e in j if isinstance(e, dict)]
+
+
+def hh_items(c, refresh=False):
+    out = []
+    for sec in c.sections():
+        if not sec.startswith("source:"):
+            continue
+        src = c[sec]
+        if src.get("type", "") != "homebrewhub":
+            continue
+        api = src.get("api", "https://hh3.gbdev.io/api").rstrip("/")
+        platforms = dict(p.split(":", 1) for p in src.get("platforms", "GB:gb GBC:gbc GBA:gba").split() if ":" in p)
+        types = set(src.get("types", "game").split())
+        skip = set(src.get("skip", "").split())
+        for e in hh_entries(src, refresh):
+            slug = str(e.get("slug", ""))
+            plat = str(e.get("platform", "")).upper()
+            if not slug or slug in skip or plat not in platforms:
+                continue
+            if types and str(e.get("typetag", "")) not in types:
+                continue
+            files = [f for f in (e.get("files") or []) if isinstance(f, dict) and f.get("filename")]
+            play = [f for f in files if f.get("playable")] or files
+            play.sort(key=lambda f: not f.get("default"))
+            if not play:
+                continue
+            fname = os.path.basename(str(play[0]["filename"]))
+            ext = os.path.splitext(fname)[1].lower()
+            if ext not in (".gb", ".gbc", ".gba", ".zip", ".cgb", ".sgb"):
+                continue
+            shots = [s for s in (e.get("screenshots") or []) if isinstance(s, str)]
+            q = urllib.parse.quote
+            out.append({"id": f"hh:{slug}", "kind": platforms[plat], "title": clean(e.get("title") or slug, 80),
+                        "by": hh_people(e.get("developer")), "license": str(e.get("license") or ""),
+                        "size": "", "about": e.get("description") or "",
+                        "url": f"{api}/entry/{q(slug)}/{q(play[0]['filename'])}", "file": fname, "sha256": "",
+                        "preview": f"{api}/entry/{q(slug)}/{q(shots[0])}" if shots else ""})
+    return out
+
+
+def all_items(refresh=False):
+    c = catalog(refresh)
+    items, seen = [], set()
+    for it in theme_items(c) + game_items(c) + hh_items(c, refresh):
+        if it["id"] not in seen:
+            seen.add(it["id"])
+            items.append(it)
+    return items
+
+
+def find(iid, refresh=False):
+    # the last list's items first (reading Homebrew Hub's whole list is slow on a handheld)
+    try:
+        with open(os.path.join(CACHE, "items.json"), encoding="utf-8") as f:
+            for it in json.load(f):
+                if it.get("id") == iid:
+                    return it
+    except (OSError, ValueError):
+        pass
+    for it in all_items(refresh):
+        if it["id"] == iid:
+            return it
+    raise Fail("Ember doesn't know that download")
+
+
+def preview_path(it):
+    if not it.get("preview"):
+        return ""
+    ext = os.path.splitext(urllib.parse.urlparse(it["preview"]).path)[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+        ext = ".png"
+    return os.path.join(CACHE, "pictures", hashlib.sha1(it["id"].encode()).hexdigest()[:16] + ext)
+
+
+# ---------- commands ----------
+def cmd_list(refresh=False):
+    status("running", "Getting the list")
+    items = all_items(refresh)
+    have = installed()
+    # a theme installed by hand (or before) counts too
+    tdir = os.path.join(ROMS, "themes")
+    for it in items:
+        if it["kind"] == "themes" and it["id"] not in have and os.path.isfile(os.path.join(tdir, safe_name(it["name"]), "theme.ini")):
+            have[it["id"]] = os.path.join(tdir, safe_name(it["name"]))
+    items.sort(key=lambda it: (it["kind"] != "themes", it["kind"], it["title"].lower()))
+    os.makedirs(CACHE, exist_ok=True)
+    with open(os.path.join(CACHE, "items.json.tmp"), "w", encoding="utf-8") as f:
+        json.dump(items, f)
+    os.replace(os.path.join(CACHE, "items.json.tmp"), os.path.join(CACHE, "items.json"))
+    os.makedirs(os.path.dirname(LIST) or ".", exist_ok=True)
+    with open(LIST + ".tmp", "w", encoding="utf-8") as f:
+        for it in items:
+            pic = preview_path(it)
+            row = [it["id"], it["kind"], clean(it["title"], 80), clean(it["by"], 80), clean(it["license"], 40),
+                   clean(human(it["size"]) or it["size"], 20), "1" if it["id"] in have else "0",
+                   clean(it["about"], 600), pic if pic and os.path.isfile(pic) else ""]
+            f.write("\t".join(row) + "\n")
+    os.replace(LIST + ".tmp", LIST)
+    if not items:
+        raise Fail("Couldn't get the list: check the internet connection")
+    status("done", f"{len(items)} downloads")
+
+
+def cmd_preview(iid):
+    it = find(iid)
+    p = preview_path(it)
+    if not p:
+        raise Fail("No picture")
+    if not os.path.isfile(p):
+        curl(it["preview"], p, 60)
+    print(p)
+
+
+def install_theme(it):
+    dest = os.path.join(ROMS, "themes", safe_name(it["name"]))
+    tmp = dest + ".ember-get"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    try:
+        if it["zip"]:
+            z = os.path.join(tmp, ".download.zip")
+            curl(it["zip"], z, 600, it["title"])
+            if it["sha256"] and sha256(z) != it["sha256"].lower():
+                raise Fail("The download was damaged; try again")
+            unzip(z, tmp)
+            os.unlink(z)
+        for i, name in enumerate(it["files"]):
+            rel = os.path.normpath(name)
+            if rel.startswith("..") or os.path.isabs(rel):
+                raise Fail("The theme has files in odd places; not installed")
+            status("running", f"Downloading {it['title']}  {i * 100 // len(it['files'])}%")
+            curl(urllib.parse.urljoin(it["base"], urllib.parse.quote(name)), os.path.join(tmp, rel), 300)
+        if not os.path.isfile(os.path.join(tmp, "theme.ini")):
+            raise Fail("That theme has no theme.ini; not installed")
+        # a theme of the same name (an older copy) is replaced as a whole
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(tmp, dest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    set_installed(it["id"], dest)
+    status("done", f"{it['title']} is installed: Settings › Display › Theme")
+
+
+def install_game(it):
+    folder = os.path.join(ROMS, it["kind"])
+    ext = os.path.splitext(it["file"] or urllib.parse.urlparse(it["url"]).path)[1].lower() or ".zip"
+    dest = os.path.join(folder, safe_name(it["title"]) + ext)
+    have = installed().get(it["id"])
+    if have and os.path.isfile(have):
+        dest = have                     # again: a fresh copy over the old one
+    elif os.path.exists(dest):
+        dest = os.path.join(folder, f"{safe_name(it['title'])} ({safe_name(it['by'] or 'homebrew')}){ext}")
+    if 0 <= free_space(folder) < 64 << 20:
+        raise Fail("The card is full")
+    tmp = os.path.join(folder, ".ember-get-" + hashlib.sha1(it["id"].encode()).hexdigest()[:8])
+    try:
+        curl(it["url"], tmp, 900, it["title"], int(it["size"]) if str(it["size"]).isdigit() else 0)
+        if it["sha256"] and sha256(tmp) != it["sha256"].lower():
+            raise Fail("The download was damaged; try again")
+        if os.path.getsize(tmp) < 256:
+            raise Fail("That download is empty")
+        os.replace(tmp, dest)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    set_installed(it["id"], dest)
+    status("done", f"{it['title']} is ready to play")
+
+
+def cmd_install(iid):
+    status("running", "Starting")
+    it = find(iid)
+    if it["kind"] == "themes":
+        install_theme(it)
+    else:
+        install_game(it)
+
+
+def cmd_remove(iid):
+    path = installed().get(iid)
+    if not path and iid.startswith("theme:"):
+        p = os.path.join(ROMS, "themes", safe_name(iid[6:]))
+        path = p if os.path.isdir(p) else None
+    if not path:
+        raise Fail("It isn't installed")
+    roms = os.path.realpath(ROMS)
+    real = os.path.realpath(path)
+    if not real.startswith(roms + os.sep):
+        raise Fail("Not removing a file outside the games folder")
+    if os.path.isdir(real):
+        shutil.rmtree(real)
+    else:
+        os.unlink(real)
+    set_installed(iid, None)
+    status("done", "Removed")
+
+
+def main(argv):
+    if not argv:
+        print(__doc__ or "usage: ember-get list|install ID|remove ID|preview ID")
+        return 2
+    try:
+        cmd = argv[0]
+        if cmd == "list":
+            cmd_list("--refresh" in argv[1:])
+        elif cmd in ("install", "remove", "preview") and len(argv) > 1:
+            {"install": cmd_install, "remove": cmd_remove, "preview": cmd_preview}[cmd](argv[1])
+        else:
+            print("usage: ember-get list [--refresh] | install ID | remove ID | preview ID", file=sys.stderr)
+            return 2
+    except Fail as e:
+        status("failed", str(e))
+        return 1
+    except Exception as e:                              # noqa: BLE001 - always leave a status
+        status("failed", f"Something went wrong: {e}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
