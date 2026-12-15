@@ -172,7 +172,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -193,8 +193,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -378,6 +378,21 @@ static const char *env_or(const char *k, const char *d) {
 
 static int file_exists(const char *p) { return pf_exists(p); }
 
+/* Who's playing (profiles.h): each player's own recent list, favourites, play time and saves */
+static int prof_first(void);
+static void prof_data_dir(char *p, size_t n);
+static void prof_saves_dir(char *p, size_t n);
+static inline const char *prof_saves_sub(void);
+static int prof_count(void);
+static const char *prof_name(void);
+static void prof_load(void);
+static void prof_open(int ret, int startup);
+static int prof_ask_startup(void);
+static void prof_header_chip(const char *title);
+static void prof_avatar_now(int cx, int cy, int r);
+static void draw_profiles(void);
+static void prof_input(int a);
+static void prof_kb_done(const char *text);
 #ifdef EMBER_DESKTOP
 #include "desktop.h"
 #endif
@@ -708,7 +723,11 @@ static int find_system(const char *id) {
 }
 
 /* ---------- recent list ---------- */
-static void recent_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/recent.txt", G.data_dir); }
+static void recent_path(char *buf, size_t n) {
+    char d[PATH_LEN];
+    prof_data_dir(d, sizeof d);
+    snprintf(buf, n, "%s/recent.txt", d);
+}
 
 static void load_recent(void) {
     char p[PATH_LEN]; recent_path(p, sizeof p);
@@ -731,9 +750,8 @@ static void load_recent(void) {
 
 static void save_recent(void) {
     char p[PATH_LEN], dir[PATH_LEN];
-    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    pf_mkdir(G.data_dir);
-    pf_mkdir(dir);
+    prof_data_dir(dir, sizeof dir);
+    pf_mkdirs(dir);
     recent_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (!f) return;
@@ -758,18 +776,32 @@ static void push_recent(const char *sys, const char *path) {
 static int hid_dirty;           /* the hidden games' list needs building again (hidden games, below) */
 static void gopt_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/games.txt", G.data_dir); }
 
-static void gopt_load(void) {
-    hid_dirty = 1;
-    for (int i = 0; i < G.ngopts; i++) free(G.gopts[i].path);
-    free(G.gopts);
-    G.gopts = NULL;
-    G.ngopts = 0;
-    char p[PATH_LEN];
-    gopt_path(p, sizeof p);
+/* Who's playing (profiles.h): these keys are each player's own; everything
+   else (emulator, options, hidden...) is the same for everyone. The first
+   player keeps theirs in games.txt; for anyone else they are in their own
+   games.txt, and the first player's are kept aside (gstash) to be written back */
+static int gopt_mine(const char *key) {
+    return !strcmp(key, "fav") || !strcmp(key, "ptime") || !strcmp(key, "plays") || !strcmp(key, "plast") || !strcmp(key, "psys");
+}
+static GOpt *gstash;
+static int ngstash;
+
+static void gopt_add(GOpt **list, int *n, int *cap, const char *path, const char *k, const char *v) {
+    if (*n == *cap) {
+        *cap = *cap ? *cap * 2 : 64;
+        *list = realloc(*list, sizeof(GOpt) * (size_t)*cap);
+    }
+    GOpt *o = &(*list)[(*n)++];
+    o->path = strdup(path);
+    snprintf(o->key, sizeof o->key, "%s", k);
+    snprintf(o->val, sizeof o->val, "%s", v);
+}
+
+/* mode 0: every line; 1: a player's own keys go to gstash; 2: only a player's own keys */
+static void gopt_read(const char *p, int mode, int *cap, int *scap) {
     FILE *f = fopen(p, "r");
     if (!f) return;
     char line[PATH_LEN + 128];
-    int cap = 0;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         char *k = strchr(line, '\t');
@@ -778,29 +810,61 @@ static void gopt_load(void) {
         char *v = strchr(k, '\t');
         if (!v) continue;
         *v++ = 0;
-        if (G.ngopts == cap) {
-            cap = cap ? cap * 2 : 64;
-            G.gopts = realloc(G.gopts, sizeof(GOpt) * (size_t)cap);
-        }
-        GOpt *o = &G.gopts[G.ngopts++];
-        o->path = strdup(line);
-        snprintf(o->key, sizeof o->key, "%s", k);
-        snprintf(o->val, sizeof o->val, "%s", v);
+        int mine = gopt_mine(k);
+        if (mode == 2 && !mine) continue;
+        if (mode == 1 && mine) gopt_add(&gstash, &ngstash, scap, line, k, v);
+        else gopt_add(&G.gopts, &G.ngopts, cap, line, k, v);
     }
     fclose(f);
 }
 
-static void gopt_save(void) {
-    char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN];
-    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    pf_mkdir(G.data_dir);
-    pf_mkdir(dir);
+static void gopt_load(void) {
+    hid_dirty = 1;
+    for (int i = 0; i < G.ngopts; i++) free(G.gopts[i].path);
+    free(G.gopts);
+    G.gopts = NULL;
+    G.ngopts = 0;
+    for (int i = 0; i < ngstash; i++) free(gstash[i].path);
+    free(gstash);
+    gstash = NULL;
+    ngstash = 0;
+    char p[PATH_LEN];
+    int cap = 0, scap = 0;
     gopt_path(p, sizeof p);
+    gopt_read(p, prof_first() ? 0 : 1, &cap, &scap);
+    if (!prof_first()) {
+        char d[PATH_LEN];
+        prof_data_dir(d, sizeof d);
+        snprintf(p, sizeof p, "%s/games.txt", d);
+        gopt_read(p, 2, &cap, &scap);
+    }
+}
+
+/* which: 0 every line, 1 the shared ones and gstash, 2 a player's own */
+static void gopt_write(const char *dir, const char *p, int which) {
+    char tmp[PATH_LEN + 8];
+    pf_mkdirs(dir);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    for (int i = 0; i < G.ngopts; i++) fprintf(f, "%s\t%s\t%s\n", G.gopts[i].path, G.gopts[i].key, G.gopts[i].val);
+    for (int i = 0; i < G.ngopts; i++)
+        if (!which || (which == 2) == (gopt_mine(G.gopts[i].key) != 0))
+            fprintf(f, "%s\t%s\t%s\n", G.gopts[i].path, G.gopts[i].key, G.gopts[i].val);
+    if (which == 1)
+        for (int i = 0; i < ngstash; i++) fprintf(f, "%s\t%s\t%s\n", gstash[i].path, gstash[i].key, gstash[i].val);
     if (fclose(f) == 0) rename(tmp, p);
+}
+
+static void gopt_save(void) {
+    char p[PATH_LEN], dir[PATH_LEN];
+    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
+    pf_mkdir(G.data_dir);
+    gopt_path(p, sizeof p);
+    gopt_write(dir, p, prof_first() ? 0 : 1);
+    if (prof_first()) return;
+    prof_data_dir(dir, sizeof dir);
+    snprintf(p, sizeof p, "%s/games.txt", dir);
+    gopt_write(dir, p, 2);
 }
 
 static const char *gopt_get(const char *path, const char *key) {
@@ -1254,6 +1318,7 @@ static void build_tiles(void) {
     if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
     if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
+    if (prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
 keep_sel:
     /* stay on the same tile if it is still there */
@@ -3347,6 +3412,10 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         snprintf(sub, n, "%d %s", k, tr(k == 1 ? "game on this Wi-Fi" : "games on this Wi-Fi"));
         break;
     }
+    case T_PLAYER:
+        *title = "Who's playing";
+        snprintf(sub, n, "%s", prof_name());
+        break;
     case T_COLL:
         *title = t->sys >= 0 && t->sys < ncolls ? coll_names[t->sys] : "Collection";
         c = t->sys >= 0 && t->sys < ncolls ? coll_n[t->sys] : 0;
@@ -3386,6 +3455,7 @@ static const char *tile_icon_id(const Tile *t) {
 static void draw_home(void) {
     coll_counts();
     draw_header(OS_NAME);
+    prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
     int n = home_count();
     int tile_w = 260, tile_h = 220, gap = 24;
     int cx = SCREEN_W / 2, cy = 80;
@@ -3410,8 +3480,9 @@ static void draw_home(void) {
         int slot = G.tiles[i].kind == T_SYS ? G.tiles[i].sys : MAX_SYSTEMS + (int)G.tiles[i].kind;
         const char *iid = tile_icon_id(&G.tiles[i]);
         int custom = 0, isz = sel ? 104 : 92;
-        SDL_Texture *ic = tile_icon(slot, iid, &custom);
-        if (ic) {
+        SDL_Texture *ic = G.tiles[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
+        if (G.tiles[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
+        else if (ic) {
             Col c = sel ? C_DARK : C_DIM;
             if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
             else SDL_SetTextureColorMod(ic, c.r, c.g, c.b);
@@ -4901,7 +4972,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN || what == KB_PLAYER;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -4922,7 +4993,7 @@ static void kb_close(void) {
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
-             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
+             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_PLAYER ? SCR_PROFILES : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
              : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? (G.wel_active ? SCR_WELCOME : SCR_SCRAPE) : SCR_CHEEVOS;
 }
 
@@ -4944,6 +5015,13 @@ static void cal_kb_done(const char *text);
 static void colls_named(int rename, const char *name);
 static void kb_done(void) {
     size_t len = strlen(G.kb_text);
+    if (G.kb_for == KB_PLAYER) {
+        char t[64];
+        snprintf(t, sizeof t, "%s", G.kb_text);
+        kb_close();
+        prof_kb_done(t);
+        return;
+    }
     if (G.kb_for == KB_COLL || G.kb_for == KB_COLLREN) {
         char t[48];
         snprintf(t, sizeof t, "%s", G.kb_text);
@@ -5722,7 +5800,7 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
@@ -5748,7 +5826,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, about", "system",
-     {SET_LANG, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters, bezels", "display",
      {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
@@ -5761,7 +5839,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
-     {SET_LANG, SET_NICK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #else
     {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
      {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_STREAM, SET_NICK, -1}},
@@ -5779,8 +5857,8 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
-    {"System", "Language, time zone, kid mode, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+    {"System", "Players, language, time zone, kid mode, updates", "system",
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -5985,7 +6063,8 @@ static void draw_settings(void) {
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
-                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode"};
+                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
+                                    "Who's playing", "Ask who's playing"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6147,6 +6226,11 @@ static void draw_settings(void) {
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
         case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only Favorites, nothing to change"); break;
+        case SET_PROFILES:
+            if (prof_count() < 2) snprintf(val, sizeof val, "%s", "Add players: own saves for each");
+            else snprintf(val, sizeof val, "%s  (%d players)", prof_name(), prof_count());
+            break;
+        case SET_PROFASK: snprintf(val, sizeof val, "< %s >", pref_int("ember/player_ask", 1) ? "At start-up" : "No, keep the last one"); break;
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
@@ -7069,6 +7153,14 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     dk_write_dirs(f);
 #endif
     if (!DESKTOP) {
+        /* who's playing (profiles.h): their saves and states. Always written:
+           RetroArch keeps the last ones in retroarch.cfg when it closes */
+        char sd[PATH_LEN];
+        prof_saves_dir(sd, sizeof sd);
+        pf_mkdirs(sd);
+        fprintf(f, "savefile_directory = \"%s\"\nsavestate_directory = \"%s\"\n", sd, sd);
+    }
+    if (!DESKTOP) {
         /* players 1-4 are ember-padd's virtual pads, told apart by product id
            (each controller on the Controllers screen plays on its player's) */
         unsigned vid = 0, pid = 0;
@@ -7511,7 +7603,9 @@ static void resume_path(const char *rom, char *p, size_t n) {
     if (dot) *dot = 0;
     const char *folder = strrchr(dir, '/');
     folder = folder ? folder + 1 : dir;
-    snprintf(p, n, "%s/saves/%s/%s.state.auto", G.roms_dir, folder, base);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(p, n, "%s/%s/%s.state.auto", sd, folder, base);
 }
 
 static void gmenu_open(int sys, const char *path) {
@@ -7928,7 +8022,9 @@ static int delete_saves(const char *rom) {
     for (int i = 0; i < pl; i++) if (rom[i] == '/') f0 = rom + i + 1;
     snprintf(folder, sizeof folder, "%.*s", (int)(base - f0), f0);
     if (!name[0] || !folder[0]) return 0;
-    snprintf(dir, sizeof dir, "%s/saves/%s", G.roms_dir, folder);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(dir, sizeof dir, "%s/%s", sd, folder);
     DIR *d = opendir(dir);
     if (!d) return 0;
     size_t nl = strlen(name);
@@ -8695,6 +8791,11 @@ static void settings_select(void) {
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
     case SET_KID: kid_start(); break;
+    case SET_PROFILES: prof_open(SCR_SETTINGS, 0); break;
+    case SET_PROFASK:
+        pref_set_int("ember/player_ask", !pref_int("ember/player_ask", 1));
+        toast(pref_int("ember/player_ask", 1) ? "With two or more players, Ember asks who's playing when it starts" : "Ember starts as whoever played last. Switch on the home screen's Who's playing tile");
+        break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
     case SET_SETUP: welcome_open(SCR_SETTINGS); break;
     }
@@ -8731,7 +8832,9 @@ static SDL_Texture *switch_shot(int i) {
     if (dot) *dot = 0;
     const char *folder = strrchr(dir, '/');
     folder = folder ? folder + 1 : dir;
-    snprintf(p, sizeof p, "%s/saves/%s/%s.state.auto.png", G.roms_dir, folder, base);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);
+    snprintf(p, sizeof p, "%s/%s/%s.state.auto.png", sd, folder, base);
     SDL_Surface *sf = file_exists(p) ? IMG_Load(p) : NULL;
     if (sf) {
         sw_tex = SDL_CreateTextureFromSurface(G.ren, sf);
@@ -8789,6 +8892,7 @@ static void switch_input(enum Action a) {
 }
 
 #include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
+#include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -9174,6 +9278,9 @@ static void intro_end(void) {
     if (welcome_due()) welcome_open(SCR_HOME);
     else {
         G.screen = SCR_HOME;
+        /* two or more players: who's playing (profiles.h; resuming the last
+           game waits for the answer) */
+        if (prof_ask_startup()) { prof_open(SCR_HOME, 1); return; }
         /* Settings > On start-up: Resume last game (B during the animation: not now) */
         if (!DESKTOP && pref_int("ember/boot_resume", 0) && !qm_boot_skip) qm_boot_due = 1;
     }
@@ -10244,6 +10351,7 @@ static int kid_input(enum Action a) {
                 pref_set_int("ember/kid_mode", 0);
                 build_tiles();
                 toast("Kid mode off");
+                if (prof_count() >= 2) prof_open(SCR_HOME, 0);   /* a kid player's: who plays now */
                 return 1;
             }
             if (a == A_BACK) return 1;     /* the code's B doesn't do anything else */
@@ -10324,6 +10432,7 @@ static void handle(enum Action a) {
             case T_CALENDAR: calendar_open(); break;
             case T_PHOTOS: photos_open(); break;
             case T_SHOTS: photos_open_album(1); break;
+            case T_PLAYER: prof_open(SCR_HOME, 0); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
@@ -10511,6 +10620,7 @@ static void handle(enum Action a) {
         break;
     case SCR_SCRAPE: scrape_input(a); break;
     case SCR_COLLS: colls_input(a); break;
+    case SCR_PROFILES: prof_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -10667,6 +10777,7 @@ static void render(void) {
     case SCR_CHEEVOS: draw_cheevos(); break;
     case SCR_SCRAPE: draw_scrape(); break;
     case SCR_COLLS: draw_colls(); break;
+    case SCR_PROFILES: draw_profiles(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
@@ -10876,6 +10987,7 @@ int main(int argc, char **argv) {
     dk_make_rom_dirs();
 #endif
     home_flags_load();
+    prof_load();                          /* who's playing: whose favourites, recent games, saves */
     gopt_load();
     bezel_shot();                         /* dev aid: EMBER_BEZEL_SHOT (exits) */
     coll_load();
@@ -10912,6 +11024,7 @@ int main(int argc, char **argv) {
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
     if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
+    if (getenv("EMBER_STARTUP")) intro_end();               /* dev aid: what follows the start-up animation */
     srand((unsigned)time(NULL));
     if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();

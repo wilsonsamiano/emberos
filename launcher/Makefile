@@ -12,12 +12,12 @@ endif
 
 all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
 
-ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/platform.h src/platform-posix.h
+ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):

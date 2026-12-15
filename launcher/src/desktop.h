@@ -537,8 +537,9 @@ static void dk_ppsspp_files(void) {
 /* written for each game, as the games folder can change */
 static void dk_write_dirs(FILE *f) {
     const char *r = dk_roms_dir;
-    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
-               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, r, r);
+    const char *sub = prof_saves_sub();     /* who's playing (profiles.h) */
+    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves%s\"\nsavestate_directory = \"%s/saves%s\"\n"
+               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, sub, r, sub, r);
 }
 
 #include "emus.h"

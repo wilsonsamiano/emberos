@@ -803,7 +803,9 @@ static void pl_paths(const char *rom) {
     char *fs = strrchr(folder, '/');
     char *dot = strrchr(name, '.');
     if (dot) *dot = 0;
-    snprintf(PL.savedir, sizeof PL.savedir, "%s/saves/%s", G.roms_dir, fs ? fs + 1 : "games");
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(PL.savedir, sizeof PL.savedir, "%s/%s", sd, fs ? fs + 1 : "games");
     pf_mkdirs(PL.savedir);
     snprintf(PL.base, sizeof PL.base, "%s/%s", PL.savedir, name);
     snprintf(PL.sysdir, sizeof PL.sysdir, "%s/bios", G.roms_dir);
