@@ -172,7 +172,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -1228,6 +1228,7 @@ static void home_flags_load(void) {
 }
 
 static int near_seen_count(void);
+static int shots_count(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
@@ -1244,6 +1245,7 @@ static void build_tiles(void) {
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
     if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
     if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
+    if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
     /* stay on the same tile if it is still there */
@@ -3308,6 +3310,12 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Photos";
         snprintf(sub, n, "pictures and photo frame");
         break;
+    case T_SHOTS: {
+        *title = "Screenshots";
+        int c = shots_count();
+        snprintf(sub, n, c == 1 ? tr("1 from your games") : tr("%d from your games"), c);
+        break;
+    }
     case T_CALENDAR: {
         *title = "Calendar";
         time_t now = time(NULL);
@@ -3360,7 +3368,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_GENRE: return "genres";
     case T_CLOCK: return "clock";
     case T_CALENDAR: return "calendar";
-    case T_PHOTOS: return "photos";
+    case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: return "collection";
     case T_MOST: return "mostplayed";
     default: return "settings";
@@ -10255,6 +10263,7 @@ static void handle(enum Action a) {
             case T_CLOCK: clock_open(); break;
             case T_CALENDAR: calendar_open(); break;
             case T_PHOTOS: photos_open(); break;
+            case T_SHOTS: photos_open_album(1); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
