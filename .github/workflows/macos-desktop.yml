@@ -6,9 +6,9 @@ name: macOS desktop build
 
 on:
   push:
-    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'branding/png/**', '.github/workflows/macos-desktop.yml']
+    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'tools/retroarch-bundle.sh', 'external/package/retroarch/**', 'branding/png/**', '.github/workflows/macos-desktop.yml']
   pull_request:
-    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'branding/png/**', '.github/workflows/macos-desktop.yml']
+    paths: ['launcher/**', 'games/**', 'tools/macos-package.sh', 'tools/retroarch-bundle.sh', 'external/package/retroarch/**', 'branding/png/**', '.github/workflows/macos-desktop.yml']
 
 jobs:
   build:
@@ -17,7 +17,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # (git describe: the version in the app)
-      - name: Build Ember.app and the .dmg
+      # Ember's own RetroArch takes a while; kept until its version, patches
+      # or build script change
+      - uses: actions/cache@v4
+        with:
+          path: output/retroarch-macos
+          key: retroarch-macos-${{ hashFiles('external/package/retroarch/**', 'external/package/retroarch-*/*.mk', 'tools/retroarch-bundle.sh') }}
+      - name: Build Ember.app and the .dmg, with Ember's RetroArch
         run: tools/macos-package.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -28,6 +34,9 @@ jobs:
       - name: Start it
         continue-on-error: true
         run: |
+          ls output/macos/Ember.app/Contents/Resources/lib/ember output/macos/Ember.app/Contents/Resources/lib/ember/cores || true
+          ra=output/macos/Ember.app/Contents/Resources/lib/ember/RetroArch.app/Contents/MacOS/RetroArch
+          [ -x "$ra" ] && "$ra" --version || echo "(no RetroArch in the app)"
           app=output/macos/Ember.app/Contents/MacOS/ember
           arch -x86_64 "$app" --version || echo "(no Rosetta on this runner)"
           export EMBER_DATA="$RUNNER_TEMP/ember-data" EMBER_ROMS="$RUNNER_TEMP/ember-games"

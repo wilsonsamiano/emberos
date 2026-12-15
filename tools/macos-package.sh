@@ -12,8 +12,10 @@
 # The app is NOT signed with an Apple Developer ID or notarized, only signed
 # "ad hoc" (Apple chips refuse to run code with no signature at all). So
 # macOS warns the first time it is opened; see the "If Ember won't open" file
-# that goes into the .dmg. Emulators aren't included: Ember finds RetroArch,
-# Dolphin, PCSX2... in /Applications and ~/Applications.
+# that goes into the .dmg. Ember's own RetroArch and its cores go into
+# Contents/Resources/lib/ember (tools/retroarch-bundle.sh, which needs full
+# Xcode; MAC_RETROARCH=0 leaves them out). The other emulators aren't
+# included: Ember finds Dolphin, PCSX2... in /Applications and ~/Applications.
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
@@ -116,12 +118,17 @@ cat > "$C/Info.plist" << EOF
 </plist>
 EOF
 
+# Ember's own RetroArch (SELECT + R2 steps through fast-forward speeds) and cores
+if [ "${MAC_RETROARCH:-1}" != 0 ]; then
+    "$TOP/tools/retroarch-bundle.sh" macos "$C/Resources/lib/ember"
+fi
+
 # ad hoc: no Apple account behind it, but Apple chips need some signature
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 echo "==> Checks"
-for b in "$C/MacOS/ember" "$C/Frameworks/SDL2.framework/SDL2"; do echo "$(basename "$b"): $(lipo -archs "$b")"; done
+for b in "$C/MacOS/ember" "$C/Frameworks/SDL2.framework/SDL2" "$C/Resources/lib/ember/RetroArch.app/Contents/MacOS/RetroArch"; do [ -f "$b" ] || continue; echo "$(basename "$b"): $(lipo -archs "$b")"; done
 "$C/MacOS/ember" --version
 
 echo "==> Disk image"
@@ -145,9 +152,10 @@ won't open it with a double-click the first time.
 If macOS says Ember "is damaged", run this once in Terminal:
     xattr -dr com.apple.quarantine /Applications/Ember.app
 
-Emulators: install RetroArch (retroarch.com), and for newer consoles
-Dolphin, PCSX2, Azahar and others, into Applications. Open each one once
-from Finder before playing, so macOS lets Ember start it.
+Emulators: older consoles play through RetroArch, which comes inside
+Ember. For newer consoles install Dolphin, PCSX2, Azahar and others into
+Applications, and open each one once from Finder before playing, so macOS
+lets Ember start it.
 Your games go in the Ember folder in your home folder; Ember's settings are
 in ~/Library/Application Support/Ember.
 EOF

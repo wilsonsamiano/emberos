@@ -75,7 +75,10 @@ build_retroarch() {
 		--disable-sdl --disable-sdl2 --disable-jack --disable-oss --disable-roar --disable-al --disable-ssa --disable-sixel --disable-caca \
 		--disable-pipewire --disable-systemd --disable-libusb --disable-hid --disable-cdrom --disable-bluetooth \
 		--disable-update_cores --disable-update_core_info --disable-online_updater --disable-update_assets --disable-steam --disable-microphone --disable-translate --disable-vg --disable-cg --disable-imageviewer --disable-videoprocessor --disable-rpiled --disable-tinyalsa --disable-audioio --disable-rsound --disable-networkgamepad --disable-libdecor &&
-	make -j"$JOBS" && strip -o "$LIB/retroarch" retroarch && chmod 755 "$LIB/retroarch" && lic retroarch
+	make -j"$JOBS" && strip -o "$LIB/retroarch" retroarch && chmod 755 "$LIB/retroarch" && lic retroarch &&
+	# tells Ember this is its own RetroArch (desktop.h dk_ff_steps_ok)
+	printf 'Ember'"'"'s RetroArch: RetroArch %s with the patches in external/package/retroarch\nof https://github.com/wilsonsamiano/emberos (GPL-3.0, licenses/retroarch-*).\n' \
+		"$(sed -n 's/^RETROARCH_VERSION *= *//p' "$TOP/external/package/retroarch/retroarch.mk")" > "$LIB/retroarch-ember.txt"
 }
 
 # SDL_image as a static library (PNG and JPEG only) for the launcher and games,
@@ -142,7 +145,7 @@ bad=
 for c in ${@:-retroarch data $CORES $BETTER}; do
 	case $c in
 	data) f=$LIB/shaders; [ -d "$f" ] && [ $# = 0 ] && continue ;;
-	retroarch) f=$LIB/retroarch ;;
+	retroarch) f=$LIB/retroarch; [ -f "$LIB/retroarch-ember.txt" ] || f=$LIB/retroarch-ember.txt ;;   # (built before the note was)
 	sdl2_image) f=$WORK/sdl/lib/libSDL2_image.a ;;
 	*) f=$LIB/cores/${c}_libretro.so ;;
 	esac

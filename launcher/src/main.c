@@ -6284,9 +6284,16 @@ static void write_menu_cfg(FILE *f) {
        a bigger menu, and a real font for messages and achievement pop-ups */
 #ifdef EMBER_DESKTOP
     char as[PATH_LEN];
-    if (dk_res("assets", DK_ASSETS, as, sizeof as)) fprintf(f, "assets_directory = \"%s\"\n", as);
+    int assets = dk_res("assets", DK_ASSETS, as, sizeof as);
+    if (assets) fprintf(f, "assets_directory = \"%s\"\n", as);
+    if (dk_bundled && !assets) m = 0;      /* our RetroArch without Ozone's fonts and icons (the Flatpak's): RGUI */
     if (dk_res("autoconfig", DK_AUTOCONF, as, sizeof as)) fprintf(f, "joypad_autoconfig_dir = \"%s\"\n", as);
-    if (dk_bundled) fprintf(f, "input_joypad_driver = \"udev\"\n");      /* the controller setups we bring are for it */
+#if !defined(_WIN32) && !defined(__APPLE__)
+    /* the controller setups we bring are for it; in the Flatpak's sandbox
+       udev's device list isn't there, SDL finds the pads without it.
+       (Windows and macOS: RetroArch's own choice, XInput and MFi/HID) */
+    if (dk_bundled) fprintf(f, "input_joypad_driver = \"%s\"\n", dk_sandboxed() ? "sdl2" : "udev");
+#endif
 #else
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
