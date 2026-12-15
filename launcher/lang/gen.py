@@ -884,6 +884,18 @@ T = {
 'Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.': ('Inicia sesión una vez con la app de Ember en un PC con esta tarjeta, o pon rclone.conf en la tarjeta.', 'Entre uma vez com o app Ember num PC com este cartão, ou coloque rclone.conf no cartão.', "Connectez-vous une fois avec l'appli Ember sur un PC avec cette carte, ou mettez rclone.conf sur la carte.", 'Melde dich einmal mit der Ember-App auf einem PC mit dieser Karte an, oder leg rclone.conf auf die Karte.'),
 "Already have games? X downloads their box art now.": ("¿Ya tienes juegos? X descarga sus carátulas ahora.", "Já tem jogos? X baixa as capas agora.", "Déjà des jeux ? X télécharge leurs jaquettes maintenant.", "Schon Spiele drauf? X lädt jetzt ihre Cover."),
 "A  start playing     X  get box art     B  back": ("A  a jugar     X  bajar carátulas     B  volver", "A  começar a jogar     X  baixar capas     B  voltar", "A  jouer     X  télécharger les jaquettes     B  retour", "A  losspielen     X  Cover laden     B  zurück"),
+# TV mode (tv.h)
+"TV": ("TV", "TV", "Télé", "TV"),
+"Couch layout, picture size, controllers": ("Vista de sofá, tamaño de imagen, mandos", "Modo sofá, tamanho da imagem, controles", "Affichage canapé, taille de l'image, manettes", "Sofa-Ansicht, Bildgröße, Controller"),
+"Couch layout": ("Vista de sofá", "Modo sofá", "Affichage canapé", "Sofa-Ansicht"),
+"Picture size on the TV": ("Tamaño de imagen en la TV", "Tamanho da imagem na TV", "Taille de l'image sur la télé", "Bildgröße am TV"),
+"When the TV connects": ("Al conectar la TV", "Ao conectar a TV", "Quand la télé est branchée", "Wenn der TV verbunden wird"),
+"Whole screen": ("Toda la pantalla", "Tela inteira", "Tout l'écran", "Ganzer Bildschirm"),
+"Show controllers": ("Mostrar mandos", "Mostrar controles", "Afficher les manettes", "Controller zeigen"),
+"Do nothing": ("No hacer nada", "Não fazer nada", "Ne rien faire", "Nichts tun"),
+"Playing on the TV": ("Jugando en la TV", "Jogando na TV", "On joue sur la télé", "Spielen am TV"),
+"Press A on each controller to join, the handheld too. B leaves.": ("Pulsa A en cada mando para unirte, también en la consola. B sale.", "Aperte A em cada controle para entrar, no portátil também. B sai.", "Appuyez sur A sur chaque manette pour rejoindre, la console aussi. B quitte.", "Drück A auf jedem Controller zum Mitspielen, auch am Handheld. B steigt aus."),
+"Used when a TV is connected": ("Se usa cuando hay una TV conectada", "Usado quando uma TV está conectada", "Utilisé quand une télé est branchée", "Gilt, wenn ein TV verbunden ist"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

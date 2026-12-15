@@ -91,6 +91,11 @@ controlled yet.
 - **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
   in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games
   fill the screen, and N64 and Dreamcast games use their widescreen modes.
+  **TV mode** fits the couch: bigger home tiles, text and list rows, and games shown as box
+  art (the TV keeps its own game list view). When the TV connects, the Controllers screen
+  opens so everyone presses A to join, and with no controller around Bluetooth searches and
+  pairs the first one in pairing mode. Settings > TV turns these off and shrinks the picture
+  for TVs that cut its edges off.
   The TV's own remote works Ember OS over HDMI-CEC, when the TV has it switched on
   (Anynet+, Bravia Sync, SimpLink...): arrows, OK (A) and Back (B), channel up/down for
   L/R (the Calendar's views, pages), Play for START, the colour keys for X, Y, SELECT and
