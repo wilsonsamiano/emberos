@@ -1,10 +1,14 @@
 #!/bin/sh
 # ember-volume get | set <0-100> | up [n] | down [n] | init | route tv|speaker
+#              | route bt MAC [name] | route nobt
 #
 # route: where the sound goes. ember-hwd sends it to the TV's HDMI sound card
 # while the picture is on the TV, and back to the built-in codec (speaker and
 # headphone jack) after. Programs started afterwards (each game, each song)
 # use the new place; the volume control stays the same.
+# Bluetooth headphones/speakers (route bt, from ember-bt's watcher) come before
+# both while they are connected: /run/ember-audio-bt holds their address and
+# name; "route nobt" (they went) puts the sound back on the speaker or the TV.
 # Volume goes through an ALSA "softvol" control (101 even steps, dB-scaled so
 # each step sounds alike); the codec's own control stays at full. If softvol
 # can't be set up, the codec control is used with amixer's mapped (-M) scale.
@@ -49,16 +53,30 @@ init|route)
 	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
 	[ -n "$CARD" ] || CARD=0
 	ROUTE=/run/ember-audio-out
-	[ "$1" = route ] && echo "${2:-speaker}" > "$ROUTE"
+	BT=/run/ember-audio-bt
+	[ "$1" = init ] && rm -f "$BT"
+	if [ "$1" = route ]; then
+		case "$2" in
+		bt)
+			echo "$3" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
+			printf '%s\n%s\n' "$3" "${4:-Bluetooth}" > "$BT.tmp" && mv "$BT.tmp" "$BT" ;;
+		nobt) [ -f "$BT" ] || exit 0; rm -f "$BT" ;;
+		*) echo "${2:-speaker}" > "$ROUTE" ;;
+		esac
+	fi
 	OUT=$CARD
 	HDMI=$(grep -m1 '\[HDMI ' /proc/asound/cards | awk '{print $1}')
 	[ "$(cat "$ROUTE" 2>/dev/null)" = tv ] && [ -n "$HDMI" ] && OUT=$HDMI
+	SLAVE="\"hw:$OUT,0\""
+	BTMAC=$(head -n 1 "$BT" 2>/dev/null)
+	# BlueALSA's own plugin, sent the headphones' address
+	[ -n "$BTMAC" ] && SLAVE="{ type bluealsa; service \"org.bluealsa\"; device \"$BTMAC\"; profile \"a2dp\"; delay 0 }"
 	cat > /etc/asound.conf.tmp <<EOC
 # written by ember-volume at boot
 pcm.!default { type plug; slave.pcm "ember_vol" }
 pcm.ember_vol {
 	type softvol
-	slave.pcm "hw:$OUT,0"
+	slave.pcm $SLAVE
 	control { name "$SOFT"; card $CARD }
 	min_dB -45.0
 	max_dB 0.0
@@ -68,7 +86,17 @@ ctl.!default { type hw; card $CARD }
 EOC
 	mv /etc/asound.conf.tmp /etc/asound.conf
 	if [ "$1" = route ]; then
-		logger -t ember-volume "sound to the $( [ "$OUT" = "$CARD" ] && echo built-in speaker || echo TV )" 2>/dev/null
+		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
+		logger -t ember-volume "sound to the $W" 2>/dev/null
+		# a game running: it opens the sound device again and follows
+		# (AUDIO_REINIT, an Ember patch to RetroArch; Bluetooth gets a bigger
+		# buffer, see ember-run). Its command pipe has a reader only while
+		# RetroArch runs, so check first; timeout in case it just quit.
+		FIFO=/run/ember-ra.cmd
+		if [ -p "$FIFO" ] && pidof retroarch >/dev/null; then
+			L=64; [ -n "$BTMAC" ] && L=128
+			timeout 2 sh -c "echo 'AUDIO_REINIT $L' > $FIFO" 2>/dev/null
+		fi
 		exit 0
 	fi
 	# the softvol control only appears once the device has been opened
@@ -81,5 +109,5 @@ EOC
 		for s in "Line Out" "DAC" "Speaker" "Headphone"; do amixer -q sset "$s" unmute 2>/dev/null; done
 	fi
 	apply "$(get)" ;;
-*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker" >&2; exit 2 ;;
+*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker|nobt|bt MAC [name]" >&2; exit 2 ;;
 esac

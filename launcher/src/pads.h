@@ -121,7 +121,7 @@ static void draw_pads(void) {
         snprintf(t, sizeof t, "%s %d", tr("Player"), p + 1);
         draw_text(G.f_med, t, x + cw / 2, y + 7, who ? (Col){18, 16, 20, 255} : pc, 1, cw - 12);
         if (who) {
-            draw_text(G.f_med, pad_kind_name(who->kind), x + cw / 2, y + 86, C_TEXT, 1, cw - 16);
+            draw_text(G.f_med, !strncasecmp(who->name, "8bitdo", 6) ? "8BitDo" : pad_kind_name(who->kind), x + cw / 2, y + 86, C_TEXT, 1, cw - 16);
             wrap_center = 1;
             draw_wrapped(G.f_small, who->name, x + 8, y + 124, cw - 16, 22, 0, 3, C_DIM);
             wrap_center = 0;
