@@ -260,6 +260,7 @@ Controllers, fast-forward, rewind, d-pad	Manettes, avance rapide, retour arrièr
 Controls	Commandes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not start the emulator	Impossible de lancer l'émulateur
+Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
 Couldn't reach the PC (is Sunshine running?)	PC injoignable (Sunshine est-il lancé ?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Salon en ligne injoignable. Vérifiez le Wi-Fi puis appuyez sur Y.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce jour     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
@@ -428,6 +429,7 @@ Menu	Menu
 Minute	Minute
 Mon	Lun
 Month	Mois
+Mouse	Souris
 Music	Musique
 Music, fast-forward and screensaver sound	Musique, avance rapide et son de l'écran de veille
 Muted	Muet
@@ -490,7 +492,7 @@ Pair with this PC	Associer ce PC
 Paired	Associé
 Paired. Choose what to stream.	Associé. Choisissez quoi diffuser.
 Pairing	Association
-Pairing failed - put the pad in pairing mode	Échec : mettez la manette en mode association
+Pairing failed - put it in pairing mode and try again	Échec : mettez l'appareil en mode association et réessayez
 Part of a game's name	Une partie du nom du jeu
 Party	Party game
 Password	Mot de passe
@@ -538,7 +540,7 @@ Put MP3, OGG or FLAC files in the music folder on your games card	Mettez des fic
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Mettez bootlogo.png ou bootlogo.jpg sur la carte de jeux (ROMS)
 Put games in ROMS/<console>/ on the card,	Placez les jeux dans ROMS/<console>/ sur la carte,
 Put games in the console folders in	Placez les jeux dans les dossiers consoles de
-Put your controller in pairing mode	Mettez votre manette en mode association
+Put your controller or headphones in pairing mode	Mettez la manette ou le casque en mode association
 Puzzle	Réflexion
 Quick times (1, 3, 5, 10 min...)	Durées rapides (1, 3, 5, 10 min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Rapide :  Y  passe par 1, 3, 5, 10, 15, 30 minutes et 1 heure
@@ -633,6 +635,10 @@ Sleep	Veille
 Sleep, restart, power off	Veille, redémarrer, éteindre
 Snooze	Répétition
 Sound	Son
+Sound is back on the TV	Le son revient sur la télé
+Sound is back on the speaker	Le son revient sur le haut-parleur
+Sound plays here	Le son sort ici
+Sound plays on	Le son sort sur
 Space	Espace
 Sports	Sport
 Start over	Recommencer
@@ -699,7 +705,7 @@ Today	Aujourd'hui
 Tomorrow	Demain
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Écran tactile : maintenez L2, déplacez le stylet avec la croix, touchez avec A.
 Tue	Mar
-Turn Bluetooth on to add a controller	Activez le Bluetooth pour ajouter une manette
+Turn Bluetooth on to add a controller or headphones	Activez le Bluetooth pour ajouter une manette ou un casque
 Turn Night light on to see it	Activez l'éclairage nocturne pour le voir
 Turn Wi-Fi on to see networks	Activez le Wi-Fi pour voir les réseaux
 Turn off after sleeping	Éteindre après la veille
