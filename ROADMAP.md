@@ -32,6 +32,7 @@ gantt
   after each game, with dated backups and restore ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - **Play time and Most played**, **your own collections** and **hidden games**.
 - **Choose the emulator** per game or per console, only from those the device can run.
+- **Faster fast-forward**: up to 6x or Max, and SELECT + R2 steps through the speeds in a game.
 - **Whole folders** from the companion app, and games found two folders down.
 
 ### 0.2.3 beta: rumble and sleep (released December 12, 2026)

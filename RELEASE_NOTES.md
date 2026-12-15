@@ -1,4 +1,4 @@
-**Ember OS 0.2.4 beta**: cloud saves, play time and your own collections, the emulator you want for each game, and whole folders from the companion app. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.4 beta**: cloud saves, play time and your own collections, faster fast-forward, the emulator you want for each game, and whole folders from the companion app. Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -21,6 +21,7 @@
 - **Play time and Most played**: Ember times every game it starts (sleep doesn't count). About this game shows the time, how often and when you last played, and a new Most played row on Home ranks your games. Play time another frontend recorded is added in.
 - **Your own collections**: X › Collections on any game puts it in one of your collections or starts a new one. Each collection gets its own tile on Home. Rename with Y, delete with X twice.
 - **Hide games**: X › Hide game takes a game out of every list, search and count. Settings › Library › Hidden games shows them again.
+- **Faster fast-forward**: pick its speed in Settings › Controls › Fast-forward speed (2x, 3x, 4x, 6x or Max; 2x stays the default). In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off on every console, with the speed shown on screen.
 - **Choose the emulator**: X › Emulator on a game picks which emulator (core) plays it; A makes it the default for the whole console. Only emulators this device can run are offered. Cores you put in the card's `cores` folder are used too.
 - **Whole folders from the companion app**: drop or choose a folder (an album, a multi-disc game) and it arrives with its folders kept. Games in folders up to two levels down now show up, and the music player keeps an album's tracks in order.
 - **Game info & art**: the rows now read "Download full game info" and "Free box art instead", and say which ScreenScraper account is used.
