@@ -1,0 +1,103 @@
+Ember: a QUICK_MENU command for the in-game menu (M on the handhelds)
+
+Opens the menu straight on the Quick Menu while a game runs (the game pauses
+underneath, as with the menu button; nothing is closed or reloaded), and
+closes it again when it is already open. Backing out of that Quick Menu goes
+back to the game instead of on to the main menu, so it behaves as a pause
+menu. ember-padd sends it through the stdin command pipe.
+
+diff --git a/command.c b/command.c
+index edb9f76..b035403 100644
+--- a/command.c
++++ b/command.c
+@@ -758,6 +758,36 @@ bool command_set_fastforward_ratio(command_t *cmd, const char* arg)
+ }
+ 
+ 
++/* Ember: the in-game menu. Opens the menu straight on the Quick Menu (the
++   game paused underneath, as with the menu button), and closes it again if it
++   is open. Backing out of that Quick Menu closes the menu instead of going on
++   to the main menu (see action_cancel_pop_default), so it acts as a pause menu. */
++bool ember_quick_menu_only = false;
++bool command_quick_menu(command_t *cmd, const char* arg)
++{
++#ifdef HAVE_MENU
++   struct menu_state *menu_st = menu_state_get_ptr();
++   if (menu_st->flags & MENU_ST_FLAG_ALIVE)
++   {
++      ember_quick_menu_only = false;
++      command_event(CMD_EVENT_MENU_TOGGLE, NULL);
++      return true;
++   }
++   if (!(runloop_state_get_ptr()->current_core.flags & RETRO_CORE_FLAG_GAME_LOADED))
++      return false;
++   {
++      bool flush = true;
++      menu_driver_ctl(RARCH_MENU_CTL_SET_PENDING_QUICK_MENU, &flush);
++   }
++   ember_quick_menu_only = true;
++   command_event(CMD_EVENT_MENU_TOGGLE, NULL);
++   return true;
++#else
++   return false;
++#endif
++}
++
++
+ bool command_load_state_slot(command_t *cmd, const char *arg)
+ {
+    char state_path[PATH_MAX_LENGTH] = "";
+diff --git a/command.h b/command.h
+index 7cb7a3e..03bb6ce 100644
+--- a/command.h
++++ b/command.h
+@@ -427,6 +427,7 @@ bool command_get_status(command_t *cmd, const char* arg);
+ bool command_get_config_param(command_t *cmd, const char* arg);
+ bool command_show_osd_msg(command_t *cmd, const char* arg);
+ bool command_set_fastforward_ratio(command_t *cmd, const char* arg);
++bool command_quick_menu(command_t *cmd, const char* arg);
+ bool command_load_state_slot(command_t *cmd, const char* arg);
+ bool command_play_replay_slot(command_t *cmd, const char* arg);
+ bool command_seek_replay(command_t *cmd, const char *arg);
+@@ -449,6 +450,7 @@ static const struct cmd_action_map action_map[] = {
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
+    { "SET_FASTFORWARD_RATIO", command_set_fastforward_ratio, "<speed, 0 = no limit>" },
++   { "QUICK_MENU",       command_quick_menu,       "No argument" },
+ #if defined(HAVE_CHEEVOS)
+    /* These functions use achievement addresses and only work if a game with achievements is
+     * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
+diff --git a/menu/cbs/menu_cbs_cancel.c b/menu/cbs/menu_cbs_cancel.c
+index e73389a..a959135 100644
+--- a/menu/cbs/menu_cbs_cancel.c
++++ b/menu/cbs/menu_cbs_cancel.c
+@@ -23,6 +23,7 @@
+ #include "../../msg_hash.h"
+ #ifdef HAVE_CHEATS
+ #include "../../cheat_manager.h"
++#include "../../retroarch.h"
+ #endif
+ 
+ #ifndef BIND_ACTION_CANCEL
+@@ -79,6 +80,21 @@ int action_cancel_pop_default(const char *path,
+          filebrowser_clear_type();
+    }
+ 
++   /* Ember: the Quick Menu opened as the in-game menu (QUICK_MENU command):
++      backing out of it goes back to the game, not to the main menu */
++   {
++      extern bool ember_quick_menu_only;
++      if (     ember_quick_menu_only
++            && menu_st->entries.list
++            && MENU_LIST_GET_STACK_SIZE(menu_st->entries.list, 0) <= 2
++            && menu_is_running_quick_menu())
++      {
++         ember_quick_menu_only = false;
++         command_event(CMD_EVENT_MENU_TOGGLE, NULL);
++         return 0;
++      }
++   }
++
+    new_selection_ptr      = menu_st->selection_ptr;
+    menu_entries_pop_stack(&new_selection_ptr, 0, 1);
+    menu_st->selection_ptr = new_selection_ptr;

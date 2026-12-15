@@ -548,13 +548,19 @@ static void leave_game(void) {
     } else end_port();
 }
 
-/* M tapped in a game with Ember's own in-game menu (/run/ember-qmenu, written
-   by the launcher for each game where it can be used): RetroArch is told to
-   close, which saves the resume point and its picture, and the launcher,
-   seeing /run/ember-qmenu-open, opens its quick menu over that picture.
-   Returns 0 (M goes to RetroArch, its own menu) when that menu isn't on. */
+/* M tapped in a game: the in-game menu the launcher picked for it
+   (/run/ember-qmenu): 2 RetroArch's Quick Menu over the paused game (Ember's
+   QUICK_MENU command, which also closes it again); 1 Ember's own menu:
+   RetroArch is told to close, which saves the resume point and its picture,
+   and the launcher, seeing /run/ember-qmenu-open, opens its menu over that
+   picture. Returns 0 (M goes to RetroArch: its whole menu) otherwise. */
 static int quick_menu(void) {
-    if (access("/run/ember-qmenu", F_OK) != 0 || !in_game()) return 0;
+    int mode = read_file_int("/run/ember-qmenu", 0);
+    if (!mode || !in_game()) return 0;
+    if (mode == 2) {
+        ra_cmd("QUICK_MENU");
+        return 1;
+    }
     int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) return 0;
     close(fd);
