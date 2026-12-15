@@ -2599,7 +2599,8 @@ static void draw_header(const char *title) {
     int pct = battery_percent(&charging);
     if (pct >= 0) {
         snprintf(buf, sizeof buf, "%d%%", pct);
-        int low = pct <= 15 && !charging;
+        int lw = pref_int("low_battery", 15);
+        int low = pct <= (lw > 0 ? lw : 5) && !charging;
         Col bc = low ? (Col){255, 80, 80, 255} : C_DIM;
         x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 8;
         icon_battery(x - 26, 15, pct, charging, bc, low ? bc : charging ? C_ACCENT : C_DIM);
@@ -5221,6 +5222,10 @@ static const char *perf_auto_name(const System *s) {
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
 static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
+/* low battery (ember-hwd does it): warning level, and the save-and-turn-off level */
+static const int LOWBAT_WARN[] = {0, 10, 15, 20, 25};
+static const int LOWBAT_OFF[] = {0, 3, 4, 5, 8};
+#define NLOWBAT 5
 #define NSLEEP_OFF 8
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
@@ -5701,7 +5706,7 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
@@ -5756,8 +5761,8 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
-    {"Battery & charging", "Performance, charge limit, battery history", "battery",
-     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
+    {"Battery & charging", "Performance, charge limit, low battery", "battery",
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
     {"System", "Language, time zone, updates, about", "system",
      {SET_LANG, SET_TZ, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
@@ -5964,7 +5969,7 @@ static void draw_settings(void) {
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
-                                    "M in a game", "On start-up", "BIOS & game check"};
+                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6091,6 +6096,16 @@ static void draw_settings(void) {
             if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d min >", m);
             break;
         }
+        case SET_LOWWARN: {
+            int m = pref_int("low_battery", 15);
+            if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
+        case SET_LOWOFF: {
+            int m = pref_int("low_battery_off", 4);
+            if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 2);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
@@ -6136,7 +6151,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
@@ -8555,6 +8570,17 @@ static void settings_change(int d) {
                                          : "Plugged in and left alone, it sleeps after this long. Alarms still ring.");
         break;
     }
+    case SET_LOWWARN: case SET_LOWOFF: {
+        int warn = G.set_sel == SET_LOWWARN;
+        const int *opt = warn ? LOWBAT_WARN : LOWBAT_OFF;
+        const char *key = warn ? "low_battery" : "low_battery_off";
+        int cur = pref_int(key, warn ? 15 : 4), k = 0;
+        for (int i = 0; i < NLOWBAT; i++) if (opt[i] == cur) k = i;
+        pref_set_int(key, opt[(k + NLOWBAT + d) % NLOWBAT]);
+        toast(warn ? "A message in the game and here, and the red light blinks. Again every 5% lower."
+                   : "Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.");
+        break;
+    }
     case SET_SLEEPOFF: {
         int cur = pref_int("sleep_poweroff", 2), k = 1;
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
@@ -8607,7 +8633,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -10025,6 +10051,59 @@ static void chg_check(void) {
     if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
 }
 
+/* ---------- low battery: ember-hwd writes /run/ember-lowbat, "warn <percent>
+   <level>" when it is low, "off <percent> <seconds>" while it counts down to
+   saving and turning off; no file = fine or plugged in ---------- */
+static struct { int state, cap, left; } lowbat;   /* state 0 fine, 1 low, 2 turning off */
+static void lowbat_poll(void) {
+#ifndef EMBER_DESKTOP
+    static int toasted = 101;
+    char b[64] = "", w[8] = "";
+    FILE *f = fopen(env_or("EMBER_LOWBAT_FILE", RP("/run/ember-lowbat")), "r");
+    if (f) { if (!fgets(b, sizeof b, f)) b[0] = 0; fclose(f); }
+    int a = 0, c = 0, was = lowbat.state;
+    lowbat.state = 0;
+    if (sscanf(b, "%7s %d %d", w, &a, &c) == 3) {
+        if (!strcmp(w, "warn")) { lowbat.state = 1; lowbat.cap = a; }
+        else if (!strcmp(w, "off")) { lowbat.state = 2; lowbat.cap = a; lowbat.left = c; }
+    }
+    if (lowbat.state == 1 && c < toasted) {
+        char m[96];
+        snprintf(m, sizeof m, tr("Battery low: %d%%. Plug in soon."), a);
+        toast(m);
+        G.toast_until = SDL_GetTicks() + 6000;
+        toasted = c;
+    }
+    if (lowbat.state == 0) toasted = 101;
+    /* counting down: keep the screen awake and lit so it can be seen */
+    if (lowbat.state == 2) G.last_input = SDL_GetTicks();
+    if (was == 2 && lowbat.state == 0) toast("Charging - carrying on");
+#endif
+}
+
+static void draw_lowbat(void) {
+    if (lowbat.state != 2) return;
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 170);
+    SDL_RenderFillRect(G.ren, NULL);
+    glass_over = 1;
+    int w = SCREEN_W - 120, h = 210, x = 60, y = (SCREEN_H - h) / 2;
+    Col red = {200, 48, 48, 255};
+    fill_round(x, y, w, h, 16, red);
+    /* battery outline, nearly empty */
+    int bx = SCREEN_W / 2 - 30, by = y + 22;
+    fill_round(bx, by, 56, 28, 5, (Col){255, 255, 255, 255});
+    fill_round(bx + 3, by + 3, 50, 22, 3, red);
+    fill(bx + 56, by + 8, 5, 12, (Col){255, 255, 255, 255});
+    fill(bx + 6, by + 6, 6, 16, (Col){255, 255, 255, 255});
+    Col white = {255, 255, 255, 255};
+    draw_text(G.f_med, tr("Battery empty"), SCREEN_W / 2, y + 62, white, 1, w - 40);
+    char m[160];
+    snprintf(m, sizeof m, tr("Saving your game and turning off in %d s"), lowbat.left);
+    draw_text(G.f_med, m, SCREEN_W / 2, y + 104, white, 1, w - 40);
+    draw_text(G.f_small, tr("Plug in the charger to keep playing"), SCREEN_W / 2, y + 150, (Col){255, 220, 220, 255}, 1, w - 40);
+}
+
 static void draw_chg(void) {
     if (!G.chg_until) return;
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
@@ -10453,7 +10532,7 @@ static void render(void) {
     SDL_RenderClear(G.ren);
     draw_wallpaper();
     enum Screen base = G.screen == SCR_POWER ? SCR_HOME : G.screen == SCR_GMENU ? G.gm_ret : G.screen;
-    if (base == SCR_SAVER) { draw_saver(); draw_toast(); goto shot; }
+    if (base == SCR_SAVER) { draw_saver(); draw_lowbat(); draw_toast(); goto shot; }
     if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
     if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
     if (base == SCR_QMENU) draw_qmenu();
@@ -10572,6 +10651,7 @@ static void render(void) {
     draw_opts();
     draw_ring();
     draw_chg();
+    draw_lowbat();
     draw_toast();
 shot:
     night_tint();
@@ -10876,7 +10956,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

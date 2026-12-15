@@ -156,6 +156,7 @@ A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X
 A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.	Un calendrier familial pour la maison : jour, semaine, mois et année, avec les événements de l'appli compagnon ou de liens Google/Apple.
 A is Cross (confirm) and B is Circle, as Western games expect.	A est Croix (valider) et B est Rond, comme le veulent les jeux occidentaux.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A est Croix (valider), B est Rond. La croix sert aussi de stick analogique.
+A message in the game and here, and the red light blinks. Again every 5% lower.	Un message dans le jeu et ici, et le voyant rouge clignote. À nouveau tous les 5 % de moins.
 A now confirms and B cancels, in menus and games	A valide et B annule désormais, dans les menus et les jeux
 A turns it on or off. Saves sync when Ember starts and after each game.	A l'active ou le désactive. Les sauvegardes se synchronisent au démarrage d'Ember et après chaque jeu.
 About	À propos
@@ -202,8 +203,10 @@ Balanced: full speed when a game needs it	Équilibré : pleine vitesse quand le 
 Battery	Batterie
 Battery & charging	Batterie et charge
 Battery & power	Batterie et alimentation
+Battery empty	Batterie vide
 Battery health	État de la batterie
 Battery history	Historique de la batterie
+Battery low: %d%%. Plug in soon.	Batterie faible : %d%%. Branchez bientôt le chargeur.
 Battery power	Puissance batterie
 Battery saver	Économie d'énergie
 Battery saver: CPU capped at 1 GHz	Économie : processeur limité à 1 GHz
@@ -246,6 +249,7 @@ Charge limit	Limite de charge
 Charge the battery	Charger la batterie
 Charger connected	Chargeur branché
 Charging	En charge
+Charging - carrying on	En charge : on continue
 Charging the battery	Charge de la batterie
 Chime	Carillon
 Choose days	Choisir les jours
@@ -278,6 +282,7 @@ Could not start the emulator	Impossible de lancer l'émulateur
 Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
 Couldn't reach the PC (is Sunshine running?)	PC injoignable (Sunshine est-il lancé ?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Salon en ligne injoignable. Vérifiez le Wi-Fi puis appuyez sur Y.
+Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Compte 30 secondes, sauvegarde la partie et éteint avant que la batterie ne lâche. Brancher le chargeur l'arrête.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce jour     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce mois     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
 D-pad + analog stick	Croix + stick analogique
@@ -442,6 +447,7 @@ List	Liste
 Look through every console by name.	Cherchez par nom dans toutes les consoles.
 Looking for people hosting this game...	Recherche de parties de ce jeu...
 Looking up:	Recherche :
+Low battery warning	Alerte batterie faible
 Matches theme	Assorti au thème
 Maximum	Maximum
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Maximum : processeur toujours à 1,5 GHz, consomme plus
@@ -522,7 +528,7 @@ Password must be 8-63 characters	Le mot de passe doit faire 8 à 63 caractères
 Paused	En pause
 Paused:	En pause :
 Performance	Performances
-Performance, charge limit, battery history	Performances, limite de charge, historique de batterie
+Performance, charge limit, low battery	Performances, limite de charge, batterie faible
 Photos	Photos
 Picture size	Taille de l'image
 Pinball	Flipper
@@ -536,6 +542,7 @@ Player	Joueur
 Player counts...	Nombre de joueurs...
 Players	Joueurs
 Playing:	Lecture :
+Plug in the charger to keep playing	Branchez le chargeur pour continuer à jouer
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Branché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
 Plugged in, sleep after	Branché, veille après
 Plugged in: asks whether to charge or run from the charger	Branché : demande s'il faut charger ou fonctionner sur secteur
@@ -606,6 +613,7 @@ START  play     Y  pair a controller     X  usual order     B  back	START  jouer
 START + M leaves the game	START + M quitte le jeu
 Sat	Sam
 Save	Enregistrer
+Save and turn off at	Sauvegarder et éteindre à
 Save sync	Synchro des sauvegardes
 Save sync device ID	ID de synchro
 Save sync login	Identifiants de synchro
@@ -617,6 +625,7 @@ Saved	Enregistré
 Saved in problem-reports on the card	Enregistré dans problem-reports sur la carte
 Saved login	Identifiants enregistrés
 Saving the problem report...	Enregistrement du rapport...
+Saving your game and turning off in %d s	Sauvegarde de la partie et extinction dans %d s
 Saving...	Enregistrement...
 Scan it with your phone's camera. Thank you!	Scannez-le avec l'appareil photo du téléphone. Merci !
 Scan with your phone	Scannez avec votre téléphone

@@ -156,6 +156,7 @@ A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X
 A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.	Un calendario familiar para casa: día, semana, mes y año, con eventos de la app complementaria o de enlaces de Google/Apple.
 A is Cross (confirm) and B is Circle, as Western games expect.	A es Cruz (confirmar) y B es Círculo, como esperan los juegos occidentales.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A es Cruz (confirmar), B es Círculo. La cruceta también funciona como stick analógico.
+A message in the game and here, and the red light blinks. Again every 5% lower.	Un mensaje en el juego y aquí, y la luz roja parpadea. Otra vez cada 5% menos.
 A now confirms and B cancels, in menus and games	Ahora A confirma y B cancela, en menús y juegos
 A turns it on or off. Saves sync when Ember starts and after each game.	A lo activa o desactiva. Las partidas se sincronizan al iniciar Ember y tras cada juego.
 About	Acerca de
@@ -202,8 +203,10 @@ Balanced: full speed when a game needs it	Equilibrado: máxima velocidad cuando 
 Battery	Batería
 Battery & charging	Batería y carga
 Battery & power	Batería y energía
+Battery empty	Batería agotada
 Battery health	Salud de la batería
 Battery history	Historial de batería
+Battery low: %d%%. Plug in soon.	Batería baja: %d%%. Conecta el cargador pronto.
 Battery power	Energía de la batería
 Battery saver	Ahorro de batería
 Battery saver: CPU capped at 1 GHz	Ahorro: CPU limitada a 1 GHz
@@ -246,6 +249,7 @@ Charge limit	Límite de carga
 Charge the battery	Cargar la batería
 Charger connected	Cargador conectado
 Charging	Cargando
+Charging - carrying on	Cargando: seguimos
 Charging the battery	Cargando la batería
 Chime	Campanilla
 Choose days	Elegir días
@@ -278,6 +282,7 @@ Could not start the emulator	No se pudo iniciar el emulador
 Couldn't connect - is it on and nearby?	No se pudo conectar: ¿está encendido y cerca?
 Couldn't reach the PC (is Sunshine running?)	No se pudo conectar con el PC (¿está Sunshine abierto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	No se pudo conectar con la sala en línea. Revisa el Wi-Fi y pulsa Y.
+Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Cuenta 30 segundos, guarda tu partida y apaga antes de que se agote la batería. Conectar el cargador lo detiene.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CRUCETA  día     A  ese día     X  nuevo     Y  hoy     L/R  vista     START  pantalla     B  volver
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	CRUCETA  día     A  ese mes     Y  hoy     L/R  vista     START  pantalla     B  volver
 D-pad + analog stick	Cruceta + stick analógico
@@ -442,6 +447,7 @@ List	Lista
 Look through every console by name.	Busca por nombre en todas las consolas.
 Looking for people hosting this game...	Buscando partidas de este juego...
 Looking up:	Buscando:
+Low battery warning	Aviso de batería baja
 Matches theme	Igual que el tema
 Maximum	Máximo
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Máximo: CPU a 1,5 GHz siempre, gasta más batería
@@ -522,7 +528,7 @@ Password must be 8-63 characters	La contraseña debe tener 8-63 caracteres
 Paused	En pausa
 Paused:	En pausa:
 Performance	Rendimiento
-Performance, charge limit, battery history	Rendimiento, límite de carga, historial de batería
+Performance, charge limit, low battery	Rendimiento, límite de carga, batería baja
 Photos	Fotos
 Picture size	Tamaño de imagen
 Pinball	Pinball
@@ -536,6 +542,7 @@ Player	Jugador
 Player counts...	Número de jugadores...
 Players	Jugadores
 Playing:	Sonando:
+Plug in the charger to keep playing	Conecta el cargador para seguir jugando
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Enchufado y sin usar, se suspende tras este tiempo. Las alarmas siguen sonando.
 Plugged in, sleep after	Enchufado, suspender tras
 Plugged in: asks whether to charge or run from the charger	Al enchufar: pregunta si cargar o funcionar con el cargador
@@ -606,6 +613,7 @@ START  play     Y  pair a controller     X  usual order     B  back	START  jugar
 START + M leaves the game	START + M sale del juego
 Sat	Sáb
 Save	Guardar
+Save and turn off at	Guardar y apagar al
 Save sync	Sincronizar partidas
 Save sync device ID	ID de sincronización
 Save sync login	Acceso de sincronización
@@ -617,6 +625,7 @@ Saved	Guardado
 Saved in problem-reports on the card	Guardado en problem-reports en la tarjeta
 Saved login	Acceso guardado
 Saving the problem report...	Guardando el informe de problemas...
+Saving your game and turning off in %d s	Guardando tu partida y apagando en %d s
 Saving...	Guardando...
 Scan it with your phone's camera. Thank you!	Escanéalo con la cámara del móvil. ¡Gracias!
 Scan with your phone	Escanéalo con tu teléfono
