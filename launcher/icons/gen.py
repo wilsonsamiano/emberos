@@ -200,6 +200,8 @@ I["heroic"] = icon('<path d="M50,4l40,14v28c0,26-17,42-40,50c-23-8-40-24-40-50v-
 I["gog"] = icon(rect(14, 6, 60, 88, 6) + circ(70, 50, 26), rect(20, 12, 40, 76, 3) + '</g><g fill="#fff">' + circ(70, 50, 20)
                 + '</g><g fill="#000">' + circ(70, 50, 6))
 I["music"] = icon('<path d="M38,14l50-10v60a12,12 0 1 1-8-11v-33l-34,7v47a12,12 0 1 1-8-11z"/>', "")
+# Videos: a screen with a play button
+I["videos"] = icon(rect(4, 16, 92, 68, 12), '<path d="M40,34v32l28-16z"/>')
 
 # Discover: compass
 I["discover"] = icon(circ(50, 50, 46), circ(50, 50, 38) + '</g><g fill="#fff">'

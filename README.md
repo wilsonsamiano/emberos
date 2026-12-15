@@ -120,7 +120,7 @@ controlled yet.
 - **Save sync** with your computer or phone through Syncthing, and **cloud saves**: backups
   and sync between the handheld, PC and Android through Google Drive, Dropbox, OneDrive and
   more with rclone ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
-- **Music player** for MP3/OGG/FLAC while you browse.
+- **Music and Videos** on the Home screen: your own songs (by folder, with covers, shuffle and repeat) keep playing while you browse, and in games if you like (Settings › Sound › Music in games); videos play full screen and pick up where you stopped. Hide both in Settings › Library › Home screen.
 - **BIOS & game check** (Settings › Library): which BIOS files each console needs, whether
   yours are good copies (MD5), and where they go. "Check games" hashes your cartridge games
   against the No-Intro lists of good dumps and finds broken zips, missing disc tracks, wrong

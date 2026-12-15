@@ -1,6 +1,6 @@
 #!/bin/sh
 # ember-volume get | set <0-100> | up [n] | down [n] | init | route tv|speaker
-#              | route bt MAC [name] | route nobt | channels stereo|swap|mono
+#              | route bt MAC [name] | route nobt | mix | channels stereo|swap|mono
 #
 # channels (Settings > Sound > Sound channels): left and right swapped, or
 # both sides the same (mono, for one ear or one earbud). Kept in
@@ -17,6 +17,11 @@
 # each step sounds alike); the codec's own control stays at full. If softvol
 # can't be set up, the codec control is used with amixer's mapped (-M) scale.
 # The level is stored as a number so 1% steps never get "stuck" on rounding.
+# Music in games (the launcher's Settings > Sound, DATA/ember/music_games not
+# 0): ALSA's dmix mixer goes in front of the speaker or TV, so the music player
+# and the game can both play. "mix" writes the setup again after a change.
+# Bluetooth gets no dmix (BlueALSA's plugin isn't a sound card), so there the
+# music waits while a game plays.
 STATE=/roms/.ember/volume
 SOFT=Master
 
@@ -56,7 +61,7 @@ channels)
 	case "$2" in stereo|swap|mono) ;; *) echo "usage: ember-volume channels stereo|swap|mono" >&2; exit 2 ;; esac
 	echo "$2" > /roms/.ember/audio_channels.tmp && mv /roms/.ember/audio_channels.tmp /roms/.ember/audio_channels
 	exec "$0" route keep ;;
-init|route)
+init|route|mix)
 	# find the built-in codec (not HDMI) and put softvol in front of it
 	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
 	[ -n "$CARD" ] || CARD=0
@@ -78,14 +83,21 @@ init|route)
 	[ "$(cat "$ROUTE" 2>/dev/null)" = tv ] && [ -n "$HDMI" ] && OUT=$HDMI
 	SLAVE="\"hw:$OUT,0\""
 	BTMAC=$(head -n 1 "$BT" 2>/dev/null)
+	MIX=$(cat /roms/.ember/ember/music_games 2>/dev/null)
+	MIXDEF=
+	if [ -z "$BTMAC" ] && [ -n "$MIX" ] && [ "$MIX" != 0 ]; then
+		MIXDEF="pcm.ember_mix { type dmix; ipc_key 5150; ipc_perm 0666; slave { pcm $SLAVE; rate 48000; channels 2; format S16_LE; period_size 512; buffer_size 4096 } }"
+		SLAVE='"ember_mix"'
+	fi
 	# BlueALSA's own plugin, sent the headphones' address
 	[ -n "$BTMAC" ] && SLAVE="{ type bluealsa; service \"org.bluealsa\"; device \"$BTMAC\"; profile \"a2dp\"; delay 0 }"
-	# left/right swapped or mono: a route step before the volume
-	FIRST=ember_vol; MIX=
+	# left/right swapped or mono: a route step before the volume (ember_chan;
+	# ember_mix is the dmix for music in games, after the volume)
+	FIRST=ember_vol; CHMAP=
 	case "$(cat /roms/.ember/audio_channels 2>/dev/null)" in
-	swap) FIRST=ember_mix; MIX='ttable.0.1 1
+	swap) FIRST=ember_chan; CHMAP='ttable.0.1 1
 	ttable.1.0 1' ;;
-	mono) FIRST=ember_mix; MIX='ttable.0.0 0.5
+	mono) FIRST=ember_chan; CHMAP='ttable.0.0 0.5
 	ttable.1.0 0.5
 	ttable.0.1 0.5
 	ttable.1.1 0.5' ;;
@@ -94,11 +106,11 @@ init|route)
 # written by ember-volume at boot
 pcm.!default { type plug; slave.pcm "$FIRST" }
 EOC
-	[ -n "$MIX" ] && cat >> /etc/asound.conf.tmp <<EOC
-pcm.ember_mix {
+	[ -n "$CHMAP" ] && cat >> /etc/asound.conf.tmp <<EOC
+pcm.ember_chan {
 	type route
 	slave { pcm "ember_vol"; channels 2 }
-	$MIX
+	$CHMAP
 }
 EOC
 	cat >> /etc/asound.conf.tmp <<EOC
@@ -111,8 +123,10 @@ pcm.ember_vol {
 	resolution 101
 }
 ctl.!default { type hw; card $CARD }
+$MIXDEF
 EOC
 	mv /etc/asound.conf.tmp /etc/asound.conf
+	[ "$1" = mix ] && { logger -t ember-volume "music in games: ${MIXDEF:+on}${MIXDEF:-off}" 2>/dev/null; exit 0; }
 	if [ "$1" = route ]; then
 		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
 		logger -t ember-volume "sound to the $W" 2>/dev/null
@@ -137,5 +151,5 @@ EOC
 		for s in "Line Out" "DAC" "Speaker" "Headphone"; do amixer -q sset "$s" unmute 2>/dev/null; done
 	fi
 	apply "$(get)" ;;
-*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker|nobt|bt MAC [name]" >&2; exit 2 ;;
+*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker|nobt|bt MAC [name]|mix" >&2; exit 2 ;;
 esac
