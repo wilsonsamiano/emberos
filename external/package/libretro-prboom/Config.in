@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_PRBOOM
+	bool "libretro-prboom"
+	help
+	  PrBoom: Doom, Doom II, Final Doom and other WADs (libretro core).

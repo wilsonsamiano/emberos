@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_OPERA
+	bool "libretro-opera"
+	help
+	  Opera: 3DO (needs panafz10.bin or another 3DO BIOS) (libretro core).

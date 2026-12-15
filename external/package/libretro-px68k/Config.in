@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIBRETRO_PX68K
+	bool "libretro-px68k"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  PX68k: Sharp X68000 (needs keropi/iplrom.dat and cgrom.dat) (libretro core).

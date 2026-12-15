@@ -141,6 +141,15 @@ photo of Settings › System › About.
 - [ ] Hold OK for options, hold Back for the power menu, up from the top of the Calendar or
       Clock switches views.
 - [ ] Sleep and wake with HDMI plugged in.
+- [ ] TV mode: on the TV the home tiles, text and list rows are bigger and game lists show
+      box art; Settings > TV > Couch layout Off brings back the usual layout at once. The
+      handheld's own game list view is unchanged after unplugging.
+- [ ] Plugging in opens "Playing on the TV": controllers (and the handheld) join with A. With no
+      other controller connected Bluetooth turns on and searches; a pad in pairing mode pairs
+      by itself. Same when Ember starts with the TV already plugged in (after the start-up
+      animation). Settings > TV > When the TV connects: Do nothing stops it.
+- [ ] Settings > TV > Picture size 97% to 85%: the launcher's picture shrinks, black round it,
+      on a TV that cuts the edges off. (Games aren't shrunk yet.)
 
 ## 7. Night light, alarms, Clock, Calendar, Photos
 

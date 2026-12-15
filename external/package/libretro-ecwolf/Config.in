@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIBRETRO_ECWOLF
+	bool "libretro-ecwolf"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  ECWolf: Wolfenstein 3D and Spear of Destiny (libretro core).
