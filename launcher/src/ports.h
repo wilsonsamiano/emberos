@@ -15,7 +15,7 @@
 #ifndef EMBER_PORTS_H
 #define EMBER_PORTS_H
 
-static pid_t ep_pid;                    /* ember-ports install */
+static pf_pid ep_pid;                    /* ember-ports install */
 static char ep_title[96];
 static Uint32 ep_next;
 
@@ -65,13 +65,8 @@ static int eport_check(int sys, const char *rom) {
     if (f) { if (!fgets(id, sizeof id, f)) id[0] = 0; fclose(f); }
     id[strcspn(id, "\r\n")] = 0;
     unlink(ep_status_file());
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        execlp("ember-ports", "ember-ports", "install", id, (char *)NULL);
-        _exit(127);
-    }
+    char *inst[] = {"ember-ports", "install", id, NULL};
+    pf_pid pid = pf_spawn(inst, PF_QUIET);
     if (pid > 0) {
         ep_pid = pid;
         char m[160];
@@ -87,7 +82,7 @@ static void refresh_systems(void);
 static void eport_reap(void) {
     if (ep_pid <= 0) return;
     char w[16], t[200];
-    if (waitpid(ep_pid, NULL, WNOHANG) == ep_pid) {
+    if (pf_done(ep_pid, NULL)) {
         ep_pid = 0;
         ep_status(w, sizeof w, t, sizeof t);
         if (!strcmp(w, "done")) refresh_systems();

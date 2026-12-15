@@ -11,6 +11,20 @@
 /launcher/ember-cec
 /launcher/ember-players
 /launcher/ember-scrape
+/android/sdl/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
+/screenscraper-dev
+/android/app/src/main/jniLibs/
+/launcher/ember.exe
+/launcher/windows/sdl/
+/launcher/dist-windows/
+/launcher/Ember-windows-x64.zip
+/launcher/ember-players.exe
+/launcher/ember-scrape.exe
 build.log
 release.log
 cores*.log
@@ -18,9 +32,12 @@ __pycache__/
 /flasher/ember-flasher
 /flasher/sha256-test
 /flasher/ember-flasher-gui
-/screenscraper-dev
 /flasher/ember-flasher.exe
 /flasher/ember-flasher-gui.exe
 /flasher/deps/
 /flasher/build/
 /flasher/dist/
+
+# flatpak-builder
+.flatpak-builder/
+build-dir/

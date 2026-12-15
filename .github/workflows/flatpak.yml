@@ -1,0 +1,33 @@
+# Builds Ember's Flatpak (flatpak/io.github.wilsonsamiano.emberos.yml) on
+# pushes and pull requests that touch the desktop app, in Flathub's own build
+# container. The .flatpak file it makes is kept as an artifact: on a Steam
+# Deck or a Bazzite PC, install it with
+#   flatpak install --user ember.flatpak
+name: Flatpak
+
+on:
+  push:
+    paths: ['launcher/**', 'games/**', 'flatpak/**', 'external/board/rg34xx/rootfs-overlay/etc/ember/**', '.github/workflows/flatpak.yml']
+  pull_request:
+    paths: ['launcher/**', 'games/**', 'flatpak/**', 'external/board/rg34xx/rootfs-overlay/etc/ember/**', '.github/workflows/flatpak.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: ember.flatpak
+          manifest-path: flatpak/io.github.wilsonsamiano.emberos.yml

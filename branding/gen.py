@@ -33,7 +33,7 @@ SW = 10          # stroke width
 GAP = 13         # space between letters (outer edges)
 WORD = 34        # space between "Ember" and "OS"
 
-def letters():
+def letters(with_os=True):
     """[(path, width, colour_key)] with x from 0 for each letter"""
     E = ("M30 45 H5 V95 H30 M5 70 H26", 30 + SW / 2)
     m = ("M5 95 V65 A11 11 0 0 1 27 65 V95 M27 65 A11 11 0 0 1 49 65 V95", 49 + SW / 2)
@@ -42,11 +42,12 @@ def letters():
     r = ("M5 95 V67 A14 14 0 0 1 19 53 H27", 27 + SW / 2)
     O = ("M5 70 A25 25 0 1 1 55 70 A25 25 0 1 1 5 70", 55 + SW / 2)
     S = ("M33 51.25 A15 12.5 0 1 0 20 70 A15 12.5 0 1 1 7 88.75", 35 + SW / 2)
-    return [(E, "w"), (m, "w"), (b, "w"), (e, "w"), (r, "w"), (None, None), (O, "a"), (S, "a")]
+    word = [(E, "w"), (m, "w"), (b, "w"), (e, "w"), (r, "w")]
+    return word + [(None, None), (O, "a"), (S, "a")] if with_os else word
 
-def wordmark(x0, y0, scale, word_col, os_col):
+def wordmark(x0, y0, scale, word_col, os_col, with_os=True):
     out, x = [], 0.0
-    for item, key in letters():
+    for item, key in letters(with_os):
         if item is None:
             x += WORD - GAP
             continue
@@ -96,6 +97,33 @@ def main():
     # lettering alone (the launcher's start-up animation draws the mark itself)
     lw, _ = wordmark(0, 0, 1, CREAM, ORANGE)
     write("ember-os-wordmark-dark.svg", svg(int(ww + 2), 120, lw))
+
+    # the desktop app's pictures in Steam's library, when it is added as a
+    # non-Steam game (tools/ember-steam-shortcut): the app is "Ember"
+    _, aw = wordmark(0, 0, 1, "", "", False)
+    def lockup(W, H, k, uid, cx=None, cy=None):
+        lockw = (118 + aw) * k
+        x0 = (W - lockw) / 2 if cx is None else cx - lockw / 2
+        y0 = (H - 120 * k) / 2 if cy is None else cy - 60 * k
+        lw, _ = wordmark(x0 + 118 * k, y0, k, CREAM, ORANGE, False)
+        return flame(x0, y0, k, uid) + "\n" + lw, x0
+    def glow(W, H, gx, gy, r, a=".22"):
+        return (f'<rect width="{W}" height="{H}" fill="{CHARCOAL}"/>\n<radialGradient id="g{W}" cx="{gx}" cy="{gy}" r="{r}">'
+                f'<stop offset="0" stop-color="{ORANGE}" stop-opacity="{a}"/><stop offset="1" stop-color="{ORANGE}" stop-opacity="0"/></radialGradient>'
+                f'<rect width="{W}" height="{H}" fill="url(#g{W})"/>\n')
+    lw, _ = wordmark((600 - aw * 1.3) / 2, 600, 1.3, CREAM, ORANGE, False)
+    write("steam-portrait.svg", svg(600, 900, glow(600, 900, ".5", ".38", ".6", ".28") + flame(150, 120, 3.0, "sp") + "\n" + lw))
+    body, _ = lockup(920, 430, 1.55, "sw")
+    write("steam-wide.svg", svg(920, 430, glow(920, 430, ".32", ".55", ".5") + body))
+    write("steam-hero.svg", svg(1920, 620, glow(1920, 620, ".78", ".6", ".55", ".3") +
+                                f'<g opacity=".55">{flame(1290, -40, 5.6, "sh")}</g>'))
+    body, _ = lockup(1280, 400, 2.6, "sl")
+    write("steam-logo.svg", svg(1280, 400, body))
+    steam = os.path.join(HERE, "..", "launcher", "steam")
+    os.makedirs(steam, exist_ok=True)
+    for src, w, dst in (("steam-portrait.svg", 600, "portrait.png"), ("steam-wide.svg", 920, "wide.png"),
+                        ("steam-hero.svg", 1920, "hero.png"), ("steam-logo.svg", 1280, "logo.png"), ("ember-os-icon.svg", 256, "icon.png")):
+        subprocess.run(["rsvg-convert", "-w", str(w), os.path.join(HERE, src), "-o", os.path.join(steam, dst)], check=True)
 
     png = os.path.join(HERE, "png")
     os.makedirs(png, exist_ok=True)

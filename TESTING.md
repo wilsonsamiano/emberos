@@ -147,6 +147,15 @@ photo of Settings › System › About.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
 - [ ] Music player during browsing; it stops for a game.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
+- [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the
+      time, the number of times played and the date. Time asleep in the game isn't counted.
+      A game with play time from a Knulli card shows both added together.
+- [ ] Most played: lists the longest-played games in order; can be switched off in Home screen.
+- [ ] Collections: X > Collections > New collection makes a Home tile; A adds/takes out a game,
+      Y renames, X twice deletes (the games stay). A deleted game leaves its collections.
+- [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.
+      Settings > Library > Hidden games shows them marked "(hidden)"; X > Unhide game.
+- [ ] A game options menu with more items than fit scrolls, with a scrollbar.
 
 ## 9. Second SD card
 
@@ -169,6 +178,8 @@ to the launcher.
 - [ ] Neo Geo Pocket/Color, PC Engine/CD, WonderSwan/Color
 - [ ] Atari 2600/7800/Lynx, MSX
 - [ ] Screen filters and picture sizes, also per game.
+- [ ] Emulator choice (X on a game > Emulator): a game started with mGBA/PicoDrive/MAME 2003-Plus
+      instead of the usual core, and A making it the default for the whole console.
 - [ ] Fast-forward, rewind, screenshots, cheats, RetroAchievements login.
 - [ ] Missing BIOS: a clear message, not a black screen.
 
@@ -188,6 +199,12 @@ to the launcher.
 - [ ] Netplay through RetroArch's relay and the lobby list.
 - [ ] Moonlight: pair with a PIN, stream, START + M ends the stream.
 - [ ] Syncthing: pair, a save made on the device appears on the PC and the other way.
+- [ ] Cloud saves: sign in on the PC app with the card in (Settings > Saves), the handheld
+      then shows the login; turn it on; play on the handheld, the save appears in the cloud
+      drive's Ember/saves and on the PC after it starts; the same save changed on both keeps
+      a .conflict1 copy; Back up saves, then Restore last backup puts it back and keeps the
+      replaced save in .ember/cloud/undo; with Wi-Fi off it says why and nothing is lost.
+- [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
 - [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
@@ -214,13 +231,40 @@ Controllers (each: Xbox, PlayStation 4/5, Switch Pro, 8BitDo, Steam Deck built-i
 - [ ] Moves through the menus over USB and Bluetooth, plugged in before and after Ember starts.
 - [ ] The same pad works in a RetroArch game, with the same in-game shortcuts as on the handheld.
 - [ ] In Dolphin/PCSX2 (first start): the controller setup Ember writes works.
-- [ ] START + SELECT held closes a separate emulator, Steam game and Heroic game.
+- [ ] START + SELECT held closes a separate emulator and a Heroic game; during a Steam
+      game it only makes Ember stop waiting (the game keeps running).
 - [ ] Two pads: player 1 and 2 in a 2-player game.
 - [ ] Rumble in a game that has it.
 
 Steam
 - [ ] Installed games appear under Steam with their covers.
-- [ ] A game starts, and Ember comes back when it ends (and when Steam was already open).
+- [ ] A game starts, and Ember comes back when it ends, not before (Steam already open,
+      and Steam closed when the game was picked).
+- [ ] Steam Big Picture (in the Steam list, desktop only) opens Big Picture.
+
+SteamOS and Bazzite (Steam Deck, ROG Ally, Legion Go, Bazzite PC)
+- [ ] `tools/steamdeck-install.sh` in Desktop Mode asks to close Steam, adds Ember to
+      Steam with its cover, banner, hero, logo and icon, and Steam starts again.
+- [ ] `ember-steam-shortcut` run twice leaves one Ember in Steam; `--remove` takes it out.
+- [ ] In Game Mode: Ember opens full screen from the library; the Deck's controls work
+      (Steam's default layout for non-Steam games); Power > Switch to Desktop works;
+      quitting goes back to Steam.
+- [ ] A Steam game started from Ember in Game Mode: the overlay (Steam button) works,
+      Ember comes back when the game ends.
+- [ ] Settings > Library > Emulators: A on Dolphin (not installed) installs its Flatpak
+      without a password; the row says Installing..., then Ready (Flatpak); a GameCube
+      game then starts in it. Same in Game Mode.
+- [ ] A PS2 game with the PCSX2 Flatpak finds the BIOS (Ember's bios folder, or EmuDeck's).
+- [ ] RetroArch as a Flatpak (org.libretro.RetroArch) plays a NES game, with its cores.
+- [ ] EmuDeck: games in ~/Emulation/roms and on the SD card (Emulation on the card) show
+      with no setup; Settings > System lists the EmuDeck folder.
+- [ ] RetroDECK: games in ~/retrodeck/roms (and a moved roms folder) show with no setup.
+
+Flatpak (`flatpak/README.md`; the Flatpak workflow's ember.flatpak)
+- [ ] Installs and starts on SteamOS and Bazzite, and on a desktop distribution.
+- [ ] Finds and starts the computer's RetroArch, a Flatpak emulator, and a Steam game.
+- [ ] `flatpak run --command=ember-steam-shortcut io.github.wilsonsamiano.emberos`
+      adds the Flatpak to Steam; it starts from Game Mode.
 
 Heroic (GOG, Epic, Amazon) and GOG installers
 - [ ] Installed Heroic games appear under Heroic, for each store used; not-installed

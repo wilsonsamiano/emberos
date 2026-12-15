@@ -15,7 +15,8 @@ gantt
     axisFormat %b %Y
     section Handheld
     0.2.2 beta (looks and fixes)          :done, b022, 2026-12-01, 2026-12-11
-    0.2.3 beta (rumble, sleep, BT wake)   :active, b023, 2026-12-08, 2026-12-20
+    0.2.3 beta (rumble, sleep, BT wake)   :done, b023, 2026-12-08, 2026-12-12
+    0.2.4 beta (cloud saves, play time)   :active, b024, 2026-12-13, 2026-12-21
     0.3 beta (every H700, fast boot)      :b03, 2027-01-04, 2027-03-15
     0.4 beta (play tracker, game info)    :b04, 2027-03-15, 2027-05-31
     TV mode (Kodi, TV remote)             :tv, 2027-05-01, 2027-07-31
@@ -26,7 +27,15 @@ gantt
     Android app, Ember OS for PCs         :and, 2028-01-01, 2028-06-30
 ```
 
-### 0.2.3 beta: rumble and sleep (December 2026)
+### 0.2.4 beta: cloud saves and play time (December 2026)
+- **Cloud saves**: Google Drive, Dropbox, OneDrive, pCloud or Box, synced at start-up and
+  after each game, with dated backups and restore ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
+- **Play time and Most played**, **your own collections** and **hidden games**.
+- **Choose the emulator** per game or per console, only from those the device can run.
+- **Faster fast-forward**: up to 6x or Max, and SELECT + R2 steps through the speeds in a game.
+- **Whole folders** from the companion app, and games found two folders down.
+
+### 0.2.3 beta: rumble and sleep (released December 12, 2026)
 - **RG40XX H/V, RG CubeXX and RG28XX** as experimental builds, and the screen fix for the other experimental images.
 - **Decomp ports** (Ship of Harkinian, Starship, Perfect Dark...) installed from PortMaster with your own N64 game.
 - **Full game info from ScreenScraper**: descriptions, screenshots, logos and videos.
@@ -64,8 +73,8 @@ added (RG40XX, RG28XX, RG CubeXX), one card for all of them, start-up under 10
 seconds, a card writer and the Knulli/muOS import in the welcome.
 
 ### 0.4 beta: what people love elsewhere (March to May 2027)
-The "Then" list below: play time per game, richer game info and search, muOS themes,
-cloud save backup, Bluetooth headphones and "hours left".
+The "Then" list below that is still open: richer game info and search, muOS themes,
+Bluetooth headphones and "hours left" (play time and cloud saves came early, in 0.2.4).
 
 ### TV mode (May to July 2027)
 Kodi as a mode you switch into, your TV's remote over HDMI-CEC, Bluetooth remotes,
@@ -92,12 +101,13 @@ Windows and macOS apps (late 2027), then the Android app and Ember OS for PCs (2
       choice of emulator per system and per game, and presets for N64, PSP and Dreamcast.
 
 ## Then: the features people love elsewhere
-- [ ] **Play activity tracker**: time played per game, most-played lists.
+- [x] **Play activity tracker**: time played per game, most-played lists.
 - [ ] **Richer game info**: our own ScreenScraper downloads (descriptions and videos for
-      games no other OS scraped yet), game search, A-Z jump, hiding games, custom
-      collections, genre and decade lists.
+      games no other OS scraped yet), game search, A-Z jump, genre and decade lists.
+      Done: hiding games and custom collections.
 - [ ] **muOS theme compatibility**: use themes from the biggest theme community.
-- [ ] **Cloud save backup** (Google Drive, Dropbox via rclone) next to Syncthing.
+- [x] **Cloud save backup** (Google Drive, Dropbox, OneDrive via rclone) next to Syncthing,
+      and save sync through the cloud between the handheld, PC and Android ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - [ ] **Bluetooth headphones**, and a battery "hours left" estimate.
 
 ## Ember on portable gaming handhelds
@@ -111,7 +121,7 @@ Ember is meant for three kinds of portable gaming handhelds:
    missing), can't start games (it needs to hand them to RetroArch for Android), can't find
    ROMs on the SD card, and has no way out to other Android apps. See "Android app" below.
 3. **PC Handhelds (x86-64 Linux)**:
-   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` or portable bundle.
+   - **Steam Deck, ASUS ROG Ally, Lenovo Legion Go, AYN Loki**: Runs as a native desktop application in Game Mode via `tools/steamdeck-install.sh` (adds itself to Steam with its artwork) or portable bundle; a Flatpak for Flathub is in `flatpak/`. Finds EmuDeck's and RetroDECK's games and Flatpak emulators, and installs missing emulators' Flatpaks.
 
 ## Ember beyond the handheld
 In this order; each step reuses the one before:
@@ -130,7 +140,7 @@ In this order; each step reuses the one before:
              newer have no usable emulator.
        - [ ] **PC games**: Steam, GOG, Epic, Amazon (Heroic), and programs added by hand.
        - [ ] **Streaming tiles** (YouTube, Netflix...) that open in the browser.
-2. [ ] **Windows and macOS apps**: replace what is Linux-only (starting programs, the
+2. [ ] **Windows and macOS apps** (started: `launcher/src/platform.h`): replace what is Linux-only (starting programs, the
        shell helpers for box art and player counts), and installers.
 3. [ ] **Android app**: touch, Android's storage rules, games through RetroArch for Android.
 4. [ ] **Ember OS for PCs** (x86-64): boots from a USB stick and runs as the operating

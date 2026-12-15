@@ -51,6 +51,7 @@
 < Green >	< Grün >
 < Grid >	< Raster >
 < List >	< Liste >
+< Max >	< Maximal >
 < Maximum >	< Maximal >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Stumm >
@@ -314,10 +315,13 @@ Every year	Jedes Jahr
 Failed	Fehlgeschlagen
 Family	Familie
 Fast-forward & rewind	Vor- & Zurückspulen
+Fast-forward as fast as this device can run the game	Vorspulen so schnell, wie dieses Gerät das Spiel ausführen kann
 Fast-forward is silent	Vorspulen ohne Ton
 Fast-forward keeps the music at its normal pitch (with small skips)	Beim Vorspulen behält die Musik ihre normale Tonhöhe (mit kleinen Sprüngen)
 Fast-forward plays the sound faster and higher	Beim Vorspulen ist der Ton schneller und höher
 Fast-forward sound	Ton beim Vorspulen
+Fast-forward speed	Vorspul-Tempo
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Vorspulen bis zu diesem Tempo. Anspruchsvollere Konsolen laufen so schnell, wie dieses Gerät es schafft
 Favorites	Favoriten
 Fighting	Kampfspiel
 Fill the screen: off (turn on)	Bildschirm füllen: aus (einschalten)
@@ -361,6 +365,7 @@ Hold R2 / L2	R2 / L2 halten
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	SELECT + L2 im Spiel halten zum Zurückspulen (8/16-Bit)
+Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	R2 halten nutzt dieses Tempo. Im Spiel schaltet SELECT + R2 durch 2x, 3x, 4x, 6x, Maximal und aus
 Home screen	Startbildschirm
 Home screen, previews, box art, ports, achievements	Startbildschirm, Vorschauen, Cover, Ports, Erfolge
 Host on this Wi-Fi	In diesem WLAN hosten
