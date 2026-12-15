@@ -9089,8 +9089,8 @@ static SDL_Texture *preview_for_after(int sys, const char *path, Uint32 wait_ms)
 static SDL_Texture *preview_for(int sys, const char *path) { return preview_for_after(sys, path, 1200); }
 
 /* ---------- screensaver: after a few idle minutes on the home screen or a
-   list, game footage (or box art when there are no videos) from your own
-   library plays full screen. A or START plays the game shown; any other button
+   list, game footage from your own library plays. Only videos: pictures
+   (shown whole, never cropped) only when the library has no videos at all. A or START plays the game shown; any other button
    goes back. "ember/saver": minutes idle, 0 = off (default 5). ---------- */
 
 /* slow on purpose: a video plays for about 90 s (looping if it is short); a
@@ -9201,9 +9201,13 @@ static int saver_pick(int want_video) {
 }
 
 static void saver_next_game(void) {
-    /* mostly videos; pictures when there are none (or now and then for variety) */
-    int vid = rand() % 5 != 0;
-    if (!saver_pick(vid) && !saver_pick(!vid)) G.saver_path[0] = 0;
+    /* videos only; pictures just for a library that has no videos that play */
+    if (saver_pick(1)) return;
+    if (sv_video && G.saver_path[0]) {        /* the only video there is: play it again */
+        G.saver_path[0] = 0;
+        if (saver_pick(1)) return;
+    }
+    if (!saver_pick(0)) G.saver_path[0] = 0;
 }
 
 static void idle_sleep_check(void);
@@ -9233,11 +9237,11 @@ static void saver_check(void) {
     G.screen = SCR_SAVER;
 }
 
-/* a picture filling the screen (cropped a little), zoomed by z */
+/* a whole picture (never cropped) fitted above the name band, zoomed by z (<= 1) */
 static void saver_draw_pic(SDL_Texture *t, double z, Uint8 alpha) {
     int tw, th;
     if (!t || SDL_QueryTexture(t, NULL, NULL, &tw, &th) != 0) return;
-    double sc = SDL_max((double)SCREEN_W / tw, (double)SCREEN_H / th) * 0.82 * z;
+    double sc = SDL_min((double)(SCREEN_W - 32) / tw, (double)(SCREEN_H - 74 - 20) / th) * z;
     int w = (int)(tw * sc), h = (int)(th * sc);
     SDL_Rect r = {(SCREEN_W - w) / 2, (SCREEN_H - 74 - h) / 2 + 10, w, h};
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
@@ -9259,20 +9263,16 @@ static void draw_saver(void) {
             SDL_Rect vr = {(SCREEN_W - 640) / 2, 0, 640, 480};
             SDL_RenderCopy(G.ren, v, NULL, &vr);
             SDL_SetTextureAlphaMod(v, 255);
-        } else if (sv_prev) saver_draw_pic(sv_prev, 1.08, 255);
-        /* a video that won't play: show this game's picture instead */
+        } else if (sv_prev) saver_draw_pic(sv_prev, 1.0, 255);
+        /* a video that won't play: on to another game's video */
         if ((pv.pid > 0 && pv.eof && !pv.frames) || (!pv.frames && age > 5000)) {
-            MEnt *m = media_get(G.saver_sys, G.saver_path);
             preview_stop();
-            sv_video = 0;
-            SDL_Surface *sf = m && m->f[MF_IMAGE] ? IMG_Load(m->f[MF_IMAGE]) : NULL;
-            if (sf) { sv_pic = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
-            sv_shown = now;
-            G.saver_next = now + SAVER_PIC_MS;
+            sv_video = 0;                     /* not this one again (see saver_next_game) */
+            G.saver_next = now;
         }
     } else {
-        double z = 1.0 + 0.08 * (double)age / SAVER_PIC_MS;     /* slow zoom in */
-        if (sv_prev && fade < 255) saver_draw_pic(sv_prev, 1.08, (Uint8)(255 - fade));
+        double z = 0.92 + 0.08 * (double)age / SAVER_PIC_MS;    /* slow zoom in, up to the whole picture */
+        if (sv_prev && fade < 255) saver_draw_pic(sv_prev, 1.0, (Uint8)(255 - fade));
         saver_draw_pic(sv_pic, z, (Uint8)fade);
     }
     if (sv_video && pv.eof && pv.frames && pv.have == 0) saver_next_game();     /* the video ended */
