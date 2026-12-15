@@ -148,6 +148,29 @@ I["ngpc"] = wide_handheld(stick=True)
 I["wswan"] = wide_handheld()
 I["wswanc"] = wide_handheld()
 I["lynx"] = wide_handheld()
+# more consoles and computers (Dec 2026)
+I["supergrafx"] = I["pcengine"]
+I["neogeocd"] = disc()
+I["3do"] = disc()
+I["pokemini"] = icon(rect(16, 8, 68, 84, 20), rect(28, 20, 44, 32, 3) + circ(36, 70, 7) + circ(64, 70, 7))
+I["gameandwatch"] = icon(rect(2, 22, 96, 56, 8), rect(28, 30, 44, 34, 2) + dpad(15, 50, 14) + circ(86, 56, 6))
+I["supervision"] = wide_handheld()
+I["colecovision"] = cart()
+I["intellivision"] = cart()
+I["odyssey2"] = cart()
+I["channelf"] = cart()
+I["atari5200"] = cart()
+I["vectrex"] = icon(rect(18, 2, 64, 96, 8), rect(26, 10, 48, 62, 3) + rect(30, 80, 40, 8, 3))
+def computer():                  # a home computer: keyboard in a case
+    return icon(rect(2, 30, 96, 42, 6), ''.join(rect(8 + i * 9, 38, 7, 7, 1.5) for i in range(10)) + ''.join(rect(12 + i * 9, 49, 7, 7, 1.5) for i in range(9)) + rect(24, 60, 52, 7, 2))
+for k in ("c64", "amiga", "amstradcpc", "zxspectrum", "atari800"): I[k] = computer()
+def pc():                        # a monitor on a stand
+    return icon(rect(6, 8, 88, 62, 6) + rect(40, 70, 20, 14) + rect(24, 84, 52, 10, 4), rect(14, 16, 72, 46, 2))
+for k in ("dos", "x68000"): I[k] = pc()
+I["pico8"] = icon(rect(6, 6, 88, 88, 14), rect(18, 18, 64, 64, 4) + '</g><g fill="#fff">' + rect(30, 34, 10, 10) + rect(60, 34, 10, 10) + rect(30, 58, 40, 8) + '</g><g fill="#000">')
+def crosshair():                 # first-person shooters: a crosshair
+    return icon(circ(50, 50, 44), circ(50, 50, 34) + '</g><g fill="#fff">' + rect(46, 14, 8, 26, 3) + rect(46, 60, 8, 26, 3) + rect(14, 46, 26, 8, 3) + rect(60, 46, 26, 8, 3) + '</g><g fill="#000">')
+for k in ("doom", "quake", "wolf3d"): I[k] = crosshair()
 # newer consoles (the desktop app)
 def box(holes, w=84, h=56, r=8):  # a console seen from the front
     return icon(rect(50 - w / 2, 50 - h / 2, w, h, r), holes)
@@ -196,6 +219,10 @@ I["collection"] = icon(rect(30, 4, 58, 70, 7) + rect(20, 14, 58, 70, 7) + rect(1
 # Most played: a podium, the tallest step with a star
 I["mostplayed"] = icon(rect(4, 58, 30, 38, 4) + rect(35, 38, 30, 58, 4) + rect(66, 70, 30, 26, 4)
     + '<path d="M50,4l5.3,10.7l11.8,1.7l-8.5,8.3l2,11.7l-10.6-5.6l-10.6,5.6l2-11.7l-8.5-8.3l11.8-1.7z"/>', "")
+
+# Today's game: a flame (a streak of days), with a play triangle cut out
+I["daily"] = icon('<path d="M50,4c4,14 20,24 26,40c8,20 0,48-26,52c-26-4-34-32-26-52c4-10 10-14 12-24c6,6 8,14 6,22c8-10 10-24 8-38z"/>',
+    '<path d="M42,52l20,13l-20,13z"/>')
 
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)

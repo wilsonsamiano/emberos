@@ -472,6 +472,15 @@ static int alarm_charge_ok(int cap, int cap0, long slept_s, int wake_in) {
     return 1;
 }
 
+/* the stick lights (RG40XX H/V, CubeXX; ember-lights): dark while asleep.
+   Waited for, so the chip has its frame before the device sleeps. */
+static void lights_run(const char *what) {
+    if (access("/usr/bin/ember-lights", X_OK) != 0) return;
+    pid_t p = fork();
+    if (p == 0) { execl("/usr/bin/ember-lights", "ember-lights", what, (char *)NULL); _exit(127); }
+    if (p > 0) waitpid(p, NULL, 0);
+}
+
 static int history_force;
 static void history_log(void);
 static void go_to_sleep(void) {
@@ -496,6 +505,7 @@ static void go_to_sleep(void) {
         usleep(150 * 1000);
     }
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
+    lights_run("sleep");                    /* the stick lights go dark too */
     radios_off();
     sync();
     cpus_online(0);
@@ -658,6 +668,7 @@ static void go_to_sleep(void) {
     history_force = 1;
     history_log();
     radios_on();
+    lights_run("wake");
     signal_procs("retroarch", SIGCONT);
     drain_devices();                        /* the wake-up press must not re-sleep */
     resumed_at = now();

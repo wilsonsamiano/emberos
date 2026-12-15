@@ -38,7 +38,10 @@ controlled yet.
 - **30+ systems**: Game Boy/Color/Advance, NES, SNES, Nintendo 64, Nintendo DS, Virtual Boy,
   Mega Drive, Master System, Game Gear, SG-1000, Sega CD, 32X, Dreamcast, NAOMI/Atomiswave,
   PlayStation, PSP, arcade (FBNeo and MAME 2003-Plus), Neo Geo, Neo Geo Pocket/Color, PC Engine/CD,
-  WonderSwan/Color, Atari 2600/7800/Lynx, MSX, and Ports.
+  WonderSwan/Color, Atari 2600/7800/Lynx, MSX, and Ports. Also SuperGrafx, Neo Geo CD,
+  Pokémon Mini, Game & Watch, Supervision, ColecoVision, Intellivision, Vectrex, Odyssey 2,
+  Channel F, Atari 5200/800, 3DO, Commodore 64, Amiga, Amstrad CPC, ZX Spectrum, X68000,
+  DOS, PICO-8, Doom, Quake and Wolfenstein 3D.
 - **Your existing card works**: put a Knulli/Batocera/muOS card in the second slot and its
   `roms` and multi-disc `.m3u` games show up as they are. So does everything those systems
   downloaded: box art, video previews, descriptions, release year, genre, developer,
@@ -88,6 +91,11 @@ controlled yet.
 - **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
   in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games
   fill the screen, and N64 and Dreamcast games use their widescreen modes.
+  **TV mode** fits the couch: bigger home tiles, text and list rows, and games shown as box
+  art (the TV keeps its own game list view). When the TV connects, the Controllers screen
+  opens so everyone presses A to join, and with no controller around Bluetooth searches and
+  pairs the first one in pairing mode. Settings > TV turns these off and shrinks the picture
+  for TVs that cut its edges off.
   The TV's own remote works Ember OS over HDMI-CEC, when the TV has it switched on
   (Anynet+, Bravia Sync, SimpLink...): arrows, OK (A) and Back (B), channel up/down for
   L/R (the Calendar's views, pages), Play for START, the colour keys for X, Y, SELECT and
@@ -210,7 +218,7 @@ Needs about 30 GB free and these host tools (Arch:
 | Kernel       | Linux 7.2 + ROCKNIX's H700 patch set and device trees                        |
 | Graphics     | Mesa Panfrost (Mali-G31), KMS/DRM, GLES                                      |
 | Front end    | `launcher/`: Ember, our own C + SDL2 launcher, web companion and daemons     |
-| Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed, Mupen64Plus-Next, DeSmuME 2015, PPSSPP, Flycast, FBNeo, MAME 2003-Plus, PicoDrive, Beetle PCE Fast/NeoPop/WonderSwan/VB, Stella 2014, ProSystem, Handy, blueMSX |
+| Emulation    | RetroArch 1.22.2 + gambatte, mGBA, FCEUmm, Snes9x2010, Genesis Plus GX, PCSX ReARMed, Mupen64Plus-Next, DeSmuME 2015, PPSSPP, Flycast, FBNeo, MAME 2003-Plus, PicoDrive, Beetle PCE Fast/NeoPop/WonderSwan/VB, Stella 2014, ProSystem, Handy, blueMSX, Beetle SuperGrafx, NeoCD, PokeMini, Game & Watch, Potator, Gearcoleco, FreeIntv, vecx, O2EM, FreeChaF, Atari800, Opera, VICE, PUAE, Caprice32, Fuse, PX68k, DOSBox Pure, FAKE-08, PrBoom, TyrQuake, ECWolf |
 
 SD card layout: U-Boot SPL at 8 KiB; p1 `BOOT` (FAT32: kernel, device tree,
 extlinux); p2 rootfs (ext4); p3 `ROMS` (exFAT, made on first boot). Systems are

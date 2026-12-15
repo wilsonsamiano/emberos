@@ -141,6 +141,15 @@ photo of Settings › System › About.
 - [ ] Hold OK for options, hold Back for the power menu, up from the top of the Calendar or
       Clock switches views.
 - [ ] Sleep and wake with HDMI plugged in.
+- [ ] TV mode: on the TV the home tiles, text and list rows are bigger and game lists show
+      box art; Settings > TV > Couch layout Off brings back the usual layout at once. The
+      handheld's own game list view is unchanged after unplugging.
+- [ ] Plugging in opens "Playing on the TV": controllers (and the handheld) join with A. With no
+      other controller connected Bluetooth turns on and searches; a pad in pairing mode pairs
+      by itself. Same when Ember starts with the TV already plugged in (after the start-up
+      animation). Settings > TV > When the TV connects: Do nothing stops it.
+- [ ] Settings > TV > Picture size 97% to 85%: the launcher's picture shrinks, black round it,
+      on a TV that cuts the edges off. (Games aren't shrunk yet.)
 
 ## 7. Night light, alarms, Clock, Calendar, Photos
 
@@ -170,6 +179,11 @@ photo of Settings › System › About.
       time, the number of times played and the date. Time asleep in the game isn't counted.
       A game with play time from a Knulli card shows both added together.
 - [ ] Most played: lists the longest-played games in order; can be switched off in Home screen.
+- [ ] Today's game: the Home tile shows the same game all day (also after a restart), a new one
+      the next day (change the date), never a port, Steam game, hidden game or arcade BIOS. Play it
+      10 minutes (one go or several): a "done" message, the streak goes up by one; skip a day and it
+      starts again from 1. With two or more players each has their own streak, all shown on the
+      screen. Can be switched off in Home screen.
 - [ ] Collections: X > Collections > New collection makes a Home tile; A adds/takes out a game,
       Y renames, X twice deletes (the games stay). A deleted game leaves its collections.
 - [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.
