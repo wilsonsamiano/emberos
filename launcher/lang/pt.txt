@@ -132,11 +132,13 @@ A  save     B  cancel	A  salvar     B  cancelar
 A  save     X  delete     B  save	A  salvar     X  apagar     B  salvar
 A  select     B  back	A  selecionar     B  voltar
 A  select     B  close	A  selecionar     B  fechar
+A  select     Y  next     B  back	A  escolher     Y  próximo     B  voltar
 A  set up Wi-Fi     Y  skip     B  back	A  configurar Wi-Fi     Y  pular     B  voltar
 A  show/hide     B  back	A  mostrar/ocultar     B  voltar
 A  start     B  skip	A  começar     B  pular
 A  start     L/R  tabs     B  back	A  iniciar     L/R  abas     B  voltar
 A  start playing     B  back	A  jogar     B  voltar
+A  start playing     X  get box art     B  back	A  começar a jogar     X  baixar capas     B  voltar
 A  stop	A  parar
 A  stop     X  lap     L/R  tabs     B  back (keeps going)	A  parar     X  volta     L/R  abas     B  voltar (continua)
 A  turn on/off     B  back	A  ligar/desligar     B  voltar
@@ -155,6 +157,7 @@ A family calendar for the house: day, week, month and year, events from the comp
 A is Cross (confirm) and B is Circle, as Western games expect.	A é Xis (confirmar) e B é Círculo, como os jogos ocidentais esperam.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A é Xis (confirmar), B é Círculo. O direcional também funciona como analógico.
 A now confirms and B cancels, in menus and games	Agora A confirma e B cancela, nos menus e jogos
+A turns it on or off. Saves sync when Ember starts and after each game.	A liga ou desliga. Os saves sincronizam quando o Ember inicia e após cada jogo.
 About	Sobre
 About Ember	Sobre o Ember
 About this device	Sobre este aparelho
@@ -178,6 +181,7 @@ Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Os alarmes acordam o aparelho. Não tocam com ele desligado.
 All day	Dia inteiro
 Another download is running	Outro download em andamento
+Already have games? X downloads their box art now.	Já tem jogos? X baixa as capas agora.
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Artwork	Arte
@@ -192,6 +196,7 @@ Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive.
 B  back	B  voltar
 B  back   (a linked calendar: change it where it comes from)	B  voltar   (agenda vinculada: altere na origem)
 B now confirms and A cancels, in menus and games	Agora B confirma e A cancela, nos menus e jogos
+Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off.	Faça backup dos seus saves no Google Drive, Dropbox, OneDrive e outros, e continue um jogo em outro aparelho de onde parou.
 Balanced	Equilibrado
 Balanced: full speed when a game needs it	Equilibrado: velocidade máxima quando o jogo precisa
 Battery	Bateria
@@ -222,6 +227,7 @@ Borders	Bordas
 Box art	Capas
 Box art & players	Capas e jogadores
 Box art updated	Capas atualizadas
+Box art, descriptions and videos come from ScreenScraper.fr. It works without an account; a free one gets you more downloads a day.	Capas, descrições e vídeos vêm do ScreenScraper.fr. Funciona sem conta; uma conta grátis dá mais downloads por dia.
 Brightness	Brilho
 Brightness, theme, picture size, filters	Brilho, tema, tamanho da imagem, filtros
 Built-in	Integrado
@@ -245,6 +251,7 @@ Chime	Carrilhão
 Choose days	Escolher dias
 Clock	Relógio
 Clock on or off	Relógio ligado ou desligado
+Cloud saves	Saves na nuvem
 Colour	Cor
 Coming up	Em breve
 Companion app	App complementar
@@ -258,6 +265,8 @@ Connect to Wi-Fi first	Conecte-se ao Wi-Fi primeiro
 Connect to Wi-Fi for updates, box art,	Conecte ao Wi-Fi para atualizações, capas,
 Connected	Conectado
 Connecting...	Conectando...
+Continue	Continuar
+Continue without an account	Continuar sem conta
 Controller	Controle
 Controller Pak	Controller Pak
 Controllers	Controles
@@ -342,6 +351,7 @@ Full screen	Tela cheia
 Full screen on/off	Tela cheia liga/desliga
 Full-charge voltage	Tensão de carga completa
 Game Boy green	Verde Game Boy
+Game info & art	Info e arte dos jogos
 Game list view	Visualização da lista de jogos
 Game streaming	Streaming de jogos
 Games are scaled by whole pixels: sharpest, with a border	Os jogos são escalados por pixels inteiros: mais nítidos, com borda
@@ -393,6 +403,7 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT 
 Install it, or put its AppImage in the emulators folder of your games	Instale ou coloque o AppImage na pasta emulators dos seus jogos
 Installing update...	Instalando atualização...
 It takes a minute. You can change all of this later in Settings.	Leva um minuto. Dá para mudar tudo depois em Ajustes.
+It's now	Agora são
 Join a game	Entrar em um jogo
 Join by address	Entrar pelo endereço
 Joining...	Entrando...
@@ -412,6 +423,7 @@ LEFT/RIGHT  day     UP/DOWN  hours     X  new     Y  today     L/R  view     STA
 LEFT/RIGHT  photo     START  photo frame from here     B  back	ESQ/DIR  foto     START  porta-retratos a partir daqui     B  voltar
 LEFT/RIGHT  tab     DOWN  back to the clock     B  back	ESQ/DIR  aba     BAIXO  voltar ao relógio     B  voltar
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	ESQ/DIR  visualização     BAIXO  voltar ao calendário     B  voltar
+LEFT/RIGHT picks the cloud, A signs in through your browser.	ESQUERDA/DIREITA escolhe a nuvem, A entra pelo navegador.
 Language	Idioma
 Language, netplay name, about	Idioma, nome online, sobre
 Language, time zone, updates, about	Idioma, fuso horário, atualizações, sobre
@@ -419,6 +431,8 @@ Lap	Volta
 Lasts	Duração
 Later: Settings > Network > Bluetooth	Depois: Ajustes > Rede > Bluetooth
 Later: Settings > Network > Wi-Fi	Depois: Ajustes > Rede > Wi-Fi
+Later: Settings > Saves > Cloud saves	Depois: Ajustes > Saves > Saves na nuvem
+Later: Settings > System > Time zone	Depois: Ajustes > Sistema > Fuso horário
 Library	Biblioteca
 Light	Leve
 Light: ignores brief false diagonals	Leve: ignora diagonais falsas rápidas
@@ -439,6 +453,7 @@ Music	Música
 Music, fast-forward and screensaver sound	Música, avanço rápido e som do protetor de tela
 Muted	Mudo
 Name	Nome
+Needs rclone (rclone.org) installed on this computer.	Precisa do rclone (rclone.org) instalado neste computador.
 Netplay name	Nome no netplay
 Network	Rede
 Network forgotten	Rede esquecida
@@ -623,6 +638,7 @@ Settings > Box art & players finds out each game's genre	Ajustes > Capas e jogad
 Settings > Box art & players finds out which games are multiplayer	Ajustes > Capas e jogadores descobre quais jogos são multijogador
 Settings > Network > Wi-Fi. Then come back here for the code to scan.	Ajustes > Rede > Wi-Fi. Depois volte aqui para escanear o código.
 Settings > Wi-Fi, then come back here.	Configurações > Wi-Fi e depois volte aqui.
+Setup wizard	Assistente de configuração
 Share art with other systems	Compartilhar capas com outros sistemas
 Sharing box art with other systems on this card	Compartilhando capas com outros sistemas deste cartão
 Sharp pixels	Pixels nítidos
@@ -634,6 +650,8 @@ Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
 Shuffle: off (turn on)	Aleatório: desligado (ligar)
 Shuffle: on (turn off)	Aleatório: ligado (desligar)
+Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Entre uma vez com o app Ember num PC com este cartão, ou coloque rclone.conf no cartão.
+Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Cadastre-se em screenscraper.fr. Depois: Ajustes > Biblioteca > Info e arte dos jogos
 Signed in: achievements pop up while you play.	Conectado: as conquistas aparecem enquanto você joga.
 Simulation	Simulação
 Sleep	Suspender
@@ -672,6 +690,7 @@ That game needs a password	Esse jogo precisa de senha
 That host can't be reached from the internet	Esse anfitrião não é acessível pela internet
 The calendar could not be saved	Não foi possível salvar a agenda
 The clock isn't set: connect to Wi-Fi and the history comes back.	O relógio não está acertado: conecte ao Wi-Fi e o histórico volta.
+The clock sets itself once Wi-Fi is on.	O relógio se ajusta sozinho quando o Wi-Fi conectar.
 The d-pad also works as the analog stick.	O direcional também funciona como analógico.
 The games you played last.	Os últimos jogos que você jogou.
 The other device uses a different emulator for this console: it may not connect	O outro aparelho usa outro emulador para este console: pode não conectar
@@ -690,6 +709,7 @@ They need the same game file and core. Press SELECT + START to stop.	Precisam do
 They need the same game file and core. Press START + M to stop.	Precisam do mesmo arquivo do jogo e do mesmo núcleo. Aperte START + M para parar.
 They need the same game file. Press SELECT + START to stop.	Precisam do mesmo arquivo de jogo. Aperte SELECT + START para parar.
 They need the same game file. Press START + M to stop.	Precisam do mesmo arquivo do jogo. Aperte START + M para parar.
+This build has no rclone: cloud saves aren't available.	Esta versão não tem rclone: saves na nuvem não estão disponíveis.
 This copy of Ember has no emulators, and RetroArch isn't installed	Esta cópia do Ember não tem emuladores e o RetroArch não está instalado
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Isso apaga o jogo, seus saves, capa e vídeo do cartão. Não pode ser desfeito.
 This device doesn't have that game: copy the same file to its card first	Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão
@@ -722,6 +742,7 @@ Type an address like 192.168.1.20	Digite um endereço como 192.168.1.20
 Type something first	Digite algo primeiro
 Type, then press Enter     Esc  cancel	Digite e aperte Enter     Esc  cancelar
 UP/DOWN  choose     A  next     B  back	CIMA/BAIXO  escolher     A  próximo     B  voltar
+UP/DOWN  choose     A  type     Y  skip     B  back	CIMA/BAIXO  escolher     A  digitar     Y  pular     B  voltar
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	CIMA/BAIXO  evento     A  abrir     X  novo     Y  hoje     L/R  visão     START  exibir     B  voltar
 UP/DOWN  event     LEFT/RIGHT  day     A  open     X  new     Y  today     L/R  view     START  display	CIMA/BAIXO  evento     ESQ/DIR  dia     A  abrir     X  novo     Y  hoje     L/R  visão     START  exibir
 UP/DOWN  scroll     A  play     B  back	CIMA/BAIXO  rolar     A  jogar     B  voltar
