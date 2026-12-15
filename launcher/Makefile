@@ -10,14 +10,14 @@ EMBER_CFLAGS += -DHAVE_QRENCODE $(shell $(PKG_CONFIG) --cflags libqrencode)
 EMBER_LIBS   += $(shell $(PKG_CONFIG) --libs libqrencode)
 endif
 
-all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
+all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
 
-ember: src/main.c src/cores.h src/cloud.h src/platform.h src/platform-posix.h
+ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/cores.h src/cloud.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -30,7 +30,7 @@ WIN_SDL     ?= windows/sdl
 WIN_CFLAGS  = $(WARN) -O2 -D_WIN32_WINNT=0x0A00 -I$(WIN_SDL)/include/SDL2 -I$(WIN_SDL)/include -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"'
 WIN_LIBS    = -L$(WIN_SDL)/lib -lmingw32 -lSDL2main -lSDL2_ttf -lSDL2_image -lSDL2 -mwindows -lws2_32 -lshell32 \
               -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lm
-ember.exe: src/main.c src/desktop.h src/emus.h src/platform.h src/platform-win32.h windows/ember.rc windows/ember.manifest
+ember.exe: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/profiles.h src/desktop.h src/emus.h src/platform.h src/platform-win32.h windows/ember.rc windows/ember.manifest
 	cd windows && $(WIN_WINDRES) ember.rc -O coff -o ../ember-res.o
 	$(WIN_CC) $(WIN_CFLAGS) -o $@ src/main.c ember-res.o $(WIN_LIBS)
 	rm -f ember-res.o
@@ -40,11 +40,13 @@ ember-players.exe: src/players.c
 	$(WIN_CC) $(WARN) -O2 -o $@ $< -static-libgcc
 ember-scrape.exe: src/scrape.c
 	$(WIN_CC) $(WARN) -O2 -o $@ $< -static-libgcc
+ember-romcheck.exe: src/romcheck.c src/hashes.h
+	$(WIN_CC) $(WARN) -O2 -o $@ $< -static-libgcc
 
 # a folder to unzip anywhere and run (Ember/bin/ember.exe), and its zip:
 #   make windows-zip   ->  Ember-windows-x64.zip   (UNTESTED ON WINDOWS)
 WIN_OUT ?= dist-windows/Ember
-windows-dir: ember.exe ember-players.exe ember-scrape.exe
+windows-dir: ember.exe ember-players.exe ember-scrape.exe ember-romcheck.exe
 	rm -rf $(WIN_OUT)
 	@# (as install-desktop, less the Linux programs and scripts)
 	install -d $(addprefix $(WIN_OUT)/share/ember/,icons/hd lang sounds themes rumble fonts bin ports-get-pc) $(WIN_OUT)/bin $(WIN_OUT)/lib/ember/cores
@@ -59,7 +61,7 @@ windows-dir: ember.exe ember-players.exe ember-scrape.exe
 	install -m644 ports-get-pc/*.eport $(WIN_OUT)/share/ember/ports-get-pc/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(WIN_OUT)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(WIN_OUT)/share/ember/
-	install -m644 ember.exe ember-players.exe ember-scrape.exe $(WIN_SDL)/bin/SDL2.dll $(WIN_SDL)/bin/SDL2_ttf.dll $(WIN_SDL)/bin/SDL2_image.dll $(WIN_OUT)/bin/
+	install -m644 ember.exe ember-players.exe ember-scrape.exe ember-romcheck.exe $(WIN_SDL)/bin/SDL2.dll $(WIN_SDL)/bin/SDL2_ttf.dll $(WIN_SDL)/bin/SDL2_image.dll $(WIN_OUT)/bin/
 	install -m644 windows/README.txt $(WIN_OUT)/
 windows-zip: windows-dir
 	rm -f Ember-windows-x64.zip
@@ -68,7 +70,7 @@ windows-zip: windows-dir
 # install DESTDIR/PREFIX (the app and what it needs, without the games)
 PREFIX ?= /usr/local
 OVL     = ../external/board/rg34xx/rootfs-overlay
-install-desktop: ember-desktop ember-players ember-scrape
+install-desktop: ember-desktop ember-players ember-scrape ember-romcheck
 	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
 	install -Dm755 ember-players $(DESTDIR)$(PREFIX)/bin/ember-players
 	install -Dm755 ember-scrape $(DESTDIR)$(PREFIX)/bin/ember-scrape
@@ -87,10 +89,14 @@ install-desktop: ember-desktop ember-players ember-scrape
 	install -m644 ports.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc
 	install -m644 ports-get-pc/*.eport $(DESTDIR)$(PREFIX)/share/ember/ports-get-pc/
+	# Get themes & games (get.h, ember-get)
+	install -m755 ember-get $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m644 ../content/content.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(DESTDIR)$(PREFIX)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(DESTDIR)$(PREFIX)/share/ember/
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m755 ember-romcheck $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-steam-shortcut $(DESTDIR)$(PREFIX)/bin/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/steam
 	install -m644 steam/*.png $(DESTDIR)$(PREFIX)/share/ember/steam/
@@ -125,10 +131,13 @@ ember-players: src/players.c
 
 ember-scrape: src/scrape.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
+# checks games against the No-Intro lists, in the background (check.h)
+ember-romcheck: src/romcheck.c src/hashes.h
+	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
 clean:
-	rm -rf dist-windows Ember-windows-x64.zip ember-players.exe ember-scrape.exe
-	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
+	rm -rf dist-windows Ember-windows-x64.zip ember-players.exe ember-scrape.exe ember-romcheck.exe
+	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
 
 .PHONY: all clean install-desktop
 

@@ -97,4 +97,110 @@ static void eport_reap(void) {
     if (!strcmp(w, "running") && t[0]) toast(t);
 }
 
+/* ---------- port updates (Settings > Library > Port updates) ----------
+   ember-ports check looks for newer builds of the installed ports (PortMaster's
+   lists on a handheld, each project's GitHub releases on a computer) and writes
+   them to ports-updates.txt in the data folder: "checked TIME COUNT", then one
+   line per port. Once a day, with a connection, the launcher checks quietly
+   by itself and says so when there is something new. */
+static pf_pid eu_pid;                    /* the quiet daily check */
+static Uint32 eu_next = 30000;           /* not in the first half minute after start */
+static int eu_known = -1;                /* updates already told about */
+
+static void eupd_path(char *b, size_t n) { snprintf(b, n, "%s/ports-updates.txt", G.data_dir); }
+
+/* how many updates, and when last checked (0: never); first: the first title */
+static int eupd_read(long *checked, char *first, size_t fn) {
+    char p[PATH_LEN + 32], line[400];
+    eupd_path(p, sizeof p);
+    if (checked) *checked = 0;
+    if (first && fn) first[0] = 0;
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    long t = 0;
+    int n = 0;
+    if (fgets(line, sizeof line, f)) sscanf(line, "checked %ld %d", &t, &n);
+    if (first && fn && fgets(line, sizeof line, f)) {
+        char *a = strchr(line, '\t');
+        char *b = a ? strchr(a + 1, '\t') : NULL;
+        if (a && b) { *b = 0; snprintf(first, fn, "%s", a + 1); }
+    }
+    fclose(f);
+    if (checked) *checked = t;
+    return n < 0 ? 0 : n;
+}
+
+static int ep_online(void) { return DESKTOP || !strcmp(G.wstate, "COMPLETED"); }
+
+static void eupd_value(char *out, size_t n) {
+    long t;
+    char first[96];
+    int k = eupd_read(&t, first, sizeof first);
+    if (ep_pid > 0) {
+        char w[16], tx[200];
+        ep_status(w, sizeof w, tx, sizeof tx);
+        snprintf(out, n, "%s", !strcmp(w, "running") && tx[0] ? tx : "Working...");
+    } else if (eu_pid > 0) snprintf(out, n, "%s", tr("Checking..."));
+    else if (k == 1 && first[0]) snprintf(out, n, "%s  (A: %s)", first, tr("update"));
+    else if (k > 1) snprintf(out, n, "%d %s  (A: %s)", k, tr("to update"), tr("update all"));
+    else if (t) snprintf(out, n, "%s", tr("Up to date  (A: check again)"));
+    else snprintf(out, n, "%s", tr("Check now"));
+}
+
+static void eupd_select(void) {
+    if (ep_pid > 0) { toast("A port is being installed"); return; }
+    if (!ep_online()) { toast("Connect to Wi-Fi first"); return; }
+    if (eu_pid > 0) { toast("Checking..."); return; }
+    int k = eupd_read(NULL, NULL, 0);
+    ep_env();
+    setenv("EMBER_DATA", G.data_dir, 1);
+    unlink(ep_status_file());
+    char *chk[] = {"ember-ports", "check", NULL}, *upd[] = {"ember-ports", "update", "all", NULL};
+    pf_pid pid = pf_spawn(k > 0 ? upd : chk, PF_QUIET);
+    if (pid <= 0) { toast("Could not start ember-ports"); return; }
+    ep_pid = pid;
+    snprintf(ep_title, sizeof ep_title, "%s", k > 0 ? "the updates" : "the update check");
+    toast(k > 0 ? "Updating ports. Saves and settings stay" : "Checking ports for updates...");
+    ep_next = SDL_GetTicks() + 3000;
+    eu_known = -1;
+}
+
+/* the quiet check: once a day, when online, and nothing else is going on */
+static void eupd_tick(void) {
+#ifdef __ANDROID__
+    return;                              /* no ports on Android yet */
+#endif
+    if (eu_pid > 0) {
+        if (!pf_done(eu_pid, NULL)) return;
+        eu_pid = 0;
+        char first[96], m[200];
+        int k = eupd_read(NULL, first, sizeof first);
+        if (k > 0 && k != eu_known && G.screen != SCR_SETTINGS) {
+            if (k == 1 && first[0]) snprintf(m, sizeof m, "%s %s: %s", tr("An update for"), first, tr("Settings > Library > Port updates"));
+            else snprintf(m, sizeof m, "%s %d %s: %s", tr("Updates for"), k, tr("ports"), tr("Settings > Library > Port updates"));
+            toast(m);
+            G.toast_until = SDL_GetTicks() + 6000;
+        }
+        eu_known = k;
+        return;
+    }
+    if (!SDL_TICKS_PASSED(SDL_GetTicks(), eu_next)) return;
+    eu_next = SDL_GetTicks() + 10 * 60 * 1000;          /* look again in 10 minutes */
+    if (ep_pid > 0 || !ep_online() || !pref_int("ember/port_check", 1)) return;
+    long t;
+    int k = eupd_read(&t, NULL, 0);
+    if (eu_known < 0) eu_known = k;                     /* told before this start: not again */
+    if (t && time(NULL) - t < 24 * 3600) return;
+    ep_env();
+    setenv("EMBER_DATA", G.data_dir, 1);
+    char main_st[PATH_LEN + 32], st[PATH_LEN + 40];
+    snprintf(main_st, sizeof main_st, "%s", ep_status_file());
+    snprintf(st, sizeof st, "%s.check", main_st);
+    setenv("EMBER_PORTS_STATUS", st, 1);                /* not the install's progress file */
+    char *argv[] = {"ember-ports", "check", "--quiet", NULL};
+    eu_pid = pf_spawn(argv, PF_QUIET);
+    setenv("EMBER_PORTS_STATUS", main_st, 1);
+    if (eu_pid < 0) eu_pid = 0;
+}
+
 #endif

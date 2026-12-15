@@ -32,6 +32,9 @@
  * speed from Settings (/run/ember-ffspeed, 0 = Max, written by the launcher
  * for each game).
  *
+ * In-game menu: M tapped in a game opens Ember's own menu (see quick_menu)
+ * where the launcher allows it, else RetroArch's.
+ *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
  * built-in controls (hotkeys, button layout and the rest work the same). It is
@@ -127,8 +130,11 @@ static int sent_dir[NDIR];                /* what the virtual pad last reported 
 static int rh_code, rh_bit, rh_fired;
 static double rh_since;
 
-enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE };
-static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote"};
+/* K_8BITDO: an 8BitDo pad in its own (D-input) mode. Nintendo labels, but its
+   HID buttons come as SOUTH = A (right) and EAST = B (bottom), the other way
+   round from the Linux layout; it tells the launcher "nintendo" */
+enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE, K_8BITDO };
+static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote", "nintendo"};
 static int last_kind = -1;
 static int rumble_dirty;              /* who rumbles may have changed: rumble_apply */
 static int rumble_next_ms(void);
@@ -163,6 +169,7 @@ typedef struct {
     int dbtn[NDIR];                   /* d-pad buttons */
     int dir[NDIR];                    /* combined direction state sent */
     int ff, fx_id, fx_s, fx_w;        /* rumble: has a motor; its effect (id + 1) and what it plays */
+    int lit;                          /* player lights last set for: player + 1, 0 = not yet */
     double fx_at;                     /* when that was last sent */
 } Ext;
 static Ext ext[MAXEXT];
@@ -545,6 +552,28 @@ static void leave_game(void) {
     } else end_port();
 }
 
+/* M tapped in a game: the in-game menu the launcher picked for it
+   (/run/ember-qmenu): 2 RetroArch's Quick Menu over the paused game (Ember's
+   QUICK_MENU command, which also closes it again); 1 Ember's own menu:
+   RetroArch is told to close, which saves the resume point and its picture,
+   and the launcher, seeing /run/ember-qmenu-open, opens its menu over that
+   picture. Returns 0 (M goes to RetroArch: its whole menu) otherwise. */
+static int quick_menu(void) {
+    int mode = read_file_int("/run/ember-qmenu", 0);
+    if (!mode || !in_game()) return 0;
+    if (mode == 2) {
+        ra_cmd("QUICK_MENU");
+        return 1;
+    }
+    int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    close(fd);
+    fprintf(stderr, "padd: M: Ember's in-game menu\n");
+    rumble_stop_all();
+    ra_cmd("QUIT");
+    return 1;
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
@@ -557,7 +586,7 @@ static int m_key(int bit, int code, int v) {
         if (m_bits) return 1;
         m_down = 0;
         if (m_sent) press(BTN_MODE, 1, 0);
-        else if (!m_used) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
+        else if (!m_used && !quick_menu()) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
         return 1;
     }
     if (code < 0 || code > KEY_MAX) return 0;
@@ -668,13 +697,39 @@ static void note_kind(int kind) {
 
 /* ---------- external controllers ---------- */
 
-static int pad_kind(int fd) {
+/* the kernel driver behind /dev/input/eventN ("xpad", "hid-generic"...) */
+static void pad_driver(const char *path, char *out, size_t n) {
+    char link[256], target[256];
+    const char *ev = strrchr(path, '/');
+    out[0] = 0;
+    snprintf(link, sizeof link, "/sys/class/input/%s/device/device/driver", ev ? ev + 1 : path);
+    ssize_t r = readlink(link, target, sizeof target - 1);
+    if (r <= 0) return;
+    target[r] = 0;
+    const char *b = strrchr(target, '/');
+    snprintf(out, n, "%s", b ? b + 1 : target);
+}
+
+static int pad_kind(int fd, const char *path) {
     struct input_id id;
     char name[128] = {0};
     memset(&id, 0, sizeof id);
     ioctl(fd, EVIOCGID, &id);
     ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
     for (char *c = name; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+    /* 8BitDo (vendor 2dc8; older pads 3820 and 2810) in D-input mode, read by
+       the generic HID driver. In X-input mode (xpad) they are Xbox pads, in
+       Switch mode they say they are a Pro Controller. Their Sega, N64,
+       NEOGEO, GameCube and P30 pads are laid out differently: generic */
+    if ((id.vendor == 0x2dc8 || id.vendor == 0x3820 || id.vendor == 0x2810 || !strncmp(name, "8bitdo", 6)) &&
+        !strstr(name, "m30") && !strstr(name, " 64") && !strstr(name, "n64") && !strstr(name, "neogeo") &&
+        !strstr(name, "gamecube") && !strstr(name, "p30")) {
+        char drv[256];
+        pad_driver(path, drv, sizeof drv);
+        if (!strcmp(drv, "xpad")) return K_XBOX;
+        if (drv[0] && strncmp(drv, "hid-", 4) && strcmp(drv, "hid")) return K_GENERIC;   /* another driver: leave as is */
+        if (id.vendor != 0x045e && id.vendor != 0x057e) return K_8BITDO;
+    }
     if (id.vendor == 0x045e || strstr(name, "xbox") || strstr(name, "x-box") || strstr(name, "xinput")) return K_XBOX;
     if (id.vendor == 0x054c || strstr(name, "dualsense") || strstr(name, "dualshock") || strstr(name, "playstation") ||
         !strcmp(name, "wireless controller")) return K_PS;
@@ -684,7 +739,7 @@ static int pad_kind(int fd) {
 
 /* an external pad's button in the built-in pad's codes (-1: not used) */
 static int map_key(int kind, int code) {
-    int swap_ab = kind == K_XBOX || kind == K_PS;   /* A/Cross is at the bottom */
+    int swap_ab = kind == K_XBOX || kind == K_PS || kind == K_8BITDO;   /* A/Cross is at the bottom; 8BitDo: see K_8BITDO */
     switch (code) {
     case BTN_SOUTH: return swap_ab ? BTN_EAST : BTN_SOUTH;
     case BTN_EAST: return swap_ab ? BTN_SOUTH : BTN_EAST;
@@ -905,7 +960,86 @@ static int route_player(const char *id) {
     return order_set ? 0 : 1;
 }
 
+/* ---------- player lights: the controller shows the player it plays as ----------
+   With the colours of the Controllers screen (red, blue, yellow, green) on a
+   light bar (DualSense, DualShock 4) and the player number on the player
+   lights: Switch-style 1-4 lights on Nintendo pads, the DualSense's five
+   (its own patterns), the Xbox 360 ring. Not playing: lights off. The LEDs
+   are the kernel drivers' (hid-playstation, hid-sony, hid-nintendo, xpad),
+   under the controller's device in sysfs; a pad without any is left alone. */
+static const unsigned char PLAYER_RGB[5][3] = {{40, 40, 40}, {235, 80, 80}, {70, 150, 255}, {245, 200, 60}, {80, 200, 120}};
+
+static void led_write(const char *dir, const char *file, const char *v) {
+    char p[512];
+    snprintf(p, sizeof p, "%s/%s", dir, file);
+    int fd = open(p, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    if (write(fd, v, strlen(v)) < 0) { /* the pad went: nothing to do */ }
+    close(fd);
+}
+
+static int led_max(const char *dir) {
+    char p[512], b[16] = {0};
+    snprintf(p, sizeof p, "%s/max_brightness", dir);
+    int fd = open(p, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 1;
+    ssize_t r = read(fd, b, sizeof b - 1);
+    close(fd);
+    int m = r > 0 ? atoi(b) : 1;
+    return m > 0 ? m : 1;
+}
+
+static void pad_lights(Ext *e, int player) {
+    if (e->lit == player + 1 || e->kind == K_REMOTE) return;
+    e->lit = player + 1;
+    if (player < 0 || player > 4) player = 0;
+    const char *ev = strrchr(e->path, '/');
+    char pat[160];
+    snprintf(pat, sizeof pat, "/sys/class/input/%s/device/device/leds/*", ev ? ev + 1 : e->path);
+    glob_t g;
+    if (glob(pat, 0, NULL, &g) != 0) return;
+    /* the DualSense's five white lights, as the PS5 shows players 1-4 (its
+       driver's own table); Nintendo's four green ones: Switch-style 1, 1-2,
+       1-3, 1-4 (its Home light is "blue:player-5": left alone) */
+    static const unsigned char DS5[5] = {0, 0x04, 0x0a, 0x15, 0x1b};
+    static const unsigned char SW[5] = {0, 0x1, 0x3, 0x7, 0xf};
+    for (size_t i = 0; i < g.gl_pathc; i++) {
+        const char *d = g.gl_pathv[i], *b = strrchr(d, '/');
+        b = b ? b + 1 : d;
+        char v[48];
+        const char *pl = strstr(b, ":player-");
+        if (pl) {
+            int k = atoi(pl + 8) - 1, white = strstr(b, ":white:player-") != NULL;
+            if (k < 0 || k > (white ? 4 : 3)) continue;
+            int on = (white ? DS5[player] : SW[player]) >> k & 1;
+            snprintf(v, sizeof v, "%d", on ? led_max(d) : 0);
+            led_write(d, "brightness", v);
+        } else if (strstr(b, ":rgb:") || strstr(b, ":indicator")) {
+            /* a multicolour light bar (DualSense): colour, then brightness */
+            snprintf(v, sizeof v, "%d %d %d", PLAYER_RGB[player][0], PLAYER_RGB[player][1], PLAYER_RGB[player][2]);
+            led_write(d, "multi_intensity", v);
+            snprintf(v, sizeof v, "%d", led_max(d));
+            led_write(d, "brightness", v);
+        } else if (!strncmp(b, "xpad", 4) && b[4] >= '0' && b[4] <= '9') {
+            /* the Xbox 360 ring: 6-9 light quarter 1-4, 0 off */
+            snprintf(v, sizeof v, "%d", player ? 5 + player : 0);
+            led_write(d, "brightness", v);
+        } else {
+            /* a light bar in three parts (DualShock 4: ...:red, :green, :blue) */
+            size_t n = strlen(b);
+            int c = n > 4 && !strcmp(b + n - 4, ":red") ? 0 : n > 6 && !strcmp(b + n - 6, ":green") ? 1
+                  : n > 5 && !strcmp(b + n - 5, ":blue") ? 2 : -1;
+            if (c < 0) continue;
+            snprintf(v, sizeof v, "%d", PLAYER_RGB[player][c] * led_max(d) / 255);
+            led_write(d, "brightness", v);
+        }
+    }
+    globfree(&g);
+}
+
 static void players_write(void) {
+    for (int i = 0; i < MAXEXT; i++)
+        if (ext[i].fd >= 0 && ext[i].kind != K_REMOTE) pad_lights(&ext[i], player_of(ext[i].id));
     FILE *f = fopen("/run/ember-pads.tmp", "w");
     if (!f) return;
     fprintf(f, "%d|builtin|Built-in controls|builtin\n", player_of("builtin"));
@@ -1250,7 +1384,7 @@ static void ext_open(const char *path) {
     memset(e, 0, sizeof *e);
     e->fd = fd;
     snprintf(e->path, sizeof e->path, "%s", path);
-    e->kind = pad_kind(fd);
+    e->kind = pad_kind(fd, path);
     char uniq[64] = {0};
     ioctl(fd, EVIOCGUNIQ(sizeof uniq - 1), uniq);
     snprintf(e->id, sizeof e->id, "%s", uniq[0] ? uniq : ph);
@@ -1276,7 +1410,7 @@ static void ext_open(const char *path) {
             e->trig[1] = r;
         }
     }
-    fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, KIND_NAME[e->kind]);
+    fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, e->kind == K_8BITDO ? "8bitdo" : KIND_NAME[e->kind]);
     ext_grab(slot, 1);                           /* always ours: players 2+ get their own virtual pads */
 }
 

@@ -4,7 +4,7 @@ EMBER_LAUNCHER_SITE_METHOD = local
 EMBER_LAUNCHER_LICENSE = GPL-2.0+
 EMBER_LAUNCHER_DEPENDENCIES = sdl2 sdl2_ttf sdl2_image libqrencode host-pkgconf
 
-EMBER_LAUNCHER_PROGRAMS = ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape
+EMBER_LAUNCHER_PROGRAMS = ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
 
 define EMBER_LAUNCHER_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" \
@@ -39,6 +39,9 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/ports-get
 	mkdir -p $(TARGET_DIR)/usr/share/ember/ports-get
 	$(INSTALL) -m 0644 $(@D)/ports-get/*.eport $(TARGET_DIR)/usr/share/ember/ports-get/
+	# Get themes & games (get.h): ember-get and the catalog it starts from
+	$(INSTALL) -D -m 0755 $(@D)/ember-get $(TARGET_DIR)/usr/bin/ember-get
+	$(INSTALL) -D -m 0644 $(EMBER_LAUNCHER_SITE)/../content/content.cfg $(TARGET_DIR)/usr/share/ember/content.cfg
 endef
 
 $(eval $(generic-package))

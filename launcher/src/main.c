@@ -172,7 +172,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -193,8 +193,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -270,7 +270,7 @@ static struct {
     int set_top;
     int set_cat, set_pos, cat_sel;   /* Settings: section (-1 = the list of sections), row in it */
     Uint32 intro_t0;            /* start-up animation began */
-    int wel_page, wel_active, wel_lang;   /* first-run welcome: page, running, language row */
+    int wel_page, wel_active, wel_lang, wel_sel, wel_ret;   /* setup wizard: page, running, language row, row, screen to go back to */
 
     /* extra places games can live (second SD card; on a computer, EmuDeck's
        and RetroDECK's games) */
@@ -378,6 +378,21 @@ static const char *env_or(const char *k, const char *d) {
 
 static int file_exists(const char *p) { return pf_exists(p); }
 
+/* Who's playing (profiles.h): each player's own recent list, favourites, play time and saves */
+static int prof_first(void);
+static void prof_data_dir(char *p, size_t n);
+static void prof_saves_dir(char *p, size_t n);
+static inline const char *prof_saves_sub(void);
+static int prof_count(void);
+static const char *prof_name(void);
+static void prof_load(void);
+static void prof_open(int ret, int startup);
+static int prof_ask_startup(void);
+static void prof_header_chip(const char *title);
+static void prof_avatar_now(int cx, int cy, int r);
+static void draw_profiles(void);
+static void prof_input(int a);
+static void prof_kb_done(const char *text);
 #ifdef EMBER_DESKTOP
 #include "desktop.h"
 #endif
@@ -708,7 +723,11 @@ static int find_system(const char *id) {
 }
 
 /* ---------- recent list ---------- */
-static void recent_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/recent.txt", G.data_dir); }
+static void recent_path(char *buf, size_t n) {
+    char d[PATH_LEN];
+    prof_data_dir(d, sizeof d);
+    snprintf(buf, n, "%s/recent.txt", d);
+}
 
 static void load_recent(void) {
     char p[PATH_LEN]; recent_path(p, sizeof p);
@@ -731,9 +750,8 @@ static void load_recent(void) {
 
 static void save_recent(void) {
     char p[PATH_LEN], dir[PATH_LEN];
-    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    pf_mkdir(G.data_dir);
-    pf_mkdir(dir);
+    prof_data_dir(dir, sizeof dir);
+    pf_mkdirs(dir);
     recent_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (!f) return;
@@ -758,18 +776,32 @@ static void push_recent(const char *sys, const char *path) {
 static int hid_dirty;           /* the hidden games' list needs building again (hidden games, below) */
 static void gopt_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/games.txt", G.data_dir); }
 
-static void gopt_load(void) {
-    hid_dirty = 1;
-    for (int i = 0; i < G.ngopts; i++) free(G.gopts[i].path);
-    free(G.gopts);
-    G.gopts = NULL;
-    G.ngopts = 0;
-    char p[PATH_LEN];
-    gopt_path(p, sizeof p);
+/* Who's playing (profiles.h): these keys are each player's own; everything
+   else (emulator, options, hidden...) is the same for everyone. The first
+   player keeps theirs in games.txt; for anyone else they are in their own
+   games.txt, and the first player's are kept aside (gstash) to be written back */
+static int gopt_mine(const char *key) {
+    return !strcmp(key, "fav") || !strcmp(key, "ptime") || !strcmp(key, "plays") || !strcmp(key, "plast") || !strcmp(key, "psys");
+}
+static GOpt *gstash;
+static int ngstash;
+
+static void gopt_add(GOpt **list, int *n, int *cap, const char *path, const char *k, const char *v) {
+    if (*n == *cap) {
+        *cap = *cap ? *cap * 2 : 64;
+        *list = realloc(*list, sizeof(GOpt) * (size_t)*cap);
+    }
+    GOpt *o = &(*list)[(*n)++];
+    o->path = strdup(path);
+    snprintf(o->key, sizeof o->key, "%s", k);
+    snprintf(o->val, sizeof o->val, "%s", v);
+}
+
+/* mode 0: every line; 1: a player's own keys go to gstash; 2: only a player's own keys */
+static void gopt_read(const char *p, int mode, int *cap, int *scap) {
     FILE *f = fopen(p, "r");
     if (!f) return;
     char line[PATH_LEN + 128];
-    int cap = 0;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         char *k = strchr(line, '\t');
@@ -778,29 +810,61 @@ static void gopt_load(void) {
         char *v = strchr(k, '\t');
         if (!v) continue;
         *v++ = 0;
-        if (G.ngopts == cap) {
-            cap = cap ? cap * 2 : 64;
-            G.gopts = realloc(G.gopts, sizeof(GOpt) * (size_t)cap);
-        }
-        GOpt *o = &G.gopts[G.ngopts++];
-        o->path = strdup(line);
-        snprintf(o->key, sizeof o->key, "%s", k);
-        snprintf(o->val, sizeof o->val, "%s", v);
+        int mine = gopt_mine(k);
+        if (mode == 2 && !mine) continue;
+        if (mode == 1 && mine) gopt_add(&gstash, &ngstash, scap, line, k, v);
+        else gopt_add(&G.gopts, &G.ngopts, cap, line, k, v);
     }
     fclose(f);
 }
 
-static void gopt_save(void) {
-    char p[PATH_LEN], tmp[PATH_LEN + 8], dir[PATH_LEN];
-    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
-    pf_mkdir(G.data_dir);
-    pf_mkdir(dir);
+static void gopt_load(void) {
+    hid_dirty = 1;
+    for (int i = 0; i < G.ngopts; i++) free(G.gopts[i].path);
+    free(G.gopts);
+    G.gopts = NULL;
+    G.ngopts = 0;
+    for (int i = 0; i < ngstash; i++) free(gstash[i].path);
+    free(gstash);
+    gstash = NULL;
+    ngstash = 0;
+    char p[PATH_LEN];
+    int cap = 0, scap = 0;
     gopt_path(p, sizeof p);
+    gopt_read(p, prof_first() ? 0 : 1, &cap, &scap);
+    if (!prof_first()) {
+        char d[PATH_LEN];
+        prof_data_dir(d, sizeof d);
+        snprintf(p, sizeof p, "%s/games.txt", d);
+        gopt_read(p, 2, &cap, &scap);
+    }
+}
+
+/* which: 0 every line, 1 the shared ones and gstash, 2 a player's own */
+static void gopt_write(const char *dir, const char *p, int which) {
+    char tmp[PATH_LEN + 8];
+    pf_mkdirs(dir);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    for (int i = 0; i < G.ngopts; i++) fprintf(f, "%s\t%s\t%s\n", G.gopts[i].path, G.gopts[i].key, G.gopts[i].val);
+    for (int i = 0; i < G.ngopts; i++)
+        if (!which || (which == 2) == (gopt_mine(G.gopts[i].key) != 0))
+            fprintf(f, "%s\t%s\t%s\n", G.gopts[i].path, G.gopts[i].key, G.gopts[i].val);
+    if (which == 1)
+        for (int i = 0; i < ngstash; i++) fprintf(f, "%s\t%s\t%s\n", gstash[i].path, gstash[i].key, gstash[i].val);
     if (fclose(f) == 0) rename(tmp, p);
+}
+
+static void gopt_save(void) {
+    char p[PATH_LEN], dir[PATH_LEN];
+    snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
+    pf_mkdir(G.data_dir);
+    gopt_path(p, sizeof p);
+    gopt_write(dir, p, prof_first() ? 0 : 1);
+    if (prof_first()) return;
+    prof_data_dir(dir, sizeof dir);
+    snprintf(p, sizeof p, "%s/games.txt", dir);
+    gopt_write(dir, p, 2);
 }
 
 static const char *gopt_get(const char *path, const char *key) {
@@ -1228,9 +1292,17 @@ static void home_flags_load(void) {
 }
 
 static int near_seen_count(void);
+static int shots_count(void);
+static int kid_on(void);
+static void kid_start(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
+    if (kid_on()) {                        /* Kid mode: Favorites and your collections, nothing else */
+        G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
+        for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
+        goto keep_sel;
+    }
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
@@ -1244,8 +1316,11 @@ static void build_tiles(void) {
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
     if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
     if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
+    if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
+    if (prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
+keep_sel:
     /* stay on the same tile if it is still there */
     for (int i = 0; i < G.ntiles; i++)
         if (G.tiles[i].kind == prev.kind && G.tiles[i].sys == prev.sys) { G.home_sel = i; return; }
@@ -2599,7 +2674,8 @@ static void draw_header(const char *title) {
     int pct = battery_percent(&charging);
     if (pct >= 0) {
         snprintf(buf, sizeof buf, "%d%%", pct);
-        int low = pct <= 15 && !charging;
+        int lw = pref_int("low_battery", 15);
+        int low = pct <= (lw > 0 ? lw : 5) && !charging;
         Col bc = low ? (Col){255, 80, 80, 255} : C_DIM;
         x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 8;
         icon_battery(x - 26, 15, pct, charging, bc, low ? bc : charging ? C_ACCENT : C_DIM);
@@ -3307,6 +3383,12 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Photos";
         snprintf(sub, n, "pictures and photo frame");
         break;
+    case T_SHOTS: {
+        *title = "Screenshots";
+        int c = shots_count();
+        snprintf(sub, n, c == 1 ? tr("1 from your games") : tr("%d from your games"), c);
+        break;
+    }
     case T_CALENDAR: {
         *title = "Calendar";
         time_t now = time(NULL);
@@ -3330,6 +3412,10 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         snprintf(sub, n, "%d %s", k, tr(k == 1 ? "game on this Wi-Fi" : "games on this Wi-Fi"));
         break;
     }
+    case T_PLAYER:
+        *title = "Who's playing";
+        snprintf(sub, n, "%s", prof_name());
+        break;
     case T_COLL:
         *title = t->sys >= 0 && t->sys < ncolls ? coll_names[t->sys] : "Collection";
         c = t->sys >= 0 && t->sys < ncolls ? coll_n[t->sys] : 0;
@@ -3359,7 +3445,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_GENRE: return "genres";
     case T_CLOCK: return "clock";
     case T_CALENDAR: return "calendar";
-    case T_PHOTOS: return "photos";
+    case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: return "collection";
     case T_MOST: return "mostplayed";
     default: return "settings";
@@ -3369,6 +3455,7 @@ static const char *tile_icon_id(const Tile *t) {
 static void draw_home(void) {
     coll_counts();
     draw_header(OS_NAME);
+    prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
     int n = home_count();
     int tile_w = 260, tile_h = 220, gap = 24;
     int cx = SCREEN_W / 2, cy = 80;
@@ -3393,8 +3480,9 @@ static void draw_home(void) {
         int slot = G.tiles[i].kind == T_SYS ? G.tiles[i].sys : MAX_SYSTEMS + (int)G.tiles[i].kind;
         const char *iid = tile_icon_id(&G.tiles[i]);
         int custom = 0, isz = sel ? 104 : 92;
-        SDL_Texture *ic = tile_icon(slot, iid, &custom);
-        if (ic) {
+        SDL_Texture *ic = G.tiles[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
+        if (G.tiles[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
+        else if (ic) {
             Col c = sel ? C_DARK : C_DIM;
             if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
             else SDL_SetTextureColorMod(ic, c.r, c.g, c.b);
@@ -3573,12 +3661,45 @@ static void reap_background(void) {
 }
 
 /* ---------- Wi-Fi ---------- */
-static void wifi_refresh(int with_list) {
-    if (DESKTOP) return;
-    char buf[4096];
-    char *argv_status[] = {G.wifi_cmd, "status", NULL};
+/* ---------- status commands without stopping the screen ----------
+   ember-wifi status (wpa_cli) and ember-bt status (bluetoothctl) take from a
+   few hundredths of a second to over a second on the H700, more while the
+   radios are still starting at boot. Run in the foreground they froze the
+   start-up animation and made Settings stutter every few seconds, so the
+   ones that only refresh a status line run alongside the launcher. */
+typedef struct { pf_pid pid; int fd; size_t len; char buf[4096]; } AsyncCap;
+static AsyncCap wifi_cap = {-1, -1, 0, ""}, bt_cap = {-1, -1, 0, ""};
+
+/* 1 when it started (or was already running) */
+static int acap_start(AsyncCap *a, char *const argv[]) {
+    if (a->pid > 0) return 1;
+    a->len = 0;
+    a->buf[0] = 0;
+    a->pid = pf_spawn_reader(argv, PF_QUIET | PF_NO_INPUT, &a->fd, 0, 1);
+    return a->pid > 0;
+}
+/* 1 once it ended: its output in a->buf, its exit code in *code */
+static int acap_poll(AsyncCap *a, int *code) {
+    if (a->pid <= 0) return 0;
+    char tmp[512];
+    long r;
+    while (a->fd >= 0 && (r = pf_read(a->fd, tmp, sizeof tmp)) > 0) {
+        size_t c = (size_t)r < sizeof a->buf - 1 - a->len ? (size_t)r : sizeof a->buf - 1 - a->len;
+        memcpy(a->buf + a->len, tmp, c);
+        a->len += c;
+        a->buf[a->len] = 0;
+    }
+    if (a->fd >= 0 && r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return 0;   /* more to come */
+    pf_close(a->fd);
+    a->fd = -1;
+    *code = pf_wait(a->pid);
+    a->pid = -1;
+    return 1;
+}
+
+static void wifi_status_parse(char *buf, int ok) {
     G.wstate[0] = G.wssid[0] = G.wip[0] = 0;
-    if (cmd_capture(argv_status, buf, sizeof buf) != 0) { snprintf(G.wstate, sizeof G.wstate, "UNAVAILABLE"); return; }
+    if (!ok) { snprintf(G.wstate, sizeof G.wstate, "UNAVAILABLE"); return; }
     char *save = NULL;
     for (char *l = strtok_r(buf, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
         if (!strncmp(l, "state=", 6)) snprintf(G.wstate, sizeof G.wstate, "%s", l + 6);
@@ -3586,14 +3707,32 @@ static void wifi_refresh(int with_list) {
         else if (!strncmp(l, "ip=", 3)) snprintf(G.wip, sizeof G.wip, "%s", l + 3);
     }
     if (G.bg_pid <= 0) G.wifi_on = strcmp(G.wstate, "OFF") != 0;
-    if (!with_list) return;
+}
+/* the status line only, alongside (see AsyncCap); wifi_status_tick takes the answer */
+static void wifi_status_async(void) {
+    if (DESKTOP) return;
+    char *argv[] = {G.wifi_cmd, "status", NULL};
+    if (!acap_start(&wifi_cap, argv)) wifi_status_parse(NULL, 0);
+}
+static void wifi_status_tick(void) {
+    int code;
+    if (acap_poll(&wifi_cap, &code)) wifi_status_parse(wifi_cap.buf, code == 0);
+}
+
+static void wifi_refresh(int with_list) {
+    if (DESKTOP) return;
+    char buf[4096];
+    char *argv_status[] = {G.wifi_cmd, "status", NULL};
+    int ok = cmd_capture(argv_status, buf, sizeof buf) == 0;
+    wifi_status_parse(buf, ok);
+    if (!ok || !with_list) return;
 
     char *argv_list[] = {G.wifi_cmd, "list", NULL};
     char cur[64];
     snprintf(cur, sizeof cur, "%s", G.wifi_sel > 0 && G.wifi_sel <= G.nnets ? G.nets[G.wifi_sel - 1].ssid : "");
     G.nnets = 0;
     if (cmd_capture(argv_list, buf, sizeof buf) != 0) return;
-    save = NULL;
+    char *save = NULL;
     for (char *l = strtok_r(buf, "\n", &save); l && G.nnets < 32; l = strtok_r(NULL, "\n", &save)) {
         int sig, sec, sav, off = 0;
         if (sscanf(l, "%d|%d|%d|%n", &sig, &sec, &sav, &off) < 3 || off <= 0 || !l[off]) continue;
@@ -3612,10 +3751,11 @@ static void wifi_refresh(int with_list) {
 static void wifi_poll(void) {
     Uint32 now = SDL_GetTicks();
     /* (the companion app's QR screen too: its code follows the address) */
-    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR) return;
+    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR && G.screen != SCR_SHARE) return;
     if (now < G.wifi_poll_at) return;
     G.wifi_poll_at = now + (G.screen == SCR_WIFI ? 2000 : 4000);
-    wifi_refresh(G.screen == SCR_WIFI);
+    if (G.screen == SCR_WIFI) wifi_refresh(1);
+    else wifi_status_async();             /* Settings' status line: without a stutter */
     if (G.screen == SCR_WIFI && G.wifi_on && now >= G.wifi_scan_at) {
         char *argv[] = {G.wifi_cmd, "scan", NULL};
         cmd_capture(argv, NULL, 0);
@@ -3856,17 +3996,33 @@ static void media_check(int force) {
 }
 
 /* ---------- Bluetooth ---------- */
-static void bt_refresh(int with_list) {
-    if (DESKTOP) return;
-    char buf[4096];
-    char *argv_s[] = {G.bt_cmd, "status", NULL};
-    G.bt_avail = cmd_capture(argv_s, buf, sizeof buf) == 0;
+static void bt_status_parse(const char *buf, int ok) {
     int on = 0;
+    G.bt_avail = ok;
     G.bt_scanning = 0;
     if (strstr(buf, "state=UNAVAILABLE")) G.bt_avail = 0;
     if (strstr(buf, "state=ON")) on = 1;
     if (strstr(buf, "scanning=1")) G.bt_scanning = 1;
     if (G.bt_pid <= 0) G.bt_on = on;
+}
+/* the status alone, alongside (see AsyncCap) */
+static void bt_status_async(void) {
+    if (DESKTOP) return;
+    char *argv[] = {G.bt_cmd, "status", NULL};
+    if (!acap_start(&bt_cap, argv)) bt_status_parse("", 0);
+}
+static void bt_status_tick(void) {
+    int code;
+    if (acap_poll(&bt_cap, &code)) bt_status_parse(bt_cap.buf, code == 0);
+}
+
+static void bt_refresh(int with_list) {
+    if (DESKTOP) return;
+    char buf[4096];
+    char *argv_s[] = {G.bt_cmd, "status", NULL};
+    buf[0] = 0;
+    int ok = cmd_capture(argv_s, buf, sizeof buf) == 0;
+    bt_status_parse(buf, ok);
     if (!with_list) return;
     char cur[18];
     snprintf(cur, sizeof cur, "%s", G.bt_sel > 0 && G.bt_sel <= G.nbts ? G.bts[G.bt_sel - 1].mac : "");
@@ -3908,12 +4064,44 @@ static void bt_reap(void) {
     int code = -1;
     if (pf_done(G.bt_pid, &code)) {
         int ok = code == 0;
-        if (!strncmp(G.bt_busy, "Pairing", 7)) toast(ok ? "Paired" : "Pairing failed - put the pad in pairing mode");
+        if (!strncmp(G.bt_busy, "Pairing", 7)) toast(ok ? "Paired" : "Pairing failed - put it in pairing mode and try again");
+        else if (!strncmp(G.bt_busy, "Connecting", 10) && !ok) toast("Couldn't connect - is it on and nearby?");
         else if (!strncmp(G.bt_busy, "Turning on", 10) && !ok) toast("Bluetooth not available");
         G.bt_pid = 0;
         G.bt_busy[0] = 0;
         G.bt_poll_at = 0;
     }
+}
+
+/* Bluetooth headphones/speaker the sound plays on now (ember-volume writes
+   /run/ember-audio-bt: address, then name), "" = the speaker or the TV */
+static char bt_audio_mac[18], bt_audio_name[64];
+static void bt_audio_check(void) {
+    if (DESKTOP) return;
+    char mac[18] = "", name[64] = "";
+    FILE *f = fopen(RP("/run/ember-audio-bt"), "r");
+    if (f) {
+        char line[96];
+        if (fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; snprintf(mac, sizeof mac, "%s", line); }
+        if (fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; snprintf(name, sizeof name, "%s", line); }
+        fclose(f);
+    }
+    if (!strcmp(mac, bt_audio_mac)) return;
+    static int first = 1;
+    if (!first) {
+        char m[160];
+        if (mac[0]) snprintf(m, sizeof m, "%s: %s", tr("Sound plays on"), name[0] ? name : "Bluetooth");
+        else {
+            char out[16] = "";
+            FILE *o = fopen(RP("/run/ember-audio-out"), "r");
+            if (o) { if (!fgets(out, sizeof out, o)) out[0] = 0; fclose(o); }
+            snprintf(m, sizeof m, "%s", tr(!strncmp(out, "tv", 2) ? "Sound is back on the TV" : "Sound is back on the speaker"));
+        }
+        toast(m);
+    }
+    first = 0;
+    snprintf(bt_audio_mac, sizeof bt_audio_mac, "%s", mac);
+    snprintf(bt_audio_name, sizeof bt_audio_name, "%s", name);
 }
 
 static void bt_poll(void) {
@@ -3929,7 +4117,8 @@ static const char *bt_summary(void) {
     if (!G.bt_on) return "Off";
     int c = 0;
     for (int i = 0; i < G.nbts; i++) c += G.bts[i].connected;
-    static char b[64];
+    static char b[128];
+    if (bt_audio_mac[0]) { snprintf(b, sizeof b, "%s: %s", tr("Sound plays on"), bt_audio_name[0] ? bt_audio_name : "Bluetooth"); return b; }
     if (c) { snprintf(b, sizeof b, "%d connected", c); return b; }
     return G.bt_scanning ? "Searching..." : "On";
 }
@@ -3948,9 +4137,9 @@ static void draw_bt(void) {
 
     int ly = y0 + 70, rows = (SCREEN_H - 34 - ly - 4) / row_h;
     if (!G.bt_on) {
-        draw_text(G.f_med, "Turn Bluetooth on to add a controller", SCREEN_W / 2, ly + 50, C_DIM, 1, 0);
+        draw_text(G.f_med, "Turn Bluetooth on to add a controller or headphones", SCREEN_W / 2, ly + 50, C_DIM, 1, SCREEN_W - 40);
     } else if (G.nbts == 0) {
-        draw_text(G.f_med, "Put your controller in pairing mode", SCREEN_W / 2, ly + 40, C_DIM, 1, 0);
+        draw_text(G.f_med, "Put your controller or headphones in pairing mode", SCREEN_W / 2, ly + 40, C_DIM, 1, SCREEN_W - 40);
         draw_text(G.f_small, G.bt_scanning ? "Searching..." : "Press Y to search", SCREEN_W / 2, ly + 76, C_DIM, 1, 0);
     } else {
         int sel = G.bt_sel - 1;
@@ -3963,10 +4152,11 @@ static void draw_bt(void) {
             if (s) fill_round(12, y, SCREEN_W - 24, row_h - 4, 10, C_ACCENT);
             Col c = s ? C_DARK : C_TEXT, d = s ? C_DARK : C_DIM;
             const char *icon = !strcmp(G.bts[i].kind, "pad") ? "Pad" : !strcmp(G.bts[i].kind, "keyboard") ? "Kbd" :
-                               !strcmp(G.bts[i].kind, "audio") ? "Audio" : "";
-            draw_text(G.f_small, icon, 30, y + 11, s ? C_DARK : C_ACCENT2, 0, 0);
-            draw_text(G.f_med, G.bts[i].name, 90, y + 6, c, 0, SCREEN_W - 300);
-            const char *tag = G.bts[i].connected ? "Connected" : G.bts[i].paired ? "Paired" : "Tap A to pair";
+                               !strcmp(G.bts[i].kind, "audio") ? "Audio" : !strcmp(G.bts[i].kind, "mouse") ? "Mouse" : "";
+            draw_text(G.f_small, icon, 30, y + 11, s ? C_DARK : C_ACCENT2, 0, 62);
+            draw_text(G.f_med, G.bts[i].name, 98, y + 6, c, 0, SCREEN_W - 308);
+            const char *tag = G.bts[i].connected ? (!strcmp(G.bts[i].mac, bt_audio_mac) ? "Sound plays here" : "Connected")
+                            : G.bts[i].paired ? "Paired" : "Tap A to pair";
             draw_text(G.f_small, tag, SCREEN_W - 30, y + 11, G.bts[i].connected && !s ? C_ACCENT : d, 2, 0);
         }
     }
@@ -4195,7 +4385,7 @@ static void draw_art(SDL_Texture *t, int x, int y, int w, int h) {
 
 /* the progress file of the last (or current) download */
 static const char *scrape_file(void) {
-    return G.scrape_kind ? RP("/tmp/ember-ss.status") : RP("/tmp/ember-scrape.status");
+    return G.scrape_kind == 2 ? RP("/tmp/ember-bezels.status") : G.scrape_kind ? RP("/tmp/ember-ss.status") : RP("/tmp/ember-scrape.status");
 }
 
 /* kind 0: box art (libretro-thumbnails, no account); 1: ScreenScraper's full
@@ -4205,13 +4395,14 @@ static void scrape_start_kind(int kind) {
 #ifndef EMBER_DESKTOP
     if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
 #endif
-    char *ss[] = {"ember-ss", "scrape", NULL}, *art[] = {"ember-scrape", NULL};
-    pf_pid pid = pf_spawn(kind ? ss : art, PF_QUIET);
+    char *ss[] = {"ember-ss", "scrape", NULL}, *art[] = {"ember-scrape", NULL}, *bz[] = {"ember-scrape", "bezels", NULL};
+    pf_pid pid = pf_spawn(kind == 2 ? bz : kind ? ss : art, PF_QUIET);
     if (pid > 0) {
         G.scrape_kind = kind;
         unlink(scrape_file());                       /* not the last run's "done" */
         G.scrape_pid = pid;
-        toast(kind ? "Downloading game info from ScreenScraper. You can keep using Ember meanwhile"
+        if (kind == 2) toast("Downloading bezels from The Bezel Project for your games. You can keep using Ember meanwhile");
+        else toast(kind ? "Downloading game info from ScreenScraper. You can keep using Ember meanwhile"
                    : "Downloading box art. It takes a few minutes: you can keep using Ember meanwhile");
     }
 }
@@ -4251,7 +4442,7 @@ static void scrape_status(char *out, size_t n) {
         sscanf(line + 5, "%31s %d/%d %d %d", why, &a, &b, &found, &fresh);
         snprintf(out, n, "%s", tr(ss_reason(why)));
     } else if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) >= 3)
-        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr(G.scrape_kind ? "found" : "have art"), tr("A again"));
+        snprintf(out, n, "%d / %d %s  \xC2\xB7  %s", found, b, tr(G.scrape_kind == 2 ? "have bezels" : G.scrape_kind ? "found" : "have art"), tr("A again"));
     else snprintf(out, n, "%s", tr("Download"));
 }
 
@@ -4280,7 +4471,12 @@ static void scrape_reap(void) {
         line[strcspn(line, "\n")] = 0;
         int a = 0, b = 0, found = 0, fresh = 0;
         char msg[200];
-        if (G.scrape_kind) {
+        if (G.scrape_kind == 2) {
+            if (sscanf(line, "done %d/%d %d %d", &a, &b, &found, &fresh) == 4)
+                snprintf(msg, sizeof msg, "%s: %d %s. %d %s", tr("Bezels"), fresh, tr("new pictures"), b - found, tr("games use their console's"));
+            else snprintf(msg, sizeof msg, "%s", tr("Bezels updated"));
+            toast(msg);
+        } else if (G.scrape_kind) {
             char why[32] = "";
             if (!strncmp(line, "error ", 6)) snprintf(msg, sizeof msg, "%s", tr(ss_reason(line + 6)));
             else if (sscanf(line, "stop %31s %d/%d %d %d", why, &a, &b, &found, &fresh) == 5)
@@ -4387,7 +4583,7 @@ static void draw_scrape(void) {
                 G.scrape_kind = 1;
                 scrape_status(val, sizeof val);
                 if (G.scrape_pid <= 0) G.scrape_kind = keep;
-            } else snprintf(val, sizeof val, "%s", tr("Box art is downloading"));
+            } else snprintf(val, sizeof val, "%s", tr(G.scrape_kind == 2 ? "Bezels are downloading" : "Box art is downloading"));
         }
         if (i == SS_BOX) {
             if (G.scrape_kind == 0 || G.scrape_pid <= 0) {
@@ -4474,6 +4670,7 @@ static void pm_reap(void) {
 }
 
 #include "ports.h"      /* the Ports library: decomp/recomp ports through PortMaster */
+#include "get.h"        /* Get themes & games (ember-get) */
 
 /* ---------- system update (ember-update; files arrive from `make push`) ---------- */
 static void os_version(char *out, size_t n) {
@@ -4775,7 +4972,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN || what == KB_PLAYER;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -4796,8 +4993,8 @@ static void kb_close(void) {
     SDL_StopTextInput();
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
-             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
-             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? SCR_SCRAPE : SCR_CHEEVOS;
+             : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_PLAYER ? SCR_PROFILES : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
+             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? (G.wel_active ? SCR_WELCOME : SCR_SCRAPE) : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -4818,6 +5015,13 @@ static void cal_kb_done(const char *text);
 static void colls_named(int rename, const char *name);
 static void kb_done(void) {
     size_t len = strlen(G.kb_text);
+    if (G.kb_for == KB_PLAYER) {
+        char t[64];
+        snprintf(t, sizeof t, "%s", G.kb_text);
+        kb_close();
+        prof_kb_done(t);
+        return;
+    }
     if (G.kb_for == KB_COLL || G.kb_for == KB_COLLREN) {
         char t[48];
         snprintf(t, sizeof t, "%s", G.kb_text);
@@ -5091,9 +5295,31 @@ static int night_preset(const char *base, char *out, size_t n) {
     return 1;
 }
 static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
+/* Auto's choice for a console on the H700 (perf_mode 3, no choice for the
+   game): the cores that need every bit of the chip get Maximum even on
+   battery, consoles an H700 plays at a fraction of its speed get Battery saver
+   on battery (Balanced when plugged in: ember-hwd's mode 4), the rest Auto's
+   usual Maximum plugged in, Balanced on battery (-1). */
+static int perf_auto_for(const System *s) {
+    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast", NULL};
+    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine ";
+    for (int i = 0; HEAVY[i]; i++) if (!strcmp(s->core, HEAVY[i])) return 2;
+    /* (light by console: Genesis Plus GX plays the Master System and the Mega CD) */
+    char id[48];
+    snprintf(id, sizeof id, " %s ", s->id);
+    return strstr(LIGHT, id) ? 4 : -1;
+}
+static const char *perf_auto_name(const System *s) {
+    int a = perf_auto_for(s);
+    return a == 2 ? "Auto: Maximum" : a == 4 ? "Auto: Battery saver" : "Auto";
+}
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
 static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
+/* low battery (ember-hwd does it): warning level, and the save-and-turn-off level */
+static const int LOWBAT_WARN[] = {0, 10, 15, 20, 25};
+static const int LOWBAT_OFF[] = {0, 3, 4, 5, 8};
+#define NLOWBAT 5
 #define NSLEEP_OFF 8
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
@@ -5160,6 +5386,8 @@ static void native_size(const char *id, int *w, int *h, int *tv) {
         if (!strcmp(T[i].id, id)) { *w = T[i].w; *h = T[i].h; *tv = T[i].tv; return; }
     *w = 4; *h = 3; *tv = 1;
 }
+
+#include "bezels.h"              /* the picture round the game (Settings > Display > Bezels) */
 
 /* ---------- controls: what each button does per console, remapping, and
    the d-pad as an analog stick (the RG34XX has no sticks) ----------
@@ -5567,64 +5795,74 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
+#include "check.h"      /* BIOS & game check (bios.h, ember-romcheck) */
+
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
-/* Settings sections: each a list of the SET_ items above */
-static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
+static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
+static int qm_mode(void);             /* M in a game (quickmenu.h) */
+/* Settings sections: each a list of the SET_ items above. Get themes & games
+   (get.h) needs ember-get, a Python program: not on Windows */
+#ifdef _WIN32
+#define SET_GET_ROW
+#else
+#define SET_GET_ROW SET_GET,
+#endif
+static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS[] = {
 #ifdef __ANDROID__
     /* the picture filters and in-game menu settings go to RetroArch through
        its command line, which Android's RetroArch doesn't take from us */
-    {"Display", "Theme and style", "display",
-     {SET_THEME, SET_STYLE, -1}},
+    {"Display", "Theme, style, bezels", "display",
+     {SET_THEME, SET_STYLE, SET_BORDER, -1}},
     {"Sound", "Music and start-up sound", "sound",
      {SET_MUSIC, SET_STARTSND, -1}},
     {"Controls", "Confirm button", "controls",
      {SET_CONFIRM, -1}},
     {"Library", "Games folder, emulators, home screen", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_SAVER, SET_SAVERPICK, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_SAVER, SET_SAVERPICK, SET_CHECK, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, about", "system",
-     {SET_LANG, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
-    {"Display", "Theme, picture size, filters", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
+    {"Display", "Theme, picture size, filters, bezels", "display",
+     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET_ROW SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
-     {SET_LANG, SET_NICK, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #else
-    {"Network", "Wi-Fi, Bluetooth, companion app, streaming", "wifi",
-     {SET_WIFI, SET_BT, SET_WEB, SET_STREAM, SET_NICK, -1}},
+    {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
+     {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_STREAM, SET_NICK, -1}},
     {"Saves", "Save sync, cloud backup", "saves",
      {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
-    {"Display", "Brightness, theme, picture size, filters", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_GMENU, SET_BOOTLOGO, -1}},
+    {"Display", "Brightness, theme, picture size, filters, bezels", "display",
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
-    {"Battery & charging", "Performance, charge limit, battery history", "battery",
-     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
-    {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+    {"Battery & charging", "Performance, charge limit, low battery", "battery",
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
+    {"System", "Players, language, time zone, kid mode, updates", "system",
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
-static int cat_count(int c) { int n = 0; while (n < 11 && SET_CATS[c].items[n] >= 0) n++; return n; }
+static int cat_count(int c) { int n = 0; while (n < 15 && SET_CATS[c].items[n] >= 0) n++; return n; }
 
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
@@ -5725,14 +5963,108 @@ static void draw_webqr(void) {
     draw_footer("X  turn off     B  back");
 }
 
+/* ---------- Settings > Network > Network share: the games card as a network
+   drive (Windows/Mac/Linux file browsers, over SMB) and over SFTP (FileZilla,
+   WinSCP, phone file managers). ember-share runs both; off by default. The
+   password is the device's own, made at random the first time, shown here so
+   it can be typed on the computer; Y makes a new one. ---------- */
+static char share_pass[40];
+static void share_read(void) {
+    char p[PATH_LEN + 32];
+    snprintf(p, sizeof p, "%s/netshare-pass", G.data_dir);
+    share_pass[0] = 0;
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(share_pass, sizeof share_pass, f)) share_pass[0] = 0; fclose(f); }
+    share_pass[strcspn(share_pass, "\r\n")] = 0;
+}
+
+static void share_value(char *out, size_t n) {
+    if (!pref_int("netshare", 0)) snprintf(out, n, "%s", tr("Off"));
+    else if (G.wip[0]) snprintf(out, n, "On  -  \\\\%s", G.wip);
+    else snprintf(out, n, "%s", tr("On (needs Wi-Fi)"));
+}
+
+static void share_cmd(const char *what) {
+    char *argv[] = {"ember-share", (char *)what, NULL};
+    run_quiet(argv);
+    share_read();
+}
+
+static void share_open(void) {
+    share_read();
+    G.screen = SCR_SHARE;
+    G.wifi_poll_at = 0;                  /* the address as it is now */
+}
+
+static void draw_share(void) {
+    draw_header("Network share");
+    int on = pref_int("netshare", 0), x = 36, w = SCREEN_W - 72;
+    wrap_center = 0;
+    if (!on) {
+        draw_text(G.f_med, "Network share is off", x, 78, C_TEXT, 0, w);
+        draw_wrapped(G.f_small, tr("Turn it on to open this device's games, saves and screenshots from a computer on the same Wi-Fi, like a USB drive. Windows, Mac and Linux have what it takes built in. SFTP apps (FileZilla, WinSCP, phone file managers) work too."),
+                     x, 122, w, 26, 0, 6, C_DIM);
+        draw_wrapped(G.f_small, tr("Anyone on your Wi-Fi who has the password can change the files, so turn it off when you are done on a network you don't trust."),
+                     x, 250, w, 26, 0, 3, C_DIM);
+        draw_footer("A  turn on     B  back");
+        return;
+    }
+    if (!G.wip[0]) {
+        draw_text(G.f_med, "Connect to Wi-Fi first", SCREEN_W / 2, 170, C_TEXT, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "Settings > Network > Wi-Fi. The share starts by itself once it is connected.", SCREEN_W / 2, 210, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("X  turn off     B  back");
+        return;
+    }
+    char a[160];
+    struct { const char *who, *fmt, *note; } rows[] = {
+        {"Windows", "\\\\%s\\Games", "File Explorer's address bar"},
+        {"Mac", "smb://%s/Games", "Finder > Go > Connect to Server"},
+        {"Linux", "smb://%s/Games", "Files > Other Locations"},
+        {"SFTP", "sftp://%s", "port 22"},
+    };
+    int y = 64;
+    for (int i = 0; i < 4; i++, y += 56) {
+        draw_text(G.f_small, rows[i].who, x, y + 4, C_DIM, 0, 110);
+        snprintf(a, sizeof a, rows[i].fmt, G.wip);
+        draw_text_fit(a, x + 120, y, C_ACCENT2, 0, w - 120);
+        draw_text(G.f_small, tr(rows[i].note), x + 120, y + 28, C_DIM, 0, w - 120);
+    }
+    y += 8;
+    fill_round(x - 12, y, w + 24, 64, 12, C_PANEL);
+    draw_text(G.f_small, "User", x, y + 8, C_DIM, 0, 110);
+    draw_text(G.f_med, "ember", x + 120, y + 4, C_TEXT, 0, 200);
+    draw_text(G.f_small, "Password", x + 330, y + 8, C_DIM, 0, 120);
+    draw_text(G.f_med, share_pass[0] ? share_pass : "...", x + 460, y + 4, C_TEXT, 0, w - 460);
+    draw_text(G.f_small, "The SD2 card, when there is one, is the share named SD2.", x, y + 36, C_DIM, 0, w);
+    draw_footer("X  turn off     Y  new password     B  back");
+}
+
+static void share_input(enum Action a) {
+    int on = pref_int("netshare", 0);
+    if (a == A_OK && !on) {
+        share_cmd("on");
+        pref_set_int("netshare", 1);     /* (ember-share writes it too) */
+        toast(G.wip[0] ? "Network share is on" : "Network share starts once Wi-Fi is connected");
+    } else if (a == A_X && on) {
+        share_cmd("off");
+        pref_set_int("netshare", 0);
+        toast("Network share turned off");
+    } else if (a == A_Y && on) {
+        share_cmd("newpass");
+        toast("New password: type it again on your computer");
+    } else if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
+}
+
 static void draw_settings(void) {
     if (G.set_cat < 0 || G.set_cat >= NSET_CATS) { draw_set_cats(); return; }
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
+                                    "RetroArch menu style", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Bezels", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
+                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
+                                    "Who's playing", "Ask who's playing"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -5816,8 +6148,22 @@ static void draw_settings(void) {
             else snprintf(val, sizeof val, "%s", tr("Pair or choose players"));
             break;
         }
-        case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
+        case SET_BORDER: snprintf(val, sizeof val, "< %s >", tr(BZ_NAMES[bezel_default()])); break;
+        case SET_BZGET: {
+            int keep = G.scrape_kind;
+            if (G.scrape_pid > 0 && keep != 2) { snprintf(val, sizeof val, "%s", tr("Another download is running")); break; }
+            G.scrape_kind = 2;
+            scrape_status(val, sizeof val);
+            if (G.scrape_pid <= 0) G.scrape_kind = keep;
+            break;
+        }
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On" : "Off"); break;
+        case SET_QMENU: {
+            static const char *n3[3] = {"< Quick menu >", "< Ember menu >", "< RetroArch menu >"};
+            snprintf(val, sizeof val, "%s", n3[qm_mode()]);
+            break;
+        }
+        case SET_BOOTRESUME: snprintf(val, sizeof val, "< %s >", pref_int("ember/boot_resume", 0) ? "Resume last game" : "Home screen"); break;
         case SET_HIDDEN: {
             int k = 0;
             for (int i = 0; i < G.ngopts; i++) k += !strcmp(G.gopts[i].key, "hide");
@@ -5845,6 +6191,16 @@ static void draw_settings(void) {
             if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d min >", m);
             break;
         }
+        case SET_LOWWARN: {
+            int m = pref_int("low_battery", 15);
+            if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
+        case SET_LOWOFF: {
+            int m = pref_int("low_battery_off", 4);
+            if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 2);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
@@ -5854,7 +6210,11 @@ static void draw_settings(void) {
         }
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
+        case SET_CHECK: chk_value(val, sizeof val); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
+        case SET_PORTUPD: eupd_value(val, sizeof val); break;
+        case SET_NETSHARE: share_value(val, sizeof val); break;
+        case SET_GET: get_row_status(val, sizeof val); break;
         case SET_SHAREART: snprintf(val, sizeof val, "%s", G.players_pid > 0 ? "Working..." : ""); break;
         case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
         case SET_CONFIRM: snprintf(val, sizeof val, "%s", confirm_b ? "< B confirms, A cancels >" : "< A confirms, B cancels >"); break;
@@ -5865,6 +6225,12 @@ static void draw_settings(void) {
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
+        case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only Favorites, nothing to change"); break;
+        case SET_PROFILES:
+            if (prof_count() < 2) snprintf(val, sizeof val, "%s", "Add players: own saves for each");
+            else snprintf(val, sizeof val, "%s  (%d players)", prof_name(), prof_count());
+            break;
+        case SET_PROFASK: snprintf(val, sizeof val, "< %s >", pref_int("ember/player_ask", 1) ? "At start-up" : "No, keep the last one"); break;
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
@@ -5886,11 +6252,12 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
+    else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
-    if (G.set_sel == SET_ART && G.scrape_pid > 0) {
+    if ((G.set_sel == SET_ART || G.set_sel == SET_BZGET) && G.scrape_pid > 0) {
         char cur[160];
         scrape_current(cur, sizeof cur);
         if (cur[0]) { snprintf(cur_hint, sizeof cur_hint, "%s %s", tr("Looking up:"), cur); hint = cur_hint; }
@@ -6252,6 +6619,45 @@ static void opt_file_set(const char *file, const char *key, const char *val, int
     free(buf);
 }
 
+/* key = val only where the file doesn't have the key yet: a starting value
+   the user's own choice (RetroArch's Core Options, saved there) replaces */
+static void opt_file_default(const char *file, const char *key, const char *val) {
+    FILE *f = fopen(file, "r");
+    if (f) {
+        char line[1024];
+        size_t kl = strlen(key);
+        int has = 0;
+        while (!has && fgets(line, sizeof line, f)) has = !strncmp(line, key, kl) && (line[kl] == ' ' || line[kl] == '=');
+        fclose(f);
+        if (has) return;
+    }
+    opt_file_set(file, key, val, 1);
+}
+
+/* The heavier cores' settings that matter most on an H700 (4 Cortex-A53 cores,
+   Mali-G31), as starting values only. Option names and values checked against
+   the core versions Ember builds (external/package): Mupen64Plus-Next 8623e49,
+   Flycast v2.7, DeSmuME 2015 422b688. */
+static void h700_core_defaults(const char *core) {
+    char opt[PATH_LEN + 64];
+    if (DESKTOP) return;
+    if (!strcmp(core, "mupen64plus_next")) {
+        snprintf(opt, sizeof opt, "%s/Mupen64Plus-Next/Mupen64Plus-Next.opt", G.ra_config_dir);
+        opt_file_default(opt, "mupen64plus-43screensize", "320x240");   /* the screen's own size: a quarter of the GPU work of 640x480 */
+        opt_file_default(opt, "mupen64plus-FrameDuping", "True");       /* smoother when a game dips below full speed */
+    } else if (!strcmp(core, "flycast")) {
+        snprintf(opt, sizeof opt, "%s/Flycast/Flycast.opt", G.ra_config_dir);
+        opt_file_default(opt, "reicast_enable_dsp", "disabled");        /* Flycast's own low-end default */
+        opt_file_default(opt, "reicast_auto_skip_frame", "some");       /* ditto */
+        opt_file_default(opt, "reicast_anisotropic_filtering", "off");  /* 4x costs GPU time the 640x480 screen can't show */
+    } else if (!strcmp(core, "desmume2015")) {
+        snprintf(opt, sizeof opt, "%s/DeSmuME 2015/DeSmuME 2015.opt", G.ra_config_dir);
+        opt_file_default(opt, "desmume_num_cores", "4");                /* the 3D renderer on all four cores (default 1) */
+        opt_file_default(opt, "desmume_frameskip", "1");
+        opt_file_default(opt, "desmume_gfx_edgemark", "disabled");
+    }
+}
+
 static unsigned col_argb(Col c) { return 0xFF000000u | (unsigned)c.r << 16 | (unsigned)c.g << 8 | c.b; }
 
 /* RetroArch's messages while playing: only the ones worth reading, all in one
@@ -6288,6 +6694,16 @@ static void write_menu_cfg(FILE *f) {
     if (dk_res("autoconfig", DK_AUTOCONF, as, sizeof as)) fprintf(f, "joypad_autoconfig_dir = \"%s\"\n", as);
     if (dk_bundled) fprintf(f, "input_joypad_driver = \"udev\"\n");      /* the controller setups we bring are for it */
 #else
+    /* the Quick Menu is the in-game menu (M, quickmenu.h): only the rows that
+       matter in a handheld game, and Close Content goes back to Ember */
+    fprintf(f, "quit_on_close_content = \"1\"\n"
+               "quick_menu_show_start_recording = \"false\"\nquick_menu_show_start_streaming = \"false\"\n"
+               "quick_menu_show_add_to_favorites = \"false\"\nquick_menu_show_add_to_playlist = \"false\"\n"
+               "quick_menu_show_set_core_association = \"false\"\nquick_menu_show_reset_core_association = \"false\"\n"
+               "quick_menu_show_download_thumbnails = \"false\"\nquick_menu_show_replay = \"false\"\n"
+               "quick_menu_show_information = \"false\"\nquick_menu_show_recording = \"false\"\n"
+               "quick_menu_show_streaming = \"false\"\nquick_menu_show_save_core_overrides = \"false\"\n"
+               "quick_menu_show_save_game_overrides = \"false\"\nquick_menu_show_save_content_dir_overrides = \"false\"\n");
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
                "rgui_internal_upscale_level = \"0\"\n"
@@ -6309,60 +6725,16 @@ static void write_menu_cfg(FILE *f) {
                        "rgui_title_color = \"0x%08X\"\nrgui_bg_dark_color = \"0x%08X\"\nrgui_bg_light_color = \"0x%08X\"\n"
                        "rgui_border_dark_color = \"0x%08X\"\nrgui_border_light_color = \"0x%08X\"\n"
                        "rgui_shadow_color = \"0xFF000000\"\nrgui_particle_color = \"0x%08X\"\n",
-                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2), col_argb(t->bg),
-                    col_argb(col_mix(t->bg, t->text, 4)), col_argb(border), col_argb(border), col_argb(t->dim));
+                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2),
+                    /* the background a little see-through: the paused game shows behind the menu */
+                    (col_argb(t->bg) & 0xFFFFFFu) | 0xD8000000u,
+                    (col_argb(col_mix(t->bg, t->text, 4)) & 0xFFFFFFu) | 0xD8000000u, col_argb(border), col_argb(border), col_argb(t->dim));
             fclose(r);
         }
     }
     fprintf(f, "menu_driver = \"rgui\"\nrgui_menu_color_theme = \"0\"\nrgui_menu_theme_preset = \"%s\"\n"
                "rgui_aspect_ratio_lock = \"0\"\nrgui_background_filler_thickness_enable = \"false\"\n"
                "rgui_border_filler_thickness_enable = \"false\"\n", preset);
-}
-
-/* Borders: the game is drawn in a fixed rectangle (RetroArch custom viewport)
-   and an overlay picture in the theme's colours fills the rest of the screen.
-   Only on the built-in 720x480 screen, not on a TV. */
-static int border_overlay(const System *s, char *ovl, size_t n, int *vx, int *vy, int *vw, int *vh) {
-    int w, h, tv;
-    native_size(s->id, &w, &h, &tv);
-    if (tv) { *vh = SCREEN_H; *vw = SCREEN_H * 4 / 3; }
-    else {
-        int k = LCD_W / w < SCREEN_H / h ? LCD_W / w : SCREEN_H / h;
-        if (k < 1) k = 1;
-        *vw = w * k; *vh = h * k;
-        if (*vw == LCD_W && *vh == SCREEN_H) return 0;   /* fills the screen: nothing to frame */
-    }
-    *vx = (LCD_W - *vw) / 2; *vy = (SCREEN_H - *vh) / 2;
-    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, LCD_W, SCREEN_H, 32, SDL_PIXELFORMAT_RGBA32);
-    if (!sf) return 0;
-    const Theme *t = &THEMES[theme_sel];
-    SDL_FillRect(sf, NULL, SDL_MapRGBA(sf->format, t->bg.r, t->bg.g, t->bg.b, 255));
-    if (t->wall[0]) {
-        SDL_Surface *wp = IMG_Load(t->wall);
-        if (wp) {
-            SDL_Surface *cv = SDL_ConvertSurface(wp, sf->format, 0);
-            if (cv) { SDL_BlitScaled(cv, NULL, sf, NULL); SDL_FreeSurface(cv); }
-            SDL_FreeSurface(wp);
-        }
-    }
-    /* a thin accent frame around the game, then a see-through hole */
-    SDL_Rect fr = {*vx - 4, *vy - 4, *vw + 8, *vh + 8};
-    SDL_FillRect(sf, &fr, SDL_MapRGBA(sf->format, t->accent.r, t->accent.g, t->accent.b, 255));
-    SDL_Rect fi = {*vx - 2, *vy - 2, *vw + 4, *vh + 4};
-    SDL_FillRect(sf, &fi, SDL_MapRGBA(sf->format, t->panel.r, t->panel.g, t->panel.b, 255));
-    SDL_Rect hole = {*vx, *vy, *vw, *vh};
-    SDL_FillRect(sf, &hole, SDL_MapRGBA(sf->format, 0, 0, 0, 0));
-    char png[PATH_LEN];
-    snprintf(png, sizeof png, "%s", RP("/tmp/ember-border.png"));
-    int ok = IMG_SavePNG(sf, png) == 0;
-    SDL_FreeSurface(sf);
-    if (!ok) return 0;
-    snprintf(ovl, n, "%s", RP("/tmp/ember-border.cfg"));
-    FILE *f = fopen(ovl, "w");
-    if (!f) return 0;
-    fprintf(f, "overlays = 1\noverlay0_overlay = \"%s\"\noverlay0_full_screen = true\noverlay0_descs = 0\n", png);
-    fclose(f);
-    return 1;
 }
 
 /* not run by RetroArch: a port, or a newer console's own emulator */
@@ -6736,6 +7108,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         }
         opt_file_set(opt, "pcsx_rearmed_vibration", rmb ? "enabled" : "disabled", 1);
     }
+    h700_core_defaults(G.systems[sys].core);
     /* widescreen on a widescreen TV, and native rumble paks/cartridges per core */
     {
         int tw = 0, th = 0;
@@ -6780,6 +7153,14 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     dk_write_dirs(f);
 #endif
     if (!DESKTOP) {
+        /* who's playing (profiles.h): their saves and states. Always written:
+           RetroArch keeps the last ones in retroarch.cfg when it closes */
+        char sd[PATH_LEN];
+        prof_saves_dir(sd, sizeof sd);
+        pf_mkdirs(sd);
+        fprintf(f, "savefile_directory = \"%s\"\nsavestate_directory = \"%s\"\n", sd, sd);
+    }
+    if (!DESKTOP) {
         /* players 1-4 are ember-padd's virtual pads, told apart by product id
            (each controller on the Controllers screen plays on its player's) */
         unsigned vid = 0, pid = 0;
@@ -6813,7 +7194,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         fprintf(f, "input_rumble_gain = \"%d\"\ncheat_database_path = \"%s\"\n",
                 rmb ? 100 : 0, rumble_db[0] ? rumble_db : def_db);
     }
-    fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
+    fprintf(f, "stdin_cmd_enable = \"true\"\n");
+    /* Kid mode: RetroArch's menu without its settings (written every time,
+       so it is off again once Kid mode is) */
+    fprintf(f, "kiosk_mode_enable = \"%s\"\n", kid_on() ? "true" : "false");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
     /* on a computer Ember sends the Home button's "menu" itself (desktop.h),
        for every kind of pad alike: the button RetroArch's own pad profiles give
        it (most of them do) is moved out of reach, or the menu would open and
@@ -6848,7 +7232,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     int ffs = pref_int("ember/ff_sound", 0) % 3;
     fprintf(f, "fastforward_ratio = \"%d.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
             ff_speed_now(), ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
-    int vx, vy, vw, vh;
+    SDL_Rect bz;
     char ovl[PATH_LEN];
     int fit = picture_fit(), tvw = 0, tvh = 0;
     if (hdmi_active()) tv_mode(&tvw, &tvh);
@@ -6858,12 +7242,12 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     fprintf(f, "video_fullscreen_x = \"%d\"\nvideo_fullscreen_y = \"%d\"\n", tvw, tvh);
     if (fit == 2 && !hdmi_active()) {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"24\"\n");
-    } else if (!DESKTOP && pref_int("ember/border", 0) && !hdmi_active() && border_overlay(sy, ovl, sizeof ovl, &vx, &vy, &vw, &vh)) {
+    } else if (bezel_overlay(sys, rom, ovl, sizeof ovl, &bz)) {
         fprintf(f, "video_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
                    "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n"
                    "input_overlay_enable = \"true\"\ninput_overlay = \"%s\"\ninput_overlay_opacity = \"1.000000\"\n"
-                   "input_overlay_hide_in_menu = \"true\"\ninput_overlay_auto_scale = \"false\"\n",
-                vx, vy, vw, vh, ovl);
+                   "input_overlay_hide_in_menu = \"true\"\ninput_overlay_auto_scale = \"false\"\ninput_overlay_show_inputs = \"0\"\n",
+                bz.x, bz.y, bz.w, bz.h, ovl);
     } else {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_aspect_ratio_auto = \"true\"\naspect_ratio_index = \"22\"\nvideo_scale_integer = \"%s\"\n",
                 fit == 1 ? "true" : "false");
@@ -6902,6 +7286,14 @@ static void near_host_end(void);
 #include "play.h"               /* games played inside Ember: libretro cores (Android) */
 #endif
 static void launch_net_run(int sys_idx, const char *rom, const Net *net);
+/* Ember's in-game menu (quickmenu.h) */
+static void qm_leaving(void);
+static void qm_game_start(const System *s, const Net *net);
+static void qm_game_tick(Uint32 ms);
+static int qm_game_end(void);
+static void qm_open(int sys, const char *rom, enum Screen ret);
+static void qm_open_states(int sys, const char *rom);
+static int qm_has_states(const char *rom);
 /* with the emulator chosen for the game or its console (cores.h), if any */
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
@@ -6921,6 +7313,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 }
 static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
+    qm_leaving();                         /* started from the in-game menu: it closes */
 #ifdef __ANDROID__
     (void)net;                            /* GUESS: netplay from Ember isn't there yet on Android */
     push_recent(s->id, rom);
@@ -6940,6 +7333,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         if (pads_others() + !hdmi_active() >= 2) { pads_open(sys_idx, rom); return; }
     }
     if (eport_check(sys_idx, rom)) return;
+    if (!net && chk_launch_blocked(sys_idx, rom, s->core)) return;   /* its BIOS is missing (check.h) */
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
@@ -6958,12 +7352,14 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* performance mode for this game (ember-hwd) */
     const char *perf_run = env_or("EMBER_PERF_RUN", RP("/run/ember-perf"));
     int pm = gopt_int(rom, "perf", -1);
-    if (pm >= 0 && pm <= 2) write_int_file(perf_run, pm); else unlink(perf_run);
+    if ((pm < 0 || pm > 2) && !DESKTOP && pref_int("perf_mode", 3) == 3) pm = perf_auto_for(s);
+    if ((pm >= 0 && pm <= 2) || pm == 4) write_int_file(perf_run, pm); else unlink(perf_run);
     /* DS: hold L2 for the stylus (ember-padd) */
     const char *touch_run = env_or("EMBER_TOUCH_RUN", RP("/run/ember-touch"));
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", RP("/run/ember-ffrw"));
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
+    qm_game_start(s, net);                /* M: Ember's in-game menu or RetroArch's */
     /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
        stepped through the others (ember-padd) */
     const char *ffsp_run = env_or("EMBER_FFSPEED_RUN", RP("/run/ember-ffspeed"));
@@ -7052,7 +7448,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
         while (!pf_done(pid, &code)) {
-            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); next_clk = SDL_GetTicks() + 250; }
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
 #endif
@@ -7081,7 +7477,9 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* the game time was play, not idling: the idle count (screensaver, sleep)
        starts again now, or a game longer than the sleep time ends in sleep */
     G.last_input = SDL_GetTicks();
-    cloud_auto();                          /* the game's new saves to the cloud (if on) */
+    /* M in the game: Ember's in-game menu, and the game isn't over yet */
+    int to_qm = qm_game_end() && pid > 0 && code != 127;
+    if (!to_qm) cloud_auto();              /* the game's new saves to the cloud (if on) */
 
 #ifdef EMBER_DESKTOP
     if (!G.running) return;
@@ -7093,6 +7491,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
 #ifdef EMBER_DESKTOP
     if (emu) { dk_emu_done(emu, closed, pid > 0 ? code : 127); return; }
 #endif
+    if (to_qm) { qm_open(sys_idx, rom, G.screen); return; }
     /* (code -1: it didn't end by itself, as before no message then) */
     if (pid < 0 || code == 127)
         toast("Could not start the emulator");
@@ -7190,7 +7589,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -7204,7 +7603,9 @@ static void resume_path(const char *rom, char *p, size_t n) {
     if (dot) *dot = 0;
     const char *folder = strrchr(dir, '/');
     folder = folder ? folder + 1 : dir;
-    snprintf(p, n, "%s/saves/%s/%s.state.auto", G.roms_dir, folder, base);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(p, n, "%s/%s/%s.state.auto", sd, folder, base);
 }
 
 static void gmenu_open(int sys, const char *path) {
@@ -7213,19 +7614,20 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0;
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path);
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
         else if (items[i] == GM_FRESH && !has_resume) continue;
+        else if (items[i] == GM_STATES && (port || G.screen == SCR_QMENU || !qm_has_states(path))) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
@@ -7233,13 +7635,15 @@ static void gmenu_open(int sys, const char *path) {
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
-        if (!port || (items[i] != GM_HOST_NET && items[i] != GM_HOST_LAN && items[i] != GM_JOIN && items[i] != GM_FILTER))
+        if (!port || (items[i] != GM_HOST_NET && items[i] != GM_HOST_LAN && items[i] != GM_JOIN && items[i] != GM_FILTER && items[i] != GM_BEZEL))
             G.gm_items[G.gm_n++] = items[i];
     if (tap_kind(sys)) G.gm_items[G.gm_n++] = GM_TAP;
     if (G.screen == SCR_GAMES) G.gm_items[G.gm_n++] = GM_VIEW;     /* how the list looks */
-    G.gm_items[G.gm_n++] = GM_HIDE;
     struct stat st;
-    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) G.gm_items[G.gm_n++] = GM_DELETE;   /* (a whole folder isn't deleted from here) */
+    if (G.screen != SCR_QMENU) {           /* (from the in-game menu: the game is still going) */
+        G.gm_items[G.gm_n++] = GM_HIDE;
+        if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) G.gm_items[G.gm_n++] = GM_DELETE;   /* (a whole folder isn't deleted from here) */
+    }
     G.gm_del_armed = 0;
     G.gm_sel = G.gm_top = 0;
     G.gm_ret = G.screen;
@@ -7280,7 +7684,8 @@ static void gm_value(int item, char *out, size_t n) {
     }
     case GM_PERF: {
         int m = gopt_int(G.gm_path, "perf", -1);
-        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", PERF_NAMES[pref_int("perf_mode", 3) % 4]);
+        int pd = pref_int("perf_mode", 3) % 4;
+        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", pd == 3 && !DESKTOP && G.gm_sys >= 0 ? perf_auto_name(&G.systems[G.gm_sys]) : PERF_NAMES[pd]);
         else snprintf(out, n, "< %s >", PERF_NAMES[m]);
         break;
     }
@@ -7306,6 +7711,12 @@ static void gm_value(int item, char *out, size_t n) {
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
     case GM_CORE: core_menu_value(out, n); break;
+    case GM_BEZEL: {
+        int m = gopt_int(G.gm_path, "bezel", -1);
+        if (m >= 0 && m < BZ_N) snprintf(out, n, "< %s >", tr(BZ_NAMES[m]));
+        else snprintf(out, n, "< %s: %s >", tr("Default"), tr(BZ_NAMES[bezel_mode(G.gm_sys, NULL)]));
+        break;
+    }
     case GM_COLL: {
         int k = coll_count_of(G.gm_path);
         if (k) snprintf(out, n, "in %d", k);
@@ -7342,7 +7753,9 @@ static const char *gm_name(int item) {
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
     case GM_VIEW: return "View";
     case GM_CORE: return "Emulator";
+    case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
+    case GM_STATES: return "Save states";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
     return "";
@@ -7382,7 +7795,7 @@ static void draw_gmenu(void) {
     }
     int it = G.gm_items[G.gm_sel];
     if (it == GM_FRESH) { draw_footer("Not from where you left off. In-game saves stay.   A  start   B  close"); return; }
-    if (it == GM_CORE) {
+    if (it == GM_CORE || it == GM_BEZEL) {
         char f[160];
         snprintf(f, sizeof f, "LEFT/RIGHT  this game     A  all %s games     B  close", G.systems[G.gm_sys].name);
         draw_footer(f);
@@ -7439,6 +7852,12 @@ static void gm_change(int item, int d) {
         pref_set_int("ember/game_view", (game_view() + NVIEWS + d) % NVIEWS);
     } else if (item == GM_CORE) {
         core_menu_change(d);
+    } else if (item == GM_BEZEL) {
+        int m = gopt_int(G.gm_path, "bezel", -1) + d;        /* -1 = the console's (or everyone's) */
+        if (m < -1) m = BZ_N - 1;
+        if (m >= BZ_N) m = -1;
+        snprintf(v, sizeof v, "%d", m);
+        gopt_set(G.gm_path, "bezel", m >= 0 ? v : NULL);
     } else if (item == GM_TAP) {
         int max = tap_kind(G.gm_sys) == 2 ? 2 : 1;
         int m = gopt_int(G.gm_path, "tap", -1) + d;         /* -1 = auto */
@@ -7603,7 +8022,9 @@ static int delete_saves(const char *rom) {
     for (int i = 0; i < pl; i++) if (rom[i] == '/') f0 = rom + i + 1;
     snprintf(folder, sizeof folder, "%.*s", (int)(base - f0), f0);
     if (!name[0] || !folder[0]) return 0;
-    snprintf(dir, sizeof dir, "%s/saves/%s", G.roms_dir, folder);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(dir, sizeof dir, "%s/%s", sd, folder);
     DIR *d = opendir(dir);
     if (!d) return 0;
     size_t nl = strlen(name);
@@ -7813,6 +8234,7 @@ static void gm_select(void) {
         else toggle_fav(G.gm_sys, path);
         break;
     case GM_COLL: colls_open(); break;
+    case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
     case GM_HOST_NET: case GM_HOST_LAN: {
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
@@ -7822,6 +8244,18 @@ static void gm_select(void) {
         break;
     }
     case GM_CORE: core_menu_for_all(); break;
+    case GM_BEZEL: {
+        /* this game's choice for all the console's games (Default: back to Settings') */
+        const System *s = &G.systems[G.gm_sys];
+        int m = gopt_int(G.gm_path, "bezel", -1);
+        char msg[200];
+        bezel_sys_set(s, m >= 0 && m < BZ_N ? m : -1);
+        gopt_set(G.gm_path, "bezel", NULL);
+        if (m >= 0 && m < BZ_N) snprintf(msg, sizeof msg, "%s %s: %s", tr("All"), s->name, tr(BZ_NAMES[m]));
+        else snprintf(msg, sizeof msg, "%s %s: %s (%s)", tr("All"), s->name, tr("as in Settings"), tr(BZ_NAMES[bezel_default()]));
+        toast(msg);
+        break;
+    }
     case GM_JOIN:
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
         join_open();
@@ -8040,6 +8474,21 @@ static void open_bt(void) {
 
 static void fullscreen_set(int on);
 static void bootlogo_write(void);
+/* switch to a theme by its name (Get themes & games: "use it") */
+static void theme_use_name(const char *name) {
+    themes_load();
+    int i = theme_find(name);
+    if (i < 0) { toast("The theme isn't ready yet: try again in a second"); return; }
+    if (THEMES[i].style >= 0) { ui_style = THEMES[i].style; pref_set_int("ember/style", ui_style); }
+    theme_apply(i);
+    tcache_clear();
+    pref_set_int("ember/theme", theme_sel < NBUILTIN ? theme_sel : 0);
+    pref_set_str("ember/theme_name", THEMES[theme_sel].name);
+    bootlogo_write();
+    char m[96];
+    snprintf(m, sizeof m, "Using %s", THEMES[theme_sel].name);
+    toast(m);
+}
 static void settings_change(int d) {
     switch (G.set_sel) {
     case SET_BRIGHT: if (G.bright >= 0) { brightness_set(G.bright + d); } break;
@@ -8124,10 +8573,15 @@ static void settings_change(int d) {
         toast(what[m]);
         break;
     }
-    case SET_BORDER:
-        pref_set_int("ember/border", !pref_int("ember/border", 0));
-        if (pref_int("ember/border", 0)) toast("Handheld games get a border in the theme's colours");
+    case SET_BORDER: {
+        int m = (bezel_default() + BZ_N + d) % BZ_N;
+        pref_set_int("ember/border", m);
+        static const char *what[BZ_N] = {"No bezels: games show as usual (one game or console can still have its own: X on a game > Bezel)",
+                                         "Games get a frame in the theme's colours where the screen has room",
+                                         "Games get their own picture, else their console's (Download bezels), else the theme frame"};
+        toast(what[m]);
         break;
+    }
     case SET_HIDDEN:
         if (!hidden_shown() && !(hid_dirty ? (hid_build(), nhid) : nhid)) { toast("No hidden games yet: X on a game > Hide game"); break; }
         hid_show = !hidden_shown();
@@ -8136,6 +8590,20 @@ static void settings_change(int d) {
         load_recent();
         toast(hid_show ? "Hidden games show in the lists, marked (hidden). X > Unhide game puts one back for good"
                        : "Hidden games are left out of every list");
+        break;
+    case SET_QMENU:
+    {
+        pref_set_int("ember/qmenu", (qm_mode() + 3 + d) % 3);
+        static const char *what[3] = {"M in a game: a quick menu at once over the paused game (resume, save states with pictures, options). B goes back to the game",
+                                      "M in a game: Ember's own menu with save slots in a grid. The game closes and reopens around it, a few seconds on PlayStation",
+                                      "M in a game: RetroArch's whole menu"};
+        toast(what[qm_mode()]);
+    }
+        break;
+    case SET_BOOTRESUME:
+        pref_set_int("ember/boot_resume", !pref_int("ember/boot_resume", 0));
+        toast(pref_int("ember/boot_resume", 0) ? "Ember starts the last game where you left it. Press B during the start-up animation for the home screen"
+                                               : "Ember starts on the home screen");
         break;
     case SET_REWIND:
         pref_set_int("ember/rewind", !pref_int("ember/rewind", 1));
@@ -8218,6 +8686,17 @@ static void settings_change(int d) {
                                          : "Plugged in and left alone, it sleeps after this long. Alarms still ring.");
         break;
     }
+    case SET_LOWWARN: case SET_LOWOFF: {
+        int warn = G.set_sel == SET_LOWWARN;
+        const int *opt = warn ? LOWBAT_WARN : LOWBAT_OFF;
+        const char *key = warn ? "low_battery" : "low_battery_off";
+        int cur = pref_int(key, warn ? 15 : 4), k = 0;
+        for (int i = 0; i < NLOWBAT; i++) if (opt[i] == cur) k = i;
+        pref_set_int(key, opt[(k + NLOWBAT + d) % NLOWBAT]);
+        toast(warn ? "A message in the game and here, and the red light blinks. Again every 5% lower."
+                   : "Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.");
+        break;
+    }
     case SET_SLEEPOFF: {
         int cur = pref_int("sleep_poweroff", 2), k = 1;
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
@@ -8270,12 +8749,17 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
+    case SET_BZGET: scrape_start_kind(2); break;
+    case SET_CHECK: chk_open(); break;
     case SET_PORTMASTER: pm_start(); break;
+    case SET_PORTUPD: eupd_select(); break;
+    case SET_NETSHARE: share_open(); break;
+    case SET_GET: get_open(); break;
     case SET_SHAREART:
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
            so Knulli/Batocera/ES-DE on the same card see it too */
@@ -8306,7 +8790,14 @@ static void settings_select(void) {
 #endif
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
+    case SET_KID: kid_start(); break;
+    case SET_PROFILES: prof_open(SCR_SETTINGS, 0); break;
+    case SET_PROFASK:
+        pref_set_int("ember/player_ask", !pref_int("ember/player_ask", 1));
+        toast(pref_int("ember/player_ask", 1) ? "With two or more players, Ember asks who's playing when it starts" : "Ember starts as whoever played last. Switch on the home screen's Who's playing tile");
+        break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
+    case SET_SETUP: welcome_open(SCR_SETTINGS); break;
     }
 }
 
@@ -8341,7 +8832,9 @@ static SDL_Texture *switch_shot(int i) {
     if (dot) *dot = 0;
     const char *folder = strrchr(dir, '/');
     folder = folder ? folder + 1 : dir;
-    snprintf(p, sizeof p, "%s/saves/%s/%s.state.auto.png", G.roms_dir, folder, base);
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);
+    snprintf(p, sizeof p, "%s/%s/%s.state.auto.png", sd, folder, base);
     SDL_Surface *sf = file_exists(p) ? IMG_Load(p) : NULL;
     if (sf) {
         sw_tex = SDL_CreateTextureFromSurface(G.ren, sf);
@@ -8397,6 +8890,9 @@ static void switch_input(enum Action a) {
         else toast("That game isn't on the card any more");
     }
 }
+
+#include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
+#include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -8777,10 +9273,17 @@ static void logo_rects(int w, SDL_Rect *mark, SDL_Rect *word) {
    brightens and flickers, sparks rise, then everything fades into the menu. */
 #define INTRO_MS 2100
 static int welcome_due(void) { return !pref_int("ember/welcome_done", 0); }
-static void welcome_open(void);
+static void welcome_open(int ret);
 static void intro_end(void) {
-    if (welcome_due()) welcome_open();
-    else G.screen = SCR_HOME;
+    if (welcome_due()) welcome_open(SCR_HOME);
+    else {
+        G.screen = SCR_HOME;
+        /* two or more players: who's playing (profiles.h; resuming the last
+           game waits for the answer) */
+        if (prof_ask_startup()) { prof_open(SCR_HOME, 1); return; }
+        /* Settings > On start-up: Resume last game (B during the animation: not now) */
+        if (!DESKTOP && pref_int("ember/boot_resume", 0) && !qm_boot_skip) qm_boot_due = 1;
+    }
 }
 
 static void draw_intro(void) {
@@ -8830,17 +9333,33 @@ static void draw_intro(void) {
     }
 }
 
-/* ---------- first-run welcome ----------
-   0 hello, 1 language, 2 Wi-Fi, 3 controller, 4 buttons, 5 done */
-#define WEL_PAGES 6
-/* the desktop app has no Wi-Fi and Bluetooth pages */
-static int wel_shown(int p) { return !DESKTOP || (p != 2 && p != 3); }
+/* ---------- first-run setup wizard ----------
+   Shown once, after the start-up animation; every page can be skipped, and
+   Settings > System > Setup wizard runs it again. Each page only changes what
+   its Settings row would, so nothing here is wizard-only state. */
+enum { WP_HELLO, WP_LANG, WP_WIFI, WP_TZ, WP_PADS, WP_SS, WP_CLOUD, WP_BUTTONS, WP_DONE, WEL_PAGES };
 static void open_bt(void);
 static void open_wifi(void);
-static void welcome_open(void) {
+static void kb_open(const char *ssid, enum KbFor what, const char *initial);
+/* which pages this device gets: a PC or phone has its own Wi-Fi, Bluetooth and
+   clock; ScreenScraper only where the build can reach it */
+static int wel_shown(int p) {
+    if (DESKTOP && (p == WP_WIFI || p == WP_TZ || p == WP_PADS)) return 0;
+#ifdef __ANDROID__
+    if (p == WP_SS) return 0;                /* no Game info & art there yet */
+#endif
+    if (p == WP_SS && !ss_build_ready()) return 0;
+    return 1;
+}
+static int wel_online(void) { return DESKTOP || (!strcmp(G.wstate, "COMPLETED") && G.wssid[0]); }
+
+static void welcome_open(int ret) {
     G.wel_active = 1;
-    G.wel_page = 0;
+    G.wel_page = WP_HELLO;
     G.wel_lang = lang_sel;
+    G.wel_ret = ret;
+    G.wel_sel = 0;
+    ss_load();
     G.screen = SCR_WELCOME;
     play_sound("welcome");
 }
@@ -8848,7 +9367,23 @@ static void welcome_open(void) {
 static void welcome_finish(void) {
     pref_set_int("ember/welcome_done", 1);
     G.wel_active = 0;
-    G.screen = SCR_HOME;
+    G.screen = G.wel_ret;
+}
+
+static void wel_goto(int dir) {
+    int p = G.wel_page;
+    do p += dir; while (p > 0 && p < WEL_PAGES - 1 && !wel_shown(p));
+    if (p < 0) p = 0;
+    G.wel_page = p;
+    /* ScreenScraper: start on "Continue" once there is an account */
+    if (p == WP_SS) G.wel_sel = G.ss_user[0] && G.ss_pass[0] ? 2 : 0;
+}
+
+/* a row of the wizard's small lists: a rounded bar, the name left, the value right */
+static void wel_row(int y, const char *name, const char *val, int sel) {
+    fill_round(60, y, SCREEN_W - 120, 42, 12, sel ? C_ACCENT : C_PANEL);
+    draw_text(G.f_med, name, 80, y + 7, sel ? C_DARK : C_TEXT, 0, 0);
+    if (val && *val) draw_text_fit(val, SCREEN_W - 80, y + 7, sel ? C_DARK : C_DIM, 2, (SCREEN_W - 120) / 2);
 }
 
 static void draw_welcome(void) {
@@ -8856,12 +9391,13 @@ static void draw_welcome(void) {
     SDL_RenderClear(G.ren);
     int cx = SCREEN_W / 2;
     /* page dots */
-    int nw = DESKTOP ? WEL_PAGES - 2 : WEL_PAGES;
+    int nw = 0;
+    for (int i = 0; i < WEL_PAGES; i++) nw += wel_shown(i);
     for (int i = 0, k = 0; i < WEL_PAGES; i++)
         if (wel_shown(i)) fill_round(cx - nw * 9 + k++ * 18, 22, 8, 8, 4, i == G.wel_page ? C_ACCENT : C_PANEL);
     const char *foot = "A  next     B  back";
     switch (G.wel_page) {
-    case 0: {
+    case WP_HELLO: {
         SDL_Rect mr, wr;
         logo_rects(SCREEN_W, &mr, &wr);
         mr.y -= 40; wr.y -= 40;
@@ -8873,7 +9409,7 @@ static void draw_welcome(void) {
         foot = "A  start     B  skip";
         break;
     }
-    case 1:
+    case WP_LANG:
         draw_text(G.f_big, "Language", cx, 34, C_ACCENT2, 1, 0);
         for (int i = 0; i < NLANGS; i++) {
             int y = 128 + i * 46, sel = i == G.wel_lang;
@@ -8882,8 +9418,8 @@ static void draw_welcome(void) {
         }
         foot = "UP/DOWN  choose     A  next     B  back";
         break;
-    case 2: {
-        int on = !strcmp(G.wstate, "COMPLETED") && G.wssid[0];
+    case WP_WIFI: {
+        int on = wel_online();
         draw_text(G.f_big, "Wi-Fi", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, on ? "You're connected." : "Connect to Wi-Fi for updates, box art,", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         if (on) draw_text(G.f_med, G.wssid, cx, 190, C_ACCENT2, 1, SCREEN_W - 60);
@@ -8892,19 +9428,89 @@ static void draw_welcome(void) {
         foot = on ? "A  next     B  back" : "A  set up Wi-Fi     Y  skip     B  back";
         break;
     }
-    case 3:
+    case WP_TZ: {
+        draw_text(G.f_big, "Time zone", cx, 34, C_ACCENT2, 1, 0);
+        /* the zones around the chosen one, so it reads as a list to scroll */
+        for (int r = -2; r <= 2; r++) {
+            int i = (tz_sel + NTZ + r) % NTZ, y = 196 + r * 36;
+            char city[64];
+            const char *c = strrchr(TZONES[i], '/');
+            snprintf(city, sizeof city, "%s", i == 0 ? "UTC" : c ? c + 1 : TZONES[i]);
+            for (char *q = city; *q; q++) if (*q == '_') *q = ' ';
+            if (!r) {
+                char l[64];
+                tz_label(l, sizeof l);
+                fill_round(cx - 200, y - 4, 400, 40, 12, C_ACCENT);
+                draw_text(G.f_med, l, cx, y + 2, C_DARK, 1, 380);
+            } else draw_text(G.f_small, city, cx, y + 6, abs(r) == 1 ? C_TEXT : C_DIM, 1, 380);
+        }
+        char now[64], line[96];
+        time_t t = time(NULL);
+        struct tm tm;
+        localtime_r(&t, &tm);
+        strftime(now, sizeof now, "%H:%M", &tm);
+        if (t < 1700000000) snprintf(line, sizeof line, "%s", tr("The clock sets itself once Wi-Fi is on."));
+        else snprintf(line, sizeof line, "%s %s", tr("It's now"), now);
+        draw_text(G.f_med, line, cx, 300, C_TEXT, 1, SCREEN_W - 60);
+        draw_text(G.f_small, "Later: Settings > System > Time zone", cx, 340, C_DIM, 1, 0);
+        foot = "UP/DOWN  choose     A  next     B  back";
+        break;
+    }
+    case WP_PADS:
         draw_text(G.f_big, "Controllers", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, "Got a Bluetooth controller? Xbox, PlayStation", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_med, "and Switch pads play as player 1, on a TV too.", cx, 186, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_small, "Later: Settings > Network > Bluetooth", cx, 260, C_DIM, 1, 0);
         foot = "A  pair a controller     Y  skip     B  back";
         break;
-    case 4: {
+    case WP_SS: {
+        draw_text(G.f_big, "Game info & art", cx, 34, C_ACCENT2, 1, 0);
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr("Box art, descriptions and videos come from ScreenScraper.fr. It works without an account; a free one gets you more downloads a day."),
+                     40, 120, SCREEN_W - 80, 24, 0, 3, C_TEXT);
+        wrap_center = 0;
+        int acct = G.ss_user[0] && G.ss_pass[0];
+        wel_row(192, "Username", G.ss_user[0] ? G.ss_user : tr("Not set"), G.wel_sel == 0);
+        wel_row(240, "Password", G.ss_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : tr("Not set"), G.wel_sel == 1);
+        wel_row(288, acct ? "Continue" : "Continue without an account", "", G.wel_sel == 2);
+        draw_text(G.f_small, "Sign up at screenscraper.fr. Later: Settings > Library > Game info & art", cx, 344, C_DIM, 1, SCREEN_W - 40);
+        foot = G.wel_sel == 2 ? "UP/DOWN  choose     A  next     B  back" : "UP/DOWN  choose     A  type     Y  skip     B  back";
+        break;
+    }
+    case WP_CLOUD: {
+        draw_text(G.f_big, "Cloud saves", cx, 34, C_ACCENT2, 1, 0);
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr("Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off."),
+                     40, 120, SCREEN_W - 80, 24, 0, 3, C_TEXT);
+        wrap_center = 0;
+        char val[200];
+        cloud_value(val, sizeof val);
+        wel_row(200, "Cloud saves", tr(val), 1);
+        char rc[PATH_LEN], conf[PATH_LEN + 32], remote[64];
+        int have = cloud_rclone(rc, sizeof rc), ready = have && cloud_conf(conf, sizeof conf) && cloud_remote(remote, sizeof remote);
+        const char *how;
+#if defined(EMBER_DESKTOP) && !defined(__ANDROID__)
+        how = !have ? "Needs rclone (rclone.org) installed on this computer."
+            : ready ? "A turns it on or off. Saves sync when Ember starts and after each game."
+                    : "LEFT/RIGHT picks the cloud, A signs in through your browser.";
+#else
+        how = !have ? "This build has no rclone: cloud saves aren't available."
+            : ready ? "A turns it on or off. Saves sync when Ember starts and after each game."
+                    : "Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.";
+#endif
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr(how), 40, 258, SCREEN_W - 80, 24, 0, 3, C_DIM);
+        wrap_center = 0;
+        draw_text(G.f_small, "Later: Settings > Saves > Cloud saves", cx, 344, C_DIM, 1, 0);
+        foot = have ? "A  select     Y  next     B  back" : "A  next     B  back";
+        break;
+    }
+    case WP_BUTTONS: {
         draw_text(G.f_big, "Buttons", cx, 34, C_ACCENT2, 1, 0);
         static const char *rows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: sleep, power off"}, {"R2", "search"},
-            {"START + M", "in a game: back to Ember OS"}, {"M + VOLUME", "brightness; M alone in a game: RetroArch menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
+            {"START + M", "in a game: back to Ember OS"}, {"M + VOLUME", "brightness; M alone in a game: the in-game menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
         static const char *drows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: full screen, quit"}, {"R2", "search"},
@@ -8918,7 +9524,7 @@ static void draw_welcome(void) {
         }
         break;
     }
-    default:
+    default: {
         draw_text(G.f_big, "You're all set", cx, 130, C_ACCENT2, 1, 0);
         if (DESKTOP) {
             draw_text(G.f_med, "Put games in the console folders in", cx, 200, C_TEXT, 1, SCREEN_W - 60);
@@ -8927,32 +9533,55 @@ static void draw_welcome(void) {
             draw_text(G.f_med, "Put games in ROMS/<console>/ on the card,", cx, 200, C_TEXT, 1, SCREEN_W - 60);
             draw_text(G.f_med, "or use your Knulli, Batocera or muOS card in slot 2.", cx, 236, C_TEXT, 1, SCREEN_W - 60);
         }
-        draw_text(G.f_small, "Have fun!", cx, 300, C_DIM, 1, 0);
-        foot = "A  start playing     B  back";
+        int art = wel_online() && G.scrape_pid <= 0;
+        draw_text(G.f_small, art ? "Already have games? X downloads their box art now." : "Have fun!", cx, 300, C_DIM, 1, SCREEN_W - 60);
+        foot = art ? "A  start playing     X  get box art     B  back" : "A  start playing     B  back";
+    }
     }
     draw_footer(foot);
 }
 
 static void welcome_input(enum Action a) {
-    int on = !strcmp(G.wstate, "COMPLETED") && G.wssid[0];
-    if (G.wel_page == 1 && (a == A_UP || a == A_DOWN)) {
+    if (G.wel_page == WP_LANG && (a == A_UP || a == A_DOWN)) {
         G.wel_lang = (G.wel_lang + (a == A_UP ? NLANGS - 1 : 1)) % NLANGS;
         lang_load(G.wel_lang);
         pref_set_str("ember/language", LANGS[G.wel_lang][0]);
         tcache_clear();
         return;
     }
-    if (a == A_BACK) {
-        if (G.wel_page == 0) welcome_finish();          /* skip it all */
-        else do G.wel_page--; while (!wel_shown(G.wel_page));
+    if (G.wel_page == WP_TZ && (a == A_UP || a == A_DOWN || a == A_LEFT || a == A_RIGHT)) {
+        tz_step(a == A_UP ? -1 : a == A_DOWN ? 1 : a == A_LEFT ? -5 : 5);
         return;
     }
-    if (a == A_Y && (G.wel_page == 2 || G.wel_page == 3)) { G.wel_page++; return; }
+    if (G.wel_page == WP_SS && (a == A_UP || a == A_DOWN)) {
+        G.wel_sel = (G.wel_sel + (a == A_UP ? 2 : 1)) % 3;
+        return;
+    }
+    if (G.wel_page == WP_CLOUD && (a == A_LEFT || a == A_RIGHT)) { cloud_change(a == A_LEFT ? -1 : 1); return; }
+    if (a == A_BACK) {
+        if (G.wel_page == WP_HELLO) welcome_finish();   /* skip it all */
+        else wel_goto(-1);
+        return;
+    }
+    if (a == A_Y && (G.wel_page == WP_WIFI || G.wel_page == WP_PADS || G.wel_page == WP_SS || G.wel_page == WP_CLOUD)) { wel_goto(1); return; }
+    if (a == A_X && G.wel_page == WP_DONE && wel_online() && G.scrape_pid <= 0) {
+        /* ScreenScraper's full info with an account (or without, where the
+           build has access); else the free box art */
+        scrape_start_kind(ss_build_ready() ? 1 : 0);
+        welcome_finish();
+        return;
+    }
     if (a != A_OK) return;
-    if (G.wel_page == 2 && !on) { open_wifi(); return; }
-    if (G.wel_page == 3) { G.wel_page++; open_bt(); return; }
-    if (G.wel_page == WEL_PAGES - 1) { welcome_finish(); return; }
-    do G.wel_page++; while (!wel_shown(G.wel_page));
+    if (G.wel_page == WP_WIFI && !wel_online()) { open_wifi(); return; }
+    if (G.wel_page == WP_PADS) { wel_goto(1); open_bt(); return; }
+    if (G.wel_page == WP_SS && G.wel_sel == 0) { kb_open("ScreenScraper username", KB_SS_USER, G.ss_user); return; }
+    if (G.wel_page == WP_SS && G.wel_sel == 1) { kb_open("ScreenScraper password", KB_SS_PASS, NULL); return; }
+    if (G.wel_page == WP_CLOUD) {
+        char rc[PATH_LEN];
+        if (cloud_rclone(rc, sizeof rc)) { cloud_toggle(); return; }
+    }
+    if (G.wel_page == WP_DONE) { welcome_finish(); return; }
+    wel_goto(1);
 }
 
 /* ---------- Support EmberOS: a QR code for the developer's Buy Me a Coffee page ---------- */
@@ -9497,6 +10126,7 @@ static void draw_info(void) {
         draw_text(G.f_small, line3, tx, y, C_ACCENT2, 0, tw);
         y += 30;
     }
+    y = chk_info_lines(G.gm_sys, G.gm_path, tx, y, tw);      /* BIOS needed, dump verified (check.h) */
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
@@ -9547,6 +10177,59 @@ static void chg_check(void) {
     if (was >= 0 && now != was) G.last_input = SDL_GetTicks();
     was = now;
     if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
+}
+
+/* ---------- low battery: ember-hwd writes /run/ember-lowbat, "warn <percent>
+   <level>" when it is low, "off <percent> <seconds>" while it counts down to
+   saving and turning off; no file = fine or plugged in ---------- */
+static struct { int state, cap, left; } lowbat;   /* state 0 fine, 1 low, 2 turning off */
+static void lowbat_poll(void) {
+#ifndef EMBER_DESKTOP
+    static int toasted = 101;
+    char b[64] = "", w[8] = "";
+    FILE *f = fopen(env_or("EMBER_LOWBAT_FILE", RP("/run/ember-lowbat")), "r");
+    if (f) { if (!fgets(b, sizeof b, f)) b[0] = 0; fclose(f); }
+    int a = 0, c = 0, was = lowbat.state;
+    lowbat.state = 0;
+    if (sscanf(b, "%7s %d %d", w, &a, &c) == 3) {
+        if (!strcmp(w, "warn")) { lowbat.state = 1; lowbat.cap = a; }
+        else if (!strcmp(w, "off")) { lowbat.state = 2; lowbat.cap = a; lowbat.left = c; }
+    }
+    if (lowbat.state == 1 && c < toasted) {
+        char m[96];
+        snprintf(m, sizeof m, tr("Battery low: %d%%. Plug in soon."), a);
+        toast(m);
+        G.toast_until = SDL_GetTicks() + 6000;
+        toasted = c;
+    }
+    if (lowbat.state == 0) toasted = 101;
+    /* counting down: keep the screen awake and lit so it can be seen */
+    if (lowbat.state == 2) G.last_input = SDL_GetTicks();
+    if (was == 2 && lowbat.state == 0) toast("Charging - carrying on");
+#endif
+}
+
+static void draw_lowbat(void) {
+    if (lowbat.state != 2) return;
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 170);
+    SDL_RenderFillRect(G.ren, NULL);
+    glass_over = 1;
+    int w = SCREEN_W - 120, h = 210, x = 60, y = (SCREEN_H - h) / 2;
+    Col red = {200, 48, 48, 255};
+    fill_round(x, y, w, h, 16, red);
+    /* battery outline, nearly empty */
+    int bx = SCREEN_W / 2 - 30, by = y + 22;
+    fill_round(bx, by, 56, 28, 5, (Col){255, 255, 255, 255});
+    fill_round(bx + 3, by + 3, 50, 22, 3, red);
+    fill(bx + 56, by + 8, 5, 12, (Col){255, 255, 255, 255});
+    fill(bx + 6, by + 6, 6, 16, (Col){255, 255, 255, 255});
+    Col white = {255, 255, 255, 255};
+    draw_text(G.f_med, tr("Battery empty"), SCREEN_W / 2, y + 62, white, 1, w - 40);
+    char m[160];
+    snprintf(m, sizeof m, tr("Saving your game and turning off in %d s"), lowbat.left);
+    draw_text(G.f_med, m, SCREEN_W / 2, y + 104, white, 1, w - 40);
+    draw_text(G.f_small, tr("Plug in the charger to keep playing"), SCREEN_W / 2, y + 150, (Col){255, 220, 220, 255}, 1, w - 40);
 }
 
 static void draw_chg(void) {
@@ -9636,6 +10319,53 @@ static void remote_poll(void) {
     if (have >= sizeof buf - 1) have = 0;
 }
 
+/* ---------- Kid mode (Settings > System): the home screen has only Favorites
+   and your collections, and nothing can be changed or deleted: no Settings,
+   no game menu (X), no favourites to undo (Y), no search, RetroArch's menu
+   without its settings. Leaving it: on the home screen
+   UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A. "ember/kid_mode". ---------- */
+static const enum Action KID_CODE[] = {A_UP, A_UP, A_DOWN, A_DOWN, A_LEFT, A_RIGHT, A_LEFT, A_RIGHT, A_BACK, A_OK};
+#define KID_CODE_N 10
+static int kid_on(void) { return !DESKTOP && pref_int("ember/kid_mode", 0) != 0; }
+
+static void kid_start(void) {
+    if (kid_on()) return;
+    G.coll_dirty = 1;
+    coll_counts();
+    if (G.coll_count[T_FAV] <= 0 && ncolls == 0) { toast("Add games to Favorites first (Y on a game): Kid mode shows only those"); return; }
+    pref_set_int("ember/kid_mode", 1);
+    build_tiles();
+    G.home_sel = 0;
+    G.screen = SCR_HOME;
+    toast("Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A");
+    G.toast_until = SDL_GetTicks() + 9000;
+}
+
+/* 1 when the button is not for kids (or finished the code) */
+static int kid_input(enum Action a) {
+    static int pos;
+    if (G.screen == SCR_HOME) {
+        if (a == KID_CODE[pos]) {
+            if (++pos == KID_CODE_N) {
+                pos = 0;
+                pref_set_int("ember/kid_mode", 0);
+                build_tiles();
+                toast("Kid mode off");
+                if (prof_count() >= 2) prof_open(SCR_HOME, 0);   /* a kid player's: who plays now */
+                return 1;
+            }
+            if (a == A_BACK) return 1;     /* the code's B doesn't do anything else */
+        } else pos = a == KID_CODE[0] ? 1 : 0;
+    } else pos = 0;
+    switch (a) {
+    case A_X: case A_Y: case A_SEARCH: case A_CANCEL: case A_OPTS: return 1;
+    default: break;
+    }
+    /* the START menu (resume, sleep, turn off) stays; Settings and the game
+       menu can't be reached, but just in case */
+    return G.screen == SCR_SETTINGS || G.screen == SCR_GMENU;
+}
+
 static void handle(enum Action a) {
     static enum Screen before_power = SCR_HOME;
     if (a == A_NONE) return;
@@ -9643,8 +10373,9 @@ static void handle(enum Action a) {
     G.last_input = SDL_GetTicks();
     if (ring_input(a)) return;
     if (opt_on) { opts_input(a); return; }
-    if (a == A_OPTS) { opts_open(); return; }
+    if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
+    if (kid_on() && kid_input(a)) return;
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
         else if (a == A_OK) chg_choose(G.chg_sel);
@@ -9653,6 +10384,7 @@ static void handle(enum Action a) {
     }
 
     if (G.screen == SCR_SWITCH) { switch_input(a); return; }
+    if (G.screen == SCR_QMENU) { qm_input(a); return; }
     if (G.screen == SCR_STREAM) { stream_input(a); return; }
     if (G.screen == SCR_MUSIC) { music_input(a); return; }
     if (G.screen == SCR_CLOCK) { clock_input(a); return; }
@@ -9682,7 +10414,7 @@ static void handle(enum Action a) {
     }
 
     switch (G.screen) {
-    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: break;   /* handled above */
+    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: case SCR_QMENU: break;   /* handled above */
     case SCR_HOME: {
         int n = home_count();
         if (a == A_LEFT || a == A_PGUP) G.home_sel = (G.home_sel + n - 1) % n;
@@ -9699,6 +10431,8 @@ static void handle(enum Action a) {
             case T_CLOCK: clock_open(); break;
             case T_CALENDAR: calendar_open(); break;
             case T_PHOTOS: photos_open(); break;
+            case T_SHOTS: photos_open_album(1); break;
+            case T_PLAYER: prof_open(SCR_HOME, 0); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
@@ -9729,6 +10463,7 @@ static void handle(enum Action a) {
         if (a == A_BACK) { G.screen = G.list_kind == T_GENRE ? SCR_GENRES : SCR_HOME; G.coll_dirty = 1; }
         break;
     case SCR_INTRO:
+        if (a == A_BACK) qm_boot_skip = 1;   /* B: the home screen, not the last game */
         if (a) intro_end();                  /* any button skips it */
         break;
     case SCR_WELCOME:
@@ -9773,6 +10508,7 @@ static void handle(enum Action a) {
         break;
     case SCR_PADS: pads_input(a); break;
     case SCR_NEARBY: nearby_input(a); break;
+    case SCR_SHARE: share_input(a); break;
     case SCR_WEBQR:
         if (a == A_X) {                     /* turn the companion app off */
             char *argv[] = {"ember-webshare", "off", NULL};
@@ -9884,6 +10620,9 @@ static void handle(enum Action a) {
         break;
     case SCR_SCRAPE: scrape_input(a); break;
     case SCR_COLLS: colls_input(a); break;
+    case SCR_PROFILES: prof_input(a); break;
+    case SCR_GET: get_input(a); break;
+    case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
         if (a == A_UP) G.ra_sel = (G.ra_sel + RA_COUNT - 1) % RA_COUNT;
         if (a == A_DOWN) G.ra_sel = (G.ra_sel + 1) % RA_COUNT;
@@ -9972,9 +10711,10 @@ static void render(void) {
     SDL_RenderClear(G.ren);
     draw_wallpaper();
     enum Screen base = G.screen == SCR_POWER ? SCR_HOME : G.screen == SCR_GMENU ? G.gm_ret : G.screen;
-    if (base == SCR_SAVER) { draw_saver(); draw_toast(); goto shot; }
+    if (base == SCR_SAVER) { draw_saver(); draw_lowbat(); draw_toast(); goto shot; }
     if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
     if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
+    if (base == SCR_QMENU) draw_qmenu();
     switch (base) {
     case SCR_HOME: draw_home(); break;
     case SCR_GAMES: {
@@ -10018,6 +10758,7 @@ static void render(void) {
     case SCR_HOMESET: draw_homeset(); break;
     case SCR_BATHIST: draw_bathist(); break;
     case SCR_WEBQR: draw_webqr(); break;
+    case SCR_SHARE: draw_share(); break;
     case SCR_PADS: draw_pads(); break;
     case SCR_NEARBY: draw_nearby(); break;
     case SCR_STREAM: draw_stream(); break;
@@ -10036,6 +10777,9 @@ static void render(void) {
     case SCR_CHEEVOS: draw_cheevos(); break;
     case SCR_SCRAPE: draw_scrape(); break;
     case SCR_COLLS: draw_colls(); break;
+    case SCR_PROFILES: draw_profiles(); break;
+    case SCR_GET: draw_get(); break;
+    case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_RECENT: {
         static int top = 0;
@@ -10087,6 +10831,7 @@ static void render(void) {
     draw_opts();
     draw_ring();
     draw_chg();
+    draw_lowbat();
     draw_toast();
 shot:
     night_tint();
@@ -10242,7 +10987,9 @@ int main(int argc, char **argv) {
     dk_make_rom_dirs();
 #endif
     home_flags_load();
+    prof_load();                          /* who's playing: whose favourites, recent games, saves */
     gopt_load();
+    bezel_shot();                         /* dev aid: EMBER_BEZEL_SHOT (exits) */
     coll_load();
     players_check();
     media_check(1);
@@ -10251,8 +10998,8 @@ int main(int argc, char **argv) {
     players_refresh(0);
     tz_load();
     ra_load();
-    wifi_refresh(0);
-    bt_refresh(0);
+    wifi_status_async();                   /* answers arrive while the start-up animation plays */
+    bt_status_async();
     theme_load_saved();
     confirm_b = pref_int("ember/confirm_b", 0) == 1;
     {
@@ -10276,6 +11023,8 @@ int main(int argc, char **argv) {
     /* dev aid: EMBER_SHOT=file.bmp renders a few frames, saves one and exits;
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
+    if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
+    if (getenv("EMBER_STARTUP")) intro_end();               /* dev aid: what follows the start-up animation */
     srand((unsigned)time(NULL));
     if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();
@@ -10364,12 +11113,17 @@ int main(int argc, char **argv) {
         volume_reap();
         bt_reap();
         scrape_reap();
+        chk_reap();
         pm_reap();
         eport_reap();
+        eupd_tick();
+        get_reap();
         players_reap();
         lobby_reap();
         wifi_poll();
+        wifi_status_tick();
         bt_poll();
+        bt_status_tick();
         update_poll();
         osd_poll();
         {
@@ -10384,13 +11138,14 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }
         if (G.screen == SCR_PHOTOS) ph_frame_tick();
         pads_tick();
         near_poll();
+        if (qm_boot_due) { qm_boot_due = 0; if (G.screen == SCR_HOME) qm_boot_resume(); }   /* Settings > On start-up */
         if (G.running && G.ren) { render(); detail_check(); }
         if (*env_or("EMBER_FPS", "")) {                  /* dev aid: frames drawn per second */
             static Uint32 t0, frames;

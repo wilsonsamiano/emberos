@@ -190,6 +190,7 @@ static void dk_init(int argc, char **argv) {
     setenv("EMBER_SCRAPE_STATUS", dk_rp("/tmp/ember-scrape.status"), 1);
     setenv("EMBER_MEDIA_STATUS", dk_rp("/tmp/ember-media.status"), 1);
     setenv("EMBER_SS_STATUS", dk_rp("/tmp/ember-ss.status"), 1);
+    setenv("EMBER_BEZELS_STATUS", dk_rp("/tmp/ember-bezels.status"), 1);
     setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
@@ -536,8 +537,9 @@ static void dk_ppsspp_files(void) {
 /* written for each game, as the games folder can change */
 static void dk_write_dirs(FILE *f) {
     const char *r = dk_roms_dir;
-    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
-               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, r, r);
+    const char *sub = prof_saves_sub();     /* who's playing (profiles.h) */
+    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves%s\"\nsavestate_directory = \"%s/saves%s\"\n"
+               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, sub, r, sub, r);
 }
 
 #include "emus.h"
