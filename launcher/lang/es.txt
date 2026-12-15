@@ -186,8 +186,8 @@ Alarm name	Nombre de la alarma
 Alarms	Alarmas
 Alarms wake the device from sleep. They can't ring while it's switched off.	Las alarmas despiertan el dispositivo. No pueden sonar si está apagado.
 All day	Todo el día
-Another download is running	Hay otra descarga en curso
 Already have games? X downloads their box art now.	¿Ya tienes juegos? X descarga sus carátulas ahora.
+Another download is running	Hay otra descarga en curso
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
 Artwork	Ilustración
@@ -282,6 +282,8 @@ Controllers	Mandos
 Controllers & players	Mandos y jugadores
 Controllers, fast-forward, rewind, d-pad	Mandos, avance rápido, rebobinar, cruceta
 Controls	Controles
+Couch layout	Vista de sofá
+Couch layout, picture size, controllers	Vista de sofá, tamaño de imagen, mandos
 Could not delete it (is the card read-only?)	No se pudo borrar (¿la tarjeta es de solo lectura?)
 Could not start the emulator	No se pudo iniciar el emulador
 Couldn't connect - is it on and nearby?	No se pudo conectar: ¿está encendido y cerca?
@@ -311,6 +313,7 @@ Discover suggests well-rated games you haven't played, like the ones you play mo
 Display	Pantalla
 Display mode (the screen stays on)	Modo pantalla (la pantalla sigue encendida)
 Display mode: the screen stays on. Any button to leave	Modo pantalla: la pantalla sigue encendida. Cualquier botón para salir
+Do nothing	No hacer nada
 Don't turn the device off. It restarts by itself.	No apagues el dispositivo. Se reiniciará solo.
 Done	Listo
 Download	Descargar
@@ -546,6 +549,7 @@ Performance	Rendimiento
 Performance, charge limit, low battery	Rendimiento, límite de carga, batería baja
 Photos	Fotos
 Picture size	Tamaño de imagen
+Picture size on the TV	Tamaño de imagen en la TV
 Pinball	Pinball
 Pink	Rosa
 Platform	Plataformas
@@ -556,6 +560,7 @@ Play together is on Home	Jugar juntos está en Inicio
 Player	Jugador
 Player counts...	Número de jugadores...
 Players	Jugadores
+Playing on the TV	Jugando en la TV
 Playing:	Sonando:
 Plug in the charger to keep playing	Conecta el cargador para seguir jugando
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Enchufado y sin usar, se suspende tras este tiempo. Las alarmas siguen sonando.
@@ -571,6 +576,7 @@ Power off when asleep	Apagar tras suspender
 Press A	Pulsa A
 Press A again to delete	Pulsa A otra vez para borrar
 Press A on each controller to join, in player order. B leaves.	Pulsa A en cada mando para unirte, en orden de jugador. B sale.
+Press A on each controller to join, the handheld too. B leaves.	Pulsa A en cada mando para unirte, también en la consola. B sale.
 Press X again to delete it	Pulsa X otra vez para borrarlo
 Press X again to delete it (every time it repeats)	Pulsa X otra vez para borrarlo (todas las repeticiones)
 Press Y on any game to add it here	Pulsa Y en cualquier juego para añadirlo aquí
@@ -674,6 +680,7 @@ Sharp pixels	Píxeles nítidos
 Shoot'em Up	Shoot'em up
 Shooter	Disparos
 Show	Mostrar
+Show controllers	Mostrar mandos
 Showing on the TV	Mostrando en la TV
 Showing on the built-in screen	Mostrando en la pantalla
 Shown	Visible
@@ -714,6 +721,7 @@ Support Ember OS	Apoyar Ember OS
 Switch to a recent game	Cambiar a un juego reciente
 System	Sistema
 System partition	Partición del sistema
+TV	TV
 Takes about a minute and restarts. Don't turn the device off.	Tarda un minuto y se reinicia. No apagues el dispositivo.
 Tap A to pair	Pulsa A para vincular
 Teal	Verde azulado
@@ -790,6 +798,7 @@ Update ready: Settings > Update Ember OS	Actualización lista: Ajustes > Actuali
 Update received - checking it...	Actualización recibida, comprobando...
 Use a 12-hour clock	Usar reloj de 12 horas
 Use a 24-hour clock	Usar reloj de 24 horas
+Used when a TV is connected	Se usa cuando hay una TV conectada
 Username	Usuario
 Using the default name	Usando el nombre predeterminado
 Verifying checksums	Verificando sumas de comprobación
@@ -807,9 +816,11 @@ Weeks start on Sunday	Las semanas empiezan el domingo
 Welcome! Let's get you set up.	¡Bienvenido! Vamos a configurarlo.
 Well-rated games you haven't played, like the ones you play most.	Juegos bien valorados que no has jugado, como los que más juegas.
 When plugged in	Al enchufar
+When the TV connects	Al conectar la TV
 When the screen goes off, and when it turns off	Cuándo se apaga la pantalla y cuándo el equipo
 Where	Dónde
 Who's playing?	¿Quién juega?
+Whole screen	Toda la pantalla
 Whole-pixel scaling	Escalado por píxeles enteros
 Wi-Fi off	Wi-Fi apagado
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementaria, sincronización de partidas

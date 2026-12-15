@@ -16,6 +16,7 @@ static char pads_game_rom[PATH_LEN];
 static Uint32 pads_next_read, pads_pair_until, pads_pair_poll;
 static int pads_skip_once;                 /* the game asked for is starting now: don't ask again */
 static int pads_join_on;
+static int pads_tv;                        /* opened as the TV's welcome (tv.h) */
 
 static void pads_read(void) {
     npinfo = 0;
@@ -61,6 +62,7 @@ static void pads_close(void) {
     unlink(RP("/run/ember-pads-join"));
     pads_join_on = 0;
     pads_pairing = 0;
+    pads_tv = 0;
     G.screen = pads_ret;
 }
 
@@ -100,8 +102,9 @@ static void pads_pair_start(void) {
 }
 
 static void draw_pads(void) {
-    draw_header(pads_game_sys >= 0 ? "Who's playing?" : "Controllers");
-    draw_text(G.f_small, "Press A on each controller to join, in player order. B leaves.", SCREEN_W / 2, 58, C_DIM, 1, SCREEN_W - 40);
+    draw_header(pads_game_sys >= 0 ? "Who's playing?" : pads_tv ? "Playing on the TV" : "Controllers");
+    draw_text(G.f_small, pads_tv ? "Press A on each controller to join, the handheld too. B leaves."
+                                 : "Press A on each controller to join, in player order. B leaves.", SCREEN_W / 2, 58, C_DIM, 1, SCREEN_W - 40);
     int cw = (SCREEN_W - 32 - 3 * 10) / 4, ch = 220, y = 92;
     for (int p = 0; p < 4; p++) {
         int x = 16 + p * (cw + 10);

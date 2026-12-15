@@ -186,8 +186,8 @@ Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
 All day	Toute la journée
-Another download is running	Un autre téléchargement est en cours
 Already have games? X downloads their box art now.	Déjà des jeux ? X télécharge leurs jaquettes maintenant.
+Another download is running	Un autre téléchargement est en cours
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Artwork	Illustration
@@ -282,6 +282,8 @@ Controllers	Manettes
 Controllers & players	Manettes et joueurs
 Controllers, fast-forward, rewind, d-pad	Manettes, avance rapide, retour arrière, croix
 Controls	Commandes
+Couch layout	Affichage canapé
+Couch layout, picture size, controllers	Affichage canapé, taille de l'image, manettes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not start the emulator	Impossible de lancer l'émulateur
 Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
@@ -311,6 +313,7 @@ Discover suggests well-rated games you haven't played, like the ones you play mo
 Display	Affichage
 Display mode (the screen stays on)	Mode affichage (l'écran reste allumé)
 Display mode: the screen stays on. Any button to leave	Mode affichage : l'écran reste allumé. Un bouton pour quitter
+Do nothing	Ne rien faire
 Don't turn the device off. It restarts by itself.	N'éteignez pas l'appareil. Il redémarre tout seul.
 Done	Terminé
 Download	Télécharger
@@ -546,6 +549,7 @@ Performance	Performances
 Performance, charge limit, low battery	Performances, limite de charge, batterie faible
 Photos	Photos
 Picture size	Taille de l'image
+Picture size on the TV	Taille de l'image sur la télé
 Pinball	Flipper
 Pink	Rose
 Platform	Plates-formes
@@ -556,6 +560,7 @@ Play together is on Home	Jouer ensemble est sur l'accueil
 Player	Joueur
 Player counts...	Nombre de joueurs...
 Players	Joueurs
+Playing on the TV	On joue sur la télé
 Playing:	Lecture :
 Plug in the charger to keep playing	Branchez le chargeur pour continuer à jouer
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Branché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
@@ -571,6 +576,7 @@ Power off when asleep	Éteindre après la veille
 Press A	Appuyez sur A
 Press A again to delete	Appuyez à nouveau sur A pour supprimer
 Press A on each controller to join, in player order. B leaves.	Appuyez sur A sur chaque manette pour rejoindre, dans l'ordre des joueurs. B pour partir.
+Press A on each controller to join, the handheld too. B leaves.	Appuyez sur A sur chaque manette pour rejoindre, la console aussi. B quitte.
 Press X again to delete it	Appuyez à nouveau sur X pour supprimer
 Press X again to delete it (every time it repeats)	Appuyez à nouveau sur X pour supprimer (toutes les répétitions)
 Press Y on any game to add it here	Appuyez sur Y sur un jeu pour l'ajouter ici
@@ -674,6 +680,7 @@ Sharp pixels	Pixels nets
 Shoot'em Up	Shoot'em up
 Shooter	Tir
 Show	Afficher
+Show controllers	Afficher les manettes
 Showing on the TV	Affichage sur la TV
 Showing on the built-in screen	Affichage sur l'écran intégré
 Shown	Affiché
@@ -714,6 +721,7 @@ Support Ember OS	Soutenir Ember OS
 Switch to a recent game	Passer à un jeu récent
 System	Système
 System partition	Partition système
+TV	Télé
 Takes about a minute and restarts. Don't turn the device off.	Prend environ une minute puis redémarre. N'éteignez pas l'appareil.
 Tap A to pair	Appuyez sur A pour associer
 Teal	Bleu canard
@@ -790,6 +798,7 @@ Update ready: Settings > Update Ember OS	Mise à jour prête : Réglages > Mettr
 Update received - checking it...	Mise à jour reçue, vérification...
 Use a 12-hour clock	Utiliser l'heure sur 12 heures
 Use a 24-hour clock	Utiliser l'heure sur 24 heures
+Used when a TV is connected	Utilisé quand une télé est branchée
 Username	Identifiant
 Using the default name	Nom par défaut utilisé
 Verifying checksums	Vérification des sommes de contrôle
@@ -807,9 +816,11 @@ Weeks start on Sunday	Les semaines commencent le dimanche
 Welcome! Let's get you set up.	Bienvenue ! Configurons tout ça.
 Well-rated games you haven't played, like the ones you play most.	Des jeux bien notés jamais joués, proches de ceux que vous préférez.
 When plugged in	Une fois branché
+When the TV connects	Quand la télé est branchée
 When the screen goes off, and when it turns off	Quand l'écran s'éteint, et quand l'appareil s'éteint
 Where	Lieu
 Who's playing?	Qui joue ?
+Whole screen	Tout l'écran
 Whole-pixel scaling	Mise à l'échelle entière
 Wi-Fi off	Wi-Fi désactivé
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, appli compagnon, synchro des sauvegardes
