@@ -32,6 +32,9 @@
  * speed from Settings (/run/ember-ffspeed, 0 = Max, written by the launcher
  * for each game).
  *
+ * In-game menu: M tapped in a game opens Ember's own menu (see quick_menu)
+ * where the launcher allows it, else RetroArch's.
+ *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
  * built-in controls (hotkeys, button layout and the rest work the same). It is
@@ -549,6 +552,22 @@ static void leave_game(void) {
     } else end_port();
 }
 
+/* M tapped in a game with Ember's own in-game menu (/run/ember-qmenu, written
+   by the launcher for each game where it can be used): RetroArch is told to
+   close, which saves the resume point and its picture, and the launcher,
+   seeing /run/ember-qmenu-open, opens its quick menu over that picture.
+   Returns 0 (M goes to RetroArch, its own menu) when that menu isn't on. */
+static int quick_menu(void) {
+    if (access("/run/ember-qmenu", F_OK) != 0 || !in_game()) return 0;
+    int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    close(fd);
+    fprintf(stderr, "padd: M: Ember's in-game menu\n");
+    rumble_stop_all();
+    ra_cmd("QUIT");
+    return 1;
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
@@ -561,7 +580,7 @@ static int m_key(int bit, int code, int v) {
         if (m_bits) return 1;
         m_down = 0;
         if (m_sent) press(BTN_MODE, 1, 0);
-        else if (!m_used) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
+        else if (!m_used && !quick_menu()) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
         return 1;
     }
     if (code < 0 || code > KEY_MAX) return 0;

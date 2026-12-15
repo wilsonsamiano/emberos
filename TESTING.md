@@ -205,6 +205,16 @@ to the launcher.
       instead of the usual core, and A making it the default for the whole console.
 - [ ] Fast-forward, rewind, screenshots, cheats, RetroAchievements login.
 - [ ] Missing BIOS: a clear message, not a black screen.
+- [ ] In-game menu (M tapped in a game): the game closes and Ember's menu shows over a picture of
+      that moment. How long Resume takes on GBA, SNES, PlayStation and PSP (the menu reopens the
+      game from its resume point). Save state to slot 3, play on, M > Load state > slot 3: back
+      where it was saved, with the right picture. A slot saved with SELECT + R1 shows in Load state.
+- [ ] In-game menu > RetroArch menu: the game comes back with RetroArch's menu open; M closes it.
+      With RetroAchievements hardcore on, or Settings > Controls > M in a game = RetroArch, M opens
+      RetroArch's menu straight away. M + START still quits, M + volume still sets brightness.
+- [ ] Settings > System > On start-up = Resume last game: after the start-up animation the last
+      game continues; B during the animation goes to Home. Pull the battery (or reset) within 20 s
+      of that start: the next start goes to Home with a message, then resumes again after that.
 
 ## 11. Ports
 
