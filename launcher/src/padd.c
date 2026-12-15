@@ -597,6 +597,15 @@ static int manual_open(void) {
     return 1;
 }
 
+/* M + START held 3 s with no game or port running: the launcher is restarted
+   (init starts it again), for when it hangs. Like Knulli's soft reset. */
+static double restart_at;
+static void restart_launcher(void) {
+    fprintf(stderr, "padd: M + START held: restarting the launcher\n");
+    pid_t p = fork();
+    if (p == 0) { execlp("killall", "killall", "ember", (char *)NULL); _exit(127); }
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
@@ -608,6 +617,7 @@ static int m_key(int bit, int code, int v) {
         m_bits &= ~bit;
         if (m_bits) return 1;
         m_down = 0;
+        restart_at = 0;
         if (m_sent) press(BTN_MODE, 1, 0);
         else if (!m_used && !quick_menu()) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
         return 1;
@@ -615,12 +625,14 @@ static int m_key(int bit, int code, int v) {
     if (code < 0 || code > KEY_MAX) return 0;
     if (!v && swallowed[code]) {
         swallowed[code] = 0;
+        if (code == BTN_START) restart_at = 0;
         return 1;
     }
     if (!m_down || !v) return 0;
     m_used = 1;
     if (code == BTN_START) {
         swallowed[code] = 1;
+        restart_at = !in_game() && access("/run/ember-port.pid", F_OK) != 0 ? now() + 3 : 0;
         leave_game();
         return 1;
     }
@@ -631,6 +643,7 @@ static int m_key(int bit, int code, int v) {
 
 /* timers: a tap's release */
 static void m_tick(void) {
+    if (restart_at && now() >= restart_at) { restart_at = 0; restart_launcher(); }
     if (m_release_at && now() >= m_release_at) { m_release_at = 0; press(BTN_MODE, 1, 0); }
     if (m_down && !m_used && !m_sent && now() - m_since >= MANUAL_HOLD && manual_open()) m_used = 1;
 }
@@ -903,6 +916,52 @@ static int abs_range(int fd, int code, int *mn, int *mx) {
 
 /* ---------- players (see the top): who plays as whom in a game for two or
    more, and their own virtual pads for players 2-4 ---------- */
+/* ---- stick calibration (Settings > Controls > Calibrate sticks) ----
+   DATA/stick-cal.txt, "axis centre min max" per line in the stick's own
+   units, written by the launcher's calibration screen. Each half of an axis
+   is stretched so the stick's real centre and edges land on the middle and
+   ends of the range it reports, with a small dead zone round the centre (worn
+   or off-centre sticks drift, and some never reach the edge). While the
+   screen runs (/run/ember-stickcal) the sticks pass through as they are. */
+static struct { int on, centre, min, max, lo, hi; } cal[ABS_RY + 1];
+static double cal_next;
+static time_t cal_mtime = -1;
+static int cal_raw;                     /* the calibration screen is open */
+static void cal_load(void) {
+    double t = now();
+    if (t < cal_next) return;
+    cal_next = t + 0.5;
+    cal_raw = access("/run/ember-stickcal", F_OK) == 0;
+    char p[256];
+    snprintf(p, sizeof p, "%s/stick-cal.txt", DATA);
+    struct stat st;
+    time_t m = stat(p, &st) == 0 ? st.st_mtime : 0;
+    if (m == cal_mtime) return;
+    cal_mtime = m;
+    for (int a = 0; a <= ABS_RY; a++) cal[a].on = 0;
+    FILE *f = m ? fopen(p, "r") : NULL;
+    int a, c, lo, hi;
+    while (f && fscanf(f, "%d %d %d %d", &a, &c, &lo, &hi) == 4) {
+        struct input_absinfo ai;
+        if (a < 0 || a > ABS_RY || !(lo < c && c < hi) || in_fd < 0 || ioctl(in_fd, EVIOCGABS(a), &ai) < 0 || ai.maximum <= ai.minimum) continue;
+        cal[a].on = 1; cal[a].centre = c; cal[a].min = lo; cal[a].max = hi; cal[a].lo = ai.minimum; cal[a].hi = ai.maximum;
+    }
+    if (f) fclose(f);
+}
+static int cal_apply(int code, int v) {
+    if (code < 0 || code > ABS_RY) return v;
+    cal_load();
+    if (cal_raw || !cal[code].on) return v;
+    double mid = (cal[code].lo + cal[code].hi) / 2.0, half = (cal[code].hi - cal[code].lo) / 2.0;
+    double x = v < cal[code].centre ? -(double)(cal[code].centre - v) / (cal[code].centre - cal[code].min)
+                                    : (double)(v - cal[code].centre) / (cal[code].max - cal[code].centre);
+    if (x > 1) x = 1;
+    if (x < -1) x = -1;
+    if (x > -0.06 && x < 0.06) x = 0;                          /* dead zone */
+    else x = x > 0 ? (x - 0.06) / 0.94 : (x + 0.06) / 0.94;
+    return (int)(mid + x * half + (x >= 0 ? 0.5 : -0.5));
+}
+
 static void emit_to(int fd, int type, int code, int value) {
     if (fd < 0) return;
     struct input_event ev;
@@ -1588,7 +1647,8 @@ int main(int argc, char **argv) {
                         }
                         if (ev.value) note_kind(K_BUILTIN);
                         key_in(1, ev.code, ev.value != 0);
-                    } else if (ev.type == EV_ABS) {           /* sticks pass through */
+                    } else if (ev.type == EV_ABS) {           /* sticks pass through (calibrated) */
+                        ev.value = cal_apply(ev.code, ev.value);
                         if (bp >= 2) { emit_to(pfd[bp], EV_ABS, ev.code, ev.value); emit_to(pfd[bp], EV_SYN, SYN_REPORT, 0); }
                         else if (bp == 1) emit(EV_ABS, ev.code, ev.value);
                     }
