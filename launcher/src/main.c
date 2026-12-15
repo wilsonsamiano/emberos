@@ -173,7 +173,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_DAILY, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -194,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -222,7 +222,7 @@ static struct {
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[11];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played tiles shown */
+    int home_flags[12];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played, Today's game tiles shown */
     char genres[64][40];        /* the Genres list: main genre names */
     int genre_n[64], ngenres, genre_sel, genre_top;
     char cur_genre[40];         /* the genre whose games are listed */
@@ -394,6 +394,15 @@ static void prof_avatar_now(int cx, int cy, int r);
 static void draw_profiles(void);
 static void prof_input(int a);
 static void prof_kb_done(const char *text);
+/* Today's game (daily.h): a game picked each day, with each player's streak */
+static void daily_played(const char *path, long secs);
+static int daily_has(void);
+static void daily_forget(void);
+static void daily_tile_sub(char *sub, size_t n);
+static int daily_tile_art(int x, int y, int w, int h);
+static void daily_open(int ret);
+static void daily_input(int a);
+static void draw_daily(void);
 #ifdef EMBER_DESKTOP
 #include "desktop.h"
 #endif
@@ -951,6 +960,7 @@ static void play_add(const char *sys, const char *path, long secs) {
     gopt_set(path, "plays", v);
     snprintf(v, sizeof v, "%lld", (long long)time(NULL));
     gopt_set(path, "plast", v);
+    daily_played(path, secs);             /* Today's game (daily.h) */
 }
 
 /* "45m", "3h 05m", "under a minute" */
@@ -1282,10 +1292,10 @@ static long play_total(int sys, const char *path) {
 
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[11] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most"};
-static const char *HOME_NAME[11] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played"};
-#define NHOME 11
-static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : 9; }
+static const char *HOME_PREF[12] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most", "ember/home_daily"};
+static const char *HOME_NAME[12] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played", "Today's game"};
+#define NHOME 12
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : k == T_DAILY ? 11 : 9; }
 
 static void home_flags_load(void) {
     /* every list is shown at first except Genres */
@@ -1307,6 +1317,7 @@ static void build_tiles(void) {
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
+    if (G.home_flags[11] && daily_has()) G.tiles[G.ntiles++] = (Tile){T_DAILY, -1};   /* Today's game (daily.h) */
     if (G.home_flags[10]) G.tiles[G.ntiles++] = (Tile){T_MOST, -1};
     for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
     if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
@@ -3426,6 +3437,10 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Who's playing";
         snprintf(sub, n, "%s", prof_name());
         break;
+    case T_DAILY:
+        *title = "Today's game";
+        daily_tile_sub(sub, n);
+        break;
     case T_COLL:
         *title = t->sys >= 0 && t->sys < ncolls ? coll_names[t->sys] : "Collection";
         c = t->sys >= 0 && t->sys < ncolls ? coll_n[t->sys] : 0;
@@ -3458,6 +3473,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: return "collection";
     case T_MOST: return "mostplayed";
+    case T_DAILY: return "daily";
     default: return "settings";
     }
 }
@@ -3493,6 +3509,7 @@ static void draw_home(void) {
         int custom = 0, isz = tv ? (sel ? 144 : 124) : (sel ? 104 : 92);
         SDL_Texture *ic = G.tiles[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
         if (G.tiles[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
+        else if (G.tiles[i].kind == T_DAILY && daily_tile_art(x + (tile_w - isz) / 2, y + (sel ? 14 : 8), isz, isz)) ;   /* today's box art */
         else if (ic) {
             Col c = sel ? C_DARK : C_DIM;
             if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
@@ -7589,6 +7606,7 @@ static void rescan(void) {
     refresh_systems();
     load_recent();
     players_refresh(0);
+    daily_forget();
     toast("Games rescanned");
 }
 
@@ -8465,10 +8483,10 @@ static void join_go(const char *ip, int port, const char *session) {
 static void draw_homeset(void) {
     draw_header("Home screen");
     for (int i = 0; i < NHOME; i++) {
-        int y = 50 + i * 33, sel = i == G.homeset_sel;
-        fill_round(12, y, SCREEN_W - 28, 30, 12, sel ? C_ACCENT : C_PANEL);
-        draw_text(G.f_med, HOME_NAME[i], 30, y + 1, sel ? C_DARK : C_TEXT, 0, 0);
-        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 1, sel ? C_DARK : C_DIM, 2, 0);
+        int y = 50 + i * 30, sel = i == G.homeset_sel;
+        fill_round(12, y, SCREEN_W - 28, 28, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, HOME_NAME[i], 30, y, sel ? C_DARK : C_TEXT, 0, 0);
+        draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y, sel ? C_DARK : C_DIM, 2, 0);
     }
     static const char *about[NHOME] = {"Games you marked with Y.", "The games you played last.",
         "Every game two or more people can play together.", "Every game three or four people can play together.",
@@ -8477,8 +8495,9 @@ static void draw_homeset(void) {
         "The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.",
         "A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.",
         "Your photos, and a photo frame for the house. Add them from the companion app's Photos page.",
-        "The games you've played longest, with their play time."};
-    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * 33 + 2, C_DIM, 0, SCREEN_W - 60);
+        "The games you've played longest, with their play time.",
+        "A game picked for you every day. Play it 10 minutes a day to keep your streak going."};
+    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * 30 + 2, C_DIM, 0, SCREEN_W - 60);
     draw_footer("A  show/hide     B  back");
 }
 
@@ -8956,6 +8975,7 @@ static void switch_input(enum Action a) {
 #include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
 #include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
 #include "lights.h"              /* Stick lights (RG40XX H/V, CubeXX) */
+#include "daily.h"               /* Today's game: a game picked each day, streaks per player */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -10497,6 +10517,7 @@ static void handle(enum Action a) {
             case T_PHOTOS: photos_open(); break;
             case T_SHOTS: photos_open_album(1); break;
             case T_PLAYER: prof_open(SCR_HOME, 0); break;
+            case T_DAILY: daily_open(SCR_HOME); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
@@ -10686,6 +10707,7 @@ static void handle(enum Action a) {
     case SCR_COLLS: colls_input(a); break;
     case SCR_PROFILES: prof_input(a); break;
     case SCR_LIGHTS: lights_input(a); break;
+    case SCR_DAILY: daily_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -10844,6 +10866,7 @@ static void render(void) {
     case SCR_COLLS: draw_colls(); break;
     case SCR_PROFILES: draw_profiles(); break;
     case SCR_LIGHTS: draw_lights(); break;
+    case SCR_DAILY: draw_daily(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
