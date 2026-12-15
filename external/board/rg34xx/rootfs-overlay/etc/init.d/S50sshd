@@ -1,12 +1,30 @@
 #!/bin/sh
-# Developer SSH (dropbear): key login only, and only in developer builds that
-# carry /root/.ssh/authorized_keys. Public builds have no key, so it never runs.
+# SSH (dropbear), for two things:
+#  - developer login: key only, as root, and only in developer builds that
+#    carry /root/.ssh/authorized_keys (public builds have no key);
+#  - Network share's SFTP (ember-share): the "ember" account, with the
+#    password shown in Settings > Network > Network share. It is uid 0 like
+#    root, so it can write to the exFAT card (mounted as root's); its login
+#    shell only runs the SFTP server. dropbear's -g would refuse it (it goes
+#    by uid), so with the share on root is kept out by having no password:
+#    dropbear never accepts a blank one.
 KEY=/roms/.ember/ssh/dropbear_ed25519_host_key
+PID=/var/run/dropbear.pid
+share() { [ "$(cat /roms/.ember/netshare 2>/dev/null)" = 1 ]; }
 case "$1" in
 start)
-	[ -s /root/.ssh/authorized_keys ] || exit 0
+	dev=0; [ -s /root/.ssh/authorized_keys ] && dev=1
+	share || [ $dev = 1 ] || exit 0
 	mkdir -p /roms/.ember/ssh
 	[ -s $KEY ] || dropbearkey -t ed25519 -f $KEY >/dev/null 2>&1
-	dropbear -s -g -r $KEY ;;
-stop) killall dropbear 2>/dev/null ;;
+	if share; then
+		dropbear -r $KEY -P $PID
+	else
+		dropbear -s -g -r $KEY -P $PID      # -s: no password logins at all
+	fi ;;
+stop)
+	# only the server: SSH sessions already open stay
+	[ -f $PID ] && kill "$(cat $PID)" 2>/dev/null
+	rm -f $PID ;;
+restart) "$0" stop; sleep 1; "$0" start ;;
 esac

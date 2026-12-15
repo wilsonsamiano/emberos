@@ -40,6 +40,21 @@ if [ -z "$EMBER_RELEASE" ] && [ -f "$REPO/.dev/emberos_ed25519.pub" ]; then
 	install -m 600 "$REPO/.dev/emberos_ed25519.pub" "$TARGET_DIR/root/.ssh/authorized_keys"
 fi
 
+# Network share (ember-share): the "ember" account for SFTP. uid 0 so it can
+# write to the exFAT games card; its shell (ember-share-shell) runs only the
+# SFTP server. No password until ember-share sets the device's own.
+for f in passwd shadow; do sed -i '/^ember:/d' "$TARGET_DIR/etc/$f"; done
+echo 'ember:x:0:0:Ember network share:/roms:/usr/libexec/ember-share-shell' >> "$TARGET_DIR/etc/passwd"
+echo 'ember:*:::::::' >> "$TARGET_DIR/etc/shadow"
+grep -qx /usr/libexec/ember-share-shell "$TARGET_DIR/etc/shells" 2>/dev/null || \
+	echo /usr/libexec/ember-share-shell >> "$TARGET_DIR/etc/shells"
+# root must never log in with a password over the network: dropbear refuses a
+# blank one, and with the share on it runs without -g (see S50sshd)
+if ! grep -qE '^root:(|\*|!.*):' "$TARGET_DIR/etc/shadow"; then
+	echo "ERROR: root has a password; Network share's SSH would accept it" >&2
+	exit 1
+fi
+
 # Out-of-tree modules (the gamepad driver) aren't rebuilt when the kernel is, and
 # the kernel then refuses them: no buttons. Stop rather than ship that.
 SYMVERS="$(ls -d "$BUILD_DIR"/linux-[0-9]*/Module.symvers 2>/dev/null | tail -1)"

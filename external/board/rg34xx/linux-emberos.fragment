@@ -68,3 +68,6 @@ CONFIG_MEDIA_CEC_RC=y
 # CONFIG_RC_MAP is not set
 # CONFIG_RC_DECODERS is not set
 # CONFIG_RC_DEVICES is not set
+# Network share (ember-share): the kernel's own SMB3 server, as a module that
+# loads only when the share is turned on
+CONFIG_SMB_SERVER=m

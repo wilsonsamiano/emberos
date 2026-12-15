@@ -190,6 +190,9 @@ to the launcher.
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
+- [ ] Port updates (Settings › Library): with a port installed a while ago, A checks and
+      shows "N to update"; A again updates and its saves are still there; a day later the
+      launcher checks by itself and says so on Home.
 
 ## 12. Network features
 
@@ -207,6 +210,12 @@ to the launcher.
 - [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
 - [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
+- [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
+      from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and
+      the password shown: copy a game in and a save out. FileZilla/WinSCP on
+      `sftp://<address>`: same. `ssh ember@<address>` is refused a shell. Y makes a new
+      password (the old one stops working); turn it off and both stop; it comes back on
+      after a reboot if it was left on. Developer builds: key login as root still works.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
       accounts or game names in it.
 
