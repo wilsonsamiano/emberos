@@ -70,7 +70,7 @@ static int screen_w = 720;
 static float ui_scale = 1.0f;       /* text is drawn this much larger than laid out (desktop windows) */
 #define SCREEN_W screen_w
 #define SCREEN_H 480
-#define MAX_SYSTEMS 64
+#define MAX_SYSTEMS 96
 #define MAX_ROMS 4096
 #define MAX_RECENT 20
 #define MAX_PADS 8
@@ -194,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -5318,8 +5318,10 @@ static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Aut
    on battery (Balanced when plugged in: ember-hwd's mode 4), the rest Auto's
    usual Maximum plugged in, Balanced on battery (-1). */
 static int perf_auto_for(const System *s) {
-    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast", NULL};
-    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine ";
+    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast",
+                                  "opera", "px68k", "puae", "dosbox_pure", "neocd", NULL};
+    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine "
+                               "pokemini gameandwatch supervision colecovision intellivision vectrex odyssey2 channelf atari5200 ";
     for (int i = 0; HEAVY[i]; i++) if (!strcmp(s->core, HEAVY[i])) return 2;
     /* (light by console: Genesis Plus GX plays the Master System and the Mega CD) */
     char id[48];
@@ -5376,7 +5378,8 @@ static int ffrw_plain(const System *s) {
     int m = pref_int("ember/ffrw_keys", 0) % 3;
     if (m == 1) return 1;
     if (m == 2) return 0;
-    static const char *ids = " gb gbc gba nes fds snes md segacd sega32x sms sg1000 gg pcengine pcenginecd ngp ngpc lynx atari2600 atari7800 msx ";
+    static const char *ids = " gb gbc gba nes fds snes md segacd sega32x sms sg1000 gg pcengine pcenginecd ngp ngpc lynx atari2600 atari7800 msx "
+                              "supergrafx pokemini gameandwatch supervision colecovision intellivision vectrex odyssey2 channelf atari5200 ";
     char k[40];
     snprintf(k, sizeof k, " %s ", s->id);
     return strstr(ids, k) != NULL;
@@ -5388,7 +5391,8 @@ static int ffrw_plain(const System *s) {
    to run dry now and then (measured with Final Fantasy IV Advance) */
 static int rewind_ok(const System *s) {
     static const char *heavy[] = {"psx", "n64", "nds", "psp", "dreamcast", "naomi", "mame", "fbneo", "neogeo",
-                                  "segacd", "pcenginecd", "sega32x", "port", "gba", NULL};
+                                  "segacd", "pcenginecd", "sega32x", "port", "gba",
+                                  "neogeocd", "3do", "amiga", "x68000", "dos", "doom", "quake", "wolf3d", NULL};
     for (int i = 0; heavy[i]; i++) if (!strcmp(s->id, heavy[i]) || !strcmp(s->core, heavy[i])) return 0;
     return 1;
 }
@@ -5400,6 +5404,7 @@ static void native_size(const char *id, int *w, int *h, int *tv) {
         {"gb", 160, 144, 0}, {"gbc", 160, 144, 0}, {"gg", 160, 144, 0}, {"gba", 240, 160, 0},
         {"ngp", 160, 152, 0}, {"ngpc", 160, 152, 0}, {"wswan", 224, 144, 0}, {"wswanc", 224, 144, 0},
         {"lynx", 160, 102, 0}, {"virtualboy", 384, 224, 0}, {"nds", 256, 384, 0}, {"psp", 480, 272, 0},
+        {"pokemini", 96, 64, 0}, {"supervision", 160, 160, 0},
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++)
         if (!strcmp(T[i].id, id)) { *w = T[i].w; *h = T[i].h; *tv = T[i].tv; return; }
@@ -5441,6 +5446,22 @@ static const struct { const char *ids, *map, *note; int dpad; } CTRL[] = {
     {" atari7800 ", "Button-1=b Button-2=a Select=select Pause=start", NULL, 0},
     {" msx ", "Fire-A=a Fire-B=b Select=select Start=start", NULL, 0},
     {" neogeo ", "A=b B=a C=y D=x Coin=select Start=start", NULL, 0},
+    {" supergrafx ", "I=a II=b III=y IV=x V=l VI=r Select=select Run=start", NULL, 0},
+    {" neogeocd ", "A=b B=a C=y D=x Select=select Start=start", NULL, 0},
+    {" pokemini ", "A=a B=b C=r Power=select Start=start", "Shake: L1.", 0},
+    {" gameandwatch ", "Game-A=l Game-B=r Time=select Action=b Start=start", NULL, 0},
+    {" supervision ", "A=a B=b Select=select Start=start", NULL, 0},
+    {" colecovision ", "Left-fire=b Right-fire=a 1=x 2=y *=select #=start", "Keypad 3-9 and 0: L1, R1, L2, R2 and the stick buttons.", 0},
+    {" intellivision ", "Top-fire=b Left-fire=a Right-fire=y Keypad=x Pause=start", "X shows the keypad (move with the d-pad, A to press).", 0},
+    {" vectrex ", "1=b 2=a 3=y 4=x", NULL, 1},
+    {" odyssey2 ", "Fire=b Keyboard=select", NULL, 0},
+    {" channelf ", "Push=b Pull=a Twist-left=l Twist-right=r Console=start", NULL, 0},
+    {" atari5200 atari800 ", "Fire=b Fire-2=a Option=x Select=select Start=start Keyboard=y", NULL, 1},
+    {" 3do ", "A=y B=b C=a X=x L=l R=r P=start", NULL, 0},
+    {" c64 amiga amstradcpc zxspectrum x68000 ", "Fire=b Fire-2=a Keyboard=select Start=start", "SELECT shows the on-screen keyboard. A game's own keys can be set per game.", 0},
+    {" dos ", "A=a B=b X=x Y=y L=l R=r Keyboard=select Menu=start", "Hold START for DOSBox Pure's menu (mapping keys, picking the program to run).", 1},
+    {" pico8 ", "O=b X=a Pause=start", NULL, 0},
+    {" doom quake wolf3d ", "Fire=r2 Use=a Strafe=l Run=b Weapon=x Menu=start Map=select", "The d-pad moves; with an analog stick it looks around too.", 1},
     {" fbneo mame ", "Button-1=b Button-2=a Button-3=y Button-4=x Button-5=l Button-6=r Coin=select Start=start", "Button order can differ between arcade games.", 0},
 };
 #define NCTRL ((int)(sizeof CTRL / sizeof CTRL[0]))
@@ -5819,12 +5840,14 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK,
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
        SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
+static void lights_open(void);        /* Settings > Controls > Stick lights (lights.h) */
+static const char *lights_value(void);
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
 /* Settings sections: each a list of the SET_ items above. Get themes & games
    (get.h) needs ember-get, a Python program: not on Windows */
@@ -5872,7 +5895,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -6088,7 +6111,7 @@ static void draw_settings(void) {
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
-                                    "Who's playing", "Ask who's playing",
+                                    "Who's playing", "Ask who's playing", "Stick lights",
                                     "Couch layout", "Picture size on the TV", "When the TV connects"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
@@ -6236,6 +6259,7 @@ static void draw_settings(void) {
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
         case SET_CHECK: chk_value(val, sizeof val); break;
+        case SET_LIGHTS: snprintf(val, sizeof val, "%s", lights_value()); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
         case SET_PORTUPD: eupd_value(val, sizeof val); break;
         case SET_NETSHARE: share_value(val, sizeof val); break;
@@ -8793,6 +8817,7 @@ static void settings_select(void) {
     case SET_ART: scrape_open(); break;
     case SET_BZGET: scrape_start_kind(2); break;
     case SET_CHECK: chk_open(); break;
+    case SET_LIGHTS: lights_open(); break;
     case SET_PORTMASTER: pm_start(); break;
     case SET_PORTUPD: eupd_select(); break;
     case SET_NETSHARE: share_open(); break;
@@ -8930,6 +8955,7 @@ static void switch_input(enum Action a) {
 
 #include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
 #include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
+#include "lights.h"              /* Stick lights (RG40XX H/V, CubeXX) */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -10659,6 +10685,7 @@ static void handle(enum Action a) {
     case SCR_SCRAPE: scrape_input(a); break;
     case SCR_COLLS: colls_input(a); break;
     case SCR_PROFILES: prof_input(a); break;
+    case SCR_LIGHTS: lights_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -10816,6 +10843,7 @@ static void render(void) {
     case SCR_SCRAPE: draw_scrape(); break;
     case SCR_COLLS: draw_colls(); break;
     case SCR_PROFILES: draw_profiles(); break;
+    case SCR_LIGHTS: draw_lights(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
@@ -11176,7 +11204,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); lights_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

@@ -118,6 +118,23 @@ static const BiosNeed BIOS_NEEDS[] = {
     /* MSX (blueMSX): its Machines and Databases folders, from the blueMSX download */
     {" msx ", NULL, "Machines/Shared Roms/MSX.rom|Machines/Shared Roms/MSX.ROM", "364a1a579fe5cb8dba54519bcfcdac0d aa95aea2563cd5ec0a0919b44cc17d47", BN_REQ, 1, "blueMSX \"Machines\" folder", NULL, 0},
     {" msx ", NULL, "Databases/msxromdb.xml", "c0a94965701431e0df29949189e424dd", BN_REQ, 1, "blueMSX \"Databases\" folder", NULL, 0},
+    /* more consoles and computers (Dec 2026) */
+    {" neogeocd ", NULL, "neocd/neocd_z.rom|neocd/neocd_sz.rom|neocd/neocd_f.rom|neocd/neocd_sf.rom|neocd/neocd_t.rom|neocd/neocd_st.rom|neocd/front-sp1.bin|neocd/top-sp1.bin|neocd/neocd.bin|neocd/uni-bioscd.rom",
+     NULL, BN_REQ, 1, "Neo Geo CD BIOS (any one of them, in bios/neocd)", NULL, 0},
+    {" neogeocd ", NULL, "neocd/000-lo.lo|neocd/ng-lo.rom", NULL, BN_REQ, 1, "Neo Geo zoom table (000-lo.lo, in bios/neocd)", NULL, 0},
+    {" pokemini ", NULL, "bios.min", "1e4fb124a3a886865acb574f388c803d", BN_OPT, 0, "Real Pokémon Mini BIOS (a built-in one works)", NULL, 0},
+    {" colecovision ", NULL, "colecovision.rom|coleco.rom", "2c66f5911e5b42b8ebe113403548eee7", BN_REQ, 0, "ColecoVision BIOS (every game)", NULL, 0},
+    {" intellivision ", NULL, "exec.bin", "62e761035cb657903761800f4437b8af", BN_REQ, 0, "Executive ROM (every game)", NULL, 0},
+    {" intellivision ", NULL, "grom.bin", "0cd5946c6473e42e8e4c2137785e427f", BN_REQ, 0, "Graphics ROM (every game)", NULL, 0},
+    {" odyssey2 ", NULL, "o2rom.bin", "562d5ebf9e030a40d6fabfc2f33139fd", BN_REQ, 0, "Odyssey 2 BIOS (every game)", NULL, 0},
+    {" channelf ", NULL, "sl31253.bin", "ac9804d4c0e9d07e33472e3726ed15c3", BN_REQ, 0, "Channel F BIOS, part 1", NULL, 0},
+    {" channelf ", NULL, "sl31254.bin", "da98f4bb3242ab80d76629021bb27585", BN_REQ, 0, "Channel F BIOS, part 2", NULL, 0},
+    {" atari5200 ", NULL, "5200.rom", "281f20ea4320404ec820fb7ec0693b38", BN_REQ, 0, "Atari 5200 BIOS (every game)", NULL, 0},
+    {" atari800 ", NULL, "ATARIXL.ROM", "06daac977823773a3eea3422fd26a703", BN_OPT, 0, "Atari XL/XE OS (a built-in one works for most)", NULL, 0},
+    {" 3do ", NULL, "panafz10.bin|panafz1.bin|panafz10-norsa.bin|goldstar.bin|sanyotry.bin", NULL, BN_REQ, 1, "3DO BIOS (any one; panafz10.bin is best)", NULL, 0},
+    {" amiga ", NULL, "kick34005.A500|kick40068.A1200", NULL, BN_OPT, 1, "Real Kickstart (a built-in AROS works for many)", NULL, 0},
+    {" x68000 ", NULL, "keropi/iplrom.dat", NULL, BN_REQ, 1, "X68000 IPL ROM (in bios/keropi)", NULL, 0},
+    {" x68000 ", NULL, "keropi/cgrom.dat", NULL, BN_REQ, 1, "X68000 font ROM (in bios/keropi)", NULL, 0},
     /* computers only (systems-desktop.cfg) */
     {" ps2 ", NULL, "*|ps2/*|pcsx2/bios/*", BIOS_PS2_MD5, BN_REQ, 1, "Any PlayStation 2 BIOS (PCSX2)", NULL, 4194304},
 };

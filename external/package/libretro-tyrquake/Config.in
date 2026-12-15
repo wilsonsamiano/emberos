@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_TYRQUAKE
+	bool "libretro-tyrquake"
+	help
+	  TyrQuake: Quake (id1/pak0.pak) (libretro core).

@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_ATARI800
+	bool "libretro-atari800"
+	help
+	  Atari800: Atari 5200 and 8-bit computers (libretro core).
