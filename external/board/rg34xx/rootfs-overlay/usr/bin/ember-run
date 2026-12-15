@@ -31,15 +31,18 @@ mkdir -p /roms/.ember/logs
 # - Bluetooth headphones (/run/ember-audio-bt, see ember-volume): a bigger
 #   sound buffer, as BlueALSA takes the sound in bursts and a small buffer
 #   crackles. Bluetooth itself adds about 0.15-0.25 s whatever is set here.
+#   When headphones come or go mid-game, ember-volume has RetroArch reopen
+#   its sound device with the other buffer size (AUDIO_REINIT).
 EXTRA=/run/ember-ra-extra.cfg
 : > "$EXTRA"
 case "$EMBER_LCD_ROTATE" in
 90) echo 'screen_orientation = "3"' >> "$EXTRA" ;;
 270) echo 'screen_orientation = "1"' >> "$EXTRA" ;;
 esac
-if [ -s /run/ember-audio-bt ]; then
-	echo 'audio_latency = "128"' >> "$EXTRA"
-fi
+# always written: RetroArch saves its settings on exit, so a Bluetooth game's
+# 128 would otherwise stay for the next game on the speaker
+if [ -s /run/ember-audio-bt ]; then echo 'audio_latency = "128"' >> "$EXTRA"
+else echo 'audio_latency = "64"' >> "$EXTRA"; fi
 if [ -s "$EXTRA" ]; then
 	n=$#; found=
 	while [ "$n" -gt 0 ]; do

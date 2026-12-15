@@ -116,8 +116,11 @@ photo of Settings › System › About.
       the speaker" (or the TV). After sleep and after a restart they connect again by
       themselves when they are on. Note how late the sound is in a game (expect 0.15-0.25 s)
       and whether it crackles (/roms/.ember/logs/retroarch.log).
-- [ ] Headphones connected mid-game: the game keeps its sound where it started; the next game
-      uses the headphones.
+- [ ] Headphones connected mid-game: the game's sound moves to them within a second or two
+      (no crackle); turning them off mid-game brings it back to the speaker without leaving
+      the game. Same for plugging in/unplugging HDMI mid-game (sound follows the TV).
+- [ ] After a game on headphones, a game on the speaker has the quick sound again
+      (audio_latency 64 in /roms/.ember/retroarch/retroarch.cfg).
 - [ ] An Xbox Series pad over Bluetooth LE feels as quick as the built-in controls (the
       connection interval is now 7.5-11.25 ms, /etc/bluetooth/main.conf).
 - [ ] Two external pads plus the built-in controls in a 4-player game (multitap switched on automatically).

@@ -88,6 +88,15 @@ EOC
 	if [ "$1" = route ]; then
 		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
 		logger -t ember-volume "sound to the $W" 2>/dev/null
+		# a game running: it opens the sound device again and follows
+		# (AUDIO_REINIT, an Ember patch to RetroArch; Bluetooth gets a bigger
+		# buffer, see ember-run). Its command pipe has a reader only while
+		# RetroArch runs, so check first; timeout in case it just quit.
+		FIFO=/run/ember-ra.cmd
+		if [ -p "$FIFO" ] && pidof retroarch >/dev/null; then
+			L=64; [ -n "$BTMAC" ] && L=128
+			timeout 2 sh -c "echo 'AUDIO_REINIT $L' > $FIFO" 2>/dev/null
+		fi
 		exit 0
 	fi
 	# the softvol control only appears once the device has been opened
