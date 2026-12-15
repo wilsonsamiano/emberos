@@ -177,8 +177,10 @@ Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
 All day	Toute la journée
+Another download is running	Un autre téléchargement est en cours
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
+Artwork	Illustration
 Ask each time	Demander à chaque fois
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Après ce délai en veille sur batterie, il s'éteint pour l'économiser. Jamais branché ni avec une alarme.
 Audio	Audio
@@ -203,6 +205,10 @@ Battery saver: CPU capped at 1 GHz	Économie : processeur limité à 1 GHz
 Beat'em Up	Beat'em all
 Beeps	Bips
 Below 50%: charging to your limit first, then running from the charger	Sous 50 % : charge jusqu'à votre limite, puis fonctionne sur secteur
+Bezel	Habillage
+Bezels	Habillages
+Bezels are downloading	Téléchargement des habillages
+Bezels updated	Habillages mis à jour
 Blue	Bleu
 Bluetooth is busy, one moment	Bluetooth occupé, un instant
 Bluetooth not available	Bluetooth indisponible
@@ -288,6 +294,7 @@ Display mode: the screen stays on. Any button to leave	Mode affichage : l'écran
 Don't turn the device off. It restarts by itself.	N'éteignez pas l'appareil. Il redémarre tout seul.
 Done	Terminé
 Download	Télécharger
+Download bezels	Télécharger les habillages
 Downloading PortMaster	Téléchargement de PortMaster
 Downloading box art	Téléchargement des jaquettes
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Téléchargement des jaquettes. Quelques minutes : vous pouvez continuer à utiliser Ember
@@ -678,6 +685,7 @@ The time in other cities, alarms (they wake the device from sleep), a timer and 
 The update couldn't be used	La mise à jour est inutilisable
 The usual order: the built-in first, then the others as they connected	Ordre habituel : d'abord l'intégrée, puis les autres dans l'ordre de connexion
 Theme	Thème
+Theme frame	Cadre du thème
 They need the same game file and core. Press SELECT + START to stop.	Il faut le même fichier de jeu et le même cœur. SELECT + START pour arrêter.
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
 They need the same game file. Press SELECT + START to stop.	Il faut le même fichier de jeu. SELECT + START pour arrêter.
@@ -764,6 +772,7 @@ Your name in netplay	Votre nom en ligne
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Vos photos, et un cadre photo pour la maison. Ajoutez-les depuis la page Photos de l'appli compagnon.
 Your picture	Votre image
 and Switch pads play as player 1, on a TV too.	et Switch sont le joueur 1, même sur la télé.
+as in Settings	comme dans Réglages
 back	retour
 brightness, volume, power	luminosité, volume, alimentation
 brightness; M alone in a game: RetroArch menu	luminosité ; M seul en jeu : menu RetroArch
@@ -777,7 +786,9 @@ game on this Wi-Fi	jeu sur ce Wi-Fi
 game options: controls, delete...	options du jeu : commandes, supprimer...
 games have none online	jeux n'en ont aucune en ligne
 games on this Wi-Fi	jeux sur ce Wi-Fi
+games use their console's	jeux utilisent celui de leur console
 have art	avec jaquette
+have bezels	ont un habillage
 in a game: RetroArch menu	en jeu : menu RetroArch
 in a game: back to Ember OS	en jeu : retour à Ember OS
 in a game: fast-forward / rewind	en jeu : avance rapide / retour arrière

@@ -64,8 +64,9 @@ controlled yet.
   the theme. There's also a custom boot logo and 5 languages (English, Español, Português,
   Français, Deutsch).
 - **Screen**: filters (sharp pixels, LCD grid, CRT, scanlines, Game Boy green), a picture
-  size (original shape, whole pixels, or stretched to fill the screen), and borders in your
-  theme's colours. Each game can have its own filter.
+  size (original shape, whole pixels, or stretched to fill the screen), and bezels: a frame
+  in your theme's colours or artwork round the game, from The Bezel Project or your own
+  (see [BEZELS.md](BEZELS.md)). Each game can have its own filter and bezel.
 - **In a game**: fast-forward, rewind, screenshots, a cheat database, and quick resume.
 - **Controllers**: a Bluetooth or USB controller plays as player 1 alongside the built-in
   controls, so you can carry on a single-player game with it. Xbox and PlayStation pads

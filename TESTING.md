@@ -156,6 +156,13 @@ photo of Settings › System › About.
 - [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.
       Settings > Library > Hidden games shows them marked "(hidden)"; X > Unhide game.
 - [ ] A game options menu with more items than fit scrolls, with a scrollbar.
+- [ ] Bezels (BEZELS.md): Settings > Display > Download bezels (Wi-Fi) fills ROMS/.ember/bezels.
+      Bezels > Artwork: a SNES and a Game Boy game show their picture round the game, the game
+      exactly in the hole, nothing over it in RetroArch's menu. Theme frame: a frame in the theme's
+      colours. X on a game > Bezel: Off for one game; A there for the whole console. A GBA game on
+      the RG34XX shows no bezel (fills the screen). On a TV over HDMI: a 16:9 picture. On the
+      CubeXX: theme frame above and below. Linux/Windows/Mac app, full screen: same at the
+      monitor's size; in a window: no bezel.
 
 ## 9. Second SD card
 
