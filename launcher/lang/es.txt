@@ -158,6 +158,7 @@ A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel	
 A  type a name     X  clear     B  save	A  escribir un nombre     X  borrar todo     B  guardar
 A  view     START  slideshow     B  back	A  ver     START  presentación     B  volver
 A again	A otra vez
+A bit of everything, at any time of day.	Un poco de todo, a cualquier hora.
 A button is	El botón A es
 A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A confirma y B cancela (Cruz o Círculo, según el juego). La cruceta también funciona como stick analógico.
 A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A confirma y B cancela: A es Cruz, o Círculo en juegos de Square y japoneses (X en un juego > El botón A es).
@@ -192,6 +193,7 @@ Alarm name	Nombre de la alarma
 Alarms	Alarmas
 Alarms wake the device from sleep. They can't ring while it's switched off.	Las alarmas despiertan el dispositivo. No pueden sonar si está apagado.
 All day	Todo el día
+All-rounder	Todoterreno
 Already have games? X downloads their box art now.	¿Ya tienes juegos? X descarga sus carátulas ahora.
 Another download is running	Hay otra descarga en curso
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
@@ -282,6 +284,7 @@ Connect to Wi-Fi first	Conéctate primero a Wi-Fi
 Connect to Wi-Fi for updates, box art,	Conéctate al Wi-Fi para actualizaciones, carátulas,
 Connected	Conectado
 Connecting...	Conectando...
+Consoles	Consolas
 Continue	Continuar
 Continue without an account	Continuar sin cuenta
 Controller	Mando
@@ -297,6 +300,7 @@ Could not start the emulator	No se pudo iniciar el emulador
 Couldn't connect - is it on and nearby?	No se pudo conectar: ¿está encendido y cerca?
 Couldn't reach the PC (is Sunshine running?)	No se pudo conectar con el PC (¿está Sunshine abierto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	No se pudo conectar con la sala en línea. Revisa el Wi-Fi y pulsa Y.
+Couldn't save the page	No se pudo guardar la página
 Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Cuenta 30 segundos, guarda tu partida y apaga antes de que se agote la batería. Conectar el cargador lo detiene.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CRUCETA  día     A  ese día     X  nuevo     Y  hoy     L/R  vista     START  pantalla     B  volver
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	CRUCETA  día     A  ese mes     Y  hoy     L/R  vista     START  pantalla     B  volver
@@ -316,6 +320,7 @@ Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel	
 Deletes the game, saves and art for good.   A  delete   B  cancel	Borra el juego, partidas y carátulas para siempre.   A  borrar   B  cancelar
 Device	Dispositivo
 Device forgotten	Dispositivo olvidado
+Devoted fan	Fan fiel
 Discover	Descubrir
 Discover suggests well-rated games you haven't played, like the ones you play most.	Descubrir sugiere juegos bien valorados que no has jugado, parecidos a tus favoritos.
 Display	Pantalla
@@ -330,6 +335,7 @@ Download bezels	Descargar marcos
 Downloading PortMaster	Descargando PortMaster
 Downloading box art	Descargando carátulas
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Descargando carátulas. Tarda unos minutos: puedes seguir usando Ember
+Early bird	Madrugador
 Edit alarm	Editar alarma
 Edit event	Editar evento
 Edit this event	Editar este evento
@@ -343,6 +349,7 @@ Enter an address...	Introducir una dirección...
 Enter password	Introduce la contraseña
 Enter username	Introduce el usuario
 Enter your PC's address first	Introduce primero la dirección del PC
+Evening	Tarde
 Event title	Título del evento
 Every console's games grouped by kind: platform, RPG, racing...	Los juegos de cada consola por tipo: plataformas, RPG, carreras...
 Every day	Todos los días
@@ -352,6 +359,7 @@ Every month	Cada mes
 Every week	Cada semana
 Every year	Cada año
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
+Explorer	Explorador
 Failed	Error
 Family	Familia
 Fast-forward & rewind	Avance rápido y rebobinar
@@ -378,6 +386,7 @@ Game Boy green	Verde Game Boy
 Game info & art	Info y arte de juegos
 Game list view	Vista de la lista de juegos
 Game streaming	Streaming de juegos
+Games	Juegos
 Games are scaled by whole pixels: sharpest, with a border	Los juegos se escalan por píxeles enteros: más nítidos, con borde
 Games card (ROMS)	Tarjeta de juegos (ROMS)
 Games fill the whole screen (slightly stretched)	Los juegos llenan toda la pantalla (un poco estirados)
@@ -433,6 +442,7 @@ It's now	Ahora son las
 Join a game	Unirse a una partida
 Join by address	Unirse por dirección
 Joining...	Uniéndose...
+Just getting started	Recién empiezas
 Keep this screen open until it's done.	Deja esta pantalla abierta hasta que termine.
 Kid mode	Modo infantil
 Kid mode off	Modo infantil desactivado
@@ -458,6 +468,7 @@ Language, netplay name, about	Idioma, nombre en red, acerca de
 Language, time zone, kid mode, updates, about	Idioma, zona horaria, modo infantil, actualizaciones, acerca de
 Language, time zone, updates, about	Idioma, zona horaria, actualizaciones, información
 Lap	Vuelta
+Last 7 days	Últimos 7 días
 Lasts	Dura
 Later: Settings > Network > Bluetooth	Más tarde: Ajustes > Red > Bluetooth
 Later: Settings > Network > Wi-Fi	Más tarde: Ajustes > Red > Wi-Fi
@@ -472,14 +483,20 @@ Look through every console by name.	Busca por nombre en todas las consolas.
 Looking for people hosting this game...	Buscando partidas de este juego...
 Looking up:	Buscando:
 Low battery warning	Aviso de batería baja
+Marathon player	Maratonista
 Matches theme	Igual que el tema
 Maximum	Máximo
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Máximo: CPU a 1,5 GHz siempre, gasta más batería
 Memory	Memoria
 Menu	Menú
+Midday	Mediodía
 Minute	Minuto
 Mon	Lun
 Month	Mes
+Morning	Mañana
+Most of your playing is after 10 PM.	Juegas sobre todo después de las 22 h.
+Most of your playing is before noon.	Juegas sobre todo antes del mediodía.
+Most of your time goes to one console.	Casi todo tu tiempo va a una consola.
 Mouse	Ratón
 Music	Música
 Music, fast-forward and screensaver sound	Música, avance rápido y sonido del salvapantallas
@@ -494,10 +511,12 @@ New alarm	Nueva alarma
 New event	Nuevo evento
 Next tab	Pestaña siguiente
 Next view (Day, Week, Month, Year, Agenda)	Vista siguiente (día, semana, mes, año, agenda)
+Night	Noche
 Night light	Luz nocturna
 Night light comes on by itself from 8 PM to 7 AM	La luz nocturna se activa sola de 20:00 a 7:00
 Night light on: warmer colours here and in games (not in ports)	Luz nocturna activada: colores más cálidos aquí y en los juegos (no en los ports)
 Night light warmth	Calidez de la luz nocturna
+Night owl	Ave nocturna
 No	No
 No description for this game	Este juego no tiene descripción
 No games found. Press R2 to search again.	No se encontraron juegos. Pulsa R2 para buscar de nuevo.
@@ -520,6 +539,7 @@ Not set	Sin configurar
 Notes	Notas
 Nothing here yet	Aún no hay nada
 Nothing in the next 60 days	Nada en los próximos 60 días
+Nothing played yet	Aún no has jugado
 Now this game's picture in the lists	Ahora es la imagen del juego en las listas
 Off	No
 Off  -  only Favorites, nothing to change	No  -  solo Favoritos, nada que cambiar
@@ -532,6 +552,7 @@ On battery, sleep after	Con batería, suspender tras
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	En el otro dispositivo: abre el menú de un juego (X) y elige Alojar en esta Wi-Fi. Aparece aquí solo.
 On your PC, in the rg34xx-os folder, run:	En tu PC, en la carpeta rg34xx-os, ejecuta:
 Once	Una vez
+One game has more than half of your play time.	Un juego tiene más de la mitad de tu tiempo.
 Only games made with rumble	Solo juegos hechos con vibración
 Open	Abrir
 Open a text box on the device first, then type	Abre primero un cuadro de texto en el dispositivo y luego escribe
@@ -565,8 +586,11 @@ Pinball	Pinball
 Pink	Rosa
 Platform	Plataformas
 Play	Jugar
+Play a few games and your play style shows up here.	Juega unas partidas y tu estilo aparecerá aquí.
 Play a game and it shows up here	Juega a algo y aparecerá aquí
+Play a game for a minute or more and your stats start here.	Juega un minuto o más y tus estadísticas empiezan aquí.
 Play it for %d minutes today	Juégalo %d minutos hoy
+Play stats	Estadísticas de juego
 Play today's game each day to build a streak.	Juega el juego del día cada día para hacer una racha.
 Play together	Jugar juntos
 Play together is on Home	Jugar juntos está en Inicio
@@ -605,6 +629,7 @@ Put games in ROMS/<console>/ on the card,	Pon los juegos en ROMS/<consola>/ en l
 Put games in the console folders in	Pon los juegos en las carpetas de consola de
 Put your controller or headphones in pairing mode	Pon el mando o los auriculares en modo de vinculación
 Puzzle	Puzle
+Quick player	Partidas rápidas
 Quick times (1, 3, 5, 10 min...)	Tiempos rápidos (1, 3, 5, 10 min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Rápido:  Y  pasa por 1, 3, 5, 10, 15, 30 minutos y 1 hora
 Quit Ember	Salir de Ember
@@ -656,6 +681,7 @@ Save sync on: pair it from your computer (address in About)	Sincronización acti
 Save sync page	Página de sincronización
 Save to the card	Guardar en la tarjeta
 Saved	Guardado
+Saved as play-stats.html on the card	Guardado como play-stats.html en la tarjeta
 Saved in problem-reports on the card	Guardado en problem-reports en la tarjeta
 Saved login	Acceso guardado
 Saved, but this game's downloaded box art still shows first. Delete that art from the game's menu to see this one.	Guardada, pero la carátula descargada se sigue mostrando primero. Bórrala desde el menú del juego para ver esta.
@@ -692,6 +718,7 @@ Sharing box art with other systems on this card	Compartiendo carátulas con otro
 Sharp pixels	Píxeles nítidos
 Shoot'em Up	Shoot'em up
 Shooter	Disparos
+Short sessions: a game here and there.	Sesiones cortas: una partida aquí y allá.
 Show	Mostrar
 Show controllers	Mostrar mandos
 Showing on the TV	Mostrando en la TV
@@ -712,6 +739,7 @@ Sound is back on the speaker	El sonido vuelve al altavoz
 Sound plays here	El sonido sale aquí
 Sound plays on	El sonido sale por
 Space	Espacio
+Specialist	Especialista
 Sports	Deportes
 Start over	Empezar de nuevo
 Start the photo frame	Iniciar el marco de fotos
@@ -778,6 +806,7 @@ Time zone	Zona horaria
 Time's up	Se acabó el tiempo
 Timer	Temporizador
 Timer done  -  START + M leaves the game	Temporizador terminado  -  START + M sale del juego
+Times of day and the last 7 days start with your next game.	Las horas del día y los últimos 7 días empiezan con tu próximo juego.
 Title	Título
 To stop: hold SELECT + START for 2 seconds	Para parar: mantén SELECT + START 2 segundos
 To stop: press START + M	Para parar: pulsa START + M
@@ -837,6 +866,7 @@ Well-rated games you haven't played, like the ones you play most.	Juegos bien va
 When plugged in	Al enchufar
 When the TV connects	Al conectar la TV
 When the screen goes off, and when it turns off	Cuándo se apaga la pantalla y cuándo el equipo
+When you play	Cuándo juegas
 Where	Dónde
 Who's playing?	¿Quién juega?
 Whole screen	Toda la pantalla
@@ -846,6 +876,7 @@ Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementaria,
 Working...	Trabajando...
 X  again to delete it     B  keep it	X  otra vez para borrarla     B  conservarla
 X  delete     B  back	X  borrar     B  volver
+X  save as a web page     B  back	X  guardar como página web     B  volver
 X  turn off     B  back	X  apagar     B  volver
 Year	Año
 Yellow	Amarillo
@@ -854,10 +885,12 @@ You don't have this game	No tienes este juego
 You'll be signed in when you start your next game.	Iniciarás sesión al empezar tu próximo juego.
 You're all set	Todo listo
 You're connected.	Estás conectado.
+You've played lots of games, none of them most of the time.	Has jugado muchos juegos, ninguno la mayor parte del tiempo.
 Your PC's address, e.g. 192.168.1.20	Dirección de tu PC, p. ej. 192.168.1.20
 Your name in netplay	Tu nombre en línea
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Tus fotos y un marco de fotos para casa. Añádelas desde la página Fotos de la app complementaria.
 Your picture	Tu imagen
+Your sessions last over an hour on average.	Tus sesiones duran más de una hora de media.
 and Switch pads play as player 1, on a TV too.	y Switch son el jugador 1, también en la tele.
 as in Settings	como en Ajustes
 back	volver
