@@ -1,6 +1,10 @@
 #!/bin/sh
 # ember-volume get | set <0-100> | up [n] | down [n] | init | route tv|speaker
-#              | route bt MAC [name] | route nobt
+#              | route bt MAC [name] | route nobt | channels stereo|swap|mono
+#
+# channels (Settings > Sound > Sound channels): left and right swapped, or
+# both sides the same (mono, for one ear or one earbud). Kept in
+# /roms/.ember/audio_channels; applies to games and songs started after it.
 #
 # route: where the sound goes. ember-hwd sends it to the TV's HDMI sound card
 # while the picture is on the TV, and back to the built-in codec (speaker and
@@ -48,6 +52,10 @@ get) get ;;
 set) set_vol "${2:-60}" ;;
 up)   set_vol $(( $(get) + ${2:-1} )) ;;
 down) set_vol $(( $(get) - ${2:-1} )) ;;
+channels)
+	case "$2" in stereo|swap|mono) ;; *) echo "usage: ember-volume channels stereo|swap|mono" >&2; exit 2 ;; esac
+	echo "$2" > /roms/.ember/audio_channels.tmp && mv /roms/.ember/audio_channels.tmp /roms/.ember/audio_channels
+	exec "$0" route keep ;;
 init|route)
 	# find the built-in codec (not HDMI) and put softvol in front of it
 	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
@@ -61,6 +69,7 @@ init|route)
 			echo "$3" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
 			printf '%s\n%s\n' "$3" "${4:-Bluetooth}" > "$BT.tmp" && mv "$BT.tmp" "$BT" ;;
 		nobt) [ -f "$BT" ] || exit 0; rm -f "$BT" ;;
+		keep) ;;
 		*) echo "${2:-speaker}" > "$ROUTE" ;;
 		esac
 	fi
@@ -71,9 +80,28 @@ init|route)
 	BTMAC=$(head -n 1 "$BT" 2>/dev/null)
 	# BlueALSA's own plugin, sent the headphones' address
 	[ -n "$BTMAC" ] && SLAVE="{ type bluealsa; service \"org.bluealsa\"; device \"$BTMAC\"; profile \"a2dp\"; delay 0 }"
+	# left/right swapped or mono: a route step before the volume
+	FIRST=ember_vol; MIX=
+	case "$(cat /roms/.ember/audio_channels 2>/dev/null)" in
+	swap) FIRST=ember_mix; MIX='ttable.0.1 1
+	ttable.1.0 1' ;;
+	mono) FIRST=ember_mix; MIX='ttable.0.0 0.5
+	ttable.1.0 0.5
+	ttable.0.1 0.5
+	ttable.1.1 0.5' ;;
+	esac
 	cat > /etc/asound.conf.tmp <<EOC
 # written by ember-volume at boot
-pcm.!default { type plug; slave.pcm "ember_vol" }
+pcm.!default { type plug; slave.pcm "$FIRST" }
+EOC
+	[ -n "$MIX" ] && cat >> /etc/asound.conf.tmp <<EOC
+pcm.ember_mix {
+	type route
+	slave { pcm "ember_vol"; channels 2 }
+	$MIX
+}
+EOC
+	cat >> /etc/asound.conf.tmp <<EOC
 pcm.ember_vol {
 	type softvol
 	slave.pcm $SLAVE

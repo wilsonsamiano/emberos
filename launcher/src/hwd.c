@@ -180,6 +180,40 @@ static void ra_msg(const char *text) {
     close(fd);
 }
 
+/* Battery in games (Settings > Battery & charging), like muOS's battery
+   indicator: DATA/battery_osd 0 off, 1 each 10% the battery drops, 2 that and
+   the level and time when a game starts. Below the low-battery warning that
+   one speaks instead. A game is running while RetroArch reads its pipe. */
+static void battery_osd_check(int warn_at) {
+    static int in_game, last_shown = -1;
+    char p[256];
+    snprintf(p, sizeof p, "%s/battery_osd", DATA);
+    int mode = read_int(p, 1);
+    int game = access("/run/ember-ra.cmd", F_OK) == 0;
+    int cap = read_int("/sys/class/power_supply/battery/capacity", -1);
+    int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    if (!game || mode <= 0 || cap < 0) { in_game = game; last_shown = -1; return; }
+    char m[64];
+    if (!in_game) {                       /* a game has just started */
+        in_game = 1;
+        last_shown = cap;
+        if (mode == 2) {
+            time_t t = time(NULL);
+            struct tm tm;
+            localtime_r(&t, &tm);
+            snprintf(m, sizeof m, "Battery %d%%%s  -  %02d:%02d", cap, plugged ? " (charging)" : "", tm.tm_hour, tm.tm_min);
+            ra_msg(m);
+        }
+        return;
+    }
+    if (plugged) { last_shown = cap; return; }
+    if (cap / 10 < last_shown / 10 && cap > warn_at) {
+        snprintf(m, sizeof m, "Battery %d%%", cap);
+        ra_msg(m);
+    }
+    if (cap < last_shown || cap >= last_shown + 3) last_shown = cap;   /* (a gauge wobbling round a step says it once) */
+}
+
 static void volume_step(int d) {
     char p[256];
     snprintf(p, sizeof p, "%s/volume", DATA);
@@ -893,6 +927,7 @@ static void lowbat_check(void) {
     int warn = lowbat_pref("low_battery", 15, 5, 50);
     int off = lowbat_pref("low_battery_off", 4, 2, 10);
     if (warn && off >= warn) warn = off + 1;
+    battery_osd_check(warn);
 
     if (cap < 0 || plugged) {
         if (off_at > 0) {

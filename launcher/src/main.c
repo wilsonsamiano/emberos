@@ -943,6 +943,7 @@ static long play_secs(const char *path) {
 
 static void stats_log_add(const char *sys, const char *path, long secs);   /* stats.h */
 static void stats_open(void);
+static void navsnd_close(void);   /* uisound.h */
 static void play_add(const char *sys, const char *path, long secs) {
     if (secs < 10) return;
     stats_log_add(sys, path, secs);                  /* a game that didn't start, or closed at once */
@@ -5249,9 +5250,46 @@ static void night_tint(void) {
     SDL_SetRenderDrawBlendMode(G.ren, bm);
 }
 
-/* the games' half: a GLSL pass that does the same multiply */
+/* Colour filter (Settings > Display), like muOS's colour tools: for colour
+   blindness, the game's colours shifted so the ones a person confuses come
+   apart (Daltonize: Machado 2009 simulation, Fidaner's error shift), or grey,
+   or livelier. Games only: Ember's own screens can pick a theme. One 3x3
+   matrix per mode, rows for red, green, blue. */
+static const char *COLOR_NAMES[6] = {"< Normal >", "< Red-weak (protan) >", "< Green-weak (deutan) >", "< Blue-weak (tritan) >", "< Greyscale >", "< Vivid >"};
+#define NCOLOR 6
+static const float COLOR_M[NCOLOR][9] = {
+    {1, 0, 0, 0, 1, 0, 0, 0, 1},
+    {1.000f, 0.000f, 0.000f, 0.479f, 0.477f, 0.044f, 0.597f, -0.689f, 1.091f},
+    {1.437f, -0.631f, 0.195f, 0.000f, 1.000f, 0.000f, -0.184f, 0.186f, 0.998f},
+    {0.741f, -0.407f, 0.666f, 0.075f, 0.585f, 0.340f, 0.000f, 0.000f, 1.000f},
+    {0.299f, 0.587f, 0.114f, 0.299f, 0.587f, 0.114f, 0.299f, 0.587f, 0.114f},
+    {1.245f, -0.205f, -0.040f, -0.105f, 1.145f, -0.040f, -0.105f, -0.205f, 1.310f},
+};
+/* Settings > Battery & charging > Battery in games (ember-hwd shows it) */
+static const char *BATOSD_NAMES[3] = {"< Off >", "< Each 10% drop >", "< At start and each 10% >"};
+/* Settings > Sound > Sound channels (ember-volume keeps it, for ALSA) */
+static const char *CHANNEL_NAMES[3] = {"< Stereo >", "< Left and right swapped >", "< Mono >"};
+/* Settings > Sound > Menu sounds (uisound.h) */
+static const char *NAVSND_NAMES[3] = {"< Off >", "< Quiet >", "< Normal >"};
+static void navsnd_play(int k);
+static int channels_mode(void) {
+    char p[PATH_LEN + 32], s[16] = "";
+    snprintf(p, sizeof p, "%s/audio_channels", G.data_dir);
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(s, sizeof s, f)) s[0] = 0; fclose(f); }
+    return !strncmp(s, "swap", 4) ? 1 : !strncmp(s, "mono", 4) ? 2 : 0;
+}
+static int color_mode(void) { int m = pref_int("ember/color", 0); return m > 0 && m < NCOLOR ? m : 0; }
+/* a last pass for games: the colour filter, then the night light */
+static int game_tint_on(void) { return night_on() || color_mode(); }
+
+/* the games' half: a GLSL pass, colour = matrix x colour (the colour filter's
+   matrix with the night light's green and blue kept, when it is on) */
 static int night_shader(char *out, size_t n) {
     const float *gb = NIGHT_GB[pref_int("ember/night_warmth", 1) % 3];
+    float m[9];
+    memcpy(m, COLOR_M[color_mode()], sizeof m);
+    if (night_on()) for (int c = 0; c < 3; c++) { m[3 + c] *= gb[0]; m[6 + c] *= gb[1]; }
     snprintf(out, n, "%s", RP("/tmp/ember-night.glsl"));
     FILE *f = fopen(out, "w");
     if (!f) return 0;
@@ -5267,8 +5305,9 @@ static int night_shader(char *out, size_t n) {
         "#if __VERSION__ >= 130\n#define COMPAT_VARYING in\n#define COMPAT_TEXTURE texture\nout vec4 FragColor;\n"
         "#else\n#define COMPAT_VARYING varying\n#define FragColor gl_FragColor\n#define COMPAT_TEXTURE texture2D\n#endif\n"
         "uniform sampler2D Texture;\nCOMPAT_VARYING vec4 TEX0;\n"
-        "void main() { FragColor = vec4(COMPAT_TEXTURE(Texture, TEX0.xy).rgb * vec3(1.0, %.3f, %.3f), 1.0); }\n"
-        "#endif\n", gb[0], gb[1]);
+        "void main() { vec3 c = COMPAT_TEXTURE(Texture, TEX0.xy).rgb;\n"
+        "  FragColor = vec4(clamp(vec3(dot(vec3(%.3f, %.3f, %.3f), c), dot(vec3(%.3f, %.3f, %.3f), c), dot(vec3(%.3f, %.3f, %.3f), c)), 0.0, 1.0), 1.0); }\n"
+        "#endif\n", m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
     fclose(f);
     return 1;
 }
@@ -5844,7 +5883,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
@@ -5877,9 +5916,9 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters, bezels", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
+     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
-     {SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
+     {SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
@@ -5894,9 +5933,9 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Saves", "Save sync, cloud backup", "saves",
      {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
-     {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
+     {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
      {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
@@ -5904,7 +5943,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
-     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
      {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
@@ -6115,7 +6154,8 @@ static void draw_settings(void) {
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
                                     "Who's playing", "Ask who's playing", "Stick lights",
-                                    "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats"};
+                                    "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
+                                    "Colour filter", "Battery in games", "Sound channels", "Menu sounds"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6273,6 +6313,10 @@ static void draw_settings(void) {
         case SET_BOOTLOGO: snprintf(val, sizeof val, "< %s >", BOOTLOGO_NAMES[pref_int("ember/bootlogo", 0) % 3]); break;
         case SET_NIGHT: snprintf(val, sizeof val, "%s", NIGHT_NAMES[pref_int("ember/night", 0) % 3]); break;
         case SET_WARMTH: snprintf(val, sizeof val, "%s", WARMTH_NAMES[pref_int("ember/night_warmth", 1) % 3]); break;
+        case SET_COLOR: snprintf(val, sizeof val, "%s", COLOR_NAMES[color_mode()]); break;
+        case SET_BATOSD: snprintf(val, sizeof val, "%s", BATOSD_NAMES[(pref_int("battery_osd", 1) % 3 + 3) % 3]); break;
+        case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
+        case SET_NAVSND: snprintf(val, sizeof val, "%s", NAVSND_NAMES[(pref_int("ember/navsnd", 0) % 3 + 3) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
@@ -6305,7 +6349,8 @@ static void draw_settings(void) {
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
-             G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
+             G.set_sel == SET_COLOR || G.set_sel == SET_BATOSD || G.set_sel == SET_CHANNELS || G.set_sel == SET_NAVSND) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
@@ -6818,7 +6863,7 @@ static int filter_path(int sys, const char *rom, char *out, size_t n) {
 #endif
         if (!have) out[0] = 0;
     }
-    if (night_on()) {                                   /* the filter, then the night light */
+    if (game_tint_on()) {                               /* the filter, then the colour filter and night light */
         char base[PATH_LEN * 2];
         snprintf(base, sizeof base, "%s", out);
         if (night_preset(base, out, n)) return 1;
@@ -7375,6 +7420,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 }
 static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
+    navsnd_close();                       /* the sound card is the game's */
     qm_leaving();                         /* started from the in-game menu: it closes */
 #ifdef __ANDROID__
     (void)net;                            /* GUESS: netplay from Ember isn't there yet on Android */
@@ -8734,6 +8780,33 @@ static void settings_change(int d) {
         if (m == 2) toast("Night light comes on by itself from 8 PM to 7 AM");
         break;
     }
+    case SET_COLOR: {
+        int m = (color_mode() + NCOLOR + d) % NCOLOR;
+        pref_set_int("ember/color", m);
+        if (m) toast("In games, from the next one started. Ember's own screens keep their theme.");
+        break;
+    }
+    case SET_BATOSD: {
+        int m = ((pref_int("battery_osd", 1) % 3 + 3) % 3 + 3 + d) % 3;
+        pref_set_int("battery_osd", m);
+        toast(m == 0 ? "No battery messages in games (low battery warnings stay)" : m == 1 ? "In games: the battery level each time it drops 10%"
+                     : "In games: the battery and the time at the start, then each 10% drop");
+        break;
+    }
+    case SET_CHANNELS: {
+        int m = (channels_mode() + 3 + d) % 3;
+        static const char *ARG[3] = {"stereo", "swap", "mono"};
+        char *argv[] = {"ember-volume", "channels", (char *)ARG[m], NULL};
+        if (run_quiet(argv) == 0) toast(m == 2 ? "Mono: the same sound on both sides" : m == 1 ? "Left and right swapped" : "Stereo");
+        else toast("Couldn't change the sound channels");
+        break;
+    }
+    case SET_NAVSND: {
+        int m = ((pref_int("ember/navsnd", 0) % 3 + 3) % 3 + 3 + d) % 3;
+        pref_set_int("ember/navsnd", m);
+        navsnd_play(1);
+        break;
+    }
     case SET_WARMTH: {
         pref_set_int("ember/night_warmth", (pref_int("ember/night_warmth", 1) % 3 + 3 + d) % 3);
         if (!night_on()) toast("Turn Night light on to see it");
@@ -8813,7 +8886,7 @@ static void settings_select(void) {
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
@@ -9096,6 +9169,7 @@ static void songs_scan(void) {
 }
 
 static int music_playing(void) { return song_pid > 0 && !song_paused; }
+#include "uisound.h"              /* Menu sounds: ticks and chimes as you move round the menus */
 
 static void music_stop(void) {
     if (song_pid > 0) {
@@ -9107,6 +9181,7 @@ static void music_stop(void) {
 }
 
 static void music_play(int i) {
+    navsnd_close();
     music_stop();
     if (i < 0 || i >= nsongs) { song_cur = -1; return; }
     song_cur = i;
@@ -9304,6 +9379,7 @@ static void play_sound(const char *name) {
     }
     if (!p[0]) snprintf(p, sizeof p, "%s/%s.wav", env_or("EMBER_SOUNDS", SHARE("sounds")), name);
     if (!file_exists(p)) return;
+    navsnd_close();                       /* aplay needs the sound card */
     /* nothing is left to wait for */
     char *pw[] = {"pw-play", p, NULL}, *pa[] = {"paplay", p, NULL}, *al[] = {"aplay", "-q", p, NULL};
     char **argv = al;
@@ -10441,6 +10517,7 @@ static void handle(enum Action a) {
     if (a == A_QUIT) { G.running = 0; return; }
     G.last_input = SDL_GetTicks();
     if (ring_input(a)) return;
+    navsnd(a);
     if (opt_on) { opts_input(a); return; }
     if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
@@ -11112,6 +11189,7 @@ int main(int argc, char **argv) {
     cloud_auto();                          /* saves made on other devices (if on) */
     Uint32 last_scan = SDL_GetTicks();
     while (G.running) {
+        navsnd_idle();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) G.running = 0;

@@ -24,6 +24,7 @@
 < Always player 1 >	< Immer Spieler 1 >
 < Any game >	< Beliebiges Spiel >
 < Ask each time >	< Jedes Mal fragen >
+< At start and each 10% >	< Beim Start und alle 10 % >
 < Auto (R2 alone on older consoles) >	< Auto (nur R2 bei älteren Konsolen) >
 < Auto >	< Automatisch >
 < Auto: Memory Pak >	< Auto: Memory Pak >
@@ -33,6 +34,7 @@
 < Battery saver >	< Energiesparen >
 < Beeps >	< Piepen >
 < Blue >	< Blau >
+< Blue-weak (tritan) >	< Blauschwäche (Tritan) >
 < Box art >	< Cover >
 < Cartridges >	< Module >
 < Charge battery >	< Akku laden >
@@ -43,6 +45,7 @@
 < Default: Off >	< Standard: Aus >
 < Default: On, added >	< Standard: An, hinzugefügt >
 < Default: Only built-in >	< Standard: Nur eingebaut >
+< Each 10% drop >	< Alle 10 % weniger >
 < Every day >	< Jeden Tag >
 < Every month >	< Jeden Monat >
 < Every week >	< Jede Woche >
@@ -51,15 +54,20 @@
 < Glass >	< Glas >
 < Gloss >	< Glanz >
 < Green >	< Grün >
+< Green-weak (deutan) >	< Grünschwäche (Deutan) >
+< Greyscale >	< Graustufen >
 < Grid >	< Raster >
+< Left and right swapped >	< Links und rechts vertauscht >
 < List >	< Liste >
 < Max >	< Maximal >
 < Maximum >	< Maximal >
 < Memory Pak >	< Memory Pak >
+< Mono >	< Mono >
 < Muted >	< Stumm >
 < Never >	< Nie >
 < New to you >	< Neu für dich >
 < No >	< Nein >
+< Normal >	< Normal >
 < Normal pitch >	< Normale Tonhöhe >
 < Off >	< Aus >
 < On >	< An >
@@ -74,19 +82,23 @@
 < Pink >	< Rosa >
 < Player 2 and up >	< Ab Spieler 2 >
 < Purple >	< Lila >
+< Quiet >	< Leise >
 < R2 / L2 alone >	< Nur R2 / L2 >
 < Red >	< Rot >
+< Red-weak (protan) >	< Rotschwäche (Protan) >
 < Rising >	< Ansteigend >
 < Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Vom Netzteil >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Leicht >
 < Sped up >	< Beschleunigt >
+< Stereo >	< Stereo >
 < Stretch to fill >	< Auf Vollbild strecken >
 < Strong >	< Stark >
 < Teal >	< Petrol >
 < Theme >	< Theme >
 < Transfer Pak >	< Transfer Pak >
+< Vivid >	< Lebhaft >
 < Warm >	< Warm >
 < Warmest >	< Sehr warm >
 < Weekdays >	< Werktags >
@@ -213,6 +225,7 @@ Battery & power	Akku & Energie
 Battery empty	Akku leer
 Battery health	Akkuzustand
 Battery history	Akkuverlauf
+Battery in games	Akku in Spielen
 Battery low: %d%%. Plug in soon.	Akku niedrig: %d%%. Bald Ladegerät anschließen.
 Battery power	Akkuleistung
 Battery saver	Energiesparen
@@ -264,6 +277,7 @@ Clock	Uhr
 Clock on or off	Uhr an oder aus
 Cloud saves	Cloud-Spielstände
 Colour	Farbe
+Colour filter	Farbfilter
 Coming up	Demnächst
 Companion app	Begleit-App
 Companion app turned off	Begleit-App ausgeschaltet
@@ -289,6 +303,7 @@ Couch layout	Sofa-Ansicht
 Couch layout, picture size, controllers	Sofa-Ansicht, Bildgröße, Controller
 Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not start the emulator	Emulator konnte nicht starten
+Couldn't change the sound channels	Tonkanäle konnten nicht geändert werden
 Couldn't connect - is it on and nearby?	Verbindung fehlgeschlagen: Ist es an und in der Nähe?
 Couldn't reach the PC (is Sunshine running?)	PC nicht erreichbar (läuft Sunshine?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Online-Lobby nicht erreichbar. WLAN prüfen, dann Y drücken.
@@ -421,6 +436,9 @@ IP address	IP-Adresse
 Idle sleep on battery	Ruhezustand bei Inaktivität (Akku)
 Idle sleep plugged in	Ruhezustand bei Inaktivität (Netz)
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	Im Spiel macht SELECT + X einen. Sie liegen im Ordner screenshots auf der Spielekarte.
+In games, from the next one started. Ember's own screens keep their theme.	In Spielen, ab dem nächsten Start. Embers eigene Bildschirme behalten ihr Design.
+In games: the battery and the time at the start, then each 10% drop	In Spielen: Akku und Uhrzeit beim Start, dann bei jedem Rückgang um 10 %
+In games: the battery level each time it drops 10%	In Spielen: der Akkustand bei jedem Rückgang um 10 %
 In-game menu	Menü im Spiel
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: SELECT + START halten.
@@ -464,6 +482,7 @@ Later: Settings > Network > Bluetooth	Später: Einstellungen > Netzwerk > Blueto
 Later: Settings > Network > Wi-Fi	Später: Einstellungen > Netzwerk > WLAN
 Later: Settings > Saves > Cloud saves	Später: Einstellungen > Spielstände > Cloud-Spielstände
 Later: Settings > System > Time zone	Später: Einstellungen > System > Zeitzone
+Left and right swapped	Links und rechts vertauscht
 Library	Bibliothek
 Light	Leicht
 Light: ignores brief false diagonals	Leicht: ignoriert kurze falsche Diagonalen
@@ -479,9 +498,11 @@ Maximum	Maximal
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Maximal: CPU immer bei 1,5 GHz, braucht mehr Akku
 Memory	Speicher
 Menu	Menü
+Menu sounds	Menütöne
 Midday	Mittags
 Minute	Minute
 Mon	Mo
+Mono: the same sound on both sides	Mono: auf beiden Seiten derselbe Ton
 Month	Monat
 Morning	Morgens
 Most of your playing is after 10 PM.	Du spielst meist nach 22 Uhr.
@@ -508,6 +529,7 @@ Night light on: warmer colours here and in games (not in ports)	Nachtlicht an: w
 Night light warmth	Nachtlicht-Wärme
 Night owl	Nachteule
 No	Nein
+No battery messages in games (low battery warnings stay)	Keine Akku-Meldungen in Spielen (Warnungen bei schwachem Akku bleiben)
 No description for this game	Keine Beschreibung für dieses Spiel
 No games found. Press R2 to search again.	Keine Spiele gefunden. R2 drücken, um erneut zu suchen.
 No history yet: the battery is noted every 5 minutes while the device is on.	Noch kein Verlauf: der Akku wird alle 5 Minuten notiert, solange das Gerät an ist.
@@ -721,6 +743,7 @@ Sleep	Standby
 Sleep, restart, power off	Ruhezustand, Neustart, Ausschalten
 Snooze	Schlummern
 Sound	Ton
+Sound channels	Tonkanäle
 Sound is back on the TV	Ton wieder über den Fernseher
 Sound is back on the speaker	Ton wieder über den Lautsprecher
 Sound plays here	Ton läuft hier
@@ -735,6 +758,7 @@ Start-up sound	Startton
 Starting	Startet
 Starting...	Startet...
 Starts	Beginn
+Stereo	Stereo
 Stop the timer	Timer anhalten
 Stopwatch	Stoppuhr
 Strategy	Strategie

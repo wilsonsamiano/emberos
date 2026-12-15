@@ -24,6 +24,7 @@
 < Always player 1 >	< Toujours joueur 1 >
 < Any game >	< N'importe quel jeu >
 < Ask each time >	< Demander à chaque fois >
+< At start and each 10% >	< Au début et tous les 10 % >
 < Auto (R2 alone on older consoles) >	< Auto (R2 seul sur les anciennes consoles) >
 < Auto >	< Auto >
 < Auto: Memory Pak >	< Auto : Memory Pak >
@@ -33,6 +34,7 @@
 < Battery saver >	< Économie d'énergie >
 < Beeps >	< Bips >
 < Blue >	< Bleu >
+< Blue-weak (tritan) >	< Bleu faible (tritan) >
 < Box art >	< Jaquettes >
 < Cartridges >	< Cartouches >
 < Charge battery >	< Charger la batterie >
@@ -43,6 +45,7 @@
 < Default: Off >	< Par défaut : Non >
 < Default: On, added >	< Par défaut : Oui, ajoutée >
 < Default: Only built-in >	< Par défaut : Intégrée seule >
+< Each 10% drop >	< À chaque baisse de 10 % >
 < Every day >	< Tous les jours >
 < Every month >	< Chaque mois >
 < Every week >	< Chaque semaine >
@@ -51,15 +54,20 @@
 < Glass >	< Verre >
 < Gloss >	< Brillant >
 < Green >	< Vert >
+< Green-weak (deutan) >	< Vert faible (deutan) >
+< Greyscale >	< Niveaux de gris >
 < Grid >	< Grille >
+< Left and right swapped >	< Gauche et droite inversées >
 < List >	< Liste >
 < Max >	< Max >
 < Maximum >	< Maximum >
 < Memory Pak >	< Memory Pak >
+< Mono >	< Mono >
 < Muted >	< Muet >
 < Never >	< Jamais >
 < New to you >	< Nouveaux pour vous >
 < No >	< Non >
+< Normal >	< Normal >
 < Normal pitch >	< Hauteur normale >
 < Off >	< Non >
 < On >	< Oui >
@@ -74,19 +82,23 @@
 < Pink >	< Rose >
 < Player 2 and up >	< Joueur 2 et suivants >
 < Purple >	< Violet >
+< Quiet >	< Discret >
 < R2 / L2 alone >	< R2 / L2 seuls >
 < Red >	< Rouge >
+< Red-weak (protan) >	< Rouge faible (protan) >
 < Rising >	< Progressif >
 < Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Sur secteur >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Douce >
 < Sped up >	< Accéléré >
+< Stereo >	< Stéréo >
 < Stretch to fill >	< Étirer en plein écran >
 < Strong >	< Fort >
 < Teal >	< Bleu canard >
 < Theme >	< Thème >
 < Transfer Pak >	< Transfer Pak >
+< Vivid >	< Vif >
 < Warm >	< Chaude >
 < Warmest >	< Très chaude >
 < Weekdays >	< En semaine >
@@ -213,6 +225,7 @@ Battery & power	Batterie et alimentation
 Battery empty	Batterie vide
 Battery health	État de la batterie
 Battery history	Historique de la batterie
+Battery in games	Batterie en jeu
 Battery low: %d%%. Plug in soon.	Batterie faible : %d%%. Branchez bientôt le chargeur.
 Battery power	Puissance batterie
 Battery saver	Économie d'énergie
@@ -264,6 +277,7 @@ Clock	Horloge
 Clock on or off	Horloge oui ou non
 Cloud saves	Sauvegardes dans le cloud
 Colour	Couleur
+Colour filter	Filtre de couleur
 Coming up	À venir
 Companion app	Appli compagnon
 Companion app turned off	Application compagnon désactivée
@@ -289,6 +303,7 @@ Couch layout	Affichage canapé
 Couch layout, picture size, controllers	Affichage canapé, taille de l'image, manettes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not start the emulator	Impossible de lancer l'émulateur
+Couldn't change the sound channels	Impossible de changer les canaux
 Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
 Couldn't reach the PC (is Sunshine running?)	PC injoignable (Sunshine est-il lancé ?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Salon en ligne injoignable. Vérifiez le Wi-Fi puis appuyez sur Y.
@@ -421,6 +436,9 @@ IP address	Adresse IP
 Idle sleep on battery	Veille inactive sur batterie
 Idle sleep plugged in	Veille inactive sur secteur
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	Dans un jeu, SELECT + X en prend une. Elles sont dans le dossier screenshots de la carte de jeux.
+In games, from the next one started. Ember's own screens keep their theme.	Dans les jeux, dès le prochain lancé. Les écrans d'Ember gardent leur thème.
+In games: the battery and the time at the start, then each 10% drop	En jeu : la batterie et l'heure au début, puis à chaque baisse de 10 %
+In games: the battery level each time it drops 10%	En jeu : le niveau de batterie à chaque baisse de 10 %
 In-game menu	Menu en jeu
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Installez Sunshine (gratuit) sur votre PC et associez-le une fois. Arrêt : START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Installez Sunshine (gratuit) sur votre PC et associez-le une fois. Arrêt : maintenez SELECT + START.
@@ -464,6 +482,7 @@ Later: Settings > Network > Bluetooth	Plus tard : Réglages > Réseau > Bluetoot
 Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
 Later: Settings > Saves > Cloud saves	Plus tard : Réglages > Sauvegardes > Sauvegardes dans le cloud
 Later: Settings > System > Time zone	Plus tard : Réglages > Système > Fuseau horaire
+Left and right swapped	Gauche et droite inversées
 Library	Bibliothèque
 Light	Léger
 Light: ignores brief false diagonals	Léger : ignore les fausses diagonales brèves
@@ -479,9 +498,11 @@ Maximum	Maximum
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Maximum : processeur toujours à 1,5 GHz, consomme plus
 Memory	Mémoire
 Menu	Menu
+Menu sounds	Sons du menu
 Midday	Midi
 Minute	Minute
 Mon	Lun
+Mono: the same sound on both sides	Mono : le même son des deux côtés
 Month	Mois
 Morning	Matin
 Most of your playing is after 10 PM.	Vous jouez surtout après 22 h.
@@ -508,6 +529,7 @@ Night light on: warmer colours here and in games (not in ports)	Éclairage noctu
 Night light warmth	Chaleur de l'éclairage nocturne
 Night owl	Oiseau de nuit
 No	Non
+No battery messages in games (low battery warnings stay)	Pas de messages de batterie en jeu (les alertes de batterie faible restent)
 No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
@@ -721,6 +743,7 @@ Sleep	Veille
 Sleep, restart, power off	Veille, redémarrer, éteindre
 Snooze	Répétition
 Sound	Son
+Sound channels	Canaux audio
 Sound is back on the TV	Le son revient sur la télé
 Sound is back on the speaker	Le son revient sur le haut-parleur
 Sound plays here	Le son sort ici
@@ -735,6 +758,7 @@ Start-up sound	Son de démarrage
 Starting	Démarrage
 Starting...	Démarrage...
 Starts	Début
+Stereo	Stéréo
 Stop the timer	Arrêter le minuteur
 Stopwatch	Chronomètre
 Strategy	Stratégie

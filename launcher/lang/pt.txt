@@ -24,6 +24,7 @@
 < Always player 1 >	< Sempre jogador 1 >
 < Any game >	< Qualquer jogo >
 < Ask each time >	< Perguntar sempre >
+< At start and each 10% >	< No início e a cada 10% >
 < Auto (R2 alone on older consoles) >	< Auto (só R2 em consoles antigos) >
 < Auto >	< Automático >
 < Auto: Memory Pak >	< Auto: Memory Pak >
@@ -33,6 +34,7 @@
 < Battery saver >	< Economia de bateria >
 < Beeps >	< Bipes >
 < Blue >	< Azul >
+< Blue-weak (tritan) >	< Azul fraco (tritan) >
 < Box art >	< Capas >
 < Cartridges >	< Cartuchos >
 < Charge battery >	< Carregar bateria >
@@ -43,6 +45,7 @@
 < Default: Off >	< Padrão: Desligada >
 < Default: On, added >	< Padrão: Ligada, adicionada >
 < Default: Only built-in >	< Padrão: Só nativa >
+< Each 10% drop >	< A cada 10% a menos >
 < Every day >	< Todo dia >
 < Every month >	< Todo mês >
 < Every week >	< Toda semana >
@@ -51,15 +54,20 @@
 < Glass >	< Vidro >
 < Gloss >	< Brilho >
 < Green >	< Verde >
+< Green-weak (deutan) >	< Verde fraco (deutan) >
+< Greyscale >	< Tons de cinza >
 < Grid >	< Grade >
+< Left and right swapped >	< Esquerda e direita trocadas >
 < List >	< Lista >
 < Max >	< Máximo >
 < Maximum >	< Máximo >
 < Memory Pak >	< Memory Pak >
+< Mono >	< Mono >
 < Muted >	< Mudo >
 < Never >	< Nunca >
 < New to you >	< Novos para você >
 < No >	< Não >
+< Normal >	< Normal >
 < Normal pitch >	< Tom normal >
 < Off >	< Desligado >
 < On >	< Ligado >
@@ -74,19 +82,23 @@
 < Pink >	< Rosa >
 < Player 2 and up >	< Jogador 2 em diante >
 < Purple >	< Roxo >
+< Quiet >	< Baixo >
 < R2 / L2 alone >	< Só R2 / L2 >
 < Red >	< Vermelho >
+< Red-weak (protan) >	< Vermelho fraco (protan) >
 < Rising >	< Crescente >
 < Rumble Pak >	< Rumble Pak >
 < Run from charger >	< Usar o carregador >
 < SELECT + R2 / L2 >	< SELECT + R2 / L2 >
 < Soft >	< Suave >
 < Sped up >	< Acelerado >
+< Stereo >	< Estéreo >
 < Stretch to fill >	< Esticar para preencher >
 < Strong >	< Forte >
 < Teal >	< Verde-azulado >
 < Theme >	< Tema >
 < Transfer Pak >	< Transfer Pak >
+< Vivid >	< Vívido >
 < Warm >	< Quente >
 < Warmest >	< Muito quente >
 < Weekdays >	< Dias úteis >
@@ -213,6 +225,7 @@ Battery & power	Bateria e energia
 Battery empty	Bateria esgotada
 Battery health	Saúde da bateria
 Battery history	Histórico da bateria
+Battery in games	Bateria nos jogos
 Battery low: %d%%. Plug in soon.	Bateria fraca: %d%%. Ligue o carregador logo.
 Battery power	Energia da bateria
 Battery saver	Economia de bateria
@@ -264,6 +277,7 @@ Clock	Relógio
 Clock on or off	Relógio ligado ou desligado
 Cloud saves	Saves na nuvem
 Colour	Cor
+Colour filter	Filtro de cor
 Coming up	Em breve
 Companion app	App complementar
 Companion app turned off	App complementar desligado
@@ -289,6 +303,7 @@ Couch layout	Modo sofá
 Couch layout, picture size, controllers	Modo sofá, tamanho da imagem, controles
 Could not delete it (is the card read-only?)	Não foi possível apagar (o cartão está protegido?)
 Could not start the emulator	Não foi possível iniciar o emulador
+Couldn't change the sound channels	Não foi possível mudar os canais
 Couldn't connect - is it on and nearby?	Não foi possível conectar: está ligado e por perto?
 Couldn't reach the PC (is Sunshine running?)	Não foi possível alcançar o PC (o Sunshine está aberto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Não foi possível acessar o lobby online. Verifique o Wi-Fi e aperte Y.
@@ -421,6 +436,9 @@ IP address	Endereço IP
 Idle sleep on battery	Suspender ocioso na bateria
 Idle sleep plugged in	Suspender ocioso na tomada
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	Em um jogo, SELECT + X tira uma. Ficam na pasta screenshots do cartão de jogos.
+In games, from the next one started. Ember's own screens keep their theme.	Nos jogos, a partir do próximo. As telas do Ember mantêm o tema.
+In games: the battery and the time at the start, then each 10% drop	Nos jogos: a bateria e a hora no início, depois a cada 10% a menos
+In games: the battery level each time it drops 10%	Nos jogos: o nível da bateria a cada 10% a menos
 In-game menu	Menu no jogo
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instale o Sunshine (grátis) no PC e pareie uma vez. Para parar: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instale o Sunshine (grátis) no PC e pareie uma vez. Para parar: segure SELECT + START.
@@ -464,6 +482,7 @@ Later: Settings > Network > Bluetooth	Depois: Ajustes > Rede > Bluetooth
 Later: Settings > Network > Wi-Fi	Depois: Ajustes > Rede > Wi-Fi
 Later: Settings > Saves > Cloud saves	Depois: Ajustes > Saves > Saves na nuvem
 Later: Settings > System > Time zone	Depois: Ajustes > Sistema > Fuso horário
+Left and right swapped	Esquerda e direita trocadas
 Library	Biblioteca
 Light	Leve
 Light: ignores brief false diagonals	Leve: ignora diagonais falsas rápidas
@@ -479,9 +498,11 @@ Maximum	Máximo
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Máximo: CPU sempre a 1,5 GHz, gasta mais bateria
 Memory	Memória
 Menu	Menu
+Menu sounds	Sons do menu
 Midday	Tarde
 Minute	Minuto
 Mon	Seg
+Mono: the same sound on both sides	Mono: o mesmo som dos dois lados
 Month	Mês
 Morning	Manhã
 Most of your playing is after 10 PM.	Você joga mais depois das 22 h.
@@ -508,6 +529,7 @@ Night light on: warmer colours here and in games (not in ports)	Luz noturna liga
 Night light warmth	Intensidade da luz noturna
 Night owl	Coruja noturna
 No	Não
+No battery messages in games (low battery warnings stay)	Sem mensagens de bateria nos jogos (os avisos de bateria fraca continuam)
 No description for this game	Sem descrição para este jogo
 No games found. Press R2 to search again.	Nenhum jogo encontrado. Aperte R2 para buscar de novo.
 No history yet: the battery is noted every 5 minutes while the device is on.	Ainda sem histórico: a bateria é anotada a cada 5 minutos com o aparelho ligado.
@@ -721,6 +743,7 @@ Sleep	Suspender
 Sleep, restart, power off	Suspender, reiniciar, desligar
 Snooze	Soneca
 Sound	Som
+Sound channels	Canais de som
 Sound is back on the TV	O som voltou para a TV
 Sound is back on the speaker	O som voltou para o alto-falante
 Sound plays here	O som sai aqui
@@ -735,6 +758,7 @@ Start-up sound	Som de inicialização
 Starting	Iniciando
 Starting...	Iniciando...
 Starts	Começa
+Stereo	Estéreo
 Stop the timer	Parar o timer
 Stopwatch	Cronômetro
 Strategy	Estratégia
