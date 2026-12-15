@@ -5877,6 +5877,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
+static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 static void lights_open(void);        /* Settings > Controls > Stick lights (lights.h) */
@@ -7340,6 +7341,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
                    "input_overlay_enable = \"true\"\ninput_overlay = \"%s\"\ninput_overlay_opacity = \"1.000000\"\n"
                    "input_overlay_hide_in_menu = \"true\"\ninput_overlay_auto_scale = \"false\"\ninput_overlay_show_inputs = \"0\"\n",
                 bz.x, bz.y, bz.w, bz.h, ovl);
+    } else if (tv_game_viewport(sys, tvw, tvh, &bz)) {     /* Settings > TV > Picture size (tv.h) */
+        fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
+                   "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n",
+                bz.x, bz.y, bz.w, bz.h);
     } else {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_aspect_ratio_auto = \"true\"\naspect_ratio_index = \"22\"\nvideo_scale_integer = \"%s\"\n",
                 fit == 1 ? "true" : "false");
