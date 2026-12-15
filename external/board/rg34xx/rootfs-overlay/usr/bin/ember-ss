@@ -3,7 +3,8 @@
 
 Full game info from ScreenScraper (screenscraper.fr): descriptions, release
 year, genre, developer, publisher, players, rating, and pictures and videos
-(box, screenshot, logo, cartridge, fan art, video; manuals when asked).
+(box, screenshot, logo, cartridge, fan art, video; manuals and maps when
+asked).
 
   scrape  looks up every game on the cards. Games are matched by the file's
           CRC/MD5/SHA1 (files up to 256 MB) and by file name. Each game is
@@ -11,6 +12,7 @@ year, genre, developer, publisher, players, rating, and pictures and videos
           games.json, games that weren't found are asked again after 30 days
           (or with --force). Games that already have a picture, a video and a
           description from another frontend are skipped (--all asks anyway).
+          Turning manuals on later asks once more for the games done before.
           Then `ember-media scan` indexes it all for the launcher.
   check   signs in and prints the account's level, threads and today's quota.
   status  prints what is set up (never the passwords).
@@ -27,12 +29,14 @@ Accounts. ScreenScraper needs two things:
     user=..., password=..., set from Settings > Library > Game info.
 
 Other settings in that file: videos=normalized|full|off (normalized: small
-videos made for frontends, the default), manuals=0|1, region=us (box art and
+videos made for frontends, the default), manuals=0|1 (the game's manual, a
+PDF, and its maps, pictures; Settings > Library > Game info > Manuals and
+maps; they are big, so off by default), region=us (box art and
 name region first tried: us, eu, wor, jp, ...), lang=en (descriptions).
 
 Output: DATA/screenscraper/<system>/gamelist.xml (EmulationStation format,
 absolute game paths) with media in covers/, screenshots/, logos/, videos/,
-cartridges/, fanart/, manuals/. ember-media reads it after the gamelists on
+cartridges/, fanart/, manuals/, maps/. ember-media reads it after the gamelists on
 the cards, so pictures other frontends already put there win.
 
 Progress for the launcher: $EMBER_SS_STATUS (default /tmp/ember-ss.status):
@@ -562,6 +566,7 @@ def fetch_media(cl, s, jeu, sysdir, stem, have):
         kinds.append(("videos", "video", vt))
     if s.get("manuals") == "1":
         kinds.append(("manuals", "manual", ["manuel"]))
+        kinds.append(("maps", "map", ["maps"]))
     new = 0
     for folder, tag, types in kinds:
         if tag in out and os.path.isfile(os.path.join(sysdir, out[tag])):
@@ -576,6 +581,11 @@ def fetch_media(cl, s, jeu, sysdir, stem, have):
             out[tag] = rel
             new += 1
     return out, new
+
+
+def extras_done(e):
+    """manuals and maps were looked for (they came with manuals=1)"""
+    return bool(e.get("extras_done"))
 
 
 def scrape(only, force=False, everything=False):
@@ -623,7 +633,7 @@ def scrape(only, force=False, everything=False):
             if e and not force:
                 if e.get("miss") and now - e.get("t", 0) < MISS_RETRY:
                     continue
-                if not e.get("miss") and e.get("media_done"):
+                if not e.get("miss") and e.get("media_done") and (extras_done(e) or s.get("manuals") != "1"):
                     continue
             todo.append(g)
         work.append((sysd, sid, sysdir, db, dbp, todo))
@@ -648,6 +658,8 @@ def scrape(only, force=False, everything=False):
             media, got = fetch_media(cl, s, jeu, sysdir, stem, have)
             meta["media"] = media
             meta["media_done"] = 1
+            if s.get("manuals") == "1":
+                meta["extras_done"] = 1     # manuals and maps were asked for too
             meta["t"] = int(time.time())
             db[path] = meta
             ok = True

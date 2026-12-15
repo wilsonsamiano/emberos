@@ -1,0 +1,60 @@
+#!/bin/sh
+# ember-manual PDF DIR [WIDTH]
+#
+# Turns a game's manual (a PDF) into page pictures for the launcher's manual
+# viewer (quickmenu.h / manual.h): DIR/pages holds the number of pages, then
+# DIR/p001.jpg, p002.jpg ... appear, WIDTH pixels wide (default 1280: sharp at
+# twice the size on a 640-wide screen). The page the viewer is on goes first:
+# it writes its number to DIR/want. DIR/done when all are there; DIR/error
+# (nopdf: no pdftoppm here, bad: not a PDF it can read) when it can't.
+# Pages already made are kept, so a manual is only done once.
+#
+# Needs pdftoppm and pdfinfo (poppler: in the handheld build; on a computer,
+# the poppler-utils / poppler package).
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+pdf=$1
+dir=$2
+width=${3:-1280}
+[ -n "$pdf" ] && [ -n "$dir" ] || { echo "usage: ember-manual PDF DIR [WIDTH]" >&2; exit 64; }
+mkdir -p "$dir" || exit 1
+rm -f "$dir/error"
+fail() { echo "$1" > "$dir/error"; exit "$2"; }
+command -v pdftoppm >/dev/null 2>&1 && command -v pdfinfo >/dev/null 2>&1 || fail nopdf 2
+[ -f "$pdf" ] || fail bad 3
+renice -n 10 $$ >/dev/null 2>&1
+
+n=$(pdfinfo "$pdf" 2>/dev/null | sed -n 's/^Pages:[[:space:]]*//p')
+case "$n" in ''|*[!0-9]*) fail bad 3 ;; esac
+[ "$n" -gt 0 ] || fail bad 3
+echo "$n" > "$dir/pages.tmp" && mv "$dir/pages.tmp" "$dir/pages"
+
+page() { printf '%s/p%03d.jpg' "$dir" "$1"; }
+make_page() {
+	pdftoppm -f "$1" -l "$1" -singlefile -jpeg -jpegopt quality=85 \
+		-scale-to-x "$width" -scale-to-y -1 "$pdf" "$dir/tmp" 2>/dev/null &&
+		mv "$dir/tmp.jpg" "$(page "$1")"
+}
+
+next=1
+while :; do
+	# the page being looked at (and the one after it) first
+	want=$(cat "$dir/want" 2>/dev/null)
+	pick=
+	case "$want" in ''|*[!0-9]*) ;; *)
+		for w in "$want" $((want + 1)); do
+			if [ "$w" -ge 1 ] && [ "$w" -le "$n" ] && [ ! -s "$(page "$w")" ]; then pick=$w; break; fi
+		done ;;
+	esac
+	if [ -z "$pick" ]; then
+		while [ "$next" -le "$n" ] && [ -s "$(page "$next")" ]; do next=$((next + 1)); done
+		[ "$next" -le "$n" ] || break
+		pick=$next
+	fi
+	# a page it can't draw: a stand-in the viewer can't open ("couldn't be
+	# shown"), so the rest still come
+	make_page "$pick" || printf 'x' > "$(page "$pick")"
+done
+rm -f "$dir/tmp.jpg"
+touch "$dir/done"

@@ -149,7 +149,8 @@ photo of Settings › System › About.
       by itself. Same when Ember starts with the TV already plugged in (after the start-up
       animation). Settings > TV > When the TV connects: Do nothing stops it.
 - [ ] Settings > TV > Picture size 97% to 85%: the launcher's picture shrinks, black round it,
-      on a TV that cuts the edges off. (Games aren't shrunk yet.)
+      on a TV that cuts the edges off. Games shrink the same way, keeping their shape (N64 and
+      Dreamcast 16:9); a game with a bezel keeps the bezel's frame.
 
 ## 7. Night light, alarms, Clock, Calendar, Photos
 
@@ -179,6 +180,11 @@ photo of Settings › System › About.
       time, the number of times played and the date. Time asleep in the game isn't counted.
       A game with play time from a Knulli card shows both added together.
 - [ ] Most played: lists the longest-played games in order; can be switched off in Home screen.
+- [ ] Today's game: the Home tile shows the same game all day (also after a restart), a new one
+      the next day (change the date), never a port, Steam game, hidden game or arcade BIOS. Play it
+      10 minutes (one go or several): a "done" message, the streak goes up by one; skip a day and it
+      starts again from 1. With two or more players each has their own streak, all shown on the
+      screen. Can be switched off in Home screen.
 - [ ] Collections: X > Collections > New collection makes a Home tile; A adds/takes out a game,
       Y renames, X twice deletes (the games stay). A deleted game leaves its collections.
 - [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.

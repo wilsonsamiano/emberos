@@ -33,7 +33,8 @@
  * for each game).
  *
  * In-game menu: M tapped in a game opens Ember's own menu (see quick_menu)
- * where the launcher allows it, else RetroArch's.
+ * where the launcher allows it, else RetroArch's. M held for a second on its
+ * own opens the game's manual instead, when it has one (/run/ember-manual).
  *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
@@ -118,6 +119,8 @@ static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRI
    button (pressed, then released a moment later so RetroArch sees it). */
 static int m_down, m_used, m_sent, m_bits;
 static double m_release_at;       /* tap in flight: release M at this time */
+static double m_since;            /* when M went down */
+#define MANUAL_HOLD 1.0           /* M held this long alone: the game's manual */
 static int rocker_fd = -1;        /* the volume rocker (gpio-keys), read alongside ember-hwd */
 static unsigned char swallowed[KEY_MAX + 1];   /* presses kept back: keep their release back too */
 static int dirty;                 /* something was sent since the last SYN */
@@ -304,6 +307,10 @@ static double kill_at;
 static int next_timeout_ms(void) {
     int ms = rw_held ? 8 : m_release_at ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
+    if (m_down && !m_used && !m_sent) {
+        int left = (int)((m_since + MANUAL_HOLD - t) * 1000) + 1;
+        if (left > 0 && left < ms) ms = left;
+    }
     if (rh_code && !rh_fired) {
         int left = (int)((rh_since + HOLD_S - t) * 1000) + 1;
         if (left < ms) ms = left < 0 ? 0 : left;
@@ -574,11 +581,27 @@ static int quick_menu(void) {
     return 1;
 }
 
+/* M held alone in a game: the game's manual (and map), when the launcher said
+   it has one (/run/ember-manual). As for Ember's menu, RetroArch is told to
+   close (the resume point is saved) and the launcher, finding "manual" in
+   /run/ember-qmenu-open, shows the manual; B goes back into the game. */
+static int manual_open(void) {
+    if (!in_game() || access("/run/ember-manual", F_OK) != 0) return 0;
+    int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    if (write(fd, "manual\n", 7) != 7) { /* the menu opens instead: fine */ }
+    close(fd);
+    fprintf(stderr, "padd: M held: the game's manual\n");
+    rumble_stop_all();
+    ra_cmd("QUIT");
+    return 1;
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
         if (v) {
-            if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; }
+            if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; m_since = now(); }
             m_bits |= bit;
             return 1;
         }
@@ -609,6 +632,7 @@ static int m_key(int bit, int code, int v) {
 /* timers: a tap's release */
 static void m_tick(void) {
     if (m_release_at && now() >= m_release_at) { m_release_at = 0; press(BTN_MODE, 1, 0); }
+    if (m_down && !m_used && !m_sent && now() - m_since >= MANUAL_HOLD && manual_open()) m_used = 1;
 }
 
 /* the volume rocker: not grabbed (ember-hwd sets the volume from it), only
