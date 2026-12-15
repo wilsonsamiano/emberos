@@ -4,17 +4,17 @@ Opens the menu straight on the Quick Menu while a game runs (the game pauses
 underneath, as with the menu button; nothing is closed or reloaded), and
 closes it again when it is already open. Backing out of that Quick Menu goes
 back to the game instead of on to the main menu, so it behaves as a pause
-menu. ember-padd sends it through the stdin command pipe.
-
-(Rebased onto 0003-audio-reinit-command.patch: QUICK_MENU sits after AUDIO_REINIT in command.h.)
+menu. ember-padd sends it through the stdin command pipe. Its hunks sit away
+from the other Ember patches (SET_FASTFORWARD_RATIO, AUDIO_REINIT), so they
+apply in any order.
 
 diff --git a/command.c b/command.c
-index c310b2a..366f9f3 100644
+index edb9f76..4677c3d 100644
 --- a/command.c
 +++ b/command.c
-@@ -773,6 +773,36 @@ bool command_audio_reinit(command_t *cmd, const char* arg)
+@@ -965,6 +965,36 @@ bool command_version(command_t *cmd, const char* arg)
+    return true;
  }
- 
  
 +/* Ember: the in-game menu. Opens the menu straight on the Quick Menu (the
 +   game paused underneath, as with the menu button), and closes it again if it
@@ -46,29 +46,29 @@ index c310b2a..366f9f3 100644
 +}
 +
 +
- bool command_load_state_slot(command_t *cmd, const char *arg)
+ bool command_load_core(command_t *cmd, const char* arg)
  {
-    char state_path[PATH_MAX_LENGTH] = "";
+    content_ctx_info_t content_info = {0};
 diff --git a/command.h b/command.h
-index c2cad4b..1346690 100644
+index 7cb7a3e..5bad544 100644
 --- a/command.h
 +++ b/command.h
-@@ -428,6 +428,7 @@ bool command_get_config_param(command_t *cmd, const char* arg);
- bool command_show_osd_msg(command_t *cmd, const char* arg);
- bool command_set_fastforward_ratio(command_t *cmd, const char* arg);
- bool command_audio_reinit(command_t *cmd, const char* arg);
+@@ -439,6 +439,7 @@ bool command_write_ram(command_t *cmd, const char *arg);
+ bool command_read_memory(command_t *cmd, const char *arg);
+ bool command_write_memory(command_t *cmd, const char *arg);
+ bool command_load_core(command_t *cmd, const char* arg);
 +bool command_quick_menu(command_t *cmd, const char* arg);
- bool command_load_state_slot(command_t *cmd, const char* arg);
- bool command_play_replay_slot(command_t *cmd, const char* arg);
- bool command_seek_replay(command_t *cmd, const char *arg);
-@@ -451,6 +452,7 @@ static const struct cmd_action_map action_map[] = {
-    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
-    { "SET_FASTFORWARD_RATIO", command_set_fastforward_ratio, "<speed, 0 = no limit>" },
-    { "AUDIO_REINIT",     command_audio_reinit,     "[buffer in ms]" },
-+   { "QUICK_MENU",       command_quick_menu,       "No argument" },
- #if defined(HAVE_CHEEVOS)
-    /* These functions use achievement addresses and only work if a game with achievements is
-     * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
+ 
+ static const struct cmd_action_map action_map[] = {
+ #if defined(HAVE_CG) || defined(HAVE_GLSL) || defined(HAVE_SLANG) || defined(HAVE_HLSL)
+@@ -466,6 +467,7 @@ static const struct cmd_action_map action_map[] = {
+    { "LOAD_FILES", command_load_savefiles, "No argument"},
+ 
+    { "LOAD_CORE", command_load_core, "<core path>"},
++   { "QUICK_MENU", command_quick_menu, "No argument"},
+ };
+ 
+ static const struct cmd_map map[] = {
 diff --git a/menu/cbs/menu_cbs_cancel.c b/menu/cbs/menu_cbs_cancel.c
 index e73389a..a959135 100644
 --- a/menu/cbs/menu_cbs_cancel.c
