@@ -26,6 +26,12 @@
  * L2 rewinds, through RetroArch's command pipe (/run/ember-ra.cmd); the game
  * doesn't see L2/R2 then.
  *
+ * Fast-forward speeds: in a game, SELECT + R2 steps through them on every
+ * console: 2x, 3x, 4x, 6x, Max, then off, with the speed shown on screen
+ * (SET_FASTFORWARD_RATIO, an Ember patch to RetroArch). Holding R2 goes at the
+ * speed from Settings (/run/ember-ffspeed, 0 = Max, written by the launcher
+ * for each game).
+ *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
  * built-in controls (hotkeys, button layout and the rest work the same). It is
@@ -95,6 +101,11 @@ static int mode;
 static int touch_mode, l2_down;         /* DS stylus: L2 held with /run/ember-touch present */
 static double next_touch_check;
 static int ffrw_mode, ff_on, rw_held;   /* R2 = fast-forward, L2 = rewind */
+static const int FF_STEPS[] = {2, 3, 4, 6, 0};    /* SELECT + R2, in turn (0 = Max), then off */
+#define NFF_STEPS ((int)(sizeof FF_STEPS / sizeof FF_STEPS[0]))
+static int ff_step = -1;                /* the SELECT + R2 speed in use, -1 = off */
+static int ff_base = 2;                 /* Settings' speed, for holding R2 */
+static int sel_bits;                    /* SELECT held, by controller */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
 /* M (the menu button, BTN_MODE) as a modifier: M + volume rocker = brightness
@@ -349,6 +360,30 @@ static void ra_cmd(const char *cmd) {
     close(fd);
 }
 
+/* SELECT + R2: the next fast-forward speed, or off after Max */
+static void ff_ratio(int sp) {
+    char m[48];
+    snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", sp);
+    ra_cmd(m);
+}
+static void ff_cycle(void) {
+    if (ff_on) { ra_cmd("FAST_FORWARD"); ff_on = 0; }     /* R2 held as well: start over from the steps */
+    ff_step = ff_step + 1 >= NFF_STEPS ? -1 : ff_step + 1;
+    if (ff_step < 0) {
+        ra_cmd("FAST_FORWARD");                            /* off */
+        ff_ratio(ff_base);                                 /* holding R2 goes back to Settings' speed */
+        ra_cmd("SHOW_MSG Fast-forward off");
+        return;
+    }
+    int sp = FF_STEPS[ff_step];
+    ff_ratio(sp);
+    if (ff_step == 0) ra_cmd("FAST_FORWARD");              /* on */
+    char m[48];
+    if (sp) snprintf(m, sizeof m, "SHOW_MSG Fast-forward %dx", sp);
+    else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
+    ra_cmd(m);
+}
+
 /* A /dev/input node that must not be opened from here: one of our own virtual
    pads, or any other virtual (uinput, no phys) device with force feedback.
    While a game uploads a rumble effect to such a pad (EVIOCSFF, every frame
@@ -584,7 +619,14 @@ static void key_in(int bit, int code, int v) {
     if (v && bit != last_bit) { last_bit = bit; rumble_dirty = 1; }
     if (m_key(bit, code, v)) return;
     int d = dir_of(code);
+    if (code == BTN_SELECT) { if (v) sel_bits |= bit; else sel_bits &= ~bit; }
+    if (code == BTN_TR2 && v && sel_bits && in_game()) {
+        swallowed[code] = 1;                     /* (its release too: m_key) */
+        ff_cycle();
+        return;
+    }
     if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
+        if (code == BTN_TR2 && ff_step >= 0) return;   /* on with SELECT + R2: that turns it off */
         if (code == BTN_TR2 && v != ff_on) { ff_on = v; ra_cmd("FAST_FORWARD"); }
         if (code == BTN_TL2) { rw_held = v; next_rw = 0; }
         return;                                  /* the game doesn't use them */
@@ -1414,6 +1456,9 @@ int main(int argc, char **argv) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
             int f = access("/run/ember-ffrw", F_OK) == 0;
             if (!f && ffrw_mode) { if (ff_on) ra_cmd("FAST_FORWARD"); ff_on = 0; rw_held = 0; }
+            int fs = read_file_int("/run/ember-ffspeed", -1);
+            if (fs < 0) ff_step = -1;            /* no game: the next one starts with it off */
+            else ff_base = fs;
             ffrw_mode = f;
             int sep = access("/run/ember-pad-separate", F_OK) == 0;
             if (sep != separate) {

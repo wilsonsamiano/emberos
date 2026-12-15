@@ -16,6 +16,11 @@
  * The pause menu: the controller's Home button, SELECT + START, Android's
  * back button, Escape, or the button at the top of the screen.
  *
+ * Fast-forward: SELECT + R2 on a controller, or the >> button at the top of
+ * the screen, steps through the speeds, then off (as on the handhelds). The
+ * fastest steps are left out on weaker devices (EMBER_TIER, as for the
+ * consoles in android.h); the sound is muted while it is on.
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #if !defined(_WIN32) && (defined(__ANDROID__) || defined(EMBER_PLAY))
@@ -81,6 +86,7 @@ static struct {
     struct { char key[64], val[64], choices[512]; } var[256];
     int nvar;
     int running, menu, menu_sel, msg_until;
+    int ff_step;                       /* fast-forward: index in pl_ff_steps(), -1 off */
     Uint32 played_ms;                  /* time in the game itself (not paused, not in the background) */
     char msg[160];
     void *rom_data;
@@ -121,6 +127,20 @@ static void pl_log(enum retro_log_level lv, const char *fmt, ...) {
     vfprintf(stderr, fmt, ap);
 #endif
     va_end(ap);
+}
+
+/* the fast-forward speeds this device gets (0 = as fast as it goes) */
+static const int *pl_ff_steps(int *n) {
+    static const int weak[] = {2, 3, 4, 0}, mid[] = {2, 3, 4, 6, 0}, strong[] = {2, 3, 4, 6, 8, 10, 0};
+#ifdef __ANDROID__
+    int tier = atoi(env_or("EMBER_TIER", "0"));
+#else
+    int tier = 3;                      /* the Linux app, trying it out */
+#endif
+    if (tier >= 3) { *n = 7; return strong; }
+    if (tier >= 1) { *n = 5; return mid; }
+    *n = 4;
+    return weak;
 }
 
 static void pl_message(const char *m) {
@@ -457,6 +477,7 @@ static void pl_flush_audio(void) {
     PL.an = 0;
 }
 static size_t pl_batch(const int16_t *data, size_t frames) {
+    if (PL.ff_step >= 0) return frames;          /* fast-forward: no sound */
     size_t n = frames * 2;
     if (PL.an + n > sizeof PL.abuf / sizeof PL.abuf[0]) pl_flush_audio();
     if (n > sizeof PL.abuf / sizeof PL.abuf[0]) { if (PL.audio) SDL_QueueAudio(PL.audio, data, (Uint32)(n * sizeof(int16_t))); return frames; }
@@ -519,7 +540,7 @@ static unsigned pl_key_bits(void) {
         {SDL_SCANCODE_Z, PB_B}, {SDL_SCANCODE_X, PB_A}, {SDL_SCANCODE_A, PB_Y}, {SDL_SCANCODE_S, PB_X},
         {SDL_SCANCODE_RSHIFT, PB_SELECT}, {SDL_SCANCODE_RETURN, PB_START},
         {SDL_SCANCODE_UP, PB_UP}, {SDL_SCANCODE_DOWN, PB_DOWN}, {SDL_SCANCODE_LEFT, PB_LEFT}, {SDL_SCANCODE_RIGHT, PB_RIGHT},
-        {SDL_SCANCODE_Q, PB_L}, {SDL_SCANCODE_W, PB_R},
+        {SDL_SCANCODE_Q, PB_L}, {SDL_SCANCODE_W, PB_R}, {SDL_SCANCODE_E, PB_L2}, {SDL_SCANCODE_R, PB_R2},
     };
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) if (k[map[i].sc]) b |= 1u << map[i].retro;
     return b;
@@ -543,6 +564,8 @@ static int pl_touch_layout(PlTouch *t) {
 #define PL_DPAD_Y (SCREEN_H - 140)
 #define PL_DPAD_R 78
 #define PL_MENU_BIT 31                     /* the pause button at the top */
+#define PL_FF_BIT 30                       /* the fast-forward button beside it */
+#define PL_FF_X (SCREEN_W / 2 + 64)
 
 static void pl_touch_read(void) {
     PL.touch_bits = 0;
@@ -577,7 +600,8 @@ static void pl_touch_read(void) {
                 float bx = x - t[i].x, by = y - t[i].y, rr = t[i].r * 1.3f;
                 if (bx * bx + by * by < rr * rr) { PL.touch_bits |= 1u << t[i].bit; on_control = 1; }
             }
-            if (fabsf(x - SCREEN_W / 2.0f) < 50 && y < 50) { PL.touch_bits |= 1u << PL_MENU_BIT; on_control = 1; }
+            if (fabsf(x - SCREEN_W / 2.0f) < 32 && y < 50) { PL.touch_bits |= 1u << PL_MENU_BIT; on_control = 1; }
+            if (fabsf(x - PL_FF_X) < 32 && y < 50) { PL.touch_bits |= 1u << PL_FF_BIT; on_control = 1; }
             /* anywhere else on the picture: the pointer (the DS's lower screen) */
             if (!on_control && !PL.ptr_down) { PL.ptr_x = (int)x; PL.ptr_y = (int)y; PL.ptr_down = 1; }
         }
@@ -631,6 +655,8 @@ static void pl_draw_touch(unsigned held) {
     }
     pl_disc(SCREEN_W / 2, 24, 18, idle);
     draw_text(G.f_small, "||", SCREEN_W / 2, 14, txt, 1, 40);
+    pl_disc(PL_FF_X, 24, 18, PL.ff_step >= 0 ? on : idle);
+    draw_text(G.f_small, ">>", PL_FF_X, 14, txt, 1, 40);
 }
 
 static unsigned pl_held[4];
@@ -639,7 +665,7 @@ static void pl_poll(void) {
     SDL_GameControllerUpdate();
     pl_touch_read();
     for (int p = 0; p < 4; p++) pl_held[p] = pl_pad_bits(PL.pad[p]);
-    pl_held[0] |= pl_key_bits() | (PL.touch_bits & ~(1u << PL_MENU_BIT));
+    pl_held[0] |= pl_key_bits() | (PL.touch_bits & ~(1u << PL_MENU_BIT | 1u << PL_FF_BIT));
 }
 
 static int16_t pl_input(unsigned port, unsigned device, unsigned index, unsigned id) {
@@ -1023,13 +1049,14 @@ static void pl_menu_key(enum Action a) {
 /* Plays the game until it is quit. 1, or 0 and why (nothing was started) */
 static int play_game(const System *s, const char *rom, char *why, size_t wn) {
     memset(&PL, 0, sizeof PL);
+    PL.ff_step = -1;
     why[0] = 0;
     if (!pl_open(s, rom, why, wn)) { pl_close(); return 0; }
     SDL_RenderSetVSync(G.ren, 0);           /* paced by the sound instead (below) */
     double frame_ms = 1000.0 / PL.av.timing.fps;
     Uint32 bytes_per_frame = (Uint32)(PL.av.timing.sample_rate / PL.av.timing.fps) * 4;
     double next = SDL_GetTicks();
-    unsigned prev_combo = 0;
+    unsigned prev_combo = 0, prev_ff = 0;
     while (PL.running == 1 && G.running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -1061,6 +1088,24 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
         if (PL.touch_bits & 1u << PL_MENU_BIT) combo = 1;
         if (combo && !prev_combo && !PL.menu) pl_menu_open();
         prev_combo = combo;
+        /* SELECT + R2, or the >> button: the next fast-forward speed, or off
+           after the fastest (R2 then stays away from the game while SELECT is held) */
+        unsigned ff = (PL.touch_bits & 1u << PL_FF_BIT) != 0;
+        for (int p = 0; p < 4; p++)
+            if ((pl_held[p] & (1u << PB_SELECT | 1u << PB_R2)) == (1u << PB_SELECT | 1u << PB_R2)) { ff = 1; pl_held[p] &= ~(1u << PB_R2); }
+        if (ff && !prev_ff && !PL.menu) {
+            int n;
+            const int *st = pl_ff_steps(&n);
+            PL.ff_step = PL.ff_step + 1 >= n ? -1 : PL.ff_step + 1;
+            char m[48];
+            if (PL.ff_step < 0) snprintf(m, sizeof m, "Fast-forward off");
+            else if (st[PL.ff_step]) snprintf(m, sizeof m, "Fast-forward %dx", st[PL.ff_step]);
+            else snprintf(m, sizeof m, "Fast-forward max");
+            pl_message(m);
+            PL.an = 0;
+            if (PL.audio) SDL_ClearQueuedAudio(PL.audio);
+        }
+        prev_ff = ff;
 
         if (PL.menu) { pl_draw(); SDL_Delay(16); next = SDL_GetTicks(); continue; }
         {
@@ -1070,11 +1115,20 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
             last = now;
         }
         if (PL.ctx) SDL_GL_MakeCurrent(G.win, PL.ctx);
-        PL.run();
+        if (PL.ff_step < 0) PL.run();
+        else {
+            /* fast-forward: several frames for each one shown (Max: as many as
+               fit in a frame's time), paced by the clock as the sound is off */
+            int n;
+            int sp = pl_ff_steps(&n)[PL.ff_step], k = 0;
+            Uint32 t0 = SDL_GetTicks();
+            do { PL.run(); k++; } while (sp ? k < sp : k < 50 && SDL_GetTicks() - t0 < (Uint32)frame_ms);
+        }
         pl_flush_audio();
         pl_draw();
-        /* pacing: keep about three frames of sound queued; without sound, the clock */
-        if (PL.audio) {
+        /* pacing: keep about three frames of sound queued; without sound (or
+           while fast-forwarding), the clock */
+        if (PL.audio && PL.ff_step < 0) {
             while (SDL_GetQueuedAudioSize(PL.audio) > bytes_per_frame * 3) SDL_Delay(1);
         } else {
             next += frame_ms;

@@ -51,6 +51,7 @@
 < Green >	< Verde >
 < Grid >	< Grade >
 < List >	< Lista >
+< Max >	< Máximo >
 < Maximum >	< Máximo >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Mudo >
@@ -314,10 +315,13 @@ Every year	Todo ano
 Failed	Falhou
 Family	Família
 Fast-forward & rewind	Avanço rápido e voltar
+Fast-forward as fast as this device can run the game	Avanço rápido o mais rápido que este aparelho conseguir rodar o jogo
 Fast-forward is silent	Ao acelerar, sem som
 Fast-forward keeps the music at its normal pitch (with small skips)	Ao acelerar, a música mantém o tom normal (com pequenos saltos)
 Fast-forward plays the sound faster and higher	Ao acelerar, o som fica mais rápido e agudo
 Fast-forward sound	Som ao acelerar
+Fast-forward speed	Velocidade do avanço rápido
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Avanço rápido até esta velocidade. Consoles mais pesados vão tão rápido quanto este aparelho conseguir
 Favorites	Favoritos
 Fighting	Luta
 Fill the screen: off (turn on)	Preencher a tela: desligado (ligar)
@@ -361,6 +365,7 @@ Hold R2 / L2	Segure R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Segure SELECT + L2 no jogo para voltar no tempo (sistemas 8/16 bits)
+Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Segurar R2 usa esta velocidade. No jogo, SELECT + R2 passa por 2x, 3x, 4x, 6x, Máximo e desligado
 Home screen	Tela inicial
 Home screen, previews, box art, ports, achievements	Início, prévias, capas, ports, conquistas
 Host on this Wi-Fi	Hospedar neste Wi-Fi

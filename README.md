@@ -158,7 +158,7 @@ are kept.
 | Where      | Button                                                                                      |
 |------------|---------------------------------------------------------------------------------------------|
 | Launcher   | D-pad move, A open/play, B back, X game options, Y favorite, SELECT game switcher, L/R page, START or M menu, M+volume rocker brightness |
-| In a game  | START+M quit, M RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (music keeps its normal pitch; Settings › Fast-forward sound) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) it's SELECT+R2 / SELECT+L2 |
+| In a game  | START+M quit, M RetroArch menu, SELECT+R1/L1 save/load state, SELECT+X screenshot. Hold R2 to fast-forward (at the speed in Settings › Controls › Fast-forward speed, 2x by default; music keeps its normal pitch, Settings › Fast-forward sound) and L2 to rewind; on consoles that use L2/R2 (PlayStation, PSP, N64, Dreamcast, DS, arcade...) rewind is SELECT+L2. SELECT+R2 steps fast-forward through 2x, 3x, 4x, 6x, Max and off on every console (also in the Linux app, up to 10x, and in the Android app's own player, where a >> button on screen does it too) |
 | In a port or stream | the port's own quit, or START+M                               |
 
 On every console A confirms and B cancels, like in the launcher (prefer the
