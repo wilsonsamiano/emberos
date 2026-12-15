@@ -30,7 +30,7 @@ WIN_SDL     ?= windows/sdl
 WIN_CFLAGS  = $(WARN) -O2 -D_WIN32_WINNT=0x0A00 -I$(WIN_SDL)/include/SDL2 -I$(WIN_SDL)/include -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"'
 WIN_LIBS    = -L$(WIN_SDL)/lib -lmingw32 -lSDL2main -lSDL2_ttf -lSDL2_image -lSDL2 -mwindows -lws2_32 -lshell32 \
               -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lm
-ember.exe: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/desktop.h src/emus.h src/platform.h src/platform-win32.h windows/ember.rc windows/ember.manifest
+ember.exe: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/profiles.h src/desktop.h src/emus.h src/platform.h src/platform-win32.h windows/ember.rc windows/ember.manifest
 	cd windows && $(WIN_WINDRES) ember.rc -O coff -o ../ember-res.o
 	$(WIN_CC) $(WIN_CFLAGS) -o $@ src/main.c ember-res.o $(WIN_LIBS)
 	rm -f ember-res.o
