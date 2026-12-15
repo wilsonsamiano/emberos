@@ -270,7 +270,7 @@ static struct {
     int set_top;
     int set_cat, set_pos, cat_sel;   /* Settings: section (-1 = the list of sections), row in it */
     Uint32 intro_t0;            /* start-up animation began */
-    int wel_page, wel_active, wel_lang;   /* first-run welcome: page, running, language row */
+    int wel_page, wel_active, wel_lang, wel_sel, wel_ret;   /* setup wizard: page, running, language row, row, screen to go back to */
 
     /* extra places games can live (second SD card; on a computer, EmuDeck's
        and RetroDECK's games) */
@@ -4797,7 +4797,7 @@ static void kb_close(void) {
     G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
              : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
-             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? SCR_SCRAPE : SCR_CHEEVOS;
+             : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? (G.wel_active ? SCR_WELCOME : SCR_SCRAPE) : SCR_CHEEVOS;
 }
 
 static void join_go(const char *ip, int port, const char *session);
@@ -5570,8 +5570,9 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_SETUP, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
+static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
 #ifdef __ANDROID__
@@ -5588,7 +5589,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, about", "system",
-     {SET_LANG, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters", "display",
      {SET_FULLSCREEN, SET_THEME, SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_GMENU, -1}},
@@ -5601,7 +5602,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
-     {SET_LANG, SET_NICK, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_NICK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #else
     {"Network", "Wi-Fi, Bluetooth, companion app, streaming", "wifi",
      {SET_WIFI, SET_BT, SET_WEB, SET_STREAM, SET_NICK, -1}},
@@ -5620,7 +5621,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, battery history", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
     {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_TZ, SET_SETUP, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -5732,7 +5733,7 @@ static void draw_settings(void) {
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Setup wizard"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -8307,6 +8308,7 @@ static void settings_select(void) {
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
+    case SET_SETUP: welcome_open(SCR_SETTINGS); break;
     }
 }
 
@@ -8777,9 +8779,9 @@ static void logo_rects(int w, SDL_Rect *mark, SDL_Rect *word) {
    brightens and flickers, sparks rise, then everything fades into the menu. */
 #define INTRO_MS 2100
 static int welcome_due(void) { return !pref_int("ember/welcome_done", 0); }
-static void welcome_open(void);
+static void welcome_open(int ret);
 static void intro_end(void) {
-    if (welcome_due()) welcome_open();
+    if (welcome_due()) welcome_open(SCR_HOME);
     else G.screen = SCR_HOME;
 }
 
@@ -8830,17 +8832,33 @@ static void draw_intro(void) {
     }
 }
 
-/* ---------- first-run welcome ----------
-   0 hello, 1 language, 2 Wi-Fi, 3 controller, 4 buttons, 5 done */
-#define WEL_PAGES 6
-/* the desktop app has no Wi-Fi and Bluetooth pages */
-static int wel_shown(int p) { return !DESKTOP || (p != 2 && p != 3); }
+/* ---------- first-run setup wizard ----------
+   Shown once, after the start-up animation; every page can be skipped, and
+   Settings > System > Setup wizard runs it again. Each page only changes what
+   its Settings row would, so nothing here is wizard-only state. */
+enum { WP_HELLO, WP_LANG, WP_WIFI, WP_TZ, WP_PADS, WP_SS, WP_CLOUD, WP_BUTTONS, WP_DONE, WEL_PAGES };
 static void open_bt(void);
 static void open_wifi(void);
-static void welcome_open(void) {
+static void kb_open(const char *ssid, enum KbFor what, const char *initial);
+/* which pages this device gets: a PC or phone has its own Wi-Fi, Bluetooth and
+   clock; ScreenScraper only where the build can reach it */
+static int wel_shown(int p) {
+    if (DESKTOP && (p == WP_WIFI || p == WP_TZ || p == WP_PADS)) return 0;
+#ifdef __ANDROID__
+    if (p == WP_SS) return 0;                /* no Game info & art there yet */
+#endif
+    if (p == WP_SS && !ss_build_ready()) return 0;
+    return 1;
+}
+static int wel_online(void) { return DESKTOP || (!strcmp(G.wstate, "COMPLETED") && G.wssid[0]); }
+
+static void welcome_open(int ret) {
     G.wel_active = 1;
-    G.wel_page = 0;
+    G.wel_page = WP_HELLO;
     G.wel_lang = lang_sel;
+    G.wel_ret = ret;
+    G.wel_sel = 0;
+    ss_load();
     G.screen = SCR_WELCOME;
     play_sound("welcome");
 }
@@ -8848,7 +8866,23 @@ static void welcome_open(void) {
 static void welcome_finish(void) {
     pref_set_int("ember/welcome_done", 1);
     G.wel_active = 0;
-    G.screen = SCR_HOME;
+    G.screen = G.wel_ret;
+}
+
+static void wel_goto(int dir) {
+    int p = G.wel_page;
+    do p += dir; while (p > 0 && p < WEL_PAGES - 1 && !wel_shown(p));
+    if (p < 0) p = 0;
+    G.wel_page = p;
+    /* ScreenScraper: start on "Continue" once there is an account */
+    if (p == WP_SS) G.wel_sel = G.ss_user[0] && G.ss_pass[0] ? 2 : 0;
+}
+
+/* a row of the wizard's small lists: a rounded bar, the name left, the value right */
+static void wel_row(int y, const char *name, const char *val, int sel) {
+    fill_round(60, y, SCREEN_W - 120, 42, 12, sel ? C_ACCENT : C_PANEL);
+    draw_text(G.f_med, name, 80, y + 7, sel ? C_DARK : C_TEXT, 0, 0);
+    if (val && *val) draw_text_fit(val, SCREEN_W - 80, y + 7, sel ? C_DARK : C_DIM, 2, (SCREEN_W - 120) / 2);
 }
 
 static void draw_welcome(void) {
@@ -8856,12 +8890,13 @@ static void draw_welcome(void) {
     SDL_RenderClear(G.ren);
     int cx = SCREEN_W / 2;
     /* page dots */
-    int nw = DESKTOP ? WEL_PAGES - 2 : WEL_PAGES;
+    int nw = 0;
+    for (int i = 0; i < WEL_PAGES; i++) nw += wel_shown(i);
     for (int i = 0, k = 0; i < WEL_PAGES; i++)
         if (wel_shown(i)) fill_round(cx - nw * 9 + k++ * 18, 22, 8, 8, 4, i == G.wel_page ? C_ACCENT : C_PANEL);
     const char *foot = "A  next     B  back";
     switch (G.wel_page) {
-    case 0: {
+    case WP_HELLO: {
         SDL_Rect mr, wr;
         logo_rects(SCREEN_W, &mr, &wr);
         mr.y -= 40; wr.y -= 40;
@@ -8873,7 +8908,7 @@ static void draw_welcome(void) {
         foot = "A  start     B  skip";
         break;
     }
-    case 1:
+    case WP_LANG:
         draw_text(G.f_big, "Language", cx, 34, C_ACCENT2, 1, 0);
         for (int i = 0; i < NLANGS; i++) {
             int y = 128 + i * 46, sel = i == G.wel_lang;
@@ -8882,8 +8917,8 @@ static void draw_welcome(void) {
         }
         foot = "UP/DOWN  choose     A  next     B  back";
         break;
-    case 2: {
-        int on = !strcmp(G.wstate, "COMPLETED") && G.wssid[0];
+    case WP_WIFI: {
+        int on = wel_online();
         draw_text(G.f_big, "Wi-Fi", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, on ? "You're connected." : "Connect to Wi-Fi for updates, box art,", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         if (on) draw_text(G.f_med, G.wssid, cx, 190, C_ACCENT2, 1, SCREEN_W - 60);
@@ -8892,14 +8927,84 @@ static void draw_welcome(void) {
         foot = on ? "A  next     B  back" : "A  set up Wi-Fi     Y  skip     B  back";
         break;
     }
-    case 3:
+    case WP_TZ: {
+        draw_text(G.f_big, "Time zone", cx, 34, C_ACCENT2, 1, 0);
+        /* the zones around the chosen one, so it reads as a list to scroll */
+        for (int r = -2; r <= 2; r++) {
+            int i = (tz_sel + NTZ + r) % NTZ, y = 196 + r * 36;
+            char city[64];
+            const char *c = strrchr(TZONES[i], '/');
+            snprintf(city, sizeof city, "%s", i == 0 ? "UTC" : c ? c + 1 : TZONES[i]);
+            for (char *q = city; *q; q++) if (*q == '_') *q = ' ';
+            if (!r) {
+                char l[64];
+                tz_label(l, sizeof l);
+                fill_round(cx - 200, y - 4, 400, 40, 12, C_ACCENT);
+                draw_text(G.f_med, l, cx, y + 2, C_DARK, 1, 380);
+            } else draw_text(G.f_small, city, cx, y + 6, abs(r) == 1 ? C_TEXT : C_DIM, 1, 380);
+        }
+        char now[64], line[96];
+        time_t t = time(NULL);
+        struct tm tm;
+        localtime_r(&t, &tm);
+        strftime(now, sizeof now, "%H:%M", &tm);
+        if (t < 1700000000) snprintf(line, sizeof line, "%s", tr("The clock sets itself once Wi-Fi is on."));
+        else snprintf(line, sizeof line, "%s %s", tr("It's now"), now);
+        draw_text(G.f_med, line, cx, 300, C_TEXT, 1, SCREEN_W - 60);
+        draw_text(G.f_small, "Later: Settings > System > Time zone", cx, 340, C_DIM, 1, 0);
+        foot = "UP/DOWN  choose     A  next     B  back";
+        break;
+    }
+    case WP_PADS:
         draw_text(G.f_big, "Controllers", cx, 34, C_ACCENT2, 1, 0);
         draw_text(G.f_med, "Got a Bluetooth controller? Xbox, PlayStation", cx, 150, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_med, "and Switch pads play as player 1, on a TV too.", cx, 186, C_TEXT, 1, SCREEN_W - 60);
         draw_text(G.f_small, "Later: Settings > Network > Bluetooth", cx, 260, C_DIM, 1, 0);
         foot = "A  pair a controller     Y  skip     B  back";
         break;
-    case 4: {
+    case WP_SS: {
+        draw_text(G.f_big, "Game info & art", cx, 34, C_ACCENT2, 1, 0);
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr("Box art, descriptions and videos come from ScreenScraper.fr. It works without an account; a free one gets you more downloads a day."),
+                     40, 120, SCREEN_W - 80, 24, 0, 3, C_TEXT);
+        wrap_center = 0;
+        int acct = G.ss_user[0] && G.ss_pass[0];
+        wel_row(192, "Username", G.ss_user[0] ? G.ss_user : tr("Not set"), G.wel_sel == 0);
+        wel_row(240, "Password", G.ss_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : tr("Not set"), G.wel_sel == 1);
+        wel_row(288, acct ? "Continue" : "Continue without an account", "", G.wel_sel == 2);
+        draw_text(G.f_small, "Sign up at screenscraper.fr. Later: Settings > Library > Game info & art", cx, 344, C_DIM, 1, SCREEN_W - 40);
+        foot = G.wel_sel == 2 ? "UP/DOWN  choose     A  next     B  back" : "UP/DOWN  choose     A  type     Y  skip     B  back";
+        break;
+    }
+    case WP_CLOUD: {
+        draw_text(G.f_big, "Cloud saves", cx, 34, C_ACCENT2, 1, 0);
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr("Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off."),
+                     40, 120, SCREEN_W - 80, 24, 0, 3, C_TEXT);
+        wrap_center = 0;
+        char val[200];
+        cloud_value(val, sizeof val);
+        wel_row(200, "Cloud saves", tr(val), 1);
+        char rc[PATH_LEN], conf[PATH_LEN + 32], remote[64];
+        int have = cloud_rclone(rc, sizeof rc), ready = have && cloud_conf(conf, sizeof conf) && cloud_remote(remote, sizeof remote);
+        const char *how;
+#if defined(EMBER_DESKTOP) && !defined(__ANDROID__)
+        how = !have ? "Needs rclone (rclone.org) installed on this computer."
+            : ready ? "A turns it on or off. Saves sync when Ember starts and after each game."
+                    : "LEFT/RIGHT picks the cloud, A signs in through your browser.";
+#else
+        how = !have ? "This build has no rclone: cloud saves aren't available."
+            : ready ? "A turns it on or off. Saves sync when Ember starts and after each game."
+                    : "Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.";
+#endif
+        wrap_center = 1;
+        draw_wrapped(G.f_small, tr(how), 40, 258, SCREEN_W - 80, 24, 0, 3, C_DIM);
+        wrap_center = 0;
+        draw_text(G.f_small, "Later: Settings > Saves > Cloud saves", cx, 344, C_DIM, 1, 0);
+        foot = have ? "A  select     Y  next     B  back" : "A  next     B  back";
+        break;
+    }
+    case WP_BUTTONS: {
         draw_text(G.f_big, "Buttons", cx, 34, C_ACCENT2, 1, 0);
         static const char *rows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
@@ -8918,7 +9023,7 @@ static void draw_welcome(void) {
         }
         break;
     }
-    default:
+    default: {
         draw_text(G.f_big, "You're all set", cx, 130, C_ACCENT2, 1, 0);
         if (DESKTOP) {
             draw_text(G.f_med, "Put games in the console folders in", cx, 200, C_TEXT, 1, SCREEN_W - 60);
@@ -8927,32 +9032,55 @@ static void draw_welcome(void) {
             draw_text(G.f_med, "Put games in ROMS/<console>/ on the card,", cx, 200, C_TEXT, 1, SCREEN_W - 60);
             draw_text(G.f_med, "or use your Knulli, Batocera or muOS card in slot 2.", cx, 236, C_TEXT, 1, SCREEN_W - 60);
         }
-        draw_text(G.f_small, "Have fun!", cx, 300, C_DIM, 1, 0);
-        foot = "A  start playing     B  back";
+        int art = wel_online() && G.scrape_pid <= 0;
+        draw_text(G.f_small, art ? "Already have games? X downloads their box art now." : "Have fun!", cx, 300, C_DIM, 1, SCREEN_W - 60);
+        foot = art ? "A  start playing     X  get box art     B  back" : "A  start playing     B  back";
+    }
     }
     draw_footer(foot);
 }
 
 static void welcome_input(enum Action a) {
-    int on = !strcmp(G.wstate, "COMPLETED") && G.wssid[0];
-    if (G.wel_page == 1 && (a == A_UP || a == A_DOWN)) {
+    if (G.wel_page == WP_LANG && (a == A_UP || a == A_DOWN)) {
         G.wel_lang = (G.wel_lang + (a == A_UP ? NLANGS - 1 : 1)) % NLANGS;
         lang_load(G.wel_lang);
         pref_set_str("ember/language", LANGS[G.wel_lang][0]);
         tcache_clear();
         return;
     }
-    if (a == A_BACK) {
-        if (G.wel_page == 0) welcome_finish();          /* skip it all */
-        else do G.wel_page--; while (!wel_shown(G.wel_page));
+    if (G.wel_page == WP_TZ && (a == A_UP || a == A_DOWN || a == A_LEFT || a == A_RIGHT)) {
+        tz_step(a == A_UP ? -1 : a == A_DOWN ? 1 : a == A_LEFT ? -5 : 5);
         return;
     }
-    if (a == A_Y && (G.wel_page == 2 || G.wel_page == 3)) { G.wel_page++; return; }
+    if (G.wel_page == WP_SS && (a == A_UP || a == A_DOWN)) {
+        G.wel_sel = (G.wel_sel + (a == A_UP ? 2 : 1)) % 3;
+        return;
+    }
+    if (G.wel_page == WP_CLOUD && (a == A_LEFT || a == A_RIGHT)) { cloud_change(a == A_LEFT ? -1 : 1); return; }
+    if (a == A_BACK) {
+        if (G.wel_page == WP_HELLO) welcome_finish();   /* skip it all */
+        else wel_goto(-1);
+        return;
+    }
+    if (a == A_Y && (G.wel_page == WP_WIFI || G.wel_page == WP_PADS || G.wel_page == WP_SS || G.wel_page == WP_CLOUD)) { wel_goto(1); return; }
+    if (a == A_X && G.wel_page == WP_DONE && wel_online() && G.scrape_pid <= 0) {
+        /* ScreenScraper's full info with an account (or without, where the
+           build has access); else the free box art */
+        scrape_start_kind(ss_build_ready() ? 1 : 0);
+        welcome_finish();
+        return;
+    }
     if (a != A_OK) return;
-    if (G.wel_page == 2 && !on) { open_wifi(); return; }
-    if (G.wel_page == 3) { G.wel_page++; open_bt(); return; }
-    if (G.wel_page == WEL_PAGES - 1) { welcome_finish(); return; }
-    do G.wel_page++; while (!wel_shown(G.wel_page));
+    if (G.wel_page == WP_WIFI && !wel_online()) { open_wifi(); return; }
+    if (G.wel_page == WP_PADS) { wel_goto(1); open_bt(); return; }
+    if (G.wel_page == WP_SS && G.wel_sel == 0) { kb_open("ScreenScraper username", KB_SS_USER, G.ss_user); return; }
+    if (G.wel_page == WP_SS && G.wel_sel == 1) { kb_open("ScreenScraper password", KB_SS_PASS, NULL); return; }
+    if (G.wel_page == WP_CLOUD) {
+        char rc[PATH_LEN];
+        if (cloud_rclone(rc, sizeof rc)) { cloud_toggle(); return; }
+    }
+    if (G.wel_page == WP_DONE) { welcome_finish(); return; }
+    wel_goto(1);
 }
 
 /* ---------- Support EmberOS: a QR code for the developer's Buy Me a Coffee page ---------- */
@@ -10276,6 +10404,7 @@ int main(int argc, char **argv) {
     /* dev aid: EMBER_SHOT=file.bmp renders a few frames, saves one and exits;
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
+    if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
     srand((unsigned)time(NULL));
     if (getenv("EMBER_TOAST")) toast(getenv("EMBER_TOAST"));     /* dev aid */
     G.last_input = SDL_GetTicks();
