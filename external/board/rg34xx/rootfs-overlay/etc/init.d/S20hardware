@@ -3,7 +3,10 @@
 case "$1" in
 start)
 	modprobe rocknix-singleadc-joypad 2>/dev/null
-	modprobe rtw88_8821cs 2>/dev/null
+	# the Wi-Fi/Bluetooth chip's driver loads its firmware over SDIO, which
+	# takes a while: alongside the boot. ember-wifi on and ember-bt link wait
+	# for wlan0 themselves.
+	( modprobe rtw88_8821cs 2>/dev/null & )
 	ember-volume init
 	# never start with the screen dark: a saved level that can't be seen (below
 	# 1% of the range), or none, is worked out again from the user's percentage

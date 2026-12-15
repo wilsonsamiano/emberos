@@ -5,9 +5,12 @@ start)
 	pidof ember-padd >/dev/null && exit 0
 	setsid sh -c 'echo $$ > /run/ember-padd.loop; while :; do /usr/bin/ember-padd /roms/.ember; sleep 2; done' >>/tmp/ember-padd.log 2>&1 </dev/null &
 	# give the virtual pad a moment to appear before the launcher starts
-	for i in 1 2 3 4 5; do
+	# (looked for every tenth of a second: it usually takes a fraction of
+	# one, and each second waited here is a second more before the launcher)
+	i=0
+	while [ $i -lt 50 ]; do
 		[ "$(grep -c 'Name="H700 Gamepad"' /proc/bus/input/devices)" -ge 2 ] && break
-		sleep 1
+		sleep 0.1; i=$((i + 1))
 	done ;;
 stop)
 	[ -f /run/ember-padd.loop ] && kill "$(cat /run/ember-padd.loop)" 2>/dev/null
