@@ -168,6 +168,7 @@ Achievements	Succès
 Action	Action
 Add a city	Ajouter une ville
 Add a minute	Ajouter une minute
+Add games to Favorites first (Y on a game): Kid mode shows only those	Ajoutez d'abord des jeux aux favoris (Y sur un jeu) : le mode enfant n'affiche qu'eux
 Add photos first: the companion app's Photos page, or a photos folder on the card	Ajoutez d'abord des photos : la page Photos de l'appli compagnon, ou un dossier photos sur la carte
 Add them from your phone or computer: the companion app's Photos page.	Ajoutez-les depuis votre téléphone ou ordinateur : la page Photos de l'appli compagnon.
 Add to Favorites	Ajouter aux favoris
@@ -401,6 +402,9 @@ Join a game	Rejoindre une partie
 Join by address	Rejoindre par adresse
 Joining...	Connexion...
 Keep this screen open until it's done.	Gardez cet écran ouvert jusqu'à la fin.
+Kid mode	Mode enfant
+Kid mode off	Mode enfant désactivé
+Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Mode enfant activé. Pour en sortir, sur l'écran d'accueil : HAUT HAUT BAS BAS GAUCHE DROITE GAUCHE DROITE B A
 LCD grid	Grille LCD
 LEFT/RIGHT  15 minutes (hold: faster)     B  cancel	GAUCHE/DROITE  15 minutes (maintenir : plus vite)     B  annuler
 LEFT/RIGHT  adjust (hold to go faster)     B  back	GAUCHE/DROITE  régler (maintenir pour accélérer)     B  retour
@@ -418,6 +422,7 @@ LEFT/RIGHT  tab     DOWN  back to the clock     B  back	GAUCHE/DROITE  onglet   
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	GAUCHE/DROITE  vue     BAS  retour au calendrier     B  retour
 Language	Langue
 Language, netplay name, about	Langue, pseudo en ligne, à propos
+Language, time zone, kid mode, updates, about	Langue, fuseau horaire, mode enfant, mises à jour, à propos
 Language, time zone, updates, about	Langue, fuseau horaire, mises à jour, à propos
 Lap	Tour
 Lasts	Durée
@@ -479,6 +484,7 @@ Nothing here yet	Rien pour l'instant
 Nothing in the next 60 days	Rien dans les 60 prochains jours
 Now this game's picture in the lists	C'est maintenant l'image du jeu dans les listes
 Off	Non
+Off  -  only Favorites, nothing to change	Non  -  seulement les favoris, rien à modifier
 On	Oui
 On  (see About)	Oui  (voir À propos)
 On (SELECT+L2)	Oui (SELECT+L2)

@@ -168,6 +168,7 @@ Achievements	Conquistas
 Action	Ação
 Add a city	Adicionar uma cidade
 Add a minute	Adicionar um minuto
+Add games to Favorites first (Y on a game): Kid mode shows only those	Primeiro adicione jogos aos Favoritos (Y em um jogo): o modo infantil mostra só esses
 Add photos first: the companion app's Photos page, or a photos folder on the card	Adicione fotos primeiro: a página Fotos do app complementar ou uma pasta photos no cartão
 Add them from your phone or computer: the companion app's Photos page.	Adicione pelo celular ou computador: a página Fotos do app complementar.
 Add to Favorites	Adicionar aos favoritos
@@ -401,6 +402,9 @@ Join a game	Entrar em um jogo
 Join by address	Entrar pelo endereço
 Joining...	Entrando...
 Keep this screen open until it's done.	Deixe esta tela aberta até terminar.
+Kid mode	Modo infantil
+Kid mode off	Modo infantil desligado
+Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Modo infantil ligado. Para sair, na tela inicial aperte CIMA CIMA BAIXO BAIXO ESQUERDA DIREITA ESQUERDA DIREITA B A
 LCD grid	Grade LCD
 LEFT/RIGHT  15 minutes (hold: faster)     B  cancel	ESQ/DIR  15 minutos (segure: mais rápido)     B  cancelar
 LEFT/RIGHT  adjust (hold to go faster)     B  back	ESQ/DIR  ajustar (segure para ir mais rápido)     B  voltar
@@ -418,6 +422,7 @@ LEFT/RIGHT  tab     DOWN  back to the clock     B  back	ESQ/DIR  aba     BAIXO  
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	ESQ/DIR  visualização     BAIXO  voltar ao calendário     B  voltar
 Language	Idioma
 Language, netplay name, about	Idioma, nome online, sobre
+Language, time zone, kid mode, updates, about	Idioma, fuso horário, modo infantil, atualizações, sobre
 Language, time zone, updates, about	Idioma, fuso horário, atualizações, sobre
 Lap	Volta
 Lasts	Duração
@@ -479,6 +484,7 @@ Nothing here yet	Nada aqui ainda
 Nothing in the next 60 days	Nada nos próximos 60 dias
 Now this game's picture in the lists	Agora é a imagem do jogo nas listas
 Off	Desligado
+Off  -  only Favorites, nothing to change	Desligado  -  só Favoritos, nada para mudar
 On	Ligado
 On  (see About)	Ligado  (veja Sobre)
 On (SELECT+L2)	Ligado (SELECT+L2)

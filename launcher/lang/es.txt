@@ -168,6 +168,7 @@ Achievements	Logros
 Action	Acción
 Add a city	Añadir una ciudad
 Add a minute	Añadir un minuto
+Add games to Favorites first (Y on a game): Kid mode shows only those	Primero añade juegos a Favoritos (Y en un juego): el modo infantil solo muestra esos
 Add photos first: the companion app's Photos page, or a photos folder on the card	Primero añade fotos: la página Fotos de la app complementaria o una carpeta photos en la tarjeta
 Add them from your phone or computer: the companion app's Photos page.	Añádelas desde el móvil o el ordenador: la página Fotos de la app complementaria.
 Add to Favorites	Añadir a favoritos
@@ -401,6 +402,9 @@ Join a game	Unirse a una partida
 Join by address	Unirse por dirección
 Joining...	Uniéndose...
 Keep this screen open until it's done.	Deja esta pantalla abierta hasta que termine.
+Kid mode	Modo infantil
+Kid mode off	Modo infantil desactivado
+Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Modo infantil activado. Para salir, en la pantalla de inicio pulsa ARRIBA ARRIBA ABAJO ABAJO IZQUIERDA DERECHA IZQUIERDA DERECHA B A
 LCD grid	Rejilla LCD
 LEFT/RIGHT  15 minutes (hold: faster)     B  cancel	IZQ/DER  15 minutos (mantén: más rápido)     B  cancelar
 LEFT/RIGHT  adjust (hold to go faster)     B  back	IZQ/DER  ajustar (mantén para ir más rápido)     B  volver
@@ -418,6 +422,7 @@ LEFT/RIGHT  tab     DOWN  back to the clock     B  back	IZQ/DER  pestaña     AB
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	IZQ/DER  vista     ABAJO  volver al calendario     B  volver
 Language	Idioma
 Language, netplay name, about	Idioma, nombre en red, acerca de
+Language, time zone, kid mode, updates, about	Idioma, zona horaria, modo infantil, actualizaciones, acerca de
 Language, time zone, updates, about	Idioma, zona horaria, actualizaciones, información
 Lap	Vuelta
 Lasts	Dura
@@ -479,6 +484,7 @@ Nothing here yet	Aún no hay nada
 Nothing in the next 60 days	Nada en los próximos 60 días
 Now this game's picture in the lists	Ahora es la imagen del juego en las listas
 Off	No
+Off  -  only Favorites, nothing to change	No  -  solo Favoritos, nada que cambiar
 On	Sí
 On  (see About)	Sí  (ver Acerca de)
 On (SELECT+L2)	Sí (SELECT+L2)
