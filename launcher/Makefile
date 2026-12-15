@@ -10,14 +10,14 @@ EMBER_CFLAGS += -DHAVE_QRENCODE $(shell $(PKG_CONFIG) --cflags libqrencode)
 EMBER_LIBS   += $(shell $(PKG_CONFIG) --libs libqrencode)
 endif
 
-all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
+all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
 
-ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/lights.h src/daily.h src/stats.h src/platform.h src/platform-posix.h
+ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/lights.h src/daily.h src/stats.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/lights.h src/daily.h src/stats.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/lights.h src/daily.h src/stats.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -70,7 +70,7 @@ windows-zip: windows-dir
 # install DESTDIR/PREFIX (the app and what it needs, without the games)
 PREFIX ?= /usr/local
 OVL     = ../external/board/rg34xx/rootfs-overlay
-install-desktop: ember-desktop ember-players ember-scrape ember-romcheck
+install-desktop: ember-desktop ember-players ember-scrape ember-romcheck ember-cheevos
 	install -Dm755 ember-desktop $(DESTDIR)$(PREFIX)/bin/ember
 	install -Dm755 ember-players $(DESTDIR)$(PREFIX)/bin/ember-players
 	install -Dm755 ember-scrape $(DESTDIR)$(PREFIX)/bin/ember-scrape
@@ -97,6 +97,7 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck
 	install -m755 ember-players $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-scrape $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-romcheck $(DESTDIR)$(PREFIX)/share/ember/bin/
+	install -m755 ember-cheevos $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m755 ember-steam-shortcut $(DESTDIR)$(PREFIX)/bin/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/steam
 	install -m644 steam/*.png $(DESTDIR)$(PREFIX)/share/ember/steam/
@@ -134,10 +135,17 @@ ember-scrape: src/scrape.c
 # checks games against the No-Intro lists, in the background (check.h)
 ember-romcheck: src/romcheck.c src/hashes.h
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
+# a game's RetroAchievements list for the Achievements page (cheevos.h), with
+# rcheevos (src/rcheevos, MIT) to identify games the way RetroArch does
+RC_DIR  = src/rcheevos
+RC_SRCS = $(RC_DIR)/src/api/rc_api_common.c $(RC_DIR)/src/api/rc_api_runtime.c $(RC_DIR)/src/api/rc_api_user.c \
+          $(wildcard $(RC_DIR)/src/hash/*.c) $(wildcard $(RC_DIR)/src/util/*.c) $(wildcard $(RC_DIR)/src/runtime/*.c)
+ember-cheevos: src/cheevos.c $(RC_SRCS)
+	$(CC) -std=gnu11 $(CFLAGS) -I$(RC_DIR)/include -I$(RC_DIR)/src $(LDFLAGS) -o $@ src/cheevos.c $(RC_SRCS) -lm
 
 clean:
 	rm -rf dist-windows Ember-windows-x64.zip ember-players.exe ember-scrape.exe ember-romcheck.exe
-	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
+	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
 
 .PHONY: all clean install-desktop
 

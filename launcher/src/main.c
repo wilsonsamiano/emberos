@@ -194,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_ACHIEVE };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -239,7 +239,7 @@ static struct {
     char ra_config_dir[PATH_LEN];
 
     /* game options menu */
-    int gm_sys, gm_sel, gm_n, gm_top, gm_items[24];
+    int gm_sys, gm_sel, gm_n, gm_top, gm_items[32];
     int gm_del_armed;           /* Delete game pressed once: the next A deletes */
     char gm_path[PATH_LEN], gm_label[256];
     enum Screen gm_ret;
@@ -5856,6 +5856,7 @@ static void draw_bathist(void) {
 }
 
 #include "check.h"      /* BIOS & game check (bios.h, ember-romcheck) */
+#include "cheevos.h"    /* a game's RetroAchievements page (ember-cheevos) */
 
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
@@ -7669,7 +7670,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -7694,7 +7695,7 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -7706,6 +7707,7 @@ static void gmenu_open(int sys, const char *path) {
     int has_resume = !port && file_exists(rp);
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
+        else if (items[i] == GM_CHEEVOS && (port || !ch_console(sys, path))) continue;
         else if (items[i] == GM_FRESH && !has_resume) continue;
         else if (items[i] == GM_STATES && (port || G.screen == SCR_QMENU || !qm_has_states(path))) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
@@ -7822,6 +7824,7 @@ static const char *gm_name(int item) {
     case GM_JOIN: return "Join a game";
     case GM_PLAYERS: return "Players";
     case GM_INFO: return "About this game";
+    case GM_CHEEVOS: return "Achievements";
     case GM_CONTROLS: return "Controls";
     case GM_CONFIRM: return "A button is";
     case GM_DPADMODE: return "D-pad acts as";
@@ -8308,6 +8311,7 @@ static void gm_select(void) {
     case GM_PLAY: G.screen = G.gm_ret; launch(G.gm_sys, path); break;
     case GM_FRESH: G.screen = G.gm_ret; no_resume = 1; launch(G.gm_sys, path); break;
     case GM_INFO: G.info_scroll = 0; G.screen = SCR_INFO; break;
+    case GM_CHEEVOS: ch_open(G.gm_sys, path); break;
     case GM_CONTROLS: G.ctl_sel = 0; G.ctl_scope = 0; G.screen = SCR_CONTROLS; break;
     case GM_FAV:
         if (G.gm_ret == SCR_GAMES && G.nroms && !strcmp(G.roms[G.game_sel].path, path)) list_toggle_fav();
@@ -10480,6 +10484,7 @@ static void handle(enum Action a) {
     if (G.screen == SCR_CALENDAR) { calendar_input(a); return; }
     if (G.screen == SCR_PHOTOS) { photos_input(a); return; }
     if (G.screen == SCR_INFO) { info_input(a); return; }
+    if (G.screen == SCR_ACHIEVE) { ch_input(a); return; }
     if (G.screen == SCR_CONTROLS) { controls_input(a); return; }
 #ifdef EMBER_DESKTOP
     if (G.screen == SCR_EMUS) { emus_handle(a); return; }
@@ -10503,7 +10508,7 @@ static void handle(enum Action a) {
     }
 
     switch (G.screen) {
-    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: case SCR_QMENU: break;   /* handled above */
+    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_ACHIEVE: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: case SCR_QMENU: break;   /* handled above */
     case SCR_HOME: {
         int n = home_count();
         if (a == A_LEFT || a == A_PGUP) G.home_sel = (G.home_sel + n - 1) % n;
@@ -10729,7 +10734,8 @@ static void handle(enum Action a) {
         }
         if (a == A_OK && G.ra_sel == RA_USER) kb_open("RetroAchievements username", KB_RA_USER, G.ra_user);
         if (a == A_OK && G.ra_sel == RA_PASS) kb_open("RetroAchievements password", KB_RA_PASS, NULL);
-        if (a == A_BACK) G.screen = SCR_SETTINGS;
+        if (a == A_BACK) G.screen = ch_signin ? SCR_ACHIEVE : SCR_SETTINGS;
+        if (a == A_BACK && ch_signin) { ch_signin = 0; ch_open(CH.sys, CH.path); }
         break;
     case SCR_UPDATE:
         if (a == A_OK && !strncmp(G.upd_state, "ready", 5)) {
@@ -10865,6 +10871,7 @@ static void render(void) {
 #endif
     case SCR_SUPPORT: draw_support(); break;
     case SCR_INFO: draw_info(); break;
+    case SCR_ACHIEVE: draw_achieve(); break;
     case SCR_CONTROLS: draw_controls(); break;
     case SCR_BT: draw_bt(); break;
     case SCR_ABOUT: draw_about(); break;
@@ -11209,6 +11216,7 @@ int main(int argc, char **argv) {
         volume_reap();
         bt_reap();
         scrape_reap();
+        ch_reap();
         chk_reap();
         pm_reap();
         eport_reap();
