@@ -5702,6 +5702,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
+static int qm_mode(void);             /* M in a game (quickmenu.h) */
 /* Settings sections: each a list of the SET_ items above. Get themes & games
    (get.h) needs ember-get, a Python program: not on Windows */
 #ifdef _WIN32
@@ -6055,7 +6056,11 @@ static void draw_settings(void) {
             break;
         }
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On" : "Off"); break;
-        case SET_QMENU: snprintf(val, sizeof val, "< %s >", pref_int("ember/qmenu", 1) ? "Ember menu" : "RetroArch menu"); break;
+        case SET_QMENU: {
+            static const char *n3[3] = {"< Quick menu >", "< Ember menu >", "< RetroArch menu >"};
+            snprintf(val, sizeof val, "%s", n3[qm_mode()]);
+            break;
+        }
         case SET_BOOTRESUME: snprintf(val, sizeof val, "< %s >", pref_int("ember/boot_resume", 0) ? "Resume last game" : "Home screen"); break;
         case SET_HIDDEN: {
             int k = 0;
@@ -6570,6 +6575,16 @@ static void write_menu_cfg(FILE *f) {
     if (dk_res("autoconfig", DK_AUTOCONF, as, sizeof as)) fprintf(f, "joypad_autoconfig_dir = \"%s\"\n", as);
     if (dk_bundled) fprintf(f, "input_joypad_driver = \"udev\"\n");      /* the controller setups we bring are for it */
 #else
+    /* the Quick Menu is the in-game menu (M, quickmenu.h): only the rows that
+       matter in a handheld game, and Close Content goes back to Ember */
+    fprintf(f, "quit_on_close_content = \"1\"\n"
+               "quick_menu_show_start_recording = \"false\"\nquick_menu_show_start_streaming = \"false\"\n"
+               "quick_menu_show_add_to_favorites = \"false\"\nquick_menu_show_add_to_playlist = \"false\"\n"
+               "quick_menu_show_set_core_association = \"false\"\nquick_menu_show_reset_core_association = \"false\"\n"
+               "quick_menu_show_download_thumbnails = \"false\"\nquick_menu_show_replay = \"false\"\n"
+               "quick_menu_show_information = \"false\"\nquick_menu_show_recording = \"false\"\n"
+               "quick_menu_show_streaming = \"false\"\nquick_menu_show_save_core_overrides = \"false\"\n"
+               "quick_menu_show_save_game_overrides = \"false\"\nquick_menu_show_save_content_dir_overrides = \"false\"\n");
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
                "rgui_internal_upscale_level = \"0\"\n"
@@ -6591,8 +6606,10 @@ static void write_menu_cfg(FILE *f) {
                        "rgui_title_color = \"0x%08X\"\nrgui_bg_dark_color = \"0x%08X\"\nrgui_bg_light_color = \"0x%08X\"\n"
                        "rgui_border_dark_color = \"0x%08X\"\nrgui_border_light_color = \"0x%08X\"\n"
                        "rgui_shadow_color = \"0xFF000000\"\nrgui_particle_color = \"0x%08X\"\n",
-                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2), col_argb(t->bg),
-                    col_argb(col_mix(t->bg, t->text, 4)), col_argb(border), col_argb(border), col_argb(t->dim));
+                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2),
+                    /* the background a little see-through: the paused game shows behind the menu */
+                    (col_argb(t->bg) & 0xFFFFFFu) | 0xD8000000u,
+                    (col_argb(col_mix(t->bg, t->text, 4)) & 0xFFFFFFu) | 0xD8000000u, col_argb(border), col_argb(border), col_argb(t->dim));
             fclose(r);
         }
     }
@@ -8440,9 +8457,13 @@ static void settings_change(int d) {
                        : "Hidden games are left out of every list");
         break;
     case SET_QMENU:
-        pref_set_int("ember/qmenu", !pref_int("ember/qmenu", 1));
-        toast(pref_int("ember/qmenu", 1) ? "M in a game: Ember's menu with save slots and pictures. RetroArch's menu is one of its items"
-                                         : "M in a game: RetroArch's own menu");
+    {
+        pref_set_int("ember/qmenu", (qm_mode() + 3 + d) % 3);
+        static const char *what[3] = {"M in a game: a quick menu at once over the paused game (resume, save states with pictures, options). B goes back to the game",
+                                      "M in a game: Ember's own menu with save slots in a grid. The game closes and reopens around it, a few seconds on PlayStation",
+                                      "M in a game: RetroArch's whole menu"};
+        toast(what[qm_mode()]);
+    }
         break;
     case SET_BOOTRESUME:
         pref_set_int("ember/boot_resume", !pref_int("ember/boot_resume", 0));

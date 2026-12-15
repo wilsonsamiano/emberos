@@ -1,8 +1,18 @@
-/* ---------- Ember's in-game menu (M in a game, on the handhelds) ----------
+/* ---------- the in-game menu (M in a game, on the handhelds) ----------
  *
- * RetroArch draws on the screen itself while a game runs (KMS), so the
- * launcher can't draw over it. Instead, M tapped in a game (ember-padd, when
- * /run/ember-qmenu is there) tells RetroArch to close: it saves the resume
+ * Settings > Controls > M in a game (pref ember/qmenu):
+ *   0 Quick menu (default): RetroArch's Quick Menu opens at once over the
+ *     paused game, with nothing closed or reloaded (QUICK_MENU, Ember's
+ *     RetroArch patch 0004; B on it goes back to the game). Its rows are
+ *     trimmed to the useful ones (write_menu_cfg), save states show their
+ *     pictures, and Close Content goes back to Ember.
+ *   1 Ember menu: the menu below, drawn by Ember (slower: the game reopens)
+ *   2 RetroArch menu: RetroArch's whole menu, as before
+ * /run/ember-qmenu holds 2 (quick menu) or 1 (Ember menu) for ember-padd.
+ *
+ * The Ember menu: RetroArch draws on the screen itself while a game runs
+ * (KMS), so the launcher can't draw over it. Instead, M tapped in a game
+ * tells RetroArch to close: it saves the resume
  * point (<game>.state.auto) and a picture of that moment (.state.auto.png) on
  * the way out, as it does for M + START. The launcher sees
  * /run/ember-qmenu-open and shows this menu over that picture; Resume starts
@@ -22,10 +32,10 @@
  * saves/<console folder>/, so RetroArch's menu, the hotkeys and other systems
  * on the same card (Knulli, Batocera) see the same slots.
  *
- * Not used (M opens RetroArch's menu as before): Settings > Controls > M in a
- * game set to RetroArch, netplay, RetroAchievements hardcore (it refuses
- * to load states, so Resume would restart the game), ports and emulator apps,
- * and the computer and Android apps (their own pause menus).
+ * The Ember menu isn't used (the quick menu is, instead) with netplay and
+ * RetroAchievements hardcore (it refuses to load states, so Resume would
+ * restart the game). Neither is used for ports and emulator apps, nor in the
+ * computer and Android apps (their own pause menus).
  *
  * Also here: a game's saved states from its X menu (Save states), and
  * Settings > System > On start-up: Resume last game.
@@ -92,13 +102,15 @@ static int qm_copy(const char *from, const char *to) {
     return 0;
 }
 
-/* Ember's menu for this game? (else M stays RetroArch's) */
+static int qm_mode(void) { int m = pref_int("ember/qmenu", 0); return m >= 0 && m <= 2 ? m : 0; }
+/* what M does in this game: 2 RetroArch's quick menu, 1 Ember's menu, 0 RetroArch's menu */
 static int qm_allowed(const System *s, const Net *net) {
-    if (DESKTOP || net) return 0;
-    if (!pref_int("ember/qmenu", 1)) return 0;
+    if (DESKTOP) return 0;
     if (!strcmp(s->core, "port") || !strncmp(s->core, "app:", 4)) return 0;
-    if (G.ra_on && G.ra_hardcore) return 0;
-    return 1;
+    int m = qm_mode();
+    if (m == 2) return 0;
+    if (m == 1 && !net && !(G.ra_on && G.ra_hardcore)) return 1;
+    return 2;
 }
 
 static SDL_Texture *qm_load_png(const char *p) {
@@ -556,7 +568,8 @@ static void qm_leaving(void) {
 /* before the game: whether M opens this menu in it (ember-padd) */
 static void qm_game_start(const System *s, const Net *net) {
     remove(qm_open_run());
-    if (qm_allowed(s, net) && !qm_ra_menu_once) write_int_file(qm_flag_run(), 1);
+    int m = qm_ra_menu_once ? 0 : qm_allowed(s, net);
+    if (m) write_int_file(qm_flag_run(), m);
     else remove(qm_flag_run());
 }
 /* while it runs (every 250 ms) */
