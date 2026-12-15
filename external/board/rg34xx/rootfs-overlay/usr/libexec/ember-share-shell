@@ -1,0 +1,9 @@
+#!/bin/sh
+# Login shell of the network-share account "ember": file transfer (SFTP) only,
+# no commands. dropbear starts the SFTP server as: SHELL -c /usr/libexec/sftp-server
+if [ "$1" = -c ] && [ "$2" = /usr/libexec/sftp-server ]; then
+	cd /roms 2>/dev/null
+	exec /usr/libexec/sftp-server
+fi
+echo "This account is for file transfer (SFTP) only." >&2
+exit 1

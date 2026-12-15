@@ -40,6 +40,25 @@ Ports on computers: the 8 above, Zelda 64 Recompiled and Banjo Recompiled.
 The download names for each project are a best guess from their release
 pages and installers (Lutris); a port whose download isn't found says so.
 
+## Updates
+
+Settings › Library › Port updates. `ember-ports check` looks for newer builds
+of the ports that are installed and writes them to `ports-updates.txt` in the
+data folder; the launcher also checks by itself once a day when it is online
+(not in the first half minute) and says when there is something new. A on the
+row checks now, or, when there are updates, installs them all
+(`ember-ports update all`): the new build unpacks over the old one, so saves
+and settings stay.
+
+- **Handhelds**: every port in `ports/` that has PortMaster's `port.json`,
+  whoever installed it (Ember, PortMaster or the player), is looked up in both
+  of PortMaster's lists. What is installed is known from Ember's record
+  (`ports-installed.json`: the package's md5, written at each install), else
+  PortMaster's own (`port.json` "status"), else the date the port's files were
+  written against the date PortMaster last updated the package.
+- **Computers**: the GitHub release that was installed (`ember-port.json`)
+  against the newest one with a download for this computer.
+
 ## The list
 
 The list is `launcher/ports.cfg` (format at its top). `ember-ports list` shows
