@@ -193,7 +193,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -5696,10 +5696,12 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
+#include "check.h"      /* BIOS & game check (bios.h, ember-romcheck) */
+
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
@@ -5721,7 +5723,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Controls", "Confirm button", "controls",
      {SET_CONFIRM, -1}},
     {"Library", "Games folder, emulators, home screen", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_SAVER, SET_SAVERPICK, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_SAVER, SET_SAVERPICK, SET_CHECK, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, about", "system",
@@ -5734,7 +5736,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_GET_ROW SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET_ROW SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
@@ -5751,7 +5753,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
      {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, battery history", "battery",
@@ -5962,7 +5964,7 @@ static void draw_settings(void) {
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
-                                    "M in a game", "On start-up"};
+                                    "M in a game", "On start-up", "BIOS & game check"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6098,6 +6100,7 @@ static void draw_settings(void) {
         }
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
+        case SET_CHECK: chk_value(val, sizeof val); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
         case SET_PORTUPD: eupd_value(val, sizeof val); break;
         case SET_NETSHARE: share_value(val, sizeof val); break;
@@ -7203,6 +7206,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         if (pads_others() + !hdmi_active() >= 2) { pads_open(sys_idx, rom); return; }
     }
     if (eport_check(sys_idx, rom)) return;
+    if (!net && chk_launch_blocked(sys_idx, rom, s->core)) return;   /* its BIOS is missing (check.h) */
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
@@ -7487,7 +7491,7 @@ static void gmenu_open(int sys, const char *path) {
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0;
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path);
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
@@ -8609,6 +8613,7 @@ static void settings_select(void) {
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
     case SET_BZGET: scrape_start_kind(2); break;
+    case SET_CHECK: chk_open(); break;
     case SET_PORTMASTER: pm_start(); break;
     case SET_PORTUPD: eupd_select(); break;
     case SET_NETSHARE: share_open(); break;
@@ -9967,6 +9972,7 @@ static void draw_info(void) {
         draw_text(G.f_small, line3, tx, y, C_ACCENT2, 0, tw);
         y += 30;
     }
+    y = chk_info_lines(G.gm_sys, G.gm_path, tx, y, tw);      /* BIOS needed, dump verified (check.h) */
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
@@ -10358,6 +10364,7 @@ static void handle(enum Action a) {
     case SCR_SCRAPE: scrape_input(a); break;
     case SCR_COLLS: colls_input(a); break;
     case SCR_GET: get_input(a); break;
+    case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
         if (a == A_UP) G.ra_sel = (G.ra_sel + RA_COUNT - 1) % RA_COUNT;
         if (a == A_DOWN) G.ra_sel = (G.ra_sel + 1) % RA_COUNT;
@@ -10513,6 +10520,7 @@ static void render(void) {
     case SCR_SCRAPE: draw_scrape(); break;
     case SCR_COLLS: draw_colls(); break;
     case SCR_GET: draw_get(); break;
+    case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
     case SCR_RECENT: {
         static int top = 0;
@@ -10843,6 +10851,7 @@ int main(int argc, char **argv) {
         volume_reap();
         bt_reap();
         scrape_reap();
+        chk_reap();
         pm_reap();
         eport_reap();
         eupd_tick();

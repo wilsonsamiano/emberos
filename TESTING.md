@@ -223,6 +223,13 @@ to the launcher.
 - [ ] Settings > System > On start-up = Resume last game: after the start-up animation the last
       game continues; B during the animation goes to Home. Pull the battery (or reset) within 20 s
       of that start: the next start goes to Home with a message, then resumes again after that.
+- [ ] Settings > Library > BIOS & game check: consoles with games listed first; a missing
+      syscard3.pce / lynxboot.img shows "BIOS missing"; a wrong copy shows "Wrong BIOS file".
+- [ ] Starting a PC Engine CD game with no syscard3.pce: a message first; starting it again
+      within 20 s tries anyway.
+- [ ] "Check games" on Wi-Fi: lists download once (DATA/ember/romcheck/dats), then a toast
+      with verified / problems / unknown; a game's "About this game" says "Verified good dump".
+      Time it on a full card (N64 and GBA games are the slow ones).
 
 ## 11. Ports
 
