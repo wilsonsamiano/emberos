@@ -35,6 +35,7 @@ static const Col LCOLS[NLCOL] = {{255, 90, 30, 255}, {230, 30, 30, 255}, {255, 6
 static const char *LCOL_NAMES[NLCOL] = {"Ember", "Red", "Pink", "Purple", "Blue", "Sky blue", "Teal", "Green", "Lime", "Yellow", "White", "Peach"};
 static const char *LSPEED_NAMES[3] = {"Slow", "Medium", "Fast"};
 
+/* LTR_, not LR_: winuser.h has LR_COLOR */
 enum { LTR_MODE, LTR_COLOR, LTR_EFFECT, LTR_SPEED, LTR_BRIGHT, LTR_LOWBAT, LTR_CHARGE, LTR_INGAME, NLTR };
 static int lights_sel;
 static pf_pid lights_pid;
