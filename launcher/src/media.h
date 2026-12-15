@@ -562,6 +562,7 @@ static double vd_elapsed(void) {
 /* the frames at screen size (twice that on a computer: big windows) */
 static void vd_spawn(double at) {
     preview_stop();
+    navsnd_close();                       /* the video's sound needs the sound card (uisound.h) */
     int k = DESKTOP ? 2 : 1;
     preview_start_at(vd_lib.files[vd_cur], SCREEN_W * k & ~1, SCREEN_H * k & ~1, at, 1);
     vd_pos0 = at;
