@@ -105,6 +105,7 @@ static void mn_free(void) {
     mn.nimg = 0;
 }
 
+#ifndef _WIN32                      /* (Windows opens PDFs in its own viewer: no pages kept) */
 /* the oldest page pictures go, so MN_KEEP manuals stay */
 static void mn_prune(const char *top) {
     DIR *d = opendir(top);
@@ -142,6 +143,7 @@ static void mn_prune(const char *top) {
         e[old] = e[--n];
     }
 }
+#endif
 
 /* the manual's pages: a PDF's pictures (made by ember-manual), or a folder's */
 static void mn_load_manual(void) {
