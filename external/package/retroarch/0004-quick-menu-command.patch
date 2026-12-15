@@ -6,11 +6,13 @@ closes it again when it is already open. Backing out of that Quick Menu goes
 back to the game instead of on to the main menu, so it behaves as a pause
 menu. ember-padd sends it through the stdin command pipe.
 
+(Rebased onto 0003-audio-reinit-command.patch: QUICK_MENU sits after AUDIO_REINIT in command.h.)
+
 diff --git a/command.c b/command.c
-index edb9f76..b035403 100644
+index c310b2a..366f9f3 100644
 --- a/command.c
 +++ b/command.c
-@@ -758,6 +758,36 @@ bool command_set_fastforward_ratio(command_t *cmd, const char* arg)
+@@ -773,6 +773,36 @@ bool command_audio_reinit(command_t *cmd, const char* arg)
  }
  
  
@@ -48,21 +50,21 @@ index edb9f76..b035403 100644
  {
     char state_path[PATH_MAX_LENGTH] = "";
 diff --git a/command.h b/command.h
-index 7cb7a3e..03bb6ce 100644
+index c2cad4b..1346690 100644
 --- a/command.h
 +++ b/command.h
-@@ -427,6 +427,7 @@ bool command_get_status(command_t *cmd, const char* arg);
- bool command_get_config_param(command_t *cmd, const char* arg);
+@@ -428,6 +428,7 @@ bool command_get_config_param(command_t *cmd, const char* arg);
  bool command_show_osd_msg(command_t *cmd, const char* arg);
  bool command_set_fastforward_ratio(command_t *cmd, const char* arg);
+ bool command_audio_reinit(command_t *cmd, const char* arg);
 +bool command_quick_menu(command_t *cmd, const char* arg);
  bool command_load_state_slot(command_t *cmd, const char* arg);
  bool command_play_replay_slot(command_t *cmd, const char* arg);
  bool command_seek_replay(command_t *cmd, const char *arg);
-@@ -449,6 +450,7 @@ static const struct cmd_action_map action_map[] = {
-    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+@@ -451,6 +452,7 @@ static const struct cmd_action_map action_map[] = {
     { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
     { "SET_FASTFORWARD_RATIO", command_set_fastforward_ratio, "<speed, 0 = no limit>" },
+    { "AUDIO_REINIT",     command_audio_reinit,     "[buffer in ms]" },
 +   { "QUICK_MENU",       command_quick_menu,       "No argument" },
  #if defined(HAVE_CHEEVOS)
     /* These functions use achievement addresses and only work if a game with achievements is
