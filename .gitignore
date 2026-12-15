@@ -15,6 +15,7 @@ __pycache__/
 /launcher/ember-players
 /launcher/ember-scrape
 /launcher/ember-romcheck
+/launcher/ember-cheevos
 /launcher/ember-cec
 /android/sdl/
 /android/.gradle/

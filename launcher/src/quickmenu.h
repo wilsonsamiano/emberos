@@ -23,6 +23,8 @@
  *   Save state        to slot 1-6: the resume point and its picture copied
  *   Load state        any of the game's states (slots, SELECT + R1 saves),
  *                     newest first, with their pictures; becomes the resume point
+ *   Manual / Map      the game's manual and map, when it has them (manual.h);
+ *                     holding M in the game opens them straight away
  *   Restart           from the beginning (in-game saves stay)
  *   Game options      the X menu (controls, filter, d-pad...)
  *   RetroArch menu    the game again with RetroArch's own menu open
@@ -45,8 +47,8 @@
 
 #define QM_SLOTS 6              /* slots shown when saving */
 #define QM_MAXSTATES 12         /* states shown when loading (newest first) */
-enum { QM_RESUME, QM_SAVE, QM_LOAD, QM_RESTART, QM_OPTIONS, QM_RAMENU, QM_QUIT };
-enum { QMV_MENU, QMV_SAVE, QMV_LOAD };
+enum { QM_RESUME, QM_SAVE, QM_LOAD, QM_RESTART, QM_OPTIONS, QM_RAMENU, QM_QUIT, QM_MANUAL };
+enum { QMV_MENU, QMV_SAVE, QMV_LOAD, QMV_MANUAL };
 
 typedef struct { int slot; time_t mtime; SDL_Texture *tex; int tried; } QmState;
 
@@ -70,6 +72,8 @@ static char qm_boot_marker[PATH_LEN];   /* set while a start-up resume is gettin
 
 static const char *qm_flag_run(void) { return env_or("EMBER_QMENU_RUN", RP("/run/ember-qmenu")); }
 static const char *qm_open_run(void) { return env_or("EMBER_QMENU_OPEN_RUN", RP("/run/ember-qmenu-open")); }
+
+#include "manual.h"             /* the game's manual and map (QMV_MANUAL) */
 
 /* "<saves>/<folder>/<game>.state": the stem of every state file of a game */
 static void qm_state_base(const char *rom, char *p, size_t n) {
@@ -149,6 +153,7 @@ static void qm_free_states(void) {
 }
 static void qm_free(void) {
     qm_free_states();
+    mn_free();
     if (qm.bg) SDL_DestroyTexture(qm.bg);
     if (qm.blur) SDL_DestroyTexture(qm.blur);
     qm.bg = qm.blur = NULL;
@@ -232,6 +237,7 @@ static void qm_build_items(void) {
     qm.items[qm.n++] = QM_RESUME;
     qm.items[qm.n++] = QM_SAVE;
     if (qm_has_states(qm.path)) qm.items[qm.n++] = QM_LOAD;
+    if (mn_available(qm.sys, qm.path)) qm.items[qm.n++] = QM_MANUAL;
     qm.items[qm.n++] = QM_RESTART;
     qm.items[qm.n++] = QM_OPTIONS;
     qm.items[qm.n++] = QM_RAMENU;
@@ -261,6 +267,10 @@ static void qm_open(int sys, const char *rom, enum Screen ret) {
     qm.sel = 0;
     qm_build_items();
     G.screen = SCR_QMENU;
+    if (qm_want_manual) {                   /* M was held: the manual, B back to the game */
+        qm_want_manual = 0;
+        if (mn_available(sys, rom)) mn_open_view(MN_BACK_GAME);
+    }
 }
 
 /* a game's states from its X menu (the game isn't running) */
@@ -352,6 +362,7 @@ static const char *qm_name(int it) {
     case QM_OPTIONS: return "Game options";
     case QM_RAMENU: return "RetroArch menu";
     case QM_QUIT: return "Quit game";
+    case QM_MANUAL: return mn_row_name(qm.sys, qm.path);
     }
     return "";
 }
@@ -424,6 +435,7 @@ static void qm_draw_menu(void) {
     const char *hint = it == QM_RESTART ? "From the beginning. In-game saves stay.   A  restart   B  resume"
                      : it == QM_RAMENU ? "Shaders, cheats, core options...   A  open   B  resume"
                      : it == QM_QUIT ? "Where you are is kept: the game picks up here next time.   A  quit"
+                     : it == QM_MANUAL ? "Tip: hold M in the game to open it straight away.   A  open"
                      : "A  select     B  resume";
     draw_footer(hint);
 }
@@ -468,11 +480,13 @@ static void qm_draw_grid(void) {
 }
 
 static void draw_qmenu(void) {
-    if (qm.view == QMV_MENU) qm_draw_menu();
+    if (qm.view == QMV_MANUAL) mn_draw();
+    else if (qm.view == QMV_MENU) qm_draw_menu();
     else qm_draw_grid();
 }
 
 static void qm_input(enum Action a) {
+    if (qm.view == QMV_MANUAL) { mn_input(a); return; }
     if (qm.view != QMV_MENU) {
         int cols = 3, n = qm.nst;
         if (a == A_BACK || a == A_CANCEL) {
@@ -520,6 +534,7 @@ static void qm_input(enum Action a) {
     case QM_OPTIONS: gmenu_open(qm.sys, qm.path); break;     /* B there comes back here */
     case QM_RAMENU: qm_play(0, 1); break;
     case QM_QUIT: qm_close(); cloud_auto(); break;
+    case QM_MANUAL: mn_open_view(MN_BACK_MENU); break;
     }
 }
 
@@ -594,6 +609,11 @@ static int qm_game_end(void) {
     qm_ra_menu_once = 0;
     qm_boot_ok();
     if (!file_exists(qm_open_run())) return 0;
+    /* "manual": M was held (ember-padd), the manual opens over the menu */
+    char w[16] = "";
+    FILE *f = fopen(qm_open_run(), "r");
+    if (f) { if (!fgets(w, sizeof w, f)) w[0] = 0; fclose(f); }
+    qm_want_manual = !strncmp(w, "manual", 6);
     remove(qm_open_run());
     return 1;
 }

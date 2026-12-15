@@ -7,7 +7,7 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
   scan    writes /roms/.ember/media/<system>.tsv from, in this order of trust:
             gamelist.xml next to the games (Knulli, Batocera, ROCKNIX, ES)
-            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia}
+            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia,manuals}
             muOS's MUOS/info/catalogue/<System>/{box,preview,text}
             ScreenScraper info and media EmberOS downloaded (ember-ss:
             DATA/screenscraper/<system>/gamelist.xml)
@@ -20,8 +20,11 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
 Index columns (tab-separated, one game per line, \\n and \\t escaped):
   path name image thumbnail marquee video desc year genre developer publisher
-  players rating playcount gametime lastplayed favorite cartridge fanart manual
-  (cartridge: a picture of the cartridge or disc itself, for the Cartridges view;
+  players rating playcount gametime lastplayed favorite cartridge fanart manual map
+  (manual: a PDF, or a folder of page pictures; map: a picture. Besides the
+  gamelists, manuals/<game>.pdf, manuals/<game>-manual.pdf, manuals/<game>/
+  and maps/<game>.png|jpg or images/<game>-map.png|jpg beside the games count;
+  cartridge: a picture of the cartridge or disc itself, for the Cartridges view;
   marquee: the game's logo)
 """
 import hashlib, os, sys, re, shutil, time
@@ -34,8 +37,8 @@ OUT = os.path.join(DATA, "media")
 STATUS = os.environ.get("EMBER_MEDIA_STATUS", "/tmp/ember-media.status")
 COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
         "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite", "cartridge",
-        "fanart", "manual"]
-INDEX_VERSION = "3"   # (changing it rescans every system once: new columns)
+        "fanart", "manual", "map"]
+INDEX_VERSION = "4"   # (changing it rescans every system once: new columns)
 IMG = (".png", ".jpg", ".jpeg")
 
 
@@ -155,7 +158,7 @@ def read_gamelist(d):
         rd = (g.findtext("releasedate") or "").strip()
         if len(rd) >= 4 and rd[:4].isdigit():
             info["year"] = rd[:4]
-        for k in ("image", "thumbnail", "marquee", "video", "cartridge", "fanart", "manual"):
+        for k in ("image", "thumbnail", "marquee", "video", "cartridge", "fanart", "manual", "map"):
             v = (g.findtext(k) or "").strip()
             if v:
                 mp = tidy(os.path.join(d, v))
@@ -213,7 +216,7 @@ def signature(sysd, dirs):
         except OSError:
             pass
     parts.append("index:" + INDEX_VERSION)
-    extras = [os.path.join(e, "physicalmedia") for e in esde_dirs(sysd)]
+    extras = [os.path.join(e, sub) for e in esde_dirs(sysd) for sub in ("physicalmedia", "manuals")]
     for d in dirs:
         extras.append(os.path.join(d, "images"))
     extras.append(os.path.join(DATA, "screenscraper", sysd["id"], "gamelist.xml"))
@@ -274,6 +277,17 @@ def scan(force=False):
                     p = find_named(os.path.join(sub, "videos"), n + "-video", (".mp4", ".mkv", ".avi"))
                     if p:
                         info["video"] = p
+                if "manual" not in info:
+                    md_ = os.path.join(sub, "manuals")
+                    p = find_named(md_, n + "-manual", (".pdf",)) or find_named(md_, n, (".pdf",))
+                    if not p and os.path.isdir(os.path.join(md_, n)):
+                        p = os.path.join(md_, n)        # a folder of page pictures
+                    if p:
+                        info["manual"] = p
+                if "map" not in info:
+                    p = find_named(os.path.join(sub, "images"), n + "-map", IMG) or find_named(os.path.join(sub, "maps"), n, IMG)
+                    if p:
+                        info["map"] = p
             def put(k, v):
                 if v and not info.get(k):
                     info[k] = v
@@ -283,6 +297,7 @@ def scan(force=False):
                 put("marquee", find_named(os.path.join(e, "marquees"), n, IMG))
                 put("cartridge", find_named(os.path.join(e, "physicalmedia"), n, IMG))
                 put("video", find_named(os.path.join(e, "videos"), n, (".mp4", ".mkv")))
+                put("manual", find_named(os.path.join(e, "manuals"), n, (".pdf",)))
             for m in md:
                 put("image", find_named(os.path.join(m, "box"), n, IMG))
                 put("thumbnail", find_named(os.path.join(m, "preview"), n, IMG))

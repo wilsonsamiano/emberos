@@ -10,7 +10,9 @@
      - picture size (Settings > TV > Picture size): TVs that cut the edges of
        the picture off ("overscan") get it shown smaller, black round it.
        ren_present() in main.c does it, through the same frame texture the
-       RG28XX's turned panel uses.
+       RG28XX's turned panel uses. Games get a RetroArch custom viewport of
+       their own shape inside that smaller area (tv_game_viewport); a game
+       with a bezel keeps the bezel's own frame.
      - controllers when the TV connects (Settings > TV > When the TV
        connects): the Controllers screen opens, for everyone to press A and
        join; with no other controller connected, Bluetooth searches and the
@@ -105,4 +107,24 @@ static int tv_set_change(int item, int d) {
         return 1;
     }
     return 0;
+}
+
+/* a game's picture on the TV shown smaller (Settings > TV > Picture size): a
+   RetroArch custom viewport (in the TV mode's pixels, tvw x tvh) of the
+   game's own shape, centred in that % of the screen. 0: fill as usual (no
+   TV, whole screen, or the TV's mode isn't known). N64 and Dreamcast run in
+   their widescreen modes on a TV (16:9); PSP is close to 16:9 by itself. */
+static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r) {
+    int s = pref_int("ember/tv_size", 100);
+    if (!hdmi_active() || s >= 100 || s < 80 || tvw <= 0 || tvh <= 0 || sys < 0 || sys >= G.nsys) return 0;
+    int aw = tvw * s / 100, ah = tvh * s / 100, w = 4, h = 3, tv = 1;
+    const char *core = G.systems[sys].core;
+    if (!strcmp(core, "mupen64plus_next") || !strcmp(core, "flycast")) { w = 16; h = 9; }
+    else native_size(G.systems[sys].id, &w, &h, &tv);
+    double a = (double)w / h;
+    if ((double)aw / ah > a) aw = (int)lround(ah * a);
+    else ah = (int)lround(aw / a);
+    r->w = aw; r->h = ah;
+    r->x = (tvw - aw) / 2; r->y = (tvh - ah) / 2;
+    return 1;
 }
