@@ -12,11 +12,32 @@ first_boot() {
 	mkfs.exfat -L ROMS "$PART" >/dev/null
 }
 
+# Card check (Settings > System > Check the games card, like Knulli's Disk
+# Check): asked for, it runs here before the card is mounted, repairing what
+# it finds. It also runs on its own when the card won't mount. The result is
+# kept in ROMS/.ember/logs/card-check.log for the launcher to show.
+FSCK_FLAG=/var/lib/ember/card-check
+card_check() {
+	echo "EmberOS: checking the games card ($1)..." > /dev/tty1
+	fsck.exfat -y "$PART" > /tmp/card-check.out 2>&1
+	rc=$?
+	# 0 clean, 1 errors fixed, anything else: errors left
+	{ date '+%Y-%m-%d %H:%M'; echo "why: $1"; echo "result: $rc"; cat /tmp/card-check.out; } > /tmp/card-check.log
+	rm -f "$FSCK_FLAG"
+}
+
 case "$1" in
 start)
 	[ -b "$PART" ] || first_boot
 	mkdir -p /roms
-	mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
+	[ -f "$FSCK_FLAG" ] && card_check asked
+	if ! mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms; then
+		card_check "would not mount"
+		mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
+	fi
+	if [ -f /tmp/card-check.log ]; then
+		mkdir -p /roms/.ember/logs && mv /tmp/card-check.log /roms/.ember/logs/card-check.log
+	fi
 	# a folder for each console: one mkdir for all of them (a program start
 	# for each folder was a noticeable part of the boot on this chip)
 	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \

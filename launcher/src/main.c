@@ -194,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_ACHIEVE };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -953,6 +953,13 @@ static long play_secs(const char *path) {
 static void stats_log_add(const char *sys, const char *path, long secs);   /* stats.h */
 static void stats_open(void);
 static void navsnd_close(void);   /* uisound.h */
+#ifndef EMBER_DESKTOP
+static void cardcheck_value(char *out, size_t n);   /* devcare.h */
+static void cardcheck_go(void);
+static void reset_go(void);
+static void stickcal_open(void);
+static void stickcal_value(char *out, size_t n);
+#endif
 static void play_add(const char *sys, const char *path, long secs) {
     if (secs < 10) return;
     stats_log_add(sys, path, secs);                  /* a game that didn't start, or closed at once */
@@ -5947,7 +5954,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
@@ -6002,7 +6009,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -6010,7 +6017,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
@@ -6220,7 +6227,8 @@ static void draw_settings(void) {
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
                                     "Who's playing", "Ask who's playing", "Stick lights",
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
-                                    "Colour filter", "Battery in games", "Sound channels", "Menu sounds"};
+                                    "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
+                                    "Check the games card", "Reset settings", "Calibrate sticks"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6381,6 +6389,11 @@ static void draw_settings(void) {
         case SET_WARMTH: snprintf(val, sizeof val, "%s", WARMTH_NAMES[pref_int("ember/night_warmth", 1) % 3]); break;
         case SET_COLOR: snprintf(val, sizeof val, "%s", COLOR_NAMES[color_mode()]); break;
         case SET_BATOSD: snprintf(val, sizeof val, "%s", BATOSD_NAMES[(pref_int("battery_osd", 1) % 3 + 3) % 3]); break;
+#ifndef EMBER_DESKTOP
+        case SET_CARDCHECK: cardcheck_value(val, sizeof val); break;
+        case SET_RESET: snprintf(val, sizeof val, "%s", tr("Keeps games, saves and play time")); break;
+        case SET_STICKCAL: stickcal_value(val, sizeof val); break;
+#endif
         case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
         case SET_NAVSND: snprintf(val, sizeof val, "%s", NAVSND_NAMES[(pref_int("ember/navsnd", 0) % 3 + 3) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
@@ -8973,6 +8986,11 @@ static void settings_select(void) {
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
+#ifndef EMBER_DESKTOP
+    case SET_CARDCHECK: cardcheck_go(); break;
+    case SET_RESET: reset_go(); break;
+    case SET_STICKCAL: stickcal_open(); break;
+#endif
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
     case SET_BZGET: scrape_start_kind(2); break;
@@ -9117,6 +9135,9 @@ static void switch_input(enum Action a) {
 #include "lights.h"              /* Stick lights (RG40XX H/V, CubeXX) */
 #include "daily.h"               /* Today's game: a game picked each day, streaks per player */
 #include "stats.h"               /* Play stats: time per console and game, play style, a web page of it */
+#ifndef EMBER_DESKTOP
+#include "devcare.h"             /* card check, reset settings, stick calibration (handhelds) */
+#endif
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -10632,6 +10653,11 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_STATS: stats_input(a); break;
+#ifndef EMBER_DESKTOP
+    case SCR_STICKCAL: stickcal_input(a); break;
+#else
+    case SCR_STICKCAL: G.screen = SCR_SETTINGS; break;
+#endif
     case SCR_BATHIST:
         if (a == A_LEFT) bathist_sel = (bathist_sel + NBATHIST - 1) % NBATHIST;
         if (a == A_RIGHT) bathist_sel = (bathist_sel + 1) % NBATHIST;
@@ -10874,6 +10900,9 @@ static void render(void) {
     case SCR_HOMESET: draw_homeset(); break;
     case SCR_BATHIST: draw_bathist(); break;
     case SCR_STATS: draw_stats(); break;
+#ifndef EMBER_DESKTOP
+    case SCR_STICKCAL: draw_stickcal(); break;
+#endif
     case SCR_WEBQR: draw_webqr(); break;
     case SCR_SHARE: draw_share(); break;
     case SCR_PADS: draw_pads(); break;

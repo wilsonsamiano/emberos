@@ -149,6 +149,7 @@ A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     ESQ/DIR  tro
 A  resume     X  cancel     L/R  tabs     B  back	A  retomar     X  cancelar     L/R  abas     B  voltar
 A  save     B  cancel	A  salvar     B  cancelar
 A  save     X  delete     B  save	A  salvar     X  apagar     B  salvar
+A  save     X  start again     B  cancel	A  salvar     X  recomeçar     B  cancelar
 A  select     B  back	A  selecionar     B  voltar
 A  select     B  close	A  selecionar     B  fechar
 A  select     Y  next     B  back	A  escolher     Y  próximo     B  voltar
@@ -270,6 +271,8 @@ Buttons reset for this game	Botões redefinidos para este jogo
 C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.	Botões C: segure R2 e aperte A, B, X ou Y. O direcional é o analógico.
 CPU speed	Velocidade da CPU
 Calendar	Agenda
+Calibrate sticks	Calibrar analógicos
+Calibrated	Calibrados
 Casino	Cassino
 Changes apply to this game only	As mudanças valem só para este jogo
 Charge battery	Carregar bateria
@@ -279,6 +282,7 @@ Charger connected	Carregador conectado
 Charging	Carregando
 Charging - carrying on	Carregando: continuando
 Charging the battery	Carregando a bateria
+Check the games card	Verificar o cartão de jogos
 Chime	Carrilhão
 Choose days	Escolher dias
 Clock	Relógio
@@ -315,7 +319,9 @@ Couldn't change the sound channels	Não foi possível mudar os canais
 Couldn't connect - is it on and nearby?	Não foi possível conectar: está ligado e por perto?
 Couldn't reach the PC (is Sunshine running?)	Não foi possível alcançar o PC (o Sunshine está aberto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Não foi possível acessar o lobby online. Verifique o Wi-Fi e aperte Y.
+Couldn't save the calibration	Não foi possível salvar a calibração
 Couldn't save the page	Não foi possível salvar a página
+Couldn't set up the check	Não foi possível preparar a verificação
 Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Conta 30 segundos, salva seu jogo e desliga antes de a bateria acabar. Ligar o carregador cancela.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	DIRECIONAL  dia     A  esse dia     X  novo     Y  hoje     L/R  visão     START  exibir     B  voltar
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	DIRECIONAL  dia     A  esse mês     Y  hoje     L/R  visão     START  exibir     B  voltar
@@ -345,6 +351,7 @@ Do nothing	Não fazer nada
 Don't turn the device off. It restarts by itself.	Não desligue o aparelho. Ele reinicia sozinho.
 Done	Pronto
 Done for today! A new game tomorrow.	Feito por hoje! Amanhã tem jogo novo.
+Done. Press A to save (or keep turning them).	Pronto. Aperte A para salvar (ou continue girando).
 Download	Baixar
 Download bezels	Baixar molduras
 Download full game info to get them	Baixe a info completa para obtê-los
@@ -463,6 +470,7 @@ Join by address	Entrar pelo endereço
 Joining...	Entrando...
 Just getting started	Começando agora
 Keep this screen open until it's done.	Deixe esta tela aberta até terminar.
+Keeps games, saves and play time	Mantém jogos, saves e tempo de jogo
 Kid mode	Modo infantil
 Kid mode off	Modo infantil desligado
 Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Modo infantil ligado. Para sair, na tela inicial aperte CIMA CIMA BAIXO BAIXO ESQUERDA DIREITA ESQUERDA DIREITA B A
@@ -494,6 +502,8 @@ Later: Settings > Network > Wi-Fi	Depois: Ajustes > Rede > Wi-Fi
 Later: Settings > Saves > Cloud saves	Depois: Ajustes > Saves > Saves na nuvem
 Later: Settings > System > Time zone	Depois: Ajustes > Sistema > Fuso horário
 Left and right swapped	Esquerda e direita trocadas
+Left stick	Analógico esquerdo
+Let go of both sticks and leave them in the middle...	Solte os dois analógicos e deixe-os no centro...
 Library	Biblioteca
 Light	Leve
 Light: ignores brief false diagonals	Leve: ignora diagonais falsas rápidas
@@ -533,6 +543,7 @@ Netplay name	Nome no netplay
 Network	Rede
 Network forgotten	Rede esquecida
 Never	Nunca
+Never checked	Nunca verificado
 New alarm	Novo alarme
 New event	Novo evento
 Next tab	Próxima aba
@@ -555,6 +566,7 @@ No one is hosting this game online right now. Press Y to look again.	Ninguém es
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Nenhum outro controle ainda: Y pareia um Bluetooth, ou conecte um
 No photos yet	Ainda não há fotos
 No picture yet: it's saved the next time you close this game	Ainda sem imagem: ela é salva quando você fechar este jogo
+No problems	Sem problemas
 No rumble in games	Sem vibração nos jogos
 No screenshots yet	Nenhuma captura ainda
 No screenshots yet: SELECT + X in a game takes one	Nenhuma captura ainda: SELECT + X em um jogo tira uma
@@ -564,11 +576,13 @@ Not connected	Desconectado
 Not from where you left off. In-game saves stay.   A  start   B  close	Não de onde parou. Os jogos salvos ficam.   A  começar   B  fechar
 Not installed	Não instalado
 Not set	Não definido
+Not yet	Ainda não
 Notes	Notas
 Nothing here yet	Nada aqui ainda
 Nothing in the next 60 days	Nada nos próximos 60 dias
 Nothing played yet	Nada jogado ainda
 Now this game's picture in the lists	Agora é a imagem do jogo nas listas
+Now turn each stick slowly round its edge, two or three times.	Agora gire cada analógico devagar pela borda, duas ou três vezes.
 Off	Desligado
 Off  -  only Favorites, nothing to change	Desligado  -  só Favoritos, nada para mudar
 On	Ligado
@@ -641,6 +655,8 @@ Power off	Desligar
 Power off when asleep	Desligar após suspensão
 Press A	Aperte A
 Press A again to delete	Aperte A de novo para apagar
+Press A again to reset Ember's settings and restart. Games, saves and play time stay.	Aperte A de novo para redefinir as configurações do Ember e reiniciar. Jogos, saves e tempo de jogo ficam.
+Press A again to restart and check the card (a minute or two)	Aperte A de novo para reiniciar e verificar o cartão (um ou dois minutos)
 Press A on each controller to join, in player order. B leaves.	Aperte A em cada controle para entrar, na ordem dos jogadores. B sai.
 Press A on each controller to join, the handheld too. B leaves.	Aperte A em cada controle para entrar, no portátil também. B sai.
 Press X again to delete it	Aperte X de novo para apagar
@@ -650,6 +666,7 @@ Press Y to search	Aperte Y para procurar
 Previous tab	Aba anterior
 Previous view	Visualização anterior
 Problem report	Relatório de problemas
+Problems left: see logs/card-check.log	Restam problemas: veja logs/card-check.log
 Purple	Roxo
 Put MP3, OGG or FLAC files in the music folder of your games folder	Coloque arquivos MP3, OGG ou FLAC na pasta music da sua pasta de jogos
 Put MP3, OGG or FLAC files in the music folder on your games card	Coloque arquivos MP3, OGG ou FLAC na pasta music do cartão de jogos
@@ -675,16 +692,19 @@ Red	Vermelho
 Remove from Favorites	Remover dos favoritos
 Remove this city	Remover esta cidade
 Removed from Favorites	Removido dos favoritos
+Repaired	Reparado
 Repeat	Repetir
 Repeats	Repete
 Rescan games	Procurar jogos de novo
 Reset	Zerar
+Reset settings	Redefinir configurações
 Resume	Continuar
 RetroAchievements password	Senha do RetroAchievements
 RetroAchievements username	Usuário do RetroAchievements
 Rewind	Voltar no tempo
 Rewind off: fast-forward still works	Voltar desativado: o avanço rápido continua funcionando
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Voltar ativado: segure L2 (ou SELECT + L2). Não no GBA, PlayStation e outros consoles pesados, onde deixa os jogos lentos
+Right stick	Analógico direito
 Rising	Crescente
 Role-Playing	RPG
 Rumble	Vibração
@@ -714,6 +734,7 @@ Saved as play-stats.html on the card	Salvo como play-stats.html no cartão
 Saved in problem-reports on the card	Salvo em problem-reports no cartão
 Saved login	Login salvo
 Saved, but this game's downloaded box art still shows first. Delete that art from the game's menu to see this one.	Salva, mas a capa baixada ainda aparece primeiro. Apague-a no menu do jogo para ver esta.
+Saved. The sticks now use these settings, in games too.	Salvo. Os analógicos usam estes ajustes, nos jogos também.
 Saving the problem report...	Salvando o relatório de problemas...
 Saving your game and turning off in %d s	Salvando seu jogo e desligando em %d s
 Saving...	Salvando...
@@ -779,6 +800,8 @@ Starting	Iniciando
 Starting...	Iniciando...
 Starts	Começa
 Stereo	Estéreo
+Stick	Analógico
+Sticks calibrated	Analógicos calibrados
 Stop the timer	Parar o timer
 Stopwatch	Cronômetro
 Strategy	Estratégia
@@ -831,6 +854,7 @@ This build has no rclone: cloud saves aren't available.	Esta versão não tem rc
 This copy of Ember has no emulators, and RetroArch isn't installed	Esta cópia do Ember não tem emuladores e o RetroArch não está instalado
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Isso apaga o jogo, seus saves, capa e vídeo do cartão. Não pode ser desfeito.
 This device doesn't have that game: copy the same file to its card first	Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão
+This device has no analog sticks	Este aparelho não tem analógicos
 This manual can't be opened here	Este manual não pode ser aberto aqui
 This manual's file can't be read	Não foi possível ler o arquivo deste manual
 This map can't be shown	Este mapa não pode ser exibido
@@ -914,6 +938,7 @@ Working...	Trabalhando...
 X  again to delete it     B  keep it	X  de novo para apagar     B  manter
 X  delete     B  back	X  apagar     B  voltar
 X  save as a web page     B  back	X  salvar como página web     B  voltar
+X  start again     B  cancel	X  recomeçar     B  cancelar
 X  turn off     B  back	X  desligar     B  voltar
 Year	Ano
 Yellow	Amarelo

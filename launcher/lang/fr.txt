@@ -149,6 +149,7 @@ A  resume     LEFT/RIGHT  switch game     B  close	A  reprendre     GAUCHE/DROIT
 A  resume     X  cancel     L/R  tabs     B  back	A  reprendre     X  annuler     L/R  onglets     B  retour
 A  save     B  cancel	A  enregistrer     B  annuler
 A  save     X  delete     B  save	A  enregistrer     X  supprimer     B  enregistrer
+A  save     X  start again     B  cancel	A  enregistrer     X  recommencer     B  annuler
 A  select     B  back	A  choisir     B  retour
 A  select     B  close	A  choisir     B  fermer
 A  select     Y  next     B  back	A  choisir     Y  suivant     B  retour
@@ -270,6 +271,8 @@ Buttons reset for this game	Boutons réinitialisés pour ce jeu
 C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.	Boutons C : maintenez R2 et appuyez sur A, B, X ou Y. Le stick est la croix.
 CPU speed	Vitesse du processeur
 Calendar	Calendrier
+Calibrate sticks	Calibrer les sticks
+Calibrated	Calibrés
 Casino	Casino
 Changes apply to this game only	Les changements ne s'appliquent qu'à ce jeu
 Charge battery	Charger la batterie
@@ -279,6 +282,7 @@ Charger connected	Chargeur branché
 Charging	En charge
 Charging - carrying on	En charge : on continue
 Charging the battery	Charge de la batterie
+Check the games card	Vérifier la carte de jeux
 Chime	Carillon
 Choose days	Choisir les jours
 Clock	Horloge
@@ -315,7 +319,9 @@ Couldn't change the sound channels	Impossible de changer les canaux
 Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
 Couldn't reach the PC (is Sunshine running?)	PC injoignable (Sunshine est-il lancé ?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Salon en ligne injoignable. Vérifiez le Wi-Fi puis appuyez sur Y.
+Couldn't save the calibration	Impossible d'enregistrer la calibration
 Couldn't save the page	Impossible d'enregistrer la page
+Couldn't set up the check	Impossible de préparer la vérification
 Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Compte 30 secondes, sauvegarde la partie et éteint avant que la batterie ne lâche. Brancher le chargeur l'arrête.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce jour     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce mois     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
@@ -345,6 +351,7 @@ Do nothing	Ne rien faire
 Don't turn the device off. It restarts by itself.	N'éteignez pas l'appareil. Il redémarre tout seul.
 Done	Terminé
 Done for today! A new game tomorrow.	C'est fait pour aujourd'hui ! Un nouveau jeu demain.
+Done. Press A to save (or keep turning them).	C'est fait. Appuyez sur A pour enregistrer (ou continuez).
 Download	Télécharger
 Download bezels	Télécharger les habillages
 Download full game info to get them	Téléchargez les infos complètes pour les avoir
@@ -463,6 +470,7 @@ Join by address	Rejoindre par adresse
 Joining...	Connexion...
 Just getting started	Tout juste commencé
 Keep this screen open until it's done.	Gardez cet écran ouvert jusqu'à la fin.
+Keeps games, saves and play time	Garde jeux, sauvegardes et temps de jeu
 Kid mode	Mode enfant
 Kid mode off	Mode enfant désactivé
 Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Mode enfant activé. Pour en sortir, sur l'écran d'accueil : HAUT HAUT BAS BAS GAUCHE DROITE GAUCHE DROITE B A
@@ -494,6 +502,8 @@ Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
 Later: Settings > Saves > Cloud saves	Plus tard : Réglages > Sauvegardes > Sauvegardes dans le cloud
 Later: Settings > System > Time zone	Plus tard : Réglages > Système > Fuseau horaire
 Left and right swapped	Gauche et droite inversées
+Left stick	Stick gauche
+Let go of both sticks and leave them in the middle...	Lâchez les deux sticks et laissez-les au centre...
 Library	Bibliothèque
 Light	Léger
 Light: ignores brief false diagonals	Léger : ignore les fausses diagonales brèves
@@ -533,6 +543,7 @@ Netplay name	Nom en ligne
 Network	Réseau
 Network forgotten	Réseau oublié
 Never	Jamais
+Never checked	Jamais vérifiée
 New alarm	Nouvelle alarme
 New event	Nouvel événement
 Next tab	Onglet suivant
@@ -555,6 +566,7 @@ No one is hosting this game online right now. Press Y to look again.	Personne n'
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Pas d'autre manette : Y en appaire une en Bluetooth, ou branchez-en une
 No photos yet	Pas encore de photos
 No picture yet: it's saved the next time you close this game	Pas encore d'image : elle sera enregistrée à la prochaine fermeture du jeu
+No problems	Aucun problème
 No rumble in games	Pas de vibration dans les jeux
 No screenshots yet	Pas encore de captures
 No screenshots yet: SELECT + X in a game takes one	Pas encore de captures : SELECT + X dans un jeu en prend une
@@ -564,11 +576,13 @@ Not connected	Non connecté
 Not from where you left off. In-game saves stay.   A  start   B  close	Pas là où vous vous êtes arrêté. Les sauvegardes restent.   A  lancer   B  fermer
 Not installed	Non installé
 Not set	Non défini
+Not yet	Pas encore
 Notes	Notes
 Nothing here yet	Rien pour l'instant
 Nothing in the next 60 days	Rien dans les 60 prochains jours
 Nothing played yet	Rien joué pour l'instant
 Now this game's picture in the lists	C'est maintenant l'image du jeu dans les listes
+Now turn each stick slowly round its edge, two or three times.	Tournez maintenant chaque stick lentement le long du bord, deux ou trois fois.
 Off	Non
 Off  -  only Favorites, nothing to change	Non  -  seulement les favoris, rien à modifier
 On	Oui
@@ -641,6 +655,8 @@ Power off	Éteindre
 Power off when asleep	Éteindre après la veille
 Press A	Appuyez sur A
 Press A again to delete	Appuyez à nouveau sur A pour supprimer
+Press A again to reset Ember's settings and restart. Games, saves and play time stay.	Appuyez à nouveau sur A pour réinitialiser les réglages d'Ember et redémarrer. Jeux, sauvegardes et temps de jeu restent.
+Press A again to restart and check the card (a minute or two)	Appuyez à nouveau sur A pour redémarrer et vérifier la carte (une ou deux minutes)
 Press A on each controller to join, in player order. B leaves.	Appuyez sur A sur chaque manette pour rejoindre, dans l'ordre des joueurs. B pour partir.
 Press A on each controller to join, the handheld too. B leaves.	Appuyez sur A sur chaque manette pour rejoindre, la console aussi. B quitte.
 Press X again to delete it	Appuyez à nouveau sur X pour supprimer
@@ -650,6 +666,7 @@ Press Y to search	Appuyez sur Y pour rechercher
 Previous tab	Onglet précédent
 Previous view	Vue précédente
 Problem report	Rapport de problème
+Problems left: see logs/card-check.log	Problèmes restants : voir logs/card-check.log
 Purple	Violet
 Put MP3, OGG or FLAC files in the music folder of your games folder	Mettez des fichiers MP3, OGG ou FLAC dans le dossier music de votre dossier de jeux
 Put MP3, OGG or FLAC files in the music folder on your games card	Mettez des fichiers MP3, OGG ou FLAC dans le dossier music de la carte de jeux
@@ -675,16 +692,19 @@ Red	Rouge
 Remove from Favorites	Retirer des favoris
 Remove this city	Retirer cette ville
 Removed from Favorites	Retiré des favoris
+Repaired	Réparée
 Repeat	Répéter
 Repeats	Répétition
 Rescan games	Réanalyser les jeux
 Reset	Remettre à zéro
+Reset settings	Réinitialiser les réglages
 Resume	Reprendre
 RetroAchievements password	Mot de passe RetroAchievements
 RetroAchievements username	Identifiant RetroAchievements
 Rewind	Retour arrière
 Rewind off: fast-forward still works	Retour arrière désactivé : l'avance rapide fonctionne toujours
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Retour arrière activé : maintenez L2 (ou SELECT + L2). Pas sur GBA, PlayStation et autres consoles exigeantes, où il ralentit les jeux
+Right stick	Stick droit
 Rising	Progressif
 Role-Playing	Jeu de rôle
 Rumble	Vibration
@@ -714,6 +734,7 @@ Saved as play-stats.html on the card	Enregistré sous play-stats.html sur la car
 Saved in problem-reports on the card	Enregistré dans problem-reports sur la carte
 Saved login	Identifiants enregistrés
 Saved, but this game's downloaded box art still shows first. Delete that art from the game's menu to see this one.	Enregistrée, mais la jaquette téléchargée s'affiche encore en premier. Supprimez-la depuis le menu du jeu pour voir celle-ci.
+Saved. The sticks now use these settings, in games too.	Enregistré. Les sticks utilisent ces réglages, en jeu aussi.
 Saving the problem report...	Enregistrement du rapport...
 Saving your game and turning off in %d s	Sauvegarde de la partie et extinction dans %d s
 Saving...	Enregistrement...
@@ -779,6 +800,8 @@ Starting	Démarrage
 Starting...	Démarrage...
 Starts	Début
 Stereo	Stéréo
+Stick	Stick
+Sticks calibrated	Sticks calibrés
 Stop the timer	Arrêter le minuteur
 Stopwatch	Chronomètre
 Strategy	Stratégie
@@ -831,6 +854,7 @@ This build has no rclone: cloud saves aren't available.	Cette version n'a pas rc
 This copy of Ember has no emulators, and RetroArch isn't installed	Cette copie d'Ember n'a pas d'émulateurs, et RetroArch n'est pas installé
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Cela supprime le jeu, ses sauvegardes, sa jaquette et sa vidéo de la carte. C'est irréversible.
 This device doesn't have that game: copy the same file to its card first	Cet appareil n'a pas ce jeu : copiez d'abord le même fichier sur sa carte
+This device has no analog sticks	Cet appareil n'a pas de sticks analogiques
 This manual can't be opened here	Ce manuel ne peut pas s'ouvrir ici
 This manual's file can't be read	Le fichier de ce manuel est illisible
 This map can't be shown	Cette carte ne peut pas s'afficher
@@ -914,6 +938,7 @@ Working...	En cours...
 X  again to delete it     B  keep it	X  encore pour la supprimer     B  la garder
 X  delete     B  back	X  supprimer     B  retour
 X  save as a web page     B  back	X  enregistrer en page web     B  retour
+X  start again     B  cancel	X  recommencer     B  annuler
 X  turn off     B  back	X  désactiver     B  retour
 Year	Année
 Yellow	Jaune
