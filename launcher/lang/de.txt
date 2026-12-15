@@ -275,6 +275,7 @@ Controllers, fast-forward, rewind, d-pad	Controller, Vorspulen, Zurückspulen, S
 Controls	Steuerung
 Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not start the emulator	Emulator konnte nicht starten
+Couldn't connect - is it on and nearby?	Verbindung fehlgeschlagen: Ist es an und in der Nähe?
 Couldn't reach the PC (is Sunshine running?)	PC nicht erreichbar (läuft Sunshine?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Online-Lobby nicht erreichbar. WLAN prüfen, dann Y drücken.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	STEUERKREUZ  Tag     A  dieser Tag     X  neu     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
@@ -449,6 +450,7 @@ Menu	Menü
 Minute	Minute
 Mon	Mo
 Month	Monat
+Mouse	Maus
 Music	Musik
 Music, fast-forward and screensaver sound	Musik, Vorspulen und Bildschirmschoner-Ton
 Muted	Stumm
@@ -512,7 +514,7 @@ Pair with this PC	Mit diesem PC koppeln
 Paired	Gekoppelt
 Paired. Choose what to stream.	Gekoppelt. Wähle, was gestreamt wird.
 Pairing	Kopplung
-Pairing failed - put the pad in pairing mode	Kopplung fehlgeschlagen: Controller in den Kopplungsmodus setzen
+Pairing failed - put it in pairing mode and try again	Kopplung fehlgeschlagen: in den Kopplungsmodus setzen und erneut versuchen
 Part of a game's name	Teil des Spielnamens
 Party	Partyspiel
 Password	Passwort
@@ -560,7 +562,7 @@ Put MP3, OGG or FLAC files in the music folder on your games card	MP3-, OGG- ode
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	bootlogo.png oder bootlogo.jpg auf die Spielekarte (ROMS) legen
 Put games in ROMS/<console>/ on the card,	Lege Spiele in ROMS/<Konsole>/ auf der Karte ab,
 Put games in the console folders in	Lege Spiele in die Konsolenordner in
-Put your controller in pairing mode	Controller in den Kopplungsmodus setzen
+Put your controller or headphones in pairing mode	Controller oder Kopfhörer in den Kopplungsmodus setzen
 Puzzle	Puzzle
 Quick times (1, 3, 5, 10 min...)	Schnellzeiten (1, 3, 5, 10 Min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Schnell:  Y  wechselt 1, 3, 5, 10, 15, 30 Minuten und 1 Stunde
@@ -658,6 +660,10 @@ Sleep	Standby
 Sleep, restart, power off	Ruhezustand, Neustart, Ausschalten
 Snooze	Schlummern
 Sound	Ton
+Sound is back on the TV	Ton wieder über den Fernseher
+Sound is back on the speaker	Ton wieder über den Lautsprecher
+Sound plays here	Ton läuft hier
+Sound plays on	Ton läuft über
 Space	Leertaste
 Sports	Sport
 Start over	Neu beginnen
@@ -727,7 +733,7 @@ Today	Heute
 Tomorrow	Morgen
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Touchscreen: L2 halten, Stift mit dem Steuerkreuz bewegen, mit A tippen.
 Tue	Di
-Turn Bluetooth on to add a controller	Bluetooth einschalten, um einen Controller hinzuzufügen
+Turn Bluetooth on to add a controller or headphones	Bluetooth einschalten, um einen Controller oder Kopfhörer hinzuzufügen
 Turn Night light on to see it	Schalte das Nachtlicht ein, um es zu sehen
 Turn Wi-Fi on to see networks	WLAN einschalten, um Netzwerke zu sehen
 Turn off after sleeping	Nach Ruhezustand ausschalten

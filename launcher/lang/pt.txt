@@ -275,6 +275,7 @@ Controllers, fast-forward, rewind, d-pad	Controles, avanço rápido, voltar, dir
 Controls	Controles
 Could not delete it (is the card read-only?)	Não foi possível apagar (o cartão está protegido?)
 Could not start the emulator	Não foi possível iniciar o emulador
+Couldn't connect - is it on and nearby?	Não foi possível conectar: está ligado e por perto?
 Couldn't reach the PC (is Sunshine running?)	Não foi possível alcançar o PC (o Sunshine está aberto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Não foi possível acessar o lobby online. Verifique o Wi-Fi e aperte Y.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	DIRECIONAL  dia     A  esse dia     X  novo     Y  hoje     L/R  visão     START  exibir     B  voltar
@@ -449,6 +450,7 @@ Menu	Menu
 Minute	Minuto
 Mon	Seg
 Month	Mês
+Mouse	Mouse
 Music	Música
 Music, fast-forward and screensaver sound	Música, avanço rápido e som do protetor de tela
 Muted	Mudo
@@ -512,7 +514,7 @@ Pair with this PC	Parear com este PC
 Paired	Pareado
 Paired. Choose what to stream.	Pareado. Escolha o que transmitir.
 Pairing	Pareando
-Pairing failed - put the pad in pairing mode	Falha ao parear: coloque o controle em modo de pareamento
+Pairing failed - put it in pairing mode and try again	Falha ao parear: coloque em modo de pareamento e tente de novo
 Part of a game's name	Parte do nome do jogo
 Party	Festa
 Password	Senha
@@ -560,7 +562,7 @@ Put MP3, OGG or FLAC files in the music folder on your games card	Coloque arquiv
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Coloque bootlogo.png ou bootlogo.jpg no cartão de jogos (ROMS)
 Put games in ROMS/<console>/ on the card,	Coloque os jogos em ROMS/<console>/ no cartão,
 Put games in the console folders in	Coloque os jogos nas pastas de console em
-Put your controller in pairing mode	Coloque o controle em modo de pareamento
+Put your controller or headphones in pairing mode	Coloque o controle ou os fones em modo de pareamento
 Puzzle	Quebra-cabeça
 Quick times (1, 3, 5, 10 min...)	Tempos rápidos (1, 3, 5, 10 min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Rápido:  Y  alterna 1, 3, 5, 10, 15, 30 minutos e 1 hora
@@ -658,6 +660,10 @@ Sleep	Suspender
 Sleep, restart, power off	Suspender, reiniciar, desligar
 Snooze	Soneca
 Sound	Som
+Sound is back on the TV	O som voltou para a TV
+Sound is back on the speaker	O som voltou para o alto-falante
+Sound plays here	O som sai aqui
+Sound plays on	O som sai em
 Space	Espaço
 Sports	Esportes
 Start over	Começar de novo
@@ -727,7 +733,7 @@ Today	Hoje
 Tomorrow	Amanhã
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Tela de toque: segure L2, mova a caneta com o direcional e toque com A.
 Tue	Ter
-Turn Bluetooth on to add a controller	Ligue o Bluetooth para adicionar um controle
+Turn Bluetooth on to add a controller or headphones	Ligue o Bluetooth para adicionar um controle ou fones
 Turn Night light on to see it	Ligue a luz noturna para ver
 Turn Wi-Fi on to see networks	Ligue o Wi-Fi para ver as redes
 Turn off after sleeping	Desligar após suspensão

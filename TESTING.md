@@ -103,7 +103,23 @@ photo of Settings › System › About.
       Xbox button = M.
 - [ ] PlayStation pad (Bluetooth and USB): Cross confirms, on-screen hints show its button names.
 - [ ] Switch Pro and Joy-Cons (single and paired).
-- [ ] A generic or 8BitDo pad in each of its modes.
+- [ ] A generic or 8BitDo pad in each of its modes. 8BitDo in D-input (its own) mode over
+      Bluetooth: A (right) confirms, B (bottom) goes back, X/Y where they are printed; the
+      Controllers screen says "8BitDo". In X-input mode it acts as an Xbox pad.
+- [ ] Player lights: on the Controllers screen each pad shows its player. DualSense and
+      DualShock 4 light bars take the card's colour (red, blue, yellow, green); DualSense
+      player dots and Switch Pro lights show the number; an Xbox 360 pad's ring its quarter.
+      Pressing B on the screen (leaving) turns them off.
+- [ ] Bluetooth headphones/speaker: Settings › Network › Bluetooth, Y, put them in pairing
+      mode, A on them. "Sound plays on: <name>" appears, the launcher's sounds and the next
+      game play there, the volume buttons still work. Turning them off: "Sound is back on
+      the speaker" (or the TV). After sleep and after a restart they connect again by
+      themselves when they are on. Note how late the sound is in a game (expect 0.15-0.25 s)
+      and whether it crackles (/roms/.ember/logs/retroarch.log).
+- [ ] Headphones connected mid-game: the game keeps its sound where it started; the next game
+      uses the headphones.
+- [ ] An Xbox Series pad over Bluetooth LE feels as quick as the built-in controls (the
+      connection interval is now 7.5-11.25 ms, /etc/bluetooth/main.conf).
 - [ ] Two external pads plus the built-in controls in a 4-player game (multitap switched on automatically).
 - [ ] Pairing from Settings › Controls › Controllers & players; Forget works.
 - [ ] A pad disconnecting mid-game and reconnecting goes back to the same player.
