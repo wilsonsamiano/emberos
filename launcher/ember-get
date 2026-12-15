@@ -18,7 +18,7 @@
 #
 #   ember-get list [--refresh]   write the list ($EMBER_GET_LIST), one line each:
 #                                id, kind, title, by, licence, size, installed
-#                                (0/1), about, picture (cached file or "")
+#                                (0/1), about, picture (where preview puts it, or "")
 #   ember-get install ID         get it (a theme, or a game into its console's folder)
 #   ember-get remove ID          delete what install put there
 #   ember-get preview ID         download its picture to the cache; prints the path
@@ -185,7 +185,7 @@ def catalog(refresh=False):
     c.optionxform = str
     for t in (os.environ.get("EMBER_GET_CFG"), os.path.join(HERE, "content.cfg"),
               os.path.join(HERE, "..", "content.cfg"), os.path.join(HERE, "..", "share", "ember", "content.cfg"),
-              os.path.join(HERE, "..", "..", "content", "content.cfg"), "/usr/share/ember/content.cfg"):
+              os.path.join(HERE, "..", "content", "content.cfg"), "/usr/share/ember/content.cfg"):
         if t and os.path.isfile(t) and read_cfg(c, t):
             break
     if CATALOG_URL and CATALOG_URL != "none":
@@ -392,7 +392,7 @@ def cmd_list(refresh=False):
             pic = preview_path(it)
             row = [it["id"], it["kind"], clean(it["title"], 80), clean(it["by"], 80), clean(it["license"], 40),
                    clean(human(it["size"]) or it["size"], 20), "1" if it["id"] in have else "0",
-                   clean(it["about"], 600), pic if pic and os.path.isfile(pic) else ""]
+                   clean(it["about"], 600), pic]
             f.write("\t".join(row) + "\n")
     os.replace(LIST + ".tmp", LIST)
     if not items:
