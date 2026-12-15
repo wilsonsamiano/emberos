@@ -332,6 +332,7 @@ Done	Pronto
 Done for today! A new game tomorrow.	Feito por hoje! Amanhã tem jogo novo.
 Download	Baixar
 Download bezels	Baixar molduras
+Download full game info to get them	Baixe a info completa para obtê-los
 Downloading PortMaster	Baixando o PortMaster
 Downloading box art	Baixando capas
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Baixando capas. Leva alguns minutos: você pode continuar usando o Ember
@@ -483,6 +484,10 @@ Look through every console by name.	Procure pelo nome em todos os consoles.
 Looking for people hosting this game...	Procurando quem hospeda este jogo...
 Looking up:	Buscando:
 Low battery warning	Aviso de bateria fraca
+Manual	Manual
+Manual & map	Manual e mapa
+Manuals and maps	Manuais e mapas
+Map	Mapa
 Marathon player	Maratonista
 Matches theme	Igual ao tema
 Maximum	Máximo
@@ -522,6 +527,7 @@ No description for this game	Sem descrição para este jogo
 No games found. Press R2 to search again.	Nenhum jogo encontrado. Aperte R2 para buscar de novo.
 No games yet	Ainda sem jogos
 No history yet: the battery is noted every 5 minutes while the device is on.	Ainda sem histórico: a bateria é anotada a cada 5 minutos com o aparelho ligado.
+No manual or map for this game	Este jogo não tem manual nem mapa
 No one is hosting on this Wi-Fi right now	Ninguém está hospedando neste Wi-Fi agora
 No one is hosting this game online right now. Press Y to look again.	Ninguém está hospedando este jogo agora. Aperte Y para procurar de novo.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Nenhum outro controle ainda: Y pareia um Bluetooth, ou conecte um
@@ -556,6 +562,7 @@ One game has more than half of your play time.	Um jogo tem mais da metade do seu
 Only games made with rumble	Só jogos feitos com vibração
 Open	Abrir
 Open a text box on the device first, then type	Abra primeiro uma caixa de texto no aparelho e depois digite
+Opening page	Abrindo a página
 Or copy them to the photos folder on the games card.	Ou copie para a pasta photos no cartão de jogos.
 Or open in a browser:	Ou abra num navegador:
 Orange	Laranja
@@ -777,6 +784,7 @@ The calendar could not be saved	Não foi possível salvar a agenda
 The clock isn't set: connect to Wi-Fi and the history comes back.	O relógio não está acertado: conecte ao Wi-Fi e o histórico volta.
 The clock sets itself once Wi-Fi is on.	O relógio se ajusta sozinho quando o Wi-Fi conectar.
 The d-pad also works as the analog stick.	O direcional também funciona como analógico.
+The first time takes a moment	A primeira vez demora um pouco
 The games you played last.	Os últimos jogos que você jogou.
 The other device uses a different emulator for this console: it may not connect	O outro aparelho usa outro emulador para este console: pode não conectar
 The picture could not be saved	Não foi possível salvar a imagem
@@ -799,6 +807,10 @@ This build has no rclone: cloud saves aren't available.	Esta versão não tem rc
 This copy of Ember has no emulators, and RetroArch isn't installed	Esta cópia do Ember não tem emuladores e o RetroArch não está instalado
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Isso apaga o jogo, seus saves, capa e vídeo do cartão. Não pode ser desfeito.
 This device doesn't have that game: copy the same file to its card first	Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão
+This manual can't be opened here	Este manual não pode ser aberto aqui
+This manual's file can't be read	Não foi possível ler o arquivo deste manual
+This map can't be shown	Este mapa não pode ser exibido
+This page can't be shown	Esta página não pode ser exibida
 This picture could not be opened	Não foi possível abrir esta imagem
 Thu	Qui
 Time per photo	Tempo por foto
@@ -807,6 +819,7 @@ Time's up	Acabou o tempo
 Timer	Timer
 Timer done  -  START + M leaves the game	Timer terminado  -  START + M sai do jogo
 Times of day and the last 7 days start with your next game.	Horários e os últimos 7 dias começam no seu próximo jogo.
+Tip: hold M in the game to open it straight away.   A  open	Dica: segure M no jogo para abrir na hora.   A  abrir
 Title	Título
 To stop: hold SELECT + START for 2 seconds	Para parar: segure SELECT + START por 2 segundos
 To stop: press START + M	Para parar: aperte START + M

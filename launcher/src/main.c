@@ -1204,7 +1204,7 @@ static void players_check(void) {
 /* ---------- game media index (ember-media): pictures, videos and info that
    Knulli/Batocera/ES-DE/muOS already put on the cards, DATA/media/<system>.tsv ---------- */
 enum { MF_NAME, MF_IMAGE, MF_THUMB, MF_MARQUEE, MF_VIDEO, MF_DESC, MF_YEAR, MF_GENRE, MF_DEV, MF_PUB,
-       MF_PLAYERS, MF_RATING, MF_PLAYCOUNT, MF_GAMETIME, MF_LASTPLAYED, MF_FAV, MF_CART, MF_N };   /* MF_CART: a picture of the cartridge or disc itself */
+       MF_PLAYERS, MF_RATING, MF_PLAYCOUNT, MF_GAMETIME, MF_LASTPLAYED, MF_FAV, MF_CART, MF_FANART, MF_MANUAL, MF_MAP, MF_N };   /* MF_CART: a picture of the cartridge or disc itself; MF_MANUAL a PDF or a folder of pages, MF_MAP a picture (manual.h) */
 typedef struct { char *path; char *f[MF_N]; } MEnt;
 static struct { int loaded, n; MEnt *e; } mtab[MAX_SYSTEMS];
 static time_t media_mtime;
@@ -4537,6 +4537,7 @@ static void scrape_reap(void) {
 static const char *SS_VIDEO_KEYS[3] = {"normalized", "full", "off"};
 static const char *SS_VIDEO_NAMES[3] = {"Small (for this screen)", "Full size", "None"};
 
+static int ss_manuals;          /* manuals=1: manuals and maps too (big files; manual.h shows them) */
 static void ss_cfg_path(char *p, size_t n) { snprintf(p, n, "%s/ember/screenscraper.cfg", G.data_dir); }
 
 static void ss_load(void) {
@@ -4544,14 +4545,16 @@ static void ss_load(void) {
     ss_cfg_path(p, sizeof p);
     G.ss_user[0] = G.ss_pass[0] = 0;
     G.ss_videos = 0;
+    ss_manuals = 0;
     FILE *f = fopen(p, "r");
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "user=", 5)) snprintf(G.ss_user, sizeof G.ss_user, "%s", line + 5);
         else if (!strncmp(line, "password=", 9)) snprintf(G.ss_pass, sizeof G.ss_pass, "%s", line + 9);
-        else if (!strncmp(line, "videos=", 7))
+        else if (!strncmp(line, "videos=", 7)) {
             for (int i = 0; i < 3; i++) if (!strcmp(line + 7, SS_VIDEO_KEYS[i])) G.ss_videos = i;
+        } else if (!strncmp(line, "manuals=", 8)) ss_manuals = line[8] == '1';
     }
     fclose(f);
 }
@@ -4568,14 +4571,14 @@ static void ss_save(void) {
 #ifndef _WIN32
     fchmod(fileno(out), 0600);                  /* it holds a password */
 #endif
-    fprintf(out, "user=%s\npassword=%s\nvideos=%s\n", G.ss_user, G.ss_pass, SS_VIDEO_KEYS[G.ss_videos % 3]);
+    fprintf(out, "user=%s\npassword=%s\nvideos=%s\nmanuals=%d\n", G.ss_user, G.ss_pass, SS_VIDEO_KEYS[G.ss_videos % 3], ss_manuals);
     while (in && fgets(line, sizeof line, in))
-        if (strncmp(line, "user=", 5) && strncmp(line, "password=", 9) && strncmp(line, "videos=", 7)) fputs(line, out);
+        if (strncmp(line, "user=", 5) && strncmp(line, "password=", 9) && strncmp(line, "videos=", 7) && strncmp(line, "manuals=", 8)) fputs(line, out);
     if (in) fclose(in);
     if (fclose(out) == 0) rename(tmp, p);
 }
 
-enum { SS_FULL, SS_USER, SS_PASS, SS_VIDEOS, SS_BOX, SS_COUNT };
+enum { SS_FULL, SS_USER, SS_PASS, SS_VIDEOS, SS_MANUALS, SS_BOX, SS_COUNT };
 
 /* this build carries Ember's ScreenScraper developer ID (tools/ss-devid.sh),
    or the user's settings file has one of their own */
@@ -4608,11 +4611,12 @@ static void draw_scrape(void) {
     draw_header("Game info & art");
     /* the last row is the other download, for people without a ScreenScraper
        account (libretro box art). With an account it isn't needed: hidden */
-    const char *names[SS_COUNT] = {"Download full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Box art without an account"};
+    const char *names[SS_COUNT] = {"Download full game info", "ScreenScraper username", "ScreenScraper password", "Videos", "Manuals and maps", "Box art without an account"};
+    int pitch = ss_rows() > 5 ? 48 : 54;      /* six rows: closer, so the notes below still fit */
     for (int i = 0; i < ss_rows(); i++) {
-        int y = 62 + i * 54, sel = i == G.ss_sel;
-        fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
-        draw_text(G.f_med, tr(names[i]), 30, y + 9, sel ? C_DARK : C_TEXT, 0, 0);
+        int y = 62 + i * pitch, sel = i == G.ss_sel;
+        fill_round(12, y, SCREEN_W - 24, pitch - 8, 12, sel ? C_ACCENT : C_PANEL);
+        draw_text(G.f_med, tr(names[i]), 30, y + (pitch - 34) / 2, sel ? C_DARK : C_TEXT, 0, 0);
         char val[160] = "";
         if (i == SS_FULL) {
             if (G.scrape_kind == 1 || G.scrape_pid <= 0) {
@@ -4633,9 +4637,10 @@ static void draw_scrape(void) {
         if (i == SS_USER) snprintf(val, sizeof val, "%s", G.ss_user[0] ? G.ss_user : tr("Not set"));
         if (i == SS_PASS) snprintf(val, sizeof val, "%s", G.ss_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : tr("Not set"));
         if (i == SS_VIDEOS) snprintf(val, sizeof val, "< %s >", tr(SS_VIDEO_NAMES[G.ss_videos % 3]));
-        draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 330);
+        if (i == SS_MANUALS) snprintf(val, sizeof val, "< %s >", tr(ss_manuals ? "On" : "Off"));
+        draw_text_fit(val, SCREEN_W - 30, y + (pitch - 34) / 2, sel ? C_DARK : C_DIM, 2, 330);
     }
-    int y = 62 + ss_rows() * 54 + 4;
+    int y = 62 + ss_rows() * pitch + 4;
     char acct[200];
     if (!ss_build_ready()) snprintf(acct, sizeof acct, "%s", tr("This build has no ScreenScraper access yet: only free box art works."));
     else if (G.ss_user[0] && G.ss_pass[0]) snprintf(acct, sizeof acct, "%s %s", tr("Using your ScreenScraper account:"), G.ss_user);
@@ -4644,7 +4649,9 @@ static void draw_scrape(void) {
     draw_text(G.f_small, tr("Descriptions, screenshots, logos and videos from ScreenScraper.fr."), 30, y + 24, C_DIM, 0, SCREEN_W - 60);
     draw_text(G.f_small, ss_rows() > SS_BOX ? tr("No account? \"Box art without an account\" gets just the box pictures.")
                                            : tr("Needs Wi-Fi. Pictures and info stay on the card."), 30, y + 48, C_DIM, 0, SCREEN_W - 60);
-    const char *hint = G.ss_sel == SS_VIDEOS ? "LEFT/RIGHT  change     B  back" : "A  select     B  back";
+    const char *hint = G.ss_sel == SS_VIDEOS ? "LEFT/RIGHT  change     B  back"
+                     : G.ss_sel == SS_MANUALS ? "Big files (a manual is often 5-30 MB). Hold M in a game to read it.     B  back"
+                     : "A  select     B  back";
     char cur_hint[200];
     if ((G.ss_sel == SS_FULL || G.ss_sel == SS_BOX) && G.scrape_pid > 0) {
         char cur[160];
@@ -4663,6 +4670,11 @@ static void scrape_input(enum Action a) {
     if (G.ss_sel == SS_VIDEOS && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
         G.ss_videos = (G.ss_videos + (a == A_LEFT ? 2 : 1)) % 3;
         ss_save();
+    }
+    if (G.ss_sel == SS_MANUALS && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
+        ss_manuals = !ss_manuals;
+        ss_save();
+        if (ss_manuals) toast("Download full game info to get them");
     }
     if (a == A_OK && G.ss_sel == SS_FULL) scrape_start_kind(1);
     if (a == A_OK && G.ss_sel == SS_BOX) scrape_start_kind(0);
@@ -7374,6 +7386,9 @@ static int qm_game_end(void);
 static void qm_open(int sys, const char *rom, enum Screen ret);
 static void qm_open_states(int sys, const char *rom);
 static int qm_has_states(const char *rom);
+static void mn_game_start(int sys, const char *rom, const System *s, const Net *net);
+static int mn_available(int sys, const char *rom);
+static void qm_open_manual(int sys, const char *rom);
 /* with the emulator chosen for the game or its console (cores.h), if any */
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
@@ -7440,6 +7455,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", RP("/run/ember-ffrw"));
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
     qm_game_start(s, net);                /* M: Ember's in-game menu or RetroArch's */
+    mn_game_start(sys_idx, rom, s, net);  /* M held: the game's manual (manual.h) */
     /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
        stepped through the others (ember-padd) */
     const char *ffsp_run = env_or("EMBER_FFSPEED_RUN", RP("/run/ember-ffspeed"));
@@ -7701,7 +7717,7 @@ static void gmenu_open(int sys, const char *path) {
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path);
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path) || mn_available(sys, path);
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
@@ -10222,7 +10238,11 @@ static void draw_info(void) {
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
-    draw_footer(info_lines > max ? "UP/DOWN  scroll     A  play     B  back" : "A  play     B  back");
+    int mk = mn_available(G.gm_sys, G.gm_path);      /* Y: its manual or map (manual.h) */
+    const char *yh = mk == 1 ? "     Y  manual" : mk == 2 ? "     Y  map" : mk == 3 ? "     Y  manual & map" : "";
+    char foot[160];
+    snprintf(foot, sizeof foot, "%s%s     B  back", info_lines > max ? "UP/DOWN  scroll     A  play" : "A  play", yh);
+    draw_footer(foot);
 }
 
 static void info_input(enum Action a) {
@@ -10231,6 +10251,7 @@ static void info_input(enum Action a) {
     if (a == A_PGUP) G.info_scroll = G.info_scroll > 8 ? G.info_scroll - 8 : 0;
     if (a == A_PGDN && G.info_scroll + 8 < info_lines) G.info_scroll += 8;
     if (a == A_BACK) G.screen = SCR_GMENU;
+    if (a == A_Y && mn_available(G.gm_sys, G.gm_path)) qm_open_manual(G.gm_sys, G.gm_path);
     if (a == A_OK) {
         char path[PATH_LEN];
         snprintf(path, sizeof path, "%s", G.gm_path);

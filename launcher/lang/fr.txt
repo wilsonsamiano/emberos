@@ -332,6 +332,7 @@ Done	Terminé
 Done for today! A new game tomorrow.	C'est fait pour aujourd'hui ! Un nouveau jeu demain.
 Download	Télécharger
 Download bezels	Télécharger les habillages
+Download full game info to get them	Téléchargez les infos complètes pour les avoir
 Downloading PortMaster	Téléchargement de PortMaster
 Downloading box art	Téléchargement des jaquettes
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Téléchargement des jaquettes. Quelques minutes : vous pouvez continuer à utiliser Ember
@@ -483,6 +484,10 @@ Look through every console by name.	Cherchez par nom dans toutes les consoles.
 Looking for people hosting this game...	Recherche de parties de ce jeu...
 Looking up:	Recherche :
 Low battery warning	Alerte batterie faible
+Manual	Manuel
+Manual & map	Manuel et carte
+Manuals and maps	Manuels et cartes
+Map	Carte
 Marathon player	Marathonien
 Matches theme	Assorti au thème
 Maximum	Maximum
@@ -522,6 +527,7 @@ No description for this game	Pas de description pour ce jeu
 No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour chercher à nouveau.
 No games yet	Pas encore de jeux
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
+No manual or map for this game	Pas de manuel ni de carte pour ce jeu
 No one is hosting on this Wi-Fi right now	Personne n'héberge sur ce Wi-Fi pour l'instant
 No one is hosting this game online right now. Press Y to look again.	Personne n'héberge ce jeu pour le moment. Appuyez sur Y pour réessayer.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Pas d'autre manette : Y en appaire une en Bluetooth, ou branchez-en une
@@ -556,6 +562,7 @@ One game has more than half of your play time.	Un jeu a plus de la moitié de vo
 Only games made with rumble	Seulement les jeux conçus avec vibration
 Open	Ouvrir
 Open a text box on the device first, then type	Ouvrez d'abord une zone de texte sur l'appareil, puis tapez
+Opening page	Ouverture de la page
 Or copy them to the photos folder on the games card.	Ou copiez-les dans le dossier photos de la carte de jeux.
 Or open in a browser:	Ou ouvrez dans un navigateur :
 Orange	Orange
@@ -777,6 +784,7 @@ The calendar could not be saved	Le calendrier n'a pas pu être enregistré
 The clock isn't set: connect to Wi-Fi and the history comes back.	L'horloge n'est pas réglée : connectez-vous au Wi-Fi et l'historique revient.
 The clock sets itself once Wi-Fi is on.	L'horloge se règle toute seule une fois le Wi-Fi connecté.
 The d-pad also works as the analog stick.	La croix sert aussi de stick analogique.
+The first time takes a moment	La première fois prend un moment
 The games you played last.	Les derniers jeux joués.
 The other device uses a different emulator for this console: it may not connect	L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer
 The picture could not be saved	L'image n'a pas pu être enregistrée
@@ -799,6 +807,10 @@ This build has no rclone: cloud saves aren't available.	Cette version n'a pas rc
 This copy of Ember has no emulators, and RetroArch isn't installed	Cette copie d'Ember n'a pas d'émulateurs, et RetroArch n'est pas installé
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Cela supprime le jeu, ses sauvegardes, sa jaquette et sa vidéo de la carte. C'est irréversible.
 This device doesn't have that game: copy the same file to its card first	Cet appareil n'a pas ce jeu : copiez d'abord le même fichier sur sa carte
+This manual can't be opened here	Ce manuel ne peut pas s'ouvrir ici
+This manual's file can't be read	Le fichier de ce manuel est illisible
+This map can't be shown	Cette carte ne peut pas s'afficher
+This page can't be shown	Cette page ne peut pas s'afficher
 This picture could not be opened	Impossible d'ouvrir cette image
 Thu	Jeu
 Time per photo	Durée par photo
@@ -807,6 +819,7 @@ Time's up	Temps écoulé
 Timer	Minuteur
 Timer done  -  START + M leaves the game	Minuteur terminé  -  START + M quitte le jeu
 Times of day and the last 7 days start with your next game.	Les moments de la journée et les 7 derniers jours commencent à votre prochain jeu.
+Tip: hold M in the game to open it straight away.   A  open	Astuce : maintenez M en jeu pour l'ouvrir directement.   A  ouvrir
 Title	Titre
 To stop: hold SELECT + START for 2 seconds	Pour arrêter : maintenez SELECT + START 2 secondes
 To stop: press START + M	Pour arrêter : START + M
