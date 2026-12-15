@@ -36,6 +36,13 @@ start)
 		sed -i 's/^input_exit_emulator_btn = "9"$/input_exit_emulator_btn = "nul"/' $RA
 		: > /roms/.ember/.cfg-exit-m
 	fi
+	# one-time: in-game saves are written every 10 s when they change, not only
+	# when the game closes (RetroArch wrote autosave_interval = "0" into the
+	# file on exit, so the new default below would never be added)
+	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-autosave ]; then
+		sed -i 's/^autosave_interval = "0"$/autosave_interval = "10"/' $RA
+		: > /roms/.ember/.cfg-autosave
+	fi
 	if [ -f $RA ]; then
 		# add settings that newer EmberOS versions introduced, keep the user's values
 		# (one pass over both files, not a grep for each setting)

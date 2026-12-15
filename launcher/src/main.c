@@ -1229,9 +1229,16 @@ static void home_flags_load(void) {
 
 static int near_seen_count(void);
 static int shots_count(void);
+static int kid_on(void);
+static void kid_start(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
+    if (kid_on()) {                        /* Kid mode: Favorites and your collections, nothing else */
+        G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
+        for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
+        goto keep_sel;
+    }
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
@@ -1248,6 +1255,7 @@ static void build_tiles(void) {
     if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
+keep_sel:
     /* stay on the same tile if it is still there */
     for (int i = 0; i < G.ntiles; i++)
         if (G.tiles[i].kind == prev.kind && G.tiles[i].sys == prev.sys) { G.home_sel = i; return; }
@@ -5714,7 +5722,7 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 static void welcome_open(int ret);    /* the setup wizard (Settings > System > Setup wizard) */
 static int qm_mode(void);             /* M in a game (quickmenu.h) */
@@ -5771,8 +5779,8 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
-    {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+    {"System", "Language, time zone, kid mode, updates, about", "system",
+     {SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -5977,7 +5985,7 @@ static void draw_settings(void) {
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
-                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at"};
+                                    "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6138,6 +6146,7 @@ static void draw_settings(void) {
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
+        case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only Favorites, nothing to change"); break;
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
@@ -7093,7 +7102,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         fprintf(f, "input_rumble_gain = \"%d\"\ncheat_database_path = \"%s\"\n",
                 rmb ? 100 : 0, rumble_db[0] ? rumble_db : def_db);
     }
-    fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
+    fprintf(f, "stdin_cmd_enable = \"true\"\n");
+    /* Kid mode: RetroArch's menu without its settings (written every time,
+       so it is off again once Kid mode is) */
+    fprintf(f, "kiosk_mode_enable = \"%s\"\n", kid_on() ? "true" : "false");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
     /* on a computer Ember sends the Home button's "menu" itself (desktop.h),
        for every kind of pad alike: the button RetroArch's own pad profiles give
        it (most of them do) is moved out of reach, or the menu would open and
@@ -8682,6 +8694,7 @@ static void settings_select(void) {
 #endif
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
+    case SET_KID: kid_start(); break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
     case SET_SETUP: welcome_open(SCR_SETTINGS); break;
     }
@@ -10199,6 +10212,52 @@ static void remote_poll(void) {
     if (have >= sizeof buf - 1) have = 0;
 }
 
+/* ---------- Kid mode (Settings > System): the home screen has only Favorites
+   and your collections, and nothing can be changed or deleted: no Settings,
+   no game menu (X), no favourites to undo (Y), no search, RetroArch's menu
+   without its settings. Leaving it: on the home screen
+   UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A. "ember/kid_mode". ---------- */
+static const enum Action KID_CODE[] = {A_UP, A_UP, A_DOWN, A_DOWN, A_LEFT, A_RIGHT, A_LEFT, A_RIGHT, A_BACK, A_OK};
+#define KID_CODE_N 10
+static int kid_on(void) { return !DESKTOP && pref_int("ember/kid_mode", 0) != 0; }
+
+static void kid_start(void) {
+    if (kid_on()) return;
+    G.coll_dirty = 1;
+    coll_counts();
+    if (G.coll_count[T_FAV] <= 0 && ncolls == 0) { toast("Add games to Favorites first (Y on a game): Kid mode shows only those"); return; }
+    pref_set_int("ember/kid_mode", 1);
+    build_tiles();
+    G.home_sel = 0;
+    G.screen = SCR_HOME;
+    toast("Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A");
+    G.toast_until = SDL_GetTicks() + 9000;
+}
+
+/* 1 when the button is not for kids (or finished the code) */
+static int kid_input(enum Action a) {
+    static int pos;
+    if (G.screen == SCR_HOME) {
+        if (a == KID_CODE[pos]) {
+            if (++pos == KID_CODE_N) {
+                pos = 0;
+                pref_set_int("ember/kid_mode", 0);
+                build_tiles();
+                toast("Kid mode off");
+                return 1;
+            }
+            if (a == A_BACK) return 1;     /* the code's B doesn't do anything else */
+        } else pos = a == KID_CODE[0] ? 1 : 0;
+    } else pos = 0;
+    switch (a) {
+    case A_X: case A_Y: case A_SEARCH: case A_CANCEL: case A_OPTS: return 1;
+    default: break;
+    }
+    /* the START menu (resume, sleep, turn off) stays; Settings and the game
+       menu can't be reached, but just in case */
+    return G.screen == SCR_SETTINGS || G.screen == SCR_GMENU;
+}
+
 static void handle(enum Action a) {
     static enum Screen before_power = SCR_HOME;
     if (a == A_NONE) return;
@@ -10206,8 +10265,9 @@ static void handle(enum Action a) {
     G.last_input = SDL_GetTicks();
     if (ring_input(a)) return;
     if (opt_on) { opts_input(a); return; }
-    if (a == A_OPTS) { opts_open(); return; }
+    if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
+    if (kid_on() && kid_input(a)) return;
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
         else if (a == A_OK) chg_choose(G.chg_sel);

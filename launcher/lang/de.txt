@@ -171,6 +171,7 @@ Achievements	Erfolge
 Action	Action
 Add a city	Stadt hinzufügen
 Add a minute	Eine Minute dazu
+Add games to Favorites first (Y on a game): Kid mode shows only those	Füge zuerst Spiele zu den Favoriten hinzu (Y auf einem Spiel): der Kindermodus zeigt nur diese
 Add photos first: the companion app's Photos page, or a photos folder on the card	Zuerst Fotos hinzufügen: Fotos-Seite der Begleit-App oder ein Ordner photos auf der Karte
 Add them from your phone or computer: the companion app's Photos page.	Füge sie vom Handy oder Computer hinzu: die Fotos-Seite der Begleit-App.
 Add to Favorites	Zu Favoriten
@@ -420,6 +421,9 @@ Join a game	Spiel beitreten
 Join by address	Per Adresse beitreten
 Joining...	Trete bei...
 Keep this screen open until it's done.	Diesen Bildschirm offen lassen, bis es fertig ist.
+Kid mode	Kindermodus
+Kid mode off	Kindermodus aus
+Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Kindermodus an. Zum Verlassen auf dem Startbildschirm OBEN OBEN UNTEN UNTEN LINKS RECHTS LINKS RECHTS B A drücken
 LCD grid	LCD-Raster
 LEFT/RIGHT  15 minutes (hold: faster)     B  cancel	LINKS/RECHTS  15 Minuten (halten: schneller)     B  abbrechen
 LEFT/RIGHT  adjust (hold to go faster)     B  back	LINKS/RECHTS  einstellen (halten = schneller)     B  zurück
@@ -438,6 +442,7 @@ LEFT/RIGHT  view     DOWN  back to the calendar     B  back	LINKS/RECHTS  Ansich
 LEFT/RIGHT picks the cloud, A signs in through your browser.	LINKS/RECHTS wählt die Cloud, A meldet dich im Browser an.
 Language	Sprache
 Language, netplay name, about	Sprache, Netplay-Name, Info
+Language, time zone, kid mode, updates, about	Sprache, Zeitzone, Kindermodus, Updates, Info
 Language, time zone, updates, about	Sprache, Zeitzone, Updates, Info
 Lap	Runde
 Lasts	Dauer
@@ -503,6 +508,7 @@ Nothing here yet	Noch nichts hier
 Nothing in the next 60 days	Nichts in den nächsten 60 Tagen
 Now this game's picture in the lists	Jetzt das Bild des Spiels in den Listen
 Off	Aus
+Off  -  only Favorites, nothing to change	Aus  -  nur Favoriten, nichts zu ändern
 On	An
 On  (see About)	An  (siehe Info)
 On (SELECT+L2)	An (SELECT+L2)
