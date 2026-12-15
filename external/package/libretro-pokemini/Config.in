@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_POKEMINI
+	bool "libretro-pokemini"
+	help
+	  PokeMini: Pokemon Mini (libretro core).

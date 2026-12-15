@@ -40,6 +40,13 @@ static const char *const PL_CORES[][4] = {
     {"mednafen_ngp", "mednafen_ngp"}, {"mednafen_wswan", "mednafen_wswan"}, {"mednafen_vb", "mednafen_vb"},
     {"stella2014", "stella2014"}, {"prosystem", "prosystem"}, {"handy", "handy"}, {"bluemsx", "bluemsx"},
     {"fbneo", "fbneo"}, {"mame2003_plus", "mame2003_plus"},
+    /* more consoles and computers (Dec 2026) */
+    {"mednafen_supergrafx", "mednafen_supergrafx"}, {"neocd", "neocd"}, {"pokemini", "pokemini"}, {"gw", "gw"},
+    {"potator", "potator"}, {"gearcoleco", "gearcoleco"}, {"freeintv", "freeintv"}, {"vecx", "vecx"},
+    {"o2em", "o2em"}, {"freechaf", "freechaf"}, {"atari800", "atari800"}, {"opera", "opera"},
+    {"vice_x64", "vice_x64"}, {"puae", "puae"}, {"cap32", "cap32"}, {"fuse", "fuse"}, {"px68k", "px68k"},
+    {"dosbox_pure", "dosbox_pure"}, {"fake08", "fake08", "retro8"}, {"prboom", "prboom"}, {"tyrquake", "tyrquake"},
+    {"ecwolf", "ecwolf"},
     /* heavier: N64, DS, PSP, Dreamcast, GameCube/Wii, PS2, 3DS */
 #ifdef __ANDROID__
     {"mupen64plus_next", "mupen64plus_next_gles3"},
