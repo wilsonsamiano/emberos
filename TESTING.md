@@ -149,7 +149,8 @@ photo of Settings › System › About.
       by itself. Same when Ember starts with the TV already plugged in (after the start-up
       animation). Settings > TV > When the TV connects: Do nothing stops it.
 - [ ] Settings > TV > Picture size 97% to 85%: the launcher's picture shrinks, black round it,
-      on a TV that cuts the edges off. (Games aren't shrunk yet.)
+      on a TV that cuts the edges off. Games shrink the same way, keeping their shape (N64 and
+      Dreamcast 16:9); a game with a bezel keeps the bezel's frame.
 
 ## 7. Night light, alarms, Clock, Calendar, Photos
 
