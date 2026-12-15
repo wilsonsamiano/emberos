@@ -51,6 +51,7 @@
 < Green >	< Verde >
 < Grid >	< Cuadrícula >
 < List >	< Lista >
+< Max >	< Máximo >
 < Maximum >	< Máximo >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Silenciado >
@@ -314,10 +315,13 @@ Every year	Cada año
 Failed	Error
 Family	Familia
 Fast-forward & rewind	Avance rápido y rebobinar
+Fast-forward as fast as this device can run the game	Avance rápido tan rápido como este dispositivo pueda ejecutar el juego
 Fast-forward is silent	Al avanzar rápido no hay sonido
 Fast-forward keeps the music at its normal pitch (with small skips)	Al avanzar rápido la música mantiene su tono normal (con pequeños saltos)
 Fast-forward plays the sound faster and higher	Al avanzar rápido el sonido va más rápido y agudo
 Fast-forward sound	Sonido al avanzar rápido
+Fast-forward speed	Velocidad del avance rápido
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Avance rápido hasta esta velocidad. Las consolas más exigentes van tan rápido como este dispositivo pueda
 Favorites	Favoritos
 Fighting	Lucha
 Fill the screen: off (turn on)	Llenar la pantalla: no (activar)
@@ -361,6 +365,7 @@ Hold R2 / L2	Mantén R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en un juego para rebobinar (sistemas de 8/16 bits)
+Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Al mantener R2 se va a esta velocidad. En un juego, SELECT + R2 pasa por 2x, 3x, 4x, 6x, Máximo y apagado
 Home screen	Pantalla de inicio
 Home screen, previews, box art, ports, achievements	Inicio, vistas previas, carátulas, ports, logros
 Host on this Wi-Fi	Crear partida en este Wi-Fi

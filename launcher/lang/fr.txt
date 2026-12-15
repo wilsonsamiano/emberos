@@ -51,6 +51,7 @@
 < Green >	< Vert >
 < Grid >	< Grille >
 < List >	< Liste >
+< Max >	< Max >
 < Maximum >	< Maximum >
 < Memory Pak >	< Memory Pak >
 < Muted >	< Muet >
@@ -314,10 +315,13 @@ Every year	Chaque année
 Failed	Échec
 Family	Famille
 Fast-forward & rewind	Avance rapide et retour arrière
+Fast-forward as fast as this device can run the game	Avance rapide aussi vite que cet appareil peut faire tourner le jeu
 Fast-forward is silent	Accéléré sans son
 Fast-forward keeps the music at its normal pitch (with small skips)	En accéléré, la musique garde sa hauteur normale (avec de petits sauts)
 Fast-forward plays the sound faster and higher	En accéléré, le son est plus rapide et plus aigu
 Fast-forward sound	Son en accéléré
+Fast-forward speed	Vitesse de l'avance rapide
+Fast-forward up to this speed. Heavier consoles go as fast as this device can run them	Avance rapide jusqu'à cette vitesse. Les consoles plus lourdes vont aussi vite que cet appareil le peut
 Favorites	Favoris
 Fighting	Combat
 Fill the screen: off (turn on)	Remplir l'écran : non (activer)
@@ -361,6 +365,7 @@ Hold R2 / L2	Maintenir R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Maintenez SELECT + L2 en jeu pour revenir en arrière (8/16 bits)
+Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Maintenir R2 va à cette vitesse. En jeu, SELECT + R2 passe par 2x, 3x, 4x, 6x, Max puis arrêt
 Home screen	Écran d'accueil
 Home screen, previews, box art, ports, achievements	Accueil, aperçus, jaquettes, ports, succès
 Host on this Wi-Fi	Héberger sur ce Wi-Fi
