@@ -12,6 +12,10 @@ CORE="/usr/lib/libretro/${1}_libretro.so"
 if [ "$1" = ppsspp ] && [ ! -f /roms/bios/PPSSPP/ppge_atlas.zim ] && [ -d /usr/share/ppsspp ]; then
 	mkdir -p /roms/bios/PPSSPP && cp -r /usr/share/ppsspp/. /roms/bios/PPSSPP/
 fi
+# PrBoom (Doom) needs its own prboom.wad in the BIOS folder
+if [ "$1" = prboom ] && [ ! -f /roms/bios/prboom.wad ] && [ -f /usr/share/prboom/prboom.wad ]; then
+	mkdir -p /roms/bios && cp /usr/share/prboom/prboom.wad /roms/bios/
+fi
 ROM="$2"
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }

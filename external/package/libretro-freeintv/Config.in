@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_FREEINTV
+	bool "libretro-freeintv"
+	help
+	  FreeIntv: Mattel Intellivision (needs exec.bin and grom.bin) (libretro core).

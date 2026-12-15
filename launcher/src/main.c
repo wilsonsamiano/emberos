@@ -69,7 +69,7 @@ static int screen_w = 720;
 static float ui_scale = 1.0f;       /* text is drawn this much larger than laid out (desktop windows) */
 #define SCREEN_W screen_w
 #define SCREEN_H 480
-#define MAX_SYSTEMS 64
+#define MAX_SYSTEMS 96
 #define MAX_ROMS 4096
 #define MAX_RECENT 20
 #define MAX_PADS 8
@@ -5301,8 +5301,10 @@ static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Aut
    on battery (Balanced when plugged in: ember-hwd's mode 4), the rest Auto's
    usual Maximum plugged in, Balanced on battery (-1). */
 static int perf_auto_for(const System *s) {
-    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast", NULL};
-    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine ";
+    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast",
+                                  "opera", "px68k", "puae", "dosbox_pure", "neocd", NULL};
+    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine "
+                               "pokemini gameandwatch supervision colecovision intellivision vectrex odyssey2 channelf atari5200 ";
     for (int i = 0; HEAVY[i]; i++) if (!strcmp(s->core, HEAVY[i])) return 2;
     /* (light by console: Genesis Plus GX plays the Master System and the Mega CD) */
     char id[48];
@@ -5357,7 +5359,8 @@ static int ffrw_plain(const System *s) {
     int m = pref_int("ember/ffrw_keys", 0) % 3;
     if (m == 1) return 1;
     if (m == 2) return 0;
-    static const char *ids = " gb gbc gba nes fds snes md segacd sega32x sms sg1000 gg pcengine pcenginecd ngp ngpc lynx atari2600 atari7800 msx ";
+    static const char *ids = " gb gbc gba nes fds snes md segacd sega32x sms sg1000 gg pcengine pcenginecd ngp ngpc lynx atari2600 atari7800 msx "
+                              "supergrafx pokemini gameandwatch supervision colecovision intellivision vectrex odyssey2 channelf atari5200 ";
     char k[40];
     snprintf(k, sizeof k, " %s ", s->id);
     return strstr(ids, k) != NULL;
@@ -5369,7 +5372,8 @@ static int ffrw_plain(const System *s) {
    to run dry now and then (measured with Final Fantasy IV Advance) */
 static int rewind_ok(const System *s) {
     static const char *heavy[] = {"psx", "n64", "nds", "psp", "dreamcast", "naomi", "mame", "fbneo", "neogeo",
-                                  "segacd", "pcenginecd", "sega32x", "port", "gba", NULL};
+                                  "segacd", "pcenginecd", "sega32x", "port", "gba",
+                                  "neogeocd", "3do", "amiga", "x68000", "dos", "doom", "quake", "wolf3d", NULL};
     for (int i = 0; heavy[i]; i++) if (!strcmp(s->id, heavy[i]) || !strcmp(s->core, heavy[i])) return 0;
     return 1;
 }
@@ -5381,6 +5385,7 @@ static void native_size(const char *id, int *w, int *h, int *tv) {
         {"gb", 160, 144, 0}, {"gbc", 160, 144, 0}, {"gg", 160, 144, 0}, {"gba", 240, 160, 0},
         {"ngp", 160, 152, 0}, {"ngpc", 160, 152, 0}, {"wswan", 224, 144, 0}, {"wswanc", 224, 144, 0},
         {"lynx", 160, 102, 0}, {"virtualboy", 384, 224, 0}, {"nds", 256, 384, 0}, {"psp", 480, 272, 0},
+        {"pokemini", 96, 64, 0}, {"supervision", 160, 160, 0},
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++)
         if (!strcmp(T[i].id, id)) { *w = T[i].w; *h = T[i].h; *tv = T[i].tv; return; }
@@ -5422,6 +5427,22 @@ static const struct { const char *ids, *map, *note; int dpad; } CTRL[] = {
     {" atari7800 ", "Button-1=b Button-2=a Select=select Pause=start", NULL, 0},
     {" msx ", "Fire-A=a Fire-B=b Select=select Start=start", NULL, 0},
     {" neogeo ", "A=b B=a C=y D=x Coin=select Start=start", NULL, 0},
+    {" supergrafx ", "I=a II=b III=y IV=x V=l VI=r Select=select Run=start", NULL, 0},
+    {" neogeocd ", "A=b B=a C=y D=x Select=select Start=start", NULL, 0},
+    {" pokemini ", "A=a B=b C=r Power=select Start=start", "Shake: L1.", 0},
+    {" gameandwatch ", "Game-A=l Game-B=r Time=select Action=b Start=start", NULL, 0},
+    {" supervision ", "A=a B=b Select=select Start=start", NULL, 0},
+    {" colecovision ", "Left-fire=b Right-fire=a 1=x 2=y *=select #=start", "Keypad 3-9 and 0: L1, R1, L2, R2 and the stick buttons.", 0},
+    {" intellivision ", "Top-fire=b Left-fire=a Right-fire=y Keypad=x Pause=start", "X shows the keypad (move with the d-pad, A to press).", 0},
+    {" vectrex ", "1=b 2=a 3=y 4=x", NULL, 1},
+    {" odyssey2 ", "Fire=b Keyboard=select", NULL, 0},
+    {" channelf ", "Push=b Pull=a Twist-left=l Twist-right=r Console=start", NULL, 0},
+    {" atari5200 atari800 ", "Fire=b Fire-2=a Option=x Select=select Start=start Keyboard=y", NULL, 1},
+    {" 3do ", "A=y B=b C=a X=x L=l R=r P=start", NULL, 0},
+    {" c64 amiga amstradcpc zxspectrum x68000 ", "Fire=b Fire-2=a Keyboard=select Start=start", "SELECT shows the on-screen keyboard. A game's own keys can be set per game.", 0},
+    {" dos ", "A=a B=b X=x Y=y L=l R=r Keyboard=select Menu=start", "Hold START for DOSBox Pure's menu (mapping keys, picking the program to run).", 1},
+    {" pico8 ", "O=b X=a Pause=start", NULL, 0},
+    {" doom quake wolf3d ", "Fire=r2 Use=a Strafe=l Run=b Weapon=x Menu=start Map=select", "The d-pad moves; with an analog stick it looks around too.", 1},
     {" fbneo mame ", "Button-1=b Button-2=a Button-3=y Button-4=x Button-5=l Button-6=r Coin=select Start=start", "Button order can differ between arcade games.", 0},
 };
 #define NCTRL ((int)(sizeof CTRL / sizeof CTRL[0]))
