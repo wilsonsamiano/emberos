@@ -154,6 +154,7 @@ A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X
 A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.	Ein Familienkalender fürs Zuhause: Tag, Woche, Monat und Jahr, Termine aus der Begleit-App oder Google-/Apple-Links.
 A is Cross (confirm) and B is Circle, as Western games expect.	A ist Kreuz (bestätigen) und B ist Kreis, wie westliche Spiele es erwarten.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A ist Kreuz (bestätigen), B ist Kreis. Das Steuerkreuz dient auch als Analogstick.
+A message in the game and here, and the red light blinks. Again every 5% lower.	Eine Meldung im Spiel und hier, und das rote Licht blinkt. Erneut alle 5 % weniger.
 A now confirms and B cancels, in menus and games	A bestätigt jetzt und B bricht ab, in Menüs und Spielen
 About	Info
 About Ember	Über Ember
@@ -195,8 +196,10 @@ Balanced: full speed when a game needs it	Ausgewogen: volle Leistung, wenn ein S
 Battery	Akku
 Battery & charging	Akku & Laden
 Battery & power	Akku & Energie
+Battery empty	Akku leer
 Battery health	Akkuzustand
 Battery history	Akkuverlauf
+Battery low: %d%%. Plug in soon.	Akku niedrig: %d%%. Bald Ladegerät anschließen.
 Battery power	Akkuleistung
 Battery saver	Energiesparen
 Battery saver: CPU capped at 1 GHz	Energiesparen: CPU auf 1 GHz begrenzt
@@ -234,6 +237,7 @@ Charge limit	Ladegrenze
 Charge the battery	Akku laden
 Charger connected	Ladegerät angeschlossen
 Charging	Lädt
+Charging - carrying on	Lädt: es geht weiter
 Charging the battery	Akku wird geladen
 Chime	Glockenspiel
 Choose days	Tage wählen
@@ -262,6 +266,7 @@ Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schr
 Could not start the emulator	Emulator konnte nicht starten
 Couldn't reach the PC (is Sunshine running?)	PC nicht erreichbar (läuft Sunshine?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Online-Lobby nicht erreichbar. WLAN prüfen, dann Y drücken.
+Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Zählt 30 Sekunden herunter, speichert das Spiel und schaltet aus, bevor der Akku leer ist. Einstecken bricht ab.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	STEUERKREUZ  Tag     A  dieser Tag     X  neu     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	STEUERKREUZ  Tag     A  dieser Monat     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
 D-pad + analog stick	Steuerkreuz + Analogstick
@@ -420,6 +425,7 @@ List	Liste
 Look through every console by name.	Auf allen Konsolen nach Namen suchen.
 Looking for people hosting this game...	Suche Hosts für dieses Spiel...
 Looking up:	Suche:
+Low battery warning	Warnung bei niedrigem Akku
 Matches theme	Wie das Theme
 Maximum	Maximal
 Maximum: CPU at 1.5 GHz all the time, uses more battery	Maximal: CPU immer bei 1,5 GHz, braucht mehr Akku
@@ -498,7 +504,7 @@ Password must be 8-63 characters	Passwort muss 8-63 Zeichen haben
 Paused	Pausiert
 Paused:	Pausiert:
 Performance	Leistung
-Performance, charge limit, battery history	Leistung, Ladegrenze, Akkuverlauf
+Performance, charge limit, low battery	Leistung, Ladegrenze, niedriger Akku
 Photos	Fotos
 Picture size	Bildgröße
 Pinball	Flipper
@@ -512,6 +518,7 @@ Player	Spieler
 Player counts...	Spielerzahlen...
 Players	Spieler
 Playing:	Läuft:
+Plug in the charger to keep playing	Ladegerät anschließen, um weiterzuspielen
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Am Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
 Plugged in, sleep after	Am Netz, Ruhezustand nach
 Plugged in: asks whether to charge or run from the charger	Angesteckt: fragt, ob laden oder vom Netzteil laufen
@@ -582,6 +589,7 @@ START  play     Y  pair a controller     X  usual order     B  back	START  spiel
 START + M leaves the game	START + M verlässt das Spiel
 Sat	Sa
 Save	Speichern
+Save and turn off at	Speichern und ausschalten bei
 Save sync	Spielstand-Sync
 Save sync device ID	Sync-Geräte-ID
 Save sync login	Sync-Anmeldung
@@ -593,6 +601,7 @@ Saved	Gespeichert
 Saved in problem-reports on the card	In problem-reports auf der Karte gespeichert
 Saved login	Anmeldung gespeichert
 Saving the problem report...	Problembericht wird gespeichert...
+Saving your game and turning off in %d s	Spiel wird gespeichert, Ausschalten in %d s
 Saving...	Wird gespeichert...
 Scan it with your phone's camera. Thank you!	Mit der Handykamera scannen. Danke!
 Scan with your phone	Mit dem Handy scannen
