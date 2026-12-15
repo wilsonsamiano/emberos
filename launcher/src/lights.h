@@ -35,7 +35,7 @@ static const Col LCOLS[NLCOL] = {{255, 90, 30, 255}, {230, 30, 30, 255}, {255, 6
 static const char *LCOL_NAMES[NLCOL] = {"Ember", "Red", "Pink", "Purple", "Blue", "Sky blue", "Teal", "Green", "Lime", "Yellow", "White", "Peach"};
 static const char *LSPEED_NAMES[3] = {"Slow", "Medium", "Fast"};
 
-enum { LR_MODE, LR_COLOR, LR_EFFECT, LR_SPEED, LR_BRIGHT, LR_LOWBAT, LR_CHARGE, LR_INGAME, NLR };
+enum { LTR_MODE, LTR_COLOR, LTR_EFFECT, LTR_SPEED, LTR_BRIGHT, LTR_LOWBAT, LTR_CHARGE, LTR_INGAME, NLTR };
 static int lights_sel;
 static pf_pid lights_pid;
 static int lights_again;          /* changed while ember-lights was still busy */
@@ -110,10 +110,10 @@ static void lights_open(void) {
 static int lights_row_used(int r) {
     int m = lights_mode(), colour = m >= LM_ONE && m <= LM_BATTERY;
     switch (r) {
-    case LR_COLOR: return m == LM_ONE;
-    case LR_EFFECT: return colour;
-    case LR_SPEED: return m == LM_RAINBOW || m == LM_RAINBOW2 || (colour && pref_int("lights/effect", 0) == 1);
-    case LR_MODE: return 1;
+    case LTR_COLOR: return m == LM_ONE;
+    case LTR_EFFECT: return colour;
+    case LTR_SPEED: return m == LM_RAINBOW || m == LM_RAINBOW2 || (colour && pref_int("lights/effect", 0) == 1);
+    case LTR_MODE: return 1;
     default: return m != LM_OFF;
     }
 }
@@ -134,9 +134,9 @@ static Col lights_colour_now(void) {
 
 static void draw_lights(void) {
     draw_header("Stick lights");
-    static const char *names[NLR] = {"Lights", "Colour", "Effect", "Speed", "Brightness", "Low battery", "While charging", "In games"};
+    static const char *names[NLTR] = {"Lights", "Colour", "Effect", "Speed", "Brightness", "Low battery", "While charging", "In games"};
     int y0 = 50, rh = 36, m = lights_mode();
-    for (int r = 0; r < NLR; r++) {
+    for (int r = 0; r < NLTR; r++) {
         int y = y0 + r * rh, sel = r == lights_sel, used = lights_row_used(r);
         fill_round(12, y, SCREEN_W - 28, rh - 4, 12, sel ? C_ACCENT : C_PANEL);
         hot_add(12, y, SCREEN_W - 28, rh - 4, r, lights_sel, A_DOWN, A_UP, 1);
@@ -144,68 +144,68 @@ static void draw_lights(void) {
         draw_text(G.f_med, names[r], 30, y + 2, tc, 0, 0);
         char v[64] = "";
         switch (r) {
-        case LR_MODE: snprintf(v, sizeof v, "< %s >", LM_NAMES[m]); break;
-        case LR_COLOR: snprintf(v, sizeof v, "< %s >", LCOL_NAMES[pref_int("lights/color", 0) % NLCOL]); break;
-        case LR_EFFECT: snprintf(v, sizeof v, "< %s >", pref_int("lights/effect", 0) == 1 ? "Breathe" : "Steady"); break;
-        case LR_SPEED: snprintf(v, sizeof v, "< %s >", LSPEED_NAMES[pref_int("lights/speed", 1) % 3]); break;
-        case LR_BRIGHT: snprintf(v, sizeof v, "< %d%% >", pref_int("lights/bright", 60)); break;
-        case LR_LOWBAT: snprintf(v, sizeof v, "< %s >", pref_int("lights/lowbat", 1) ? "Flash red" : "No change"); break;
-        case LR_CHARGE: snprintf(v, sizeof v, "< %s >", pref_int("lights/charging", 1) ? "Show the charge" : "No change"); break;
-        case LR_INGAME: snprintf(v, sizeof v, "< %s >", pref_int("lights/ingame", 1) ? "On" : "Off"); break;
+        case LTR_MODE: snprintf(v, sizeof v, "< %s >", LM_NAMES[m]); break;
+        case LTR_COLOR: snprintf(v, sizeof v, "< %s >", LCOL_NAMES[pref_int("lights/color", 0) % NLCOL]); break;
+        case LTR_EFFECT: snprintf(v, sizeof v, "< %s >", pref_int("lights/effect", 0) == 1 ? "Breathe" : "Steady"); break;
+        case LTR_SPEED: snprintf(v, sizeof v, "< %s >", LSPEED_NAMES[pref_int("lights/speed", 1) % 3]); break;
+        case LTR_BRIGHT: snprintf(v, sizeof v, "< %d%% >", pref_int("lights/bright", 60)); break;
+        case LTR_LOWBAT: snprintf(v, sizeof v, "< %s >", pref_int("lights/lowbat", 1) ? "Flash red" : "No change"); break;
+        case LTR_CHARGE: snprintf(v, sizeof v, "< %s >", pref_int("lights/charging", 1) ? "Show the charge" : "No change"); break;
+        case LTR_INGAME: snprintf(v, sizeof v, "< %s >", pref_int("lights/ingame", 1) ? "On" : "Off"); break;
         }
         int vx = SCREEN_W - 34;
         draw_text(G.f_med, v, vx, y + 2, vc, 2, 0);
         /* a swatch of the colour the lights have now (where it is one colour) */
-        if ((r == LR_MODE && m >= LM_ONE && m <= LM_BATTERY) || (r == LR_COLOR && m == LM_ONE)) {
+        if ((r == LTR_MODE && m >= LM_ONE && m <= LM_BATTERY) || (r == LTR_COLOR && m == LM_ONE)) {
             int tw = 0;
             TTF_SizeUTF8(G.f_med, v, &tw, NULL);
-            Col c = r == LR_COLOR ? LCOLS[pref_int("lights/color", 0) % NLCOL] : lights_colour_now();
+            Col c = r == LTR_COLOR ? LCOLS[pref_int("lights/color", 0) % NLCOL] : lights_colour_now();
             fill_disc(vx - tw - 18, y + (rh - 4) / 2, 11, sel ? C_DARK : C_BG);   /* a ring, seen on any row */
             fill_disc(vx - tw - 18, y + (rh - 4) / 2, 9, c);
         }
     }
     const char *about;
     switch (lights_sel) {
-    case LR_MODE: about = LM_ABOUT[m]; break;
-    case LR_COLOR: about = "Used with \"One colour\"."; break;
-    case LR_EFFECT: about = "Steady, or slowly fading in and out."; break;
-    case LR_SPEED: about = "How fast the lights breathe or the rainbow turns."; break;
-    case LR_BRIGHT: about = "Brighter lights use a little more battery."; break;
-    case LR_LOWBAT: about = "When the battery gets low (Settings > Battery & charging > Low battery warning), the lights breathe red, whatever they show."; break;
-    case LR_CHARGE: about = "On the charger the lights breathe slowly in the battery's colour, and stay green once it is full."; break;
+    case LTR_MODE: about = LM_ABOUT[m]; break;
+    case LTR_COLOR: about = "Used with \"One colour\"."; break;
+    case LTR_EFFECT: about = "Steady, or slowly fading in and out."; break;
+    case LTR_SPEED: about = "How fast the lights breathe or the rainbow turns."; break;
+    case LTR_BRIGHT: about = "Brighter lights use a little more battery."; break;
+    case LTR_LOWBAT: about = "When the battery gets low (Settings > Battery & charging > Low battery warning), the lights breathe red, whatever they show."; break;
+    case LTR_CHARGE: about = "On the charger the lights breathe slowly in the battery's colour, and stay green once it is full."; break;
     default: about = "Off: the lights go dark while you play, and come back in the menus."; break;
     }
-    draw_wrapped(G.f_small, about, 30, y0 + NLR * rh + 6, SCREEN_W - 60, 22, 0, 4, C_DIM);
+    draw_wrapped(G.f_small, about, 30, y0 + NLTR * rh + 6, SCREEN_W - 60, 22, 0, 4, C_DIM);
     draw_footer("LEFT/RIGHT  change     B  back");
 }
 
 static void lights_change(int d) {
     int v;
     switch (lights_sel) {
-    case LR_MODE: pref_set_int("lights/mode", (lights_mode() + d + NLM) % NLM); break;
-    case LR_COLOR:
+    case LTR_MODE: pref_set_int("lights/mode", (lights_mode() + d + NLM) % NLM); break;
+    case LTR_COLOR:
         v = (pref_int("lights/color", 0) + d + NLCOL) % NLCOL;
         if (lights_mode() != LM_ONE) pref_set_int("lights/mode", LM_ONE);   /* picking a colour means using it */
         pref_set_int("lights/color", v);
         break;
-    case LR_EFFECT: pref_set_int("lights/effect", !pref_int("lights/effect", 0)); break;
-    case LR_SPEED: pref_set_int("lights/speed", (pref_int("lights/speed", 1) + d + 3) % 3); break;
-    case LR_BRIGHT:
+    case LTR_EFFECT: pref_set_int("lights/effect", !pref_int("lights/effect", 0)); break;
+    case LTR_SPEED: pref_set_int("lights/speed", (pref_int("lights/speed", 1) + d + 3) % 3); break;
+    case LTR_BRIGHT:
         v = pref_int("lights/bright", 60) + d * 10;
         if (v < 10) v = 10;
         if (v > 100) v = 100;
         pref_set_int("lights/bright", v);
         break;
-    case LR_LOWBAT: pref_set_int("lights/lowbat", !pref_int("lights/lowbat", 1)); break;
-    case LR_CHARGE: pref_set_int("lights/charging", !pref_int("lights/charging", 1)); break;
-    case LR_INGAME: pref_set_int("lights/ingame", !pref_int("lights/ingame", 1)); break;
+    case LTR_LOWBAT: pref_set_int("lights/lowbat", !pref_int("lights/lowbat", 1)); break;
+    case LTR_CHARGE: pref_set_int("lights/charging", !pref_int("lights/charging", 1)); break;
+    case LTR_INGAME: pref_set_int("lights/ingame", !pref_int("lights/ingame", 1)); break;
     }
     lights_apply();
 }
 
 static void lights_input(int a) {
-    if (a == A_UP) lights_sel = (lights_sel + NLR - 1) % NLR;
-    if (a == A_DOWN) lights_sel = (lights_sel + 1) % NLR;
+    if (a == A_UP) lights_sel = (lights_sel + NLTR - 1) % NLTR;
+    if (a == A_DOWN) lights_sel = (lights_sel + 1) % NLTR;
     if (a == A_LEFT) lights_change(-1);
     if (a == A_RIGHT || a == A_OK) lights_change(1);
     if (a == A_BACK) G.screen = SCR_SETTINGS;
