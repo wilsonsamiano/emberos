@@ -90,7 +90,8 @@ function renderNav() {
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
     : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
-    : dir === 'music' ? 'MP3, OGG or FLAC files for Settings › Music on the device.'
+    : dir === 'music' ? 'MP3, OGG, FLAC or M4A files for Music on the Home screen. Folders are fine: Artist/Album/01 Song.mp3.'
+    : dir === 'videos' ? 'MP4, MKV, AVI or WEBM files for Videos on the Home screen (720p or smaller plays best).'
     : dir === 'themes' ? 'Theme files: an Ember OS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';
 }
 ['nav-sys', 'nav-other'].forEach(id => $(id).addEventListener('click', e => {

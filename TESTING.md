@@ -164,7 +164,9 @@ photo of Settings › System › About.
 - [ ] Box art download (`ember-scrape`) for a full console; missing art shows a fallback.
 - [ ] Every built-in theme, all 3 styles (Flat, Glass, Gloss), RGUI themes, frame-style themes.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
-- [ ] Music player during browsing; it stops for a game.
+- [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
+- [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
+- [ ] Videos (Home): 480p and 720p MP4 play smoothly with sound; LEFT/RIGHT, UP/DOWN seek; A pause; B and open again picks up there; Y from the start.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
 - [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the
       time, the number of times played and the date. Time asleep in the game isn't counted.
@@ -256,7 +258,7 @@ to the launcher.
       a .conflict1 copy; Back up saves, then Restore last backup puts it back and keeps the
       replaced save in .ember/cloud/undo; with Wi-Fi off it says why and nothing is lost.
 - [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
-- [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
+- [ ] Companion web app: upload a game, a BIOS, a theme, music and a video; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
 - [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
       from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and

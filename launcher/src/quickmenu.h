@@ -425,6 +425,7 @@ static void qm_draw_menu(void) {
                      : it == QM_RAMENU ? "Shaders, cheats, core options...   A  open   B  resume"
                      : it == QM_QUIT ? "Where you are is kept: the game picks up here next time.   A  quit"
                      : "A  select     B  resume";
+    music_qm_draw();
     draw_footer(hint);
 }
 
@@ -503,6 +504,7 @@ static void qm_input(enum Action a) {
         }
         return;
     }
+    if (music_qm_input(a)) return;          /* X / L / R: the music (media.h) */
     if (a == A_UP) qm.sel = (qm.sel + qm.n - 1) % qm.n;
     if (a == A_DOWN) qm.sel = (qm.sel + 1) % qm.n;
     if (a == A_BACK || a == A_MENU) { qm_play(0, 0); return; }

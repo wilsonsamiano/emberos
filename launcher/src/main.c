@@ -172,7 +172,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_MUSIC, T_VIDEOS, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -221,7 +221,7 @@ static struct {
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[11];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played tiles shown */
+    int home_flags[12];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played, Music & videos tiles shown */
     char genres[64][40];        /* the Genres list: main genre names */
     int genre_n[64], ngenres, genre_sel, genre_top;
     char cur_genre[40];         /* the genre whose games are listed */
@@ -1281,10 +1281,10 @@ static long play_total(int sys, const char *path) {
 
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[11] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most"};
-static const char *HOME_NAME[11] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played"};
-#define NHOME 11
-static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : 9; }
+static const char *HOME_PREF[12] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most", "ember/home_media"};
+static const char *HOME_NAME[12] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played", "Music & videos"};
+#define NHOME 12
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : k == T_MUSIC || k == T_VIDEOS ? 11 : 9; }
 
 static void home_flags_load(void) {
     /* every list is shown at first except Genres */
@@ -1295,6 +1295,7 @@ static int near_seen_count(void);
 static int shots_count(void);
 static int kid_on(void);
 static void kid_start(void);
+static int md_available(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
@@ -1317,6 +1318,10 @@ static void build_tiles(void) {
     if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
     if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
     if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
+    if (G.home_flags[11] && md_available()) {          /* Ember's music and video players (media.h) */
+        G.tiles[G.ntiles++] = (Tile){T_MUSIC, -1};
+        G.tiles[G.ntiles++] = (Tile){T_VIDEOS, -1};
+    }
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
     if (prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
@@ -3353,6 +3358,25 @@ static void hot_go(Hot *h) {
 /* home: a horizontal carousel of tiles (collections, systems, Settings) */
 static int home_count(void) { return G.ntiles; }
 
+/* Ember's music and video players (media.h) */
+static void music_stop(void);
+static void music_tick(void);
+static void music_game_begin(void);
+static void music_game_end(void);
+static void music_games_val(char *val, size_t n);
+static void music_games_change(int d);
+static void music_open_from(enum Screen ret);
+static void videos_open_from(enum Screen ret);
+static void music_input(enum Action a);
+static void draw_music(void);
+static int music_wake(void);
+#ifndef EMBER_DESKTOP
+static int music_idle(void);
+#endif
+static void music_now_line(int y);
+static int music_qm_input(enum Action a);
+static void music_qm_draw(void);
+static void music_tile_sub(char *sub, size_t n);
 static void home_tile_info(int i, const char **title, char *sub, size_t n) {
     Tile *t = &G.tiles[i];
     int c;
@@ -3412,6 +3436,14 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         snprintf(sub, n, "%d %s", k, tr(k == 1 ? "game on this Wi-Fi" : "games on this Wi-Fi"));
         break;
     }
+    case T_MUSIC:
+        *title = "Music";
+        music_tile_sub(sub, n);
+        break;
+    case T_VIDEOS:
+        *title = "Videos";
+        snprintf(sub, n, "%s", tr("films, shows and clips"));
+        break;
     case T_PLAYER:
         *title = "Who's playing";
         snprintf(sub, n, "%s", prof_name());
@@ -3448,6 +3480,8 @@ static const char *tile_icon_id(const Tile *t) {
     case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: return "collection";
     case T_MOST: return "mostplayed";
+    case T_MUSIC: return "music";
+    case T_VIDEOS: return "videos";
     default: return "settings";
     }
 }
@@ -3509,7 +3543,7 @@ static void draw_home(void) {
         char msg[PATH_LEN + 64];
         snprintf(msg, sizeof msg, "No games yet. Copy ROMs into %s/<system>/", G.roms_dir);
         draw_text(G.f_small, msg, SCREEN_W / 2, 360, C_ACCENT2, 1, SCREEN_W - 40);
-    }
+    } else if (G.home_sel >= n || G.tiles[G.home_sel].kind != T_MUSIC) music_now_line(SCREEN_H - 34 - 28);   /* the song playing, if any (media.h): small, and not twice */
     draw_footer("A  open     L/R  page     START  menu");
 }
 
@@ -5817,8 +5851,8 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
        its command line, which Android's RetroArch doesn't take from us */
     {"Display", "Theme, style, bezels", "display",
      {SET_THEME, SET_STYLE, SET_BORDER, -1}},
-    {"Sound", "Music and start-up sound", "sound",
-     {SET_MUSIC, SET_STARTSND, -1}},
+    {"Sound", "Start-up sound", "sound",
+     {SET_STARTSND, -1}},
     {"Controls", "Confirm button", "controls",
      {SET_CONFIRM, -1}},
     {"Library", "Games folder, emulators, home screen", "library",
@@ -6060,7 +6094,7 @@ static void draw_settings(void) {
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
                                     "RetroArch menu style", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Bezels", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
-                                    "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
+                                    "Boot logo", "Music in games", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
@@ -6127,6 +6161,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_SAVERSOUND: snprintf(val, sizeof val, "< %s >", pref_int("ember/saver_sound", 1) ? "On" : "Off"); break;
+        case SET_MUSIC: music_games_val(val, sizeof val); break;
         case SET_STARTSND: snprintf(val, sizeof val, "< %s >", pref_int("ember/startup_sound", 1) ? "On" : "Off"); break;
         case SET_SAVERPICK: {
             static const char *n3[3] = {"< Any game >", "< Picked for you >", "< New to you >"};
@@ -6252,7 +6287,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_MUSIC || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
@@ -7274,8 +7309,6 @@ static const char *launch_cfg_desktop(void) {
     return p;
 }
 
-static void music_stop(void);
-static void music_open(void);
 static void preview_stop(void);
 static void clk_check(int ingame);
 /* Play together (netnear.h) */
@@ -7388,7 +7421,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         splash("Joining...", net->ip, NULL, 1200);
     }
 
-    music_stop();                         /* the game needs the sound card */
+    music_game_begin();                   /* the music goes on, or waits for the game (media.h) */
     preview_stop();
     video_down();
     close_pads();
@@ -7448,7 +7481,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
         while (!pf_done(pid, &code)) {
-            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); next_clk = SDL_GetTicks() + 250; }
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); music_tick(); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
 #endif
@@ -7479,6 +7512,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     G.last_input = SDL_GetTicks();
     /* M in the game: Ember's in-game menu, and the game isn't over yet */
     int to_qm = qm_game_end() && pid > 0 && code != 127;
+    music_game_end();
     if (!to_qm) cloud_auto();              /* the game's new saves to the cloud (if on) */
 
 #ifdef EMBER_DESKTOP
@@ -8405,9 +8439,11 @@ static void join_go(const char *ip, int port, const char *session) {
 /* ---------- Settings > Home screen ---------- */
 static void draw_homeset(void) {
     draw_header("Home screen");
+    int rh = (SCREEN_H - 34 - 50 - 28) / NHOME;
+    if (rh > 33) rh = 33;
     for (int i = 0; i < NHOME; i++) {
-        int y = 50 + i * 33, sel = i == G.homeset_sel;
-        fill_round(12, y, SCREEN_W - 28, 30, 12, sel ? C_ACCENT : C_PANEL);
+        int y = 50 + i * rh, sel = i == G.homeset_sel;
+        fill_round(12, y, SCREEN_W - 28, rh - 3, 12, sel ? C_ACCENT : C_PANEL);
         draw_text(G.f_med, HOME_NAME[i], 30, y + 1, sel ? C_DARK : C_TEXT, 0, 0);
         draw_text(G.f_med, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 1, sel ? C_DARK : C_DIM, 2, 0);
     }
@@ -8418,8 +8454,9 @@ static void draw_homeset(void) {
         "The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.",
         "A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.",
         "Your photos, and a photo frame for the house. Add them from the companion app's Photos page.",
-        "The games you've played longest, with their play time."};
-    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * 33 + 2, C_DIM, 0, SCREEN_W - 60);
+        "The games you've played longest, with their play time.",
+        "Your own music (it keeps playing while you browse) and videos, from the music and videos folders."};
+    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * rh + 2, C_DIM, 0, SCREEN_W - 60);
     draw_footer("A  show/hide     B  back");
 }
 
@@ -8542,6 +8579,7 @@ static void settings_change(int d) {
         theme_apply(theme_sel);                  /* makes (or drops) the blurred wallpaper */
         break;
     case SET_SAVERSOUND: pref_set_int("ember/saver_sound", !pref_int("ember/saver_sound", 1)); break;
+    case SET_MUSIC: music_games_change(d); break;
     case SET_STARTSND: pref_set_int("ember/startup_sound", !pref_int("ember/startup_sound", 1)); break;
     case SET_SAVERPICK: {
         int m = (pref_int("ember/saver_pick", 0) % 3 + 3 + d) % 3;
@@ -8749,7 +8787,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_MUSIC: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8770,7 +8808,6 @@ static void settings_select(void) {
         }
         break;
     case SET_STREAM: G.stream_sel = 0; G.screen = SCR_STREAM; break;
-    case SET_MUSIC: music_open(); break;
     case SET_SYNC: {
         int on = !pref_int("save_sync", 0);
         if (system(on ? "ember-sync on >/dev/null 2>&1" : "ember-sync off >/dev/null 2>&1") != 0) { /* shown below */ }
@@ -8971,143 +9008,6 @@ static void stream_input(enum Action a) {
         else if (G.stream_sel == 1) stream_pair();
         else stream_run(G.stream_sel == 2 ? "Desktop" : "Steam Big Picture");
     }
-}
-
-/* ---------- music player: ROMS/music (and music/ on the second card),
-   played by ffmpeg straight to the sound card; keeps playing while you browse
-   and stops when a game starts ---------- */
-#ifdef EMBER_DESKTOP
-#define FF_AUDIO dk_sound_out()
-#else
-#define FF_AUDIO "alsa"
-#endif
-#define MAX_SONGS 1000
-static char (*songs)[PATH_LEN];
-static int nsongs, song_sel, song_top, song_cur = -1, song_paused;
-static pf_pid song_pid;
-
-static int song_ext(const char *n) {
-    const char *d = strrchr(n, '.');
-    if (!d) return 0;
-    static const char *ok[] = {".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", NULL};
-    for (int i = 0; ok[i]; i++) if (!strcasecmp(d, ok[i])) return 1;
-    return 0;
-}
-
-static void songs_scan_dir(const char *dir, int depth) {
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d)) && nsongs < MAX_SONGS) {
-        if (e->d_name[0] == '.') continue;
-        char p[PATH_LEN];
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        struct stat st;
-        if (stat(p, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode) && depth < 4) songs_scan_dir(p, depth + 1);   /* Artist/Album/CD1, like the web app allows */
-        else if (S_ISREG(st.st_mode) && song_ext(e->d_name)) snprintf(songs[nsongs++], PATH_LEN, "%s", p);
-    }
-    closedir(d);
-}
-
-/* by folder, then name: an album's tracks stay together and in order */
-static int cmp_song(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
-
-static void songs_scan(void) {
-    if (!songs) songs = calloc(MAX_SONGS, PATH_LEN);
-    if (!songs) return;
-    nsongs = 0;
-    char d[PATH_LEN];
-    snprintf(d, sizeof d, "%s/music", G.roms_dir);
-    songs_scan_dir(d, 0);
-    for (int r = 0; r < G.nroots; r++) {
-        snprintf(d, sizeof d, "%s/music", G.roots[r]);
-        songs_scan_dir(d, 0);
-    }
-    qsort(songs, (size_t)nsongs, PATH_LEN, cmp_song);
-}
-
-static int music_playing(void) { return song_pid > 0 && !song_paused; }
-
-static void music_stop(void) {
-    if (song_pid > 0) {
-        pf_signal(song_pid, PF_KILL);       /* never wait on a stuck player */
-        pf_wait(song_pid);
-    }
-    song_pid = 0;
-    song_paused = 0;
-}
-
-static void music_play(int i) {
-    music_stop();
-    if (i < 0 || i >= nsongs) { song_cur = -1; return; }
-    song_cur = i;
-    char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-i", songs[i], "-vn",
-                    "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
-    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
-    song_pid = pid > 0 ? pid : 0;
-}
-
-/* next song when one ends (called every second) */
-static void music_tick(void) {
-    if (pf_done(song_pid, NULL)) {
-        song_pid = 0;
-        if (song_cur >= 0 && nsongs) music_play((song_cur + 1) % nsongs);
-    }
-}
-
-static const char *song_name(int i, char *buf, size_t n) {
-    const char *b = strrchr(songs[i], '/');
-    snprintf(buf, n, "%s", b ? b + 1 : songs[i]);
-    char *dot = strrchr(buf, '.');
-    if (dot) *dot = 0;
-    return buf;
-}
-
-static void music_open(void) {
-    songs_scan();
-    song_sel = song_cur >= 0 && song_cur < nsongs ? song_cur : 0;
-    G.screen = SCR_MUSIC;
-}
-
-static void draw_music(void) {
-    char t[80], nm[256];
-    snprintf(t, sizeof t, "Music  (%d)", nsongs);
-    draw_header(t);
-    if (!nsongs) {
-        draw_text(G.f_small, DESKTOP ? "Put MP3, OGG or FLAC files in the music folder of your games folder" : "Put MP3, OGG or FLAC files in the music folder on your games card", SCREEN_W / 2, 200, C_DIM, 1, SCREEN_W - 40);
-        if (!DESKTOP) draw_text(G.f_small, "(ROMS/music, or upload them in the companion app)", SCREEN_W / 2, 232, C_DIM, 1, SCREEN_W - 40);
-        draw_footer("B  back");
-        return;
-    }
-    int rows = 7, y0 = 58, rh = 46;
-    if (song_sel < song_top) song_top = song_sel;
-    if (song_sel >= song_top + rows) song_top = song_sel - rows + 1;
-    for (int r = 0; r < rows && song_top + r < nsongs; r++) {
-        int i = song_top + r, y = y0 + r * rh, sel = i == song_sel;
-        if (sel) fill_round(16, y, SCREEN_W - 32, rh - 6, 10, C_ACCENT);
-        char line[300];
-        snprintf(line, sizeof line, "%s%s", i == song_cur ? (song_paused ? "|| " : "> ") : "", song_name(i, nm, sizeof nm));
-        draw_text(G.f_med, line, 32, y + 7, sel ? C_DARK : i == song_cur ? C_ACCENT2 : C_TEXT, 0, SCREEN_W - 64);
-    }
-    if (song_cur >= 0) {
-        char now[300];
-        snprintf(now, sizeof now, "%s %s", song_paused ? "Paused:" : "Playing:", song_name(song_cur, nm, sizeof nm));
-        draw_text(G.f_small, now, SCREEN_W / 2, y0 + rows * rh + 4, C_DIM, 1, SCREEN_W - 40);
-    }
-    draw_footer("A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)");
-}
-
-static void music_input(enum Action a) {
-    if (a == A_BACK) { G.screen = SCR_SETTINGS; return; }
-    if (!nsongs) return;
-    if (a == A_UP) song_sel = (song_sel + nsongs - 1) % nsongs;
-    if (a == A_DOWN) song_sel = (song_sel + 1) % nsongs;
-    if (a == A_OK) music_play(song_sel);
-    if (a == A_Y) { music_stop(); song_cur = -1; }
-    if (a == A_X && song_pid > 0) { song_paused = !song_paused; pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME); }
-    if (a == A_PGUP && song_cur >= 0) music_play((song_cur + nsongs - 1) % nsongs);
-    if (a == A_PGDN && song_cur >= 0) music_play((song_cur + 1) % nsongs);
 }
 
 /* ---------- boot logo: DATA/bootlogo.raw, copied to the screen at boot
@@ -9642,14 +9542,21 @@ static void preview_stop(void) {
    converts for free: frames stay small and decoding keeps up in real time.
    sound = also play its sound (screensaver). loop = start again at the end. */
 static int music_playing(void);
-static void preview_start_sized(const char *video, int w, int h, int loop, int sound) {
-    char vf[200];
+#ifdef EMBER_DESKTOP
+#define FF_AUDIO dk_sound_out()
+#else
+#define FF_AUDIO "alsa"
+#endif
+/* at >= 0: the video player (media.h), from 'at' seconds in, decoding on all 4 cores */
+static void preview_start_full(const char *video, int w, int h, int loop, int sound, double at) {
+    char vf[200], ss[32];
+    snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
              "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
     char *argv[40];
     int a = 0;
-    const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", "2", "-re",
-                          "-stream_loop", loop ? "-1" : "0", "-i", video,
+    const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", at >= 0 ? "4" : "2", "-re",
+                          "-stream_loop", loop ? "-1" : "0", "-ss", ss, "-i", video,
                           "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"};
     for (size_t i = 0; i < sizeof head / sizeof *head; i++) argv[a++] = (char *)head[i];
     if (sound) {                             /* second output: the sound card */
@@ -9670,6 +9577,8 @@ static void preview_start_sized(const char *video, int w, int h, int loop, int s
     pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
 }
 
+static void preview_start_sized(const char *video, int w, int h, int loop, int sound) { preview_start_full(video, w, h, loop, sound, -1); }
+static void preview_start_at(const char *video, int w, int h, double at, int sound) { preview_start_full(video, w, h, 0, sound, at < 0 ? 0 : at); }
 static void preview_start(const char *video) { preview_start_sized(video, PV_W, PV_H, 1, 0); }
 
 /* newest whole frame into the texture; NULL until there is one */
@@ -10256,6 +10165,7 @@ static void draw_chg(void) {
 #include "clock.h"
 #include "calendar.h"
 #include "photos.h"
+#include "media.h"              /* Ember's music and video players */
 #include "views.h"
 #include "opts.h"
 #include "pads.h"
@@ -10273,6 +10183,7 @@ static void idle_sleep_check(void) {
     if ((G.screen == SCR_PHOTOS && ph_frame) || (G.screen == SCR_CALENDAR && cal_display)) return;
     Uint32 wait = getenv("EMBER_SLEEP_MS") ? (Uint32)atoi(getenv("EMBER_SLEEP_MS")) : (Uint32)mins * 60000u;  /* dev aid */
     if (SDL_GetTicks() - G.last_input < wait) return;
+    if (music_idle()) return;              /* music playing: only the screen goes off */
     fprintf(stderr, "ember: idle %d min, going to sleep\n", mins);
     if (G.screen == SCR_SAVER) { preview_stop(); saver_free_pics(); G.screen = G.saver_ret; }
     G.last_input = SDL_GetTicks();     /* waking starts a fresh idle count */
@@ -10371,6 +10282,7 @@ static void handle(enum Action a) {
     if (a == A_NONE) return;
     if (a == A_QUIT) { G.running = 0; return; }
     G.last_input = SDL_GetTicks();
+    if (music_wake()) return;              /* the screen was off for the music */
     if (ring_input(a)) return;
     if (opt_on) { opts_input(a); return; }
     if (a == A_OPTS && !kid_on()) { opts_open(); return; }
@@ -10433,6 +10345,8 @@ static void handle(enum Action a) {
             case T_PHOTOS: photos_open(); break;
             case T_SHOTS: photos_open_album(1); break;
             case T_PLAYER: prof_open(SCR_HOME, 0); break;
+            case T_MUSIC: music_open_from(SCR_HOME); break;
+            case T_VIDEOS: videos_open_from(SCR_HOME); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
@@ -10712,7 +10626,7 @@ static void render(void) {
     draw_wallpaper();
     enum Screen base = G.screen == SCR_POWER ? SCR_HOME : G.screen == SCR_GMENU ? G.gm_ret : G.screen;
     if (base == SCR_SAVER) { draw_saver(); draw_lowbat(); draw_toast(); goto shot; }
-    if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
+    if (base != SCR_GAMES && !(base == SCR_MUSIC && md_videos) && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }   /* (not the video player's, media.h) */
     if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
     if (base == SCR_QMENU) draw_qmenu();
     switch (base) {
