@@ -177,8 +177,10 @@ Alarm name	Nombre de la alarma
 Alarms	Alarmas
 Alarms wake the device from sleep. They can't ring while it's switched off.	Las alarmas despiertan el dispositivo. No pueden sonar si está apagado.
 All day	Todo el día
+Another download is running	Hay otra descarga en curso
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Cualquier juego: START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+R2 avanzar, SELECT+L2 rebobinar, SELECT+X captura.
+Artwork	Ilustración
 Ask each time	Preguntar siempre
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Tras este tiempo suspendido con batería, se apaga para ahorrarla. Nunca enchufado ni con una alarma puesta.
 Audio	Audio
@@ -203,6 +205,10 @@ Battery saver: CPU capped at 1 GHz	Ahorro: CPU limitada a 1 GHz
 Beat'em Up	Beat'em up
 Beeps	Pitidos
 Below 50%: charging to your limit first, then running from the charger	Por debajo del 50%: carga hasta tu límite y luego usa el cargador
+Bezel	Marco decorativo
+Bezels	Marcos decorativos
+Bezels are downloading	Descargando marcos
+Bezels updated	Marcos actualizados
 Blue	Azul
 Bluetooth is busy, one moment	Bluetooth ocupado, un momento
 Bluetooth not available	Bluetooth no disponible
@@ -288,6 +294,7 @@ Display mode: the screen stays on. Any button to leave	Modo pantalla: la pantall
 Don't turn the device off. It restarts by itself.	No apagues el dispositivo. Se reiniciará solo.
 Done	Listo
 Download	Descargar
+Download bezels	Descargar marcos
 Downloading PortMaster	Descargando PortMaster
 Downloading box art	Descargando carátulas
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Descargando carátulas. Tarda unos minutos: puedes seguir usando Ember
@@ -678,6 +685,7 @@ The time in other cities, alarms (they wake the device from sleep), a timer and 
 The update couldn't be used	No se pudo usar la actualización
 The usual order: the built-in first, then the others as they connected	Orden habitual: primero el integrado, luego los demás según se conectaron
 Theme	Tema
+Theme frame	Marco del tema
 They need the same game file and core. Press SELECT + START to stop.	Necesitan el mismo archivo de juego y núcleo. Pulsa SELECT + START para parar.
 They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
 They need the same game file. Press SELECT + START to stop.	Necesitan el mismo archivo de juego. Pulsa SELECT + START para parar.
@@ -764,6 +772,7 @@ Your name in netplay	Tu nombre en línea
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Tus fotos y un marco de fotos para casa. Añádelas desde la página Fotos de la app complementaria.
 Your picture	Tu imagen
 and Switch pads play as player 1, on a TV too.	y Switch son el jugador 1, también en la tele.
+as in Settings	como en Ajustes
 back	volver
 brightness, volume, power	brillo, volumen, energía
 brightness; M alone in a game: RetroArch menu	brillo; solo M en un juego: menú de RetroArch
@@ -777,7 +786,9 @@ game on this Wi-Fi	juego en esta Wi-Fi
 game options: controls, delete...	opciones del juego: controles, borrar...
 games have none online	juegos no tienen ninguna en línea
 games on this Wi-Fi	juegos en esta Wi-Fi
+games use their console's	juegos usan el de su consola
 have art	con carátula
+have bezels	tienen marco
 in a game: RetroArch menu	en un juego: menú de RetroArch
 in a game: back to Ember OS	en un juego: volver a Ember OS
 in a game: fast-forward / rewind	en un juego: avance rápido / rebobinar

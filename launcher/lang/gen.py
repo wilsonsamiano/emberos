@@ -815,6 +815,17 @@ T = {
 "< No >": ("< No >", "< Não >", "< Non >", "< Nein >"),
 "+ New alarm": ("+ Nueva alarma", "+ Novo alarme", "+ Nouvelle alarme", "+ Neuer Wecker"),
 "+ Add a city": ("+ Añadir una ciudad", "+ Adicionar uma cidade", "+ Ajouter une ville", "+ Stadt hinzufügen"),
+"Bezels": ("Marcos decorativos", "Molduras", "Habillages", "Bildschirmrahmen"),
+"Bezel": ("Marco decorativo", "Moldura", "Habillage", "Bildschirmrahmen"),
+"Download bezels": ("Descargar marcos", "Baixar molduras", "Télécharger les habillages", "Bildschirmrahmen laden"),
+"Theme frame": ("Marco del tema", "Moldura do tema", "Cadre du thème", "Rahmen im Design"),
+"Artwork": ("Ilustración", "Arte", "Illustration", "Bild"),
+"have bezels": ("tienen marco", "têm moldura", "ont un habillage", "haben Rahmen"),
+"Bezels are downloading": ("Descargando marcos", "Baixando molduras", "Téléchargement des habillages", "Rahmen werden geladen"),
+"Another download is running": ("Hay otra descarga en curso", "Outro download em andamento", "Un autre téléchargement est en cours", "Ein anderer Download läuft"),
+"games use their console's": ("juegos usan el de su consola", "jogos usam o do console", "jeux utilisent celui de leur console", "Spiele nutzen den der Konsole"),
+"Bezels updated": ("Marcos actualizados", "Molduras atualizadas", "Habillages mis à jour", "Rahmen aktualisiert"),
+"as in Settings": ("como en Ajustes", "como em Configurações", "comme dans Réglages", "wie in den Einstellungen"),
 "snoozing": ("pospuesta", "soneca", "en répétition", "schlummert"),
 }
 codes = ["es", "pt", "fr", "de"]
