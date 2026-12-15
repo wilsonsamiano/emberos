@@ -227,7 +227,7 @@ static struct {
     int favs[PROF_MAX];
 } pp;
 
-enum { PROFM_RENAME, PROFM_COLOR, PROFM_KID, PROFM_REMOVE, PROFM_N };
+enum { PFM_RENAME, PFM_COLOR, PFM_KID, PFM_REMOVE, PFM_N };
 
 /* startup: asked after the start-up animation (B keeps whoever played last) */
 static void prof_open(int ret, int startup) {
@@ -295,23 +295,23 @@ static void prof_menu_do(void) {
     Prof *q = &profs[pp.sel];
     char m[200];
     switch (pp.msel) {
-    case PROFM_RENAME:
+    case PFM_RENAME:
         pp.renaming = 1;
         pp.menu = 0;
         kb_open("New name", KB_PLAYER, q->name);
         break;
-    case PROFM_COLOR:
+    case PFM_COLOR:
         q->color = (q->color + 1) % NPROF_COLS;
         prof_save_list();
         break;
-    case PROFM_KID:
+    case PFM_KID:
         q->kid = !q->kid;
         prof_save_list();
         snprintf(m, sizeof m, q->kid ? "%s is a kid: picking %s turns on Kid mode (only their Favorites and your collections)" : "%s is not a kid player any more", q->name, q->name);
         toast(m);
         G.toast_until = SDL_GetTicks() + 6000;
         break;
-    case PROFM_REMOVE:
+    case PFM_REMOVE:
         if (pp.sel == 0) { toast("The first player can't be removed, only renamed"); break; }
         if (pp.sel == prof_cur) { toast("Pick someone else first, then remove this player"); break; }
         if (!pp.del_armed) { pp.del_armed = 1; break; }
@@ -345,8 +345,8 @@ static void prof_input(int act) {
     int n = nprof + (nprof < PROF_MAX);   /* the players, then "Add player" */
     if (pp.menu) {
         if (a != A_OK && a != A_NONE) pp.del_armed = 0;
-        if (a == A_UP) pp.msel = (pp.msel + PROFM_N - 1) % PROFM_N;
-        if (a == A_DOWN) pp.msel = (pp.msel + 1) % PROFM_N;
+        if (a == A_UP) pp.msel = (pp.msel + PFM_N - 1) % PFM_N;
+        if (a == A_DOWN) pp.msel = (pp.msel + 1) % PFM_N;
         if (a == A_OK) prof_menu_do();
         if (a == A_BACK || a == A_X) pp.menu = 0;
         return;
@@ -404,21 +404,21 @@ static void draw_profiles(void) {
     }
     if (pp.menu && pp.sel < nprof) {
         Prof *q = &profs[pp.sel];
-        int mw = 380, mh = 56 + PROFM_N * 46, mx = (SCREEN_W - mw) / 2, my = (SCREEN_H - mh) / 2;
+        int mw = 380, mh = 56 + PFM_N * 46, mx = (SCREEN_W - mw) / 2, my = (SCREEN_H - mh) / 2;
         SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
         fill(0, 46, SCREEN_W, SCREEN_H - 46, (Col){0, 0, 0, 150});
         SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
         fill_round(mx, my, mw, mh, 16, C_PANEL);
         prof_avatar(pp.sel, mx + 30, my + 26, 16, G.f_small);
         draw_text(G.f_med, q->name, mx + 56, my + 12, C_TEXT, 0, mw - 70);
-        const char *lab[PROFM_N] = {"Rename", "Color", q->kid ? "Kid player: on" : "Kid player: off",
+        const char *lab[PFM_N] = {"Rename", "Color", q->kid ? "Kid player: on" : "Kid player: off",
                                  pp.del_armed ? "Remove: press A again" : "Remove player"};
-        for (int k = 0; k < PROFM_N; k++) {
+        for (int k = 0; k < PFM_N; k++) {
             int ry = my + 50 + k * 46;
             if (k == pp.msel) fill_round(mx + 10, ry, mw - 20, 40, 10, C_ACCENT);
             hot_add(mx + 10, ry, mw - 20, 40, k, pp.msel, A_DOWN, A_UP, 1);
             draw_text(G.f_med, lab[k], mx + 26, ry + 7, k == pp.msel ? C_DARK : C_TEXT, 0, mw - 60);
-            if (k == PROFM_COLOR) fill_disc(mx + mw - 40, ry + 20, 12, PROF_COLS[q->color % NPROF_COLS]);
+            if (k == PFM_COLOR) fill_disc(mx + mw - 40, ry + 20, 12, PROF_COLS[q->color % NPROF_COLS]);
         }
         draw_footer("A  choose     B  back");
         return;
