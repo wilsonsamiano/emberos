@@ -112,6 +112,10 @@ controlled yet.
   and sync between the handheld, PC and Android through Google Drive, Dropbox, OneDrive and
   more with rclone ([CLOUD-SAVES.md](CLOUD-SAVES.md)).
 - **Music player** for MP3/OGG/FLAC while you browse.
+- **BIOS & game check** (Settings › Library): which BIOS files each console needs, whether
+  yours are good copies (MD5), and where they go. "Check games" hashes your cartridge games
+  against the No-Intro lists of good dumps and finds broken zips, missing disc tracks, wrong
+  letter case and files Ember can't open. Ember never downloads BIOS files.
 - **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
   download saves; change settings; see the battery chart; install updates; and run
   diagnostics.
