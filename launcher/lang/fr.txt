@@ -879,3 +879,16 @@ this computer's address	l'adresse de cet ordinateur
 this device's address	l'adresse de cet appareil
 to join	pour rejoindre
 via relay	via relais
+Manual	Manuel
+Map	Carte
+Manual & map	Manuel et carte
+Manuals and maps	Manuels et cartes
+Opening page	Ouverture de la page
+The first time takes a moment	La première fois prend un moment
+No manual or map for this game	Pas de manuel ni de carte pour ce jeu
+This manual can't be opened here	Ce manuel ne peut pas s'ouvrir ici
+This manual's file can't be read	Le fichier de ce manuel est illisible
+This page can't be shown	Cette page ne peut pas s'afficher
+This map can't be shown	Cette carte ne peut pas s'afficher
+Download full game info to get them	Téléchargez les infos complètes pour les avoir
+Tip: hold M in the game to open it straight away.   A  open	Astuce : maintenez M en jeu pour l'ouvrir directement.   A  ouvrir

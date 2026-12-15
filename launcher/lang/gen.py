@@ -884,6 +884,19 @@ T = {
 'Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.': ('Inicia sesión una vez con la app de Ember en un PC con esta tarjeta, o pon rclone.conf en la tarjeta.', 'Entre uma vez com o app Ember num PC com este cartão, ou coloque rclone.conf no cartão.', "Connectez-vous une fois avec l'appli Ember sur un PC avec cette carte, ou mettez rclone.conf sur la carte.", 'Melde dich einmal mit der Ember-App auf einem PC mit dieser Karte an, oder leg rclone.conf auf die Karte.'),
 "Already have games? X downloads their box art now.": ("¿Ya tienes juegos? X descarga sus carátulas ahora.", "Já tem jogos? X baixa as capas agora.", "Déjà des jeux ? X télécharge leurs jaquettes maintenant.", "Schon Spiele drauf? X lädt jetzt ihre Cover."),
 "A  start playing     X  get box art     B  back": ("A  a jugar     X  bajar carátulas     B  volver", "A  começar a jogar     X  baixar capas     B  voltar", "A  jouer     X  télécharger les jaquettes     B  retour", "A  losspielen     X  Cover laden     B  zurück"),
+'Manual': ('Manual', 'Manual', 'Manuel', 'Anleitung'),
+'Map': ('Mapa', 'Mapa', 'Carte', 'Karte'),
+'Manual & map': ('Manual y mapa', 'Manual e mapa', 'Manuel et carte', 'Anleitung & Karte'),
+'Manuals and maps': ('Manuales y mapas', 'Manuais e mapas', 'Manuels et cartes', 'Anleitungen & Karten'),
+'Opening page': ('Abriendo la página', 'Abrindo a página', 'Ouverture de la page', 'Öffne Seite'),
+'The first time takes a moment': ('La primera vez tarda un poco', 'A primeira vez demora um pouco', 'La première fois prend un moment', 'Beim ersten Mal dauert es kurz'),
+'No manual or map for this game': ('Este juego no tiene manual ni mapa', 'Este jogo não tem manual nem mapa', 'Pas de manuel ni de carte pour ce jeu', 'Keine Anleitung oder Karte für dieses Spiel'),
+"This manual can't be opened here": ('Este manual no se puede abrir aquí', 'Este manual não pode ser aberto aqui', "Ce manuel ne peut pas s'ouvrir ici", 'Diese Anleitung kann hier nicht geöffnet werden'),
+"This manual's file can't be read": ('No se puede leer el archivo de este manual', 'Não foi possível ler o arquivo deste manual', 'Le fichier de ce manuel est illisible', 'Die Datei dieser Anleitung ist nicht lesbar'),
+"This page can't be shown": ('Esta página no se puede mostrar', 'Esta página não pode ser exibida', "Cette page ne peut pas s'afficher", 'Diese Seite kann nicht angezeigt werden'),
+"This map can't be shown": ('Este mapa no se puede mostrar', 'Este mapa não pode ser exibido', "Cette carte ne peut pas s'afficher", 'Diese Karte kann nicht angezeigt werden'),
+'Download full game info to get them': ('Descarga la info completa para obtenerlos', 'Baixe a info completa para obtê-los', 'Téléchargez les infos complètes pour les avoir', 'Lade die vollen Spielinfos, um sie zu holen'),
+'Tip: hold M in the game to open it straight away.   A  open': ('Consejo: mantén M en el juego para abrirlo al instante.   A  abrir', 'Dica: segure M no jogo para abrir na hora.   A  abrir', "Astuce : maintenez M en jeu pour l'ouvrir directement.   A  ouvrir", 'Tipp: M im Spiel halten öffnet sie sofort.   A  öffnen'),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

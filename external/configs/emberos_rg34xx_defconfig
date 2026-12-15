@@ -128,6 +128,10 @@ BR2_PACKAGE_LIBCURL_CURL=y
 BR2_PACKAGE_OPENSSL=y
 BR2_PACKAGE_CA_CERTIFICATES=y
 
+# Game manuals (PDF) for the manual viewer: pdftoppm and pdfinfo (ember-manual)
+BR2_PACKAGE_POPPLER=y
+BR2_PACKAGE_POPPLER_UTILS=y
+
 # Software volume needs to open the device once at boot
 BR2_PACKAGE_ALSA_UTILS_APLAY=y
 

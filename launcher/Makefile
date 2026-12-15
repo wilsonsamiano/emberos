@@ -12,12 +12,12 @@ endif
 
 all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck
 
-ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/platform.h src/platform-posix.h
+ember: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/profiles.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
+ember-desktop: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -100,7 +100,7 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck
 	install -m755 ember-steam-shortcut $(DESTDIR)$(PREFIX)/bin/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/steam
 	install -m644 steam/*.png $(DESTDIR)$(PREFIX)/share/ember/steam/
-	for p in ember-media ember-netplay ember-ss; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
+	for p in ember-media ember-netplay ember-ss ember-manual; do install -m755 $(OVL)/usr/bin/$$p $(DESTDIR)$(PREFIX)/share/ember/bin/ || exit 1; done
 	@# ScreenScraper developer ID: from SCREENSCRAPER_DEVID/SCREENSCRAPER_DEVPASSWORD
 	@# (CI secrets of the same names) or the untracked file ../screenscraper-dev
 	@sh ../tools/ss-devid.sh $(DESTDIR)$(PREFIX)/share/ember/screenscraper-dev
