@@ -17,9 +17,15 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
+#include <dirent.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/prctl.h>
+#endif
+#ifdef __APPLE__
+#include <ctype.h>
+#include <spawn.h>
+extern char **environ;
 #endif
 
 /* in the child, between fork and exec; parent: the launcher's pid */
@@ -84,6 +90,59 @@ PF_FN pf_pid pf_spawn_reader(char *const argv[], int flags, int *fd, size_t pipe
     return pid;
 }
 
+#ifdef __APPLE__
+/* macOS: posix_spawn rather than fork. Ember is a Cocoa app with threads of
+   its own there, and Apple only promises that a forked child can call exec
+   right away; posix_spawn also reports a program that can't start (-1) */
+PF_FN pf_pid pf_spawn_game(const PfGame *g) {
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    sigset_t none, dfl;
+    short fl = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+    int log = -1, nul = -1, err;
+    pid_t pid = -1;
+    if (g->log) {
+        log = open(g->log, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (log >= 0) {
+            /* the command line first, as on Linux */
+            FILE *f = fdopen(dup(log), "w");
+            if (f) { for (int i = 0; g->argv[i]; i++) fprintf(f, "%s%s", g->argv[i], g->argv[i + 1] ? " " : "\n"); fclose(f); }
+        }
+    }
+    if (g->in_fd < 0 && (g->flags & PF_NO_INPUT)) nul = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&at);
+    if (g->flags & PF_GROUP) { fl |= POSIX_SPAWN_SETPGROUP; posix_spawnattr_setpgroup(&at, 0); }
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+    fl |= POSIX_SPAWN_CLOEXEC_DEFAULT;     /* none of Ember's files and sockets go along */
+#endif
+    posix_spawnattr_setflags(&at, fl);
+    sigemptyset(&none);
+    posix_spawnattr_setsigmask(&at, &none);
+    sigemptyset(&dfl);
+    sigaddset(&dfl, SIGPIPE);
+    sigaddset(&dfl, SIGCHLD);
+    posix_spawnattr_setsigdefault(&at, &dfl);
+    /* (dup2 to the same number would leave close-on-exec on, hence inherit) */
+    int in = g->in_fd >= 0 ? g->in_fd : nul;
+    if (in >= 0) posix_spawn_file_actions_adddup2(&fa, in, 0);
+    if (log >= 0) { posix_spawn_file_actions_adddup2(&fa, log, 1); posix_spawn_file_actions_adddup2(&fa, log, 2); }
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+    for (int fd = 0; fd < 3; fd++)
+        if ((fd == 0 && in < 0) || (fd > 0 && log < 0)) posix_spawn_file_actions_addinherit_np(&fa, fd);
+#endif
+    if (g->program) err = posix_spawn(&pid, g->program, &fa, &at, g->argv, environ);
+    else err = posix_spawnp(&pid, g->argv[0], &fa, &at, g->argv, environ);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&at);
+    if (log >= 0) {
+        if (err) dprintf(log, "ember: start %s: %s\n", g->program ? g->program : g->argv[0], strerror(err));
+        close(log);
+    }
+    if (nul >= 0) close(nul);
+    return err ? -1 : pid;
+}
+#else
 PF_FN pf_pid pf_spawn_game(const PfGame *g) {
     pid_t pid = fork();
     if (pid != 0) return pid > 0 ? pid : -1;
@@ -103,6 +162,7 @@ PF_FN pf_pid pf_spawn_game(const PfGame *g) {
     fprintf(stderr, "ember: exec %s: %s\n", g->program ? g->program : g->argv[0], strerror(errno));
     _exit(127);
 }
+#endif
 
 /* the group first (PF_GROUP), else the process alone */
 PF_FN int pf_stop(pf_pid pid, int force) {
@@ -195,3 +255,83 @@ PF_FN int pf_find_program(const char *name) {
     char p[PATH_MAX];
     return pf_which(name, p, sizeof p);
 }
+
+PF_FN void pf_open_url(const char *url) {
+#ifdef __APPLE__
+    char *argv[] = {"open", (char *)url, NULL};
+#else
+    char *argv[] = {"xdg-open", (char *)url, NULL};
+#endif
+    pf_spawn(argv, PF_DETACH | PF_QUIET | PF_NO_INPUT);
+}
+
+#ifdef __APPLE__
+/* glibc's: "a9" before "a10" (the newest of several emulator versions) */
+PF_FN int strverscmp(const char *a, const char *b) {
+    while (*a && *b) {
+        if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {
+            const char *x = a, *y = b;
+            while (*x == '0') x++;
+            while (*y == '0') y++;
+            size_t lx = 0, ly = 0;
+            while (isdigit((unsigned char)x[lx])) lx++;
+            while (isdigit((unsigned char)y[ly])) ly++;
+            if (lx != ly) return lx < ly ? -1 : 1;
+            int c = strncmp(x, y, lx);
+            if (c) return c;
+            a = x + lx;
+            b = y + ly;
+            continue;
+        }
+        if (*a != *b) return (unsigned char)*a - (unsigned char)*b;
+        a++;
+        b++;
+    }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+
+/* CFBundleExecutable from the bundle's Info.plist, read as text: most apps
+   ship it as XML. A binary one (it starts "bplist"), or none, falls back to
+   Contents/MacOS/<name of the app>, then to the only program in there */
+PF_FN int pf_app_program(const char *app, char *out, size_t n) {
+    char p[PATH_MAX], exe[256] = "", buf[16384];
+    size_t len = strlen(app);
+    while (len > 1 && app[len - 1] == '/') len--;
+    if (len < 5 || strncasecmp(app + len - 4, ".app", 4)) return 0;
+    snprintf(p, sizeof p, "%.*s/Contents/Info.plist", (int)len, app);
+    FILE *f = fopen(p, "r");
+    if (f) {
+        size_t r = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[r] = 0;
+        char *k = strstr(buf, "<key>CFBundleExecutable</key>");
+        char *v = k ? strstr(k, "<string>") : NULL;
+        char *e = v ? strstr(v, "</string>") : NULL;
+        if (e && e - v - 8 > 0 && e - v - 8 < (long)sizeof exe && !memchr(v + 8, '/', (size_t)(e - v - 8)))
+            snprintf(exe, sizeof exe, "%.*s", (int)(e - v - 8), v + 8);
+    }
+    for (int k = 0; k < 2; k++) {
+        if (k == 1) {               /* the app's own name */
+            const char *b = app + len;
+            while (b > app && b[-1] != '/') b--;
+            snprintf(exe, sizeof exe, "%.*s", (int)(app + len - b - 4), b);
+        }
+        if (!exe[0]) continue;
+        if ((size_t)snprintf(out, n, "%.*s/Contents/MacOS/%s", (int)len, app, exe) < n && pf_is_program(out)) return 1;
+    }
+    snprintf(p, sizeof p, "%.*s/Contents/MacOS", (int)len, app);
+    DIR *d = opendir(p);
+    struct dirent *de;
+    int found = 0;
+    while (d && (de = readdir(d))) {
+        char c[PATH_MAX + 256];
+        if (de->d_name[0] == '.') continue;
+        snprintf(c, sizeof c, "%s/%s", p, de->d_name);
+        if (!pf_is_program(c)) continue;
+        if (found++) break;         /* several: we can't tell which */
+        snprintf(out, n, "%s", c);
+    }
+    if (d) closedir(d);
+    return found == 1;
+}
+#endif

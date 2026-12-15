@@ -9212,8 +9212,13 @@ static void idle_sleep_check(void);
    to sleep, or start the screensaver, as soon as it wakes */
 static void resume_check(void) {
     struct timespec b, m;
+#ifdef __APPLE__
+    clock_gettime(CLOCK_MONOTONIC, &b);         /* macOS: this one runs on in sleep */
+    clock_gettime(CLOCK_UPTIME_RAW, &m);        /* and this one doesn't */
+#else
     clock_gettime(CLOCK_BOOTTIME, &b);
     clock_gettime(CLOCK_MONOTONIC, &m);
+#endif
     static double last_gap = -1;
     double gap = (b.tv_sec - m.tv_sec) + (b.tv_nsec - m.tv_nsec) / 1e9;
     if (last_gap >= 0 && gap - last_gap > 1.0) G.last_input = SDL_GetTicks();
@@ -10239,6 +10244,7 @@ int main(int argc, char **argv) {
     load_systems();
 #ifdef EMBER_DESKTOP
     dk_emus_load();
+    dk_gate_systems();
     dk_make_rom_dirs();
 #endif
     home_flags_load();

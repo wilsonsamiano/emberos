@@ -5,8 +5,10 @@
  * statvfs(), so that a Windows (and later Android) build needs its own
  * platform-*.h, not changes all over main.c.
  *
- *   platform-posix.h   Linux (the handheld and the Linux app). macOS and
- *                      Android use it too; nobody has built those yet.
+ *   platform-posix.h   Linux (the handheld and the Linux app), macOS (games
+ *                      start with posix_spawn there, and .app emulators are
+ *                      found by their bundle; built only by CI so far, see
+ *                      tools/macos-package.sh) and Android.
  *   platform-win32.h   Windows: builds with MinGW ("make ember.exe"), tried
  *                      only under Wine so far (see the notes there)
  *
@@ -108,6 +110,13 @@ PF_FN void pf_close(int fd);
 
 /* whether a program of that name is in PATH */
 PF_FN int pf_find_program(const char *name);
+/* opens a web page in the browser, without waiting for it */
+PF_FN void pf_open_url(const char *url);
+#ifdef __APPLE__
+/* the program inside a macOS app bundle ("/Applications/Dolphin.app" ->
+   ".../Contents/MacOS/Dolphin"): 1, or 0 when it isn't an app */
+PF_FN int pf_app_program(const char *app, char *out, size_t n);
+#endif
 /* the same, with where it is (Windows: "name" also finds name.exe) */
 PF_FN int pf_which(const char *name, char *out, size_t n);
 /* whether this file is a program that can be started */
