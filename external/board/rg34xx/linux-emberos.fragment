@@ -14,6 +14,14 @@ CONFIG_RTW88_8821CS=m
 CONFIG_BT_RTL=m
 CONFIG_BT_HCIUART=m
 # CONFIG_LOGO is not set
+# Input lag: a 1000 Hz timer (ROCKNIX's config has 300 Hz). Timers, sleeps and
+# the scheduler's time slices get 1 ms steps instead of 3.3 ms, so a game's
+# frame pacing and the pad driver's polling land closer to when they should.
+# Full preemption (CONFIG_PREEMPT) is already on. The tick stops while the
+# CPU is idle (NO_HZ_IDLE), so this costs little battery.
+# CONFIG_HZ_300 is not set
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
 # Bluetooth LE (most modern pads) + userspace HID
 CONFIG_BT_LE=y
 CONFIG_UHID=y

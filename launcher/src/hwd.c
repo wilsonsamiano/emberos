@@ -999,6 +999,23 @@ static void lowbat_check(void) {
 /* ---- performance mode: /run/ember-perf (one game's choice, or Auto's for
    its console, set by the launcher; 4 = light console) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
    3 auto (maximum while plugged in, balanced on battery; the default) ---- */
+/* The GPU (Mali-G31, Panfrost) follows the same mode. Its speeds come from
+   the device tree: 420, 456, 504, 552, 600 and 648 MHz. Maximum pins it at the
+   top speed (no ramp-up stutter when a heavy scene starts); Balanced lets
+   the kernel pick by load (simple_ondemand) up to the top; Battery saver does
+   the same but stops at 504 MHz, plenty for the light consoles it is used for.
+   0 written to max_freq means "no limit". */
+static void gpu_perf(int m) {
+    glob_t g;
+    if (glob("/sys/class/devfreq/*.gpu", 0, NULL, &g) != 0 || !g.gl_pathc) { globfree(&g); return; }
+    char p[256];
+    snprintf(p, sizeof p, "%s/max_freq", g.gl_pathv[0]);
+    write_str(p, m == 1 ? "504000000" : "0");
+    snprintf(p, sizeof p, "%s/governor", g.gl_pathv[0]);
+    write_str(p, m == 2 ? "performance" : "simple_ondemand");
+    globfree(&g);
+}
+
 static void perf_check(void) {
     static int applied = -1;
     char p[256];
@@ -1024,6 +1041,7 @@ static void perf_check(void) {
     write_str(p, m == 2 ? "1" : "0");
     snprintf(p, sizeof p, "%s/scaling_max_freq", pol);   /* again: boost must be on for 1.5 GHz */
     write_str(p, m == 1 ? "1008000" : m == 2 ? "1512000" : "1416000");
+    gpu_perf(m);
     fprintf(stderr, "hwd: performance mode %d\n", m);
 }
 

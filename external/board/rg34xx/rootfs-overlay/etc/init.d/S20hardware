@@ -22,6 +22,14 @@ start)
 		fi
 		echo "$v" > "$b/brightness"
 	done
+	# Writes to the card in smaller, steadier pieces: with 1 GB of RAM the
+	# kernel's defaults let ~100 MB of unwritten data pile up and then flush
+	# it all at once, which stalls game loading on a slow SD card. Flushing
+	# starts at 16 MB and writers wait at 48 MB; saves also reach the card
+	# sooner (power cuts lose less).
+	echo 16777216 > /proc/sys/vm/dirty_background_bytes
+	echo 50331648 > /proc/sys/vm/dirty_bytes
+	echo 1500 > /proc/sys/vm/dirty_expire_centisecs
 	# performance governor while plugged in is overkill; schedutil is a good default
 	for c in /sys/devices/system/cpu/cpufreq/policy*; do
 		echo schedutil > "$c/scaling_governor" 2>/dev/null
