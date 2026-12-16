@@ -197,7 +197,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -1351,7 +1351,7 @@ static void build_tiles(void) {
         goto keep_sel;
     }
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
-    if (!DESKTOP) { kg_load(); if (mine_count() > 0) G.tiles[G.ntiles++] = (Tile){T_MINE, -1}; }   /* My shelf, first */
+    if (!DESKTOP) { kg_load(); G.tiles[G.ntiles++] = (Tile){T_MINE, -1}; }   /* My shelf, first (myshelf.h) */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
     if (G.home_flags[13] && G.nvis) G.tiles[G.ntiles++] = (Tile){T_SHELVES, -1};   /* the library as a bookcase (shelves.h) */
@@ -3583,7 +3583,8 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
     case T_MINE:
         *title = "My shelf";
         c = mine_count();
-        snprintf(sub, n, tr(c == 1 ? "%d game you picked" : "%d games you picked"), c);
+        if (c) snprintf(sub, n, tr(c == 1 ? "%d game, your way" : "%d games, your way"), c);
+        else snprintf(sub, n, "%s", tr("put your games here"));
         break;
     case T_KIDS:
         *title = "Games";
@@ -6273,6 +6274,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
+static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
 static void kg_ensure(void);
 static int kg_count(const char *who, const char *sys);
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
@@ -10781,6 +10783,7 @@ static void draw_chg(void) {
 #include "uisound.h"              /* Menu sounds: ticks and chimes as you move round the menus */
 #include "views.h"
 #include "shelves.h"             /* Shelves: the library as a bookcase, one shelf per list */
+#include "myshelf.h"             /* My shelf: your own games, in your order */
 #include "opts.h"
 #include "pads.h"
 #include "tv.h"             /* TV mode: couch layout, picture size, controllers when the TV connects */
@@ -10962,7 +10965,8 @@ static void handle(enum Action a) {
             case T_SYS: open_system(t->sys); break;
             case T_NEARBY: near_open_screen(); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
-            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: case T_KIDS: case T_MINE: open_collection(t->kind); break;
+            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: case T_KIDS: open_collection(t->kind); break;
+            case T_MINE: myshelf_open(); break;
             case T_SEARCH: search_open(-1); break;
             case T_GENRE: genres_build(); G.genre_sel = G.genre_top = 0; G.screen = SCR_GENRES; break;
             case T_CLOCK: clock_open(); break;
@@ -11189,6 +11193,7 @@ static void handle(enum Action a) {
     case SCR_KIDPICK: kidpick_input(a); break;
     case SCR_KIDFOR: kidfor_input(a); break;
     case SCR_SHELVES: shelves_input(a); break;
+    case SCR_MYSHELF: myshelf_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -11354,6 +11359,7 @@ static void render(void) {
     case SCR_KIDPICK: draw_kidpick(); break;
     case SCR_KIDFOR: draw_kidfor(); break;
     case SCR_SHELVES: draw_shelves(); break;
+    case SCR_MYSHELF: draw_myshelf(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;

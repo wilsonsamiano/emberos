@@ -1217,6 +1217,22 @@ T = {
 "A  play     X  options     Y  favorite     SELECT  arrange     R2  every game": ("A  jugar     X  opciones     Y  favorito     SELECT  ordenar     R2  todos", "A  jogar     X  opções     Y  favorito     SELECT  organizar     R2  todos", "A  jouer     X  options     Y  favori     SELECT  ranger     R2  tous", "A  spielen     X  Optionen     Y  Favorit     SELECT  ordnen     R2  alle"),
 "A  play     X  options     Y  favorite     SELECT  arrange     R2  My shelf": ("A  jugar     X  opciones     Y  favorito     SELECT  ordenar     R2  Mi estante", "A  jogar     X  opções     Y  favorito     SELECT  organizar     R2  Minha estante", "A  jouer     X  options     Y  favori     SELECT  ranger     R2  Mon étagère", "A  spielen     X  Optionen     Y  Favorit     SELECT  ordnen     R2  Mein Regal"),
 "%d picked": ("%d elegidos", "%d escolhidos", "%d choisis", "%d gewählt"),
+# My shelf view (myshelf.h)
+"put your games here": ("pon aquí tus juegos", "coloque seus jogos aqui", "range tes jeux ici", "stell deine Spiele hier hin"),
+"%d game, your way": ("%d juego, a tu manera", "%d jogo, do seu jeito", "%d jeu, à ta façon", "%d Spiel, ganz nach dir"),
+"%d games, your way": ("%d juegos, a tu manera", "%d jogos, do seu jeito", "%d jeux, à ta façon", "%d Spiele, ganz nach dir"),
+"My shelf  ·  moving": ("Mi estante  ·  moviendo", "Minha estante  ·  movendo", "Mon étagère  ·  déplacement", "Mein Regal  ·  verschieben"),
+"Add": ("Añadir", "Adicionar", "Ajouter", "Hinzu"),
+"games": ("juegos", "jogos", "jeux", "Spiele"),
+"Add games": ("Añadir juegos", "Adicionar jogos", "Ajouter des jeux", "Spiele hinzufügen"),
+"Your shelf is empty": ("Tu estante está vacío", "Sua estante está vazia", "Ton étagère est vide", "Dein Regal ist leer"),
+"Pick any games, from any console. They stay in the order you put them.": ("Elige cualquier juego de cualquier consola. Se quedan en el orden que los pongas.", "Escolha qualquer jogo, de qualquer console. Eles ficam na ordem em que você colocar.", "Choisis n'importe quels jeux, de n'importe quelle console. Ils restent dans l'ordre où tu les mets.", "Wähle beliebige Spiele von jeder Konsole. Sie bleiben in deiner Reihenfolge."),
+"Move it with the d-pad, A puts it down here": ("Muévelo con la cruceta, A lo deja aquí", "Mova com o direcional, A coloca aqui", "Déplace-le avec la croix, A le pose ici", "Mit dem Steuerkreuz bewegen, A stellt es hier ab"),
+"%s  ·  %d of %d on your shelf": ("%s  ·  %d de %d en tu estante", "%s  ·  %d de %d na sua estante", "%s  ·  %d sur %d sur ton étagère", "%s  ·  %d von %d in deinem Regal"),
+"D-PAD  move it     A  put it down     B  put it down": ("CRUCETA  mover     A  dejar     B  dejar", "DIRECIONAL  mover     A  colocar     B  colocar", "CROIX  déplacer     A  poser     B  poser", "STEUERKREUZ  bewegen     A  abstellen     B  abstellen"),
+"A  add games     B  back": ("A  añadir juegos     B  volver", "A  adicionar jogos     B  voltar", "A  ajouter des jeux     B  retour", "A  Spiele hinzufügen     B  zurück"),
+"A  play     X  options     Y  favorite     SELECT  move     B  back": ("A  jugar     X  opciones     Y  favorito     SELECT  mover     B  volver", "A  jogar     X  opções     Y  favorito     SELECT  mover     B  voltar", "A  jouer     X  options     Y  favori     SELECT  déplacer     B  retour", "A  spielen     X  Optionen     Y  Favorit     SELECT  verschieben     B  zurück"),
+"Tick the games you want on your shelf. New ones go at the end.": ("Marca los juegos que quieres en tu estante. Los nuevos van al final.", "Marque os jogos que quer na sua estante. Os novos vão para o fim.", "Coche les jeux à mettre sur ton étagère. Les nouveaux vont à la fin.", "Hake die Spiele für dein Regal an. Neue kommen ans Ende."),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

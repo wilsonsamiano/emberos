@@ -18,9 +18,9 @@
  *
  * My shelf uses the same lists and picker for your own hand-picked games
  * (who "@me"): <player's data folder>/my-games.txt, so each player (Who's
- * playing) has their own. It is a Home tile, and the Shelves show only those
- * games (R2 there: every game). Picking: Settings > Library > My shelf, or X
- * on any game > On my shelf.
+ * playing) has their own, in the order you arrange them (myshelf.h). Adding:
+ * Settings > Library > My shelf, X on any game > On my shelf, or "Add games"
+ * at the end of the shelf.
  */
 #define KG_ME "@me"
 static int sh_stale;                   /* (shelves.h) the bookcase is built again */
@@ -222,7 +222,7 @@ static void kidfor_input(enum Action a) {
    level 0: "Picked so far", then each console with how many are picked;
    level 1: that console's games (or the picked ones) with ticks. LEFT/RIGHT
    on level 0 changes whose list it is. */
-static struct { int own[PROF_MAX + 1], nown, o, level, sel0, top0, sel, top, sys, n, mine; Rom *roms; } kp;
+static struct { int own[PROF_MAX + 1], nown, o, level, sel0, top0, sel, top, sys, n, mine; enum Screen ret; Rom *roms; } kp;
 
 static const char *kp_who(void) { return kg_owner_dir(kp.own[kp.o]); }
 
@@ -249,6 +249,7 @@ static void kidpick_open(void) {
     kg_load();
     if (kp.mine) kp.o = 0;
     kp.mine = 0;
+    kp.ret = SCR_SETTINGS;
     kp.nown = kg_owners(kp.own);
     if (kp.o >= kp.nown) kp.o = 0;
     kp.level = 0;
@@ -257,8 +258,9 @@ static void kidpick_open(void) {
 }
 
 /* Settings > Library > My shelf: the same picker, for your own list */
-static void minepick_open(void) {
+static void minepick_open_from(enum Screen ret) {
     kg_load();
+    kp.ret = ret;
     kp.mine = 1;
     kp.own[0] = -2;
     kp.nown = 1;
@@ -266,6 +268,32 @@ static void minepick_open(void) {
     kp.level = 0;
     kp.sel0 = kp.top0 = 0;
     G.screen = SCR_KIDPICK;
+}
+static void minepick_open(void) { minepick_open_from(SCR_SETTINGS); }
+
+/* My shelf in your order: the game at position from (counted among yours) to position to */
+static void mine_move(int from, int to) {
+    int idx[2] = {-1, -1}, k = 0;
+    for (int i = 0; i < nkg; i++) {
+        if (strcmp(kg[i].who, KG_ME)) continue;
+        if (k == from) idx[0] = i;
+        if (k == to) idx[1] = i;
+        k++;
+    }
+    if (idx[0] < 0 || idx[1] < 0 || idx[0] == idx[1]) return;
+    KgEnt e = kg[idx[0]];
+    if (idx[0] < idx[1]) {                   /* those between slide down one, and the same up */
+        for (int i = idx[0], j; i < idx[1]; i = j) {
+            for (j = i + 1; j <= idx[1] && strcmp(kg[j].who, KG_ME); j++) ;
+            kg[i] = kg[j];
+        }
+    } else {
+        for (int i = idx[0], j; i > idx[1]; i = j) {
+            for (j = i - 1; j >= idx[1] && strcmp(kg[j].who, KG_ME); j--) ;
+            kg[i] = kg[j];
+        }
+    }
+    kg[idx[1]] = e;
 }
 
 static const char *kp_label0(int i, char *b, size_t n) {
@@ -297,7 +325,7 @@ static void draw_kidpick(void) {
         else if (kp.nown > 1) snprintf(t, sizeof t, "%s  \xC2\xB7  < %s >", tr("Kids' games"), nm);
         else snprintf(t, sizeof t, "%s", tr("Kids' games"));
         draw_list(t, G.nvis + 1, kp.sel0, &kp.top0, kp_label0);
-        if (kp.mine && kp.sel0 == 0) draw_text(G.f_small, "Tick the games you want out. Shelves then show only those.", SCREEN_W / 2, SCREEN_H - 34 - 30, C_DIM, 1, SCREEN_W - 40);
+        if (kp.mine && kp.sel0 == 0) draw_text(G.f_small, "Tick the games you want on your shelf. New ones go at the end.", SCREEN_W / 2, SCREEN_H - 34 - 30, C_DIM, 1, SCREEN_W - 40);
         draw_footer(kp.nown > 1 ? "A  open     LEFT/RIGHT  whose list     B  back" : "A  open     B  back");
         return;
     }
@@ -321,7 +349,7 @@ static void kidpick_input(enum Action a) {
         if (a == A_PGUP) kp.sel0 = kp.sel0 > 8 ? kp.sel0 - 8 : 0;
         if (a == A_PGDN) kp.sel0 = kp.sel0 + 8 < n ? kp.sel0 + 8 : n - 1;
         if ((a == A_LEFT || a == A_RIGHT) && kp.nown > 1) kp.o = (kp.o + (a == A_RIGHT ? 1 : kp.nown - 1)) % kp.nown;
-        if (a == A_BACK) { G.screen = SCR_SETTINGS; return; }
+        if (a == A_BACK) { G.screen = kp.ret; return; }
         if (a == A_OK) {
             kp.sys = kp.sel0 == 0 ? -1 : G.vis[kp.sel0 - 1];
             kp_fill();
