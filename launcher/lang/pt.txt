@@ -2,6 +2,8 @@
 %d from your games	%d dos seus jogos
 %d game	%d jogo
 %d games	%d jogos
+%d player joined	%d jogador conectado
+%d players joined	%d jogadores conectados
 %ld of %d minutes played today	%ld de %d minutos jogados hoje
 %s  ·  %d-day streak	%s  ·  sequência de %d dias
 %s  ·  1-day streak	%s  ·  sequência de 1 dia
@@ -159,12 +161,15 @@ A  select     B  close	A  selecionar     B  fechar
 A  select     Y  next     B  back	A  escolher     Y  próximo     B  voltar
 A  set up Wi-Fi     Y  skip     B  back	A  configurar Wi-Fi     Y  pular     B  voltar
 A  show/hide     B  back	A  mostrar/ocultar     B  voltar
+A  start     B  back	A  iniciar     B  voltar
 A  start     B  skip	A  começar     B  pular
 A  start     L/R  tabs     B  back	A  iniciar     L/R  abas     B  voltar
 A  start playing     B  back	A  jogar     B  voltar
 A  start playing     X  get box art     B  back	A  começar a jogar     X  baixar capas     B  voltar
 A  stop	A  parar
 A  stop     X  lap     L/R  tabs     B  back (keeps going)	A  parar     X  volta     L/R  abas     B  voltar (continua)
+A  turn off     X  new password     B  back	A  desligar     X  nova senha     B  voltar
+A  turn on     X  new password     B  back	A  ligar     X  nova senha     B  voltar
 A  turn on/off     B  back	A  ligar/desligar     B  voltar
 A  turn on/off     Y  rescan     B  back	A  ligar/desligar     Y  procurar     B  voltar
 A  turn on/off     Y  search     B  back	A  ligar/desligar     Y  procurar     B  voltar
@@ -204,6 +209,7 @@ Add to Favorites	Adicionar aos favoritos
 Add to the calendar	Adicionar à agenda
 Added	Adicionado
 Added to Favorites	Adicionado aos favoritos
+Address	Endereço
 Adventure	Aventura
 Agenda	Lista
 Alarm	Alarme
@@ -228,9 +234,12 @@ Auto (R2 alone on older consoles)	Auto (só R2 em consoles antigos)
 Auto (max when plugged in)	Automático (máximo ao conectar)
 Auto: Maximum while plugged in, Balanced on battery	Automático: máximo na tomada, equilibrado na bateria
 Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 elsewhere	Auto: só R2 / L2 onde os jogos não os usam (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 nos outros
+Automatic (once online)	Automático (ao conectar)
 B  back	B  voltar
 B  back   (a linked calendar: change it where it comes from)	B  voltar   (agenda vinculada: altere na origem)
+B  done: give the card back to Ember	B  pronto: devolver o cartão ao Ember
 B now confirms and A cancels, in menus and games	Agora B confirma e A cancela, nos menus e jogos
+Back to your home Wi-Fi	De volta ao Wi-Fi de casa
 Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off.	Faça backup dos seus saves no Google Drive, Dropbox, OneDrive e outros, e continue um jogo em outro aparelho de onde parou.
 Balanced	Equilibrado
 Balanced: full speed when a game needs it	Equilibrado: velocidade máxima quando o jogo precisa
@@ -306,6 +315,7 @@ Confirm button	Botão de confirmar
 Confirm button, controllers, d-pad, rewind	Botão de confirmar, controles, direcional, voltar
 Confirm button, fast-forward, rewind	Botão de confirmar, avanço rápido, voltar
 Connect	Conectar
+Connect the handheld to a computer with a USB-C cable that carries data. The games card then shows up there as a USB drive.	Conecte o portátil a um computador com um cabo USB-C de dados. O cartão de jogos aparece lá como um pendrive.
 Connect to Wi-Fi first	Conecte-se ao Wi-Fi primeiro
 Connect to Wi-Fi for updates, box art,	Conecte ao Wi-Fi para atualizações, capas,
 Connected	Conectado
@@ -320,6 +330,7 @@ Controllers	Controles
 Controllers & players	Controles e jogadores
 Controllers, fast-forward, rewind, d-pad	Controles, avanço rápido, voltar, direcional
 Controls	Controles
+Copy games, BIOS files and saves to it like any USB drive. When you're done, eject it on the computer (Safely remove / Eject), then press B here.	Copie jogos, BIOS e saves como em qualquer pendrive. Quando terminar, ejete no computador (Remover com segurança / Ejetar) e aperte B aqui.
 Couch layout	Modo sofá
 Couch layout, picture size, controllers	Modo sofá, tamanho da imagem, controles
 Could not delete it (is the card read-only?)	Não foi possível apagar (o cartão está protegido?)
@@ -329,6 +340,7 @@ Couldn't connect - is it on and nearby?	Não foi possível conectar: está ligad
 Couldn't reach the PC (is Sunshine running?)	Não foi possível alcançar o PC (o Sunshine está aberto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Não foi possível acessar o lobby online. Verifique o Wi-Fi e aperte Y.
 Couldn't save the calibration	Não foi possível salvar a calibração
+Couldn't save the name	Não foi possível salvar o nome
 Couldn't save the page	Não foi possível salvar a página
 Couldn't set up the check	Não foi possível preparar a verificação
 Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Conta 30 segundos, salva seu jogo e desliga antes de a bateria acabar. Ligar o carregador cancela.
@@ -339,6 +351,7 @@ D-pad acts as	O direcional funciona como
 D-pad filter	Filtro do direcional
 D-pad filter off	Filtro do direcional desligado
 D-pad only	Só direcional
+DNS	DNS
 Date	Data
 Day	Dia
 Days	Dias
@@ -350,6 +363,7 @@ Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel	
 Deletes the game, saves and art for good.   A  delete   B  cancel	Apaga o jogo, saves e capas de vez.   A  apagar   B  cancelar
 Device	Aparelho
 Device forgotten	Dispositivo esquecido
+Device name	Nome do aparelho
 Devoted fan	Fã dedicado
 Discover	Descobrir
 Discover suggests well-rated games you haven't played, like the ones you play most.	Descobrir sugere jogos bem avaliados que você ainda não jogou, parecidos com os que mais joga.
@@ -374,6 +388,7 @@ Edit this event	Editar este evento
 Educational	Educativo
 Ember OS is free. If you enjoy it, you can buy me a coffee.	O Ember OS é grátis. Se você gosta, pode me pagar um café.
 Ember doesn't know this console's emulator	O Ember não conhece o emulador deste console
+Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too.	O Ember pausa enquanto o computador estiver com o cartão: jogos, saves e ajustes ficam nele. O compartilhamento por Wi-Fi e a sincronização também pausam.
 Emulator exited with an error	O emulador fechou com um erro
 Emulators	Emuladores
 Emulators, home screen, box art, achievements	Emuladores, início, capas, conquistas
@@ -392,8 +407,10 @@ Every month	Todo mês
 Every week	Toda semana
 Every year	Todo ano
 Everyone's days in a row  ·  lit up: done today	Dias seguidos de todos  ·  destacado: feito hoje
+Excellent	Excelente
 Explorer	Explorador
 Failed	Falhou
+Fair	Regular
 Family	Família
 Fast-forward & rewind	Avanço rápido e voltar
 Fast-forward as fast as this device can run the game	Avanço rápido o mais rápido que este aparelho conseguir rodar o jogo
@@ -432,10 +449,12 @@ Games you marked with Y.	Os jogos que você marcou com Y.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Jogos, saves, ajustes e pareamentos são mantidos.
 Genres	Gêneros
 Get it	Obter
+Getting the card back...	Recuperando o cartão...
 Give it a title first	Dê um título primeiro
 Glass	Vidro
 Gloss	Brilho
 Go to today	Ir para hoje
+Good	Bom
 Got a Bluetooth controller? Xbox, PlayStation	Tem um controle Bluetooth? Os de Xbox, PlayStation
 Green	Verde
 Grid	Grade
@@ -525,6 +544,7 @@ Look through every console by name.	Procure pelo nome em todos os consoles.
 Looking for people hosting this game...	Procurando quem hospeda este jogo...
 Looking up:	Buscando:
 Low battery warning	Aviso de bateria fraca
+MAC address	Endereço MAC
 Manual	Manual
 Manual & map	Manual e mapa
 Manuals and maps	Manuais e mapas
@@ -554,11 +574,13 @@ Name	Nome
 Needs rclone (rclone.org) installed on this computer.	Precisa do rclone (rclone.org) instalado neste computador.
 Netplay name	Nome no netplay
 Network	Rede
+Network details	Detalhes da rede
 Network forgotten	Rede esquecida
 Never	Nunca
 Never checked	Nunca verificado
 New alarm	Novo alarme
 New event	Novo evento
+New network name and password	Novo nome de rede e senha
 Next tab	Próxima aba
 Next view (Day, Week, Month, Year, Agenda)	Próxima visualização (dia, semana, mês, ano, agenda)
 Night	Madrugada
@@ -617,6 +639,7 @@ Or copy them to the photos folder on the games card.	Ou copie para a pasta photo
 Or open in a browser:	Ou abra num navegador:
 Orange	Laranja
 Other controllers	Outros controles
+Other handhelds join this network in Settings > Network > Wi-Fi, then use Play together as at home. No internet: online features wait until you turn this off.	Os outros portáteis entram nesta rede em Ajustes > Rede > Wi-Fi e usam Jogar juntos como em casa. Sem internet: os recursos online esperam até você desligar.
 Ozone dark	Ozone escuro
 Ozone light	Ozone claro
 PC address	Endereço do PC
@@ -651,10 +674,13 @@ Play stats	Estatísticas de jogo
 Play today's game each day to build a streak.	Jogue o jogo do dia todo dia para criar uma sequência.
 Play together	Jogar juntos
 Play together is on Home	Jogar juntos está no Início
+Play without a router	Jogar sem roteador
+Play without a router (hotspot)	Jogar sem roteador (hotspot)
 Player	Jogador
 Player counts...	Número de jogadores...
 Players	Jogadores
 Playing on the TV	Jogando na TV
+Playing without a router	Jogando sem roteador
 Playing:	Tocando:
 Plug in the charger to keep playing	Ligue o carregador para continuar jogando
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Na tomada e sem uso, suspende após esse tempo. Os alarmes continuam tocando.
@@ -721,6 +747,7 @@ Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy con
 Right stick	Analógico direito
 Rising	Crescente
 Role-Playing	RPG
+Router	Roteador
 Rumble	Vibração
 Run from charger	Usar o carregador
 Run from the charger	Usar o carregador
@@ -748,6 +775,7 @@ Saved as play-stats.html on the card	Salvo como play-stats.html no cartão
 Saved in problem-reports on the card	Salvo em problem-reports no cartão
 Saved login	Login salvo
 Saved, but this game's downloaded box art still shows first. Delete that art from the game's menu to see this one.	Salva, mas a capa baixada ainda aparece primeiro. Apague-a no menu do jogo para ver esta.
+Saved. It's used from the next start	Salvo. Vale a partir da próxima inicialização
 Saved. The sticks now use these settings, in games too.	Salvo. Os analógicos usam estes ajustes, nos jogos também.
 Saving the problem report...	Salvando o relatório de problemas...
 Saving your game and turning off in %d s	Salvando seu jogo e desligando em %d s
@@ -794,11 +822,13 @@ Shuffle: off (turn on)	Aleatório: desligado (ligar)
 Shuffle: on (turn off)	Aleatório: ligado (desligar)
 Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Entre uma vez com o app Ember num PC com este cartão, ou coloque rclone.conf no cartão.
 Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Cadastre-se em screenscraper.fr. Depois: Ajustes > Biblioteca > Info e arte dos jogos
+Signal	Sinal
 Signed in: achievements pop up while you play.	Conectado: as conquistas aparecem enquanto você joga.
 Simulation	Simulação
 Sleep	Suspender
 Sleep, restart, power off	Suspender, reiniciar, desligar
 Snooze	Soneca
+Something is still using the card. Restart and try again	Algo ainda está usando o cartão. Reinicie e tente de novo
 Sound	Som
 Sound channels	Canais de som
 Sound is back on the TV	O som voltou para a TV
@@ -813,6 +843,7 @@ Start the photo frame	Iniciar o porta-retratos
 Start the photo frame from this photo	Iniciar o porta-retratos nesta foto
 Start-up sound	Som de inicialização
 Starting	Iniciando
+Starting the network...	Iniciando a rede...
 Starting...	Iniciando...
 Starts	Começa
 Stereo	Estéreo
@@ -843,6 +874,7 @@ Temperature	Temperatura
 That game isn't on the card any more	Esse jogo não está mais no cartão
 That game needs a password	Esse jogo precisa de senha
 That host can't be reached from the internet	Esse anfitrião não é acessível pela internet
+The USB drive didn't start	O modo pendrive não iniciou
 The calendar could not be saved	Não foi possível salvar a agenda
 The clock isn't set: connect to Wi-Fi and the history comes back.	O relógio não está acertado: conecte ao Wi-Fi e o histórico volta.
 The clock sets itself once Wi-Fi is on.	O relógio se ajusta sozinho quando o Wi-Fi conectar.
@@ -871,6 +903,7 @@ This copy of Ember has no emulators, and RetroArch isn't installed	Esta cópia d
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Isso apaga o jogo, seus saves, capa e vídeo do cartão. Não pode ser desfeito.
 This device doesn't have that game: copy the same file to its card first	Este aparelho não tem esse jogo: copie antes o mesmo arquivo para o cartão
 This device has no analog sticks	Este aparelho não tem analógicos
+This handheld's USB port can't act as a drive	A porta USB deste portátil não funciona como pendrive
 This manual can't be opened here	Este manual não pode ser aberto aqui
 This manual's file can't be read	Não foi possível ler o arquivo deste manual
 This map can't be shown	Este mapa não pode ser exibido
@@ -917,6 +950,7 @@ UP/DOWN  scroll     A  play     B  back	CIMA/BAIXO  rolar     A  jogar     B  vo
 UP/DOWN  scroll     B  back	CIMA/BAIXO  rolar     B  voltar
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	CIMA/BAIXO  ajustar     ESQ/DIR  campo     A  iniciar     Y  rápido     L/R  abas     B  voltar
 UP/DOWN carries it up or down the bookcase	CIMA/BAIXO o leva para cima ou para baixo na estante
+USB adapter	Adaptador USB
 Unpacking boot files	Descompactando arquivos de inicialização
 Unpacking the system (about a minute)	Descompactando o sistema (cerca de um minuto)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Fora da tomada e sem uso, suspende após esse tempo. Os alarmes continuam tocando.
@@ -925,6 +959,8 @@ Update ready: Settings > Update Ember OS	Atualização pronta: Ajustes > Atualiz
 Update received - checking it...	Atualização recebida, verificando...
 Use a 12-hour clock	Usar relógio de 12 horas
 Use a 24-hour clock	Usar relógio de 24 horas
+Use letters and numbers	Use letras e números
+Use the card on a computer	Usar o cartão no computador
 Used when a TV is connected	Usado quando uma TV está conectada
 Username	Usuário
 Using the default name	Usando o nome padrão
@@ -934,6 +970,7 @@ View	Visualização
 Volume	Volume
 Volume, music, fast-forward and screensaver sound	Volume, música, som do avanço rápido e do protetor de tela
 Wants a stronger graphics card than this computer seems to have	Precisa de uma placa de vídeo mais forte do que a deste computador
+Weak	Fraco
 Wed	Qua
 Week	Semana
 Weekdays	Dias úteis
@@ -951,10 +988,12 @@ Who's playing?	Quem vai jogar?
 Whole screen	Tela inteira
 Whole-pixel scaling	Escala por pixels inteiros
 Wi-Fi off	Wi-Fi desligado
+Wi-Fi radio	Rádio Wi-Fi
 Wi-Fi, Bluetooth, companion app, save sync	Wi-Fi, Bluetooth, app complementar, sincronização de saves
 Working...	Trabalhando...
 X  again to delete it     B  keep it	X  de novo para apagar     B  manter
 X  delete     B  back	X  apagar     B  voltar
+X  rename this device     B  back	X  renomear o aparelho     B  voltar
 X  save as a web page     B  back	X  salvar como página web     B  voltar
 X  start again     B  cancel	X  recomeçar     B  cancelar
 X  turn off     B  back	X  desligar     B  voltar
@@ -968,6 +1007,7 @@ You're connected.	Você está conectado.
 You've played lots of games, none of them most of the time.	Você jogou muitos jogos, nenhum na maior parte do tempo.
 Your PC's address, e.g. 192.168.1.20	Endereço do seu PC, ex. 192.168.1.20
 Your games as shelves of boxes: Favorites, collections, each console.	Seus jogos em estantes de caixas: Favoritos, coleções, cada console.
+Your games card is on the computer	Seu cartão de jogos está no computador
 Your name in netplay	Seu nome no netplay
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Suas fotos e um porta-retratos para a casa. Adicione pela página Fotos do app complementar.
 Your picture	Sua imagem
@@ -984,6 +1024,7 @@ controller not playing: press A on it to join	controle fora do jogo: aperte A ne
 controllers not playing: press A on them to join	controles fora do jogo: aperte A neles para entrar
 done  ·  %d days in a row	feito  ·  %d dias seguidos
 done today	feito hoje
+e.g. Wilsons-RG34XX	ex.: Console-da-Ana
 every console	todos os consoles
 favorite	favorito
 game on this Wi-Fi	jogo neste Wi-Fi

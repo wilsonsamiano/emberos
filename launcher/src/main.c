@@ -194,8 +194,8 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_SHELVES };
-enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_SHELVES };
+enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
 static struct {
@@ -959,6 +959,13 @@ static void cardcheck_go(void);
 static void reset_go(void);
 static void stickcal_open(void);
 static void stickcal_value(char *out, size_t n);
+static void usbdrive_open(void);      /* netextra.h */
+static void hotspot_open(void);
+static const char *hotspot_value(void);
+static void netinfo_open(void);
+static void devname_open(void);
+static void devname_value(char *out, size_t n);
+static void devname_save(const char *in);
 #endif
 static void play_add(const char *sys, const char *path, long secs) {
     if (secs < 10) return;
@@ -2489,15 +2496,52 @@ static const char *TZONES[] = {
     "Pacific/Guam", "Pacific/Auckland",
 };
 #define NTZ ((int)(sizeof TZONES / sizeof TZONES[0]))
-static int tz_sel;
+/* tz_sel: an entry of TZONES, TZ_AUTO (the zone ember-clock looked up from
+   the internet: the default, and it follows you when you travel) or TZ_OTHER
+   (a zone not in the list, set from the web page) */
+#define TZ_AUTO  (-1)
+#define TZ_OTHER (-2)
+static int tz_sel = TZ_AUTO;
+static char tz_auto[96], tz_other[96];
+static time_t tz_auto_mtime;
 
 static void tz_path(char *buf, size_t n) { snprintf(buf, n, "%s/ember/timezone", G.data_dir); }
 
+/* a zone name as tzdata spells it, and nothing that could leave its folder */
+static int tz_name_ok(const char *z) {
+    if (!z[0] || strstr(z, "..") || z[0] == '/') return 0;
+    for (const char *q = z; *q; q++)
+        if (!isalnum((unsigned char)*q) && !strchr("/_+-", *q)) return 0;
+    return 1;
+}
+
+static const char *tz_cur(void) {
+    if (tz_sel >= 0) return TZONES[tz_sel];
+    if (tz_sel == TZ_OTHER) return tz_other;
+    return tz_auto[0] ? tz_auto : "Etc/UTC";
+}
+
 static void tz_apply(void) {
-    char v[96];
-    snprintf(v, sizeof v, ":%s", TZONES[tz_sel]);
+    char v[112];
+    snprintf(v, sizeof v, ":%s", tz_cur());
     setenv("TZ", v, 1);             /* inherited by RetroArch and helpers */
     tzset();
+}
+
+/* DATA/ember/timezone-auto, written by ember-clock once online */
+static int tz_auto_read(void) {
+    char p[PATH_LEN], line[96] = "";
+    snprintf(p, sizeof p, "%s/ember/timezone-auto", G.data_dir);
+    struct stat st;
+    if (stat(p, &st) != 0) { tz_auto[0] = 0; return 0; }
+    if (st.st_mtime == tz_auto_mtime && tz_auto[0]) return 0;
+    tz_auto_mtime = st.st_mtime;
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+    trim(line);
+    if (!tz_name_ok(line) || !strcmp(line, tz_auto)) return 0;
+    snprintf(tz_auto, sizeof tz_auto, "%s", line);
+    return 1;
 }
 
 static void tz_load(void) {
@@ -2507,13 +2551,31 @@ static void tz_load(void) {
     FILE *f = fopen(p, "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     trim(line);
-    tz_sel = 0;
-    for (int i = 0; i < NTZ; i++) if (!strcmp(line, TZONES[i])) tz_sel = i;
+    tz_auto_read();
+    tz_sel = TZ_AUTO;                    /* no choice made yet, or "auto" */
+    if (line[0] && strcmp(line, "auto")) {
+        for (int i = 0; i < NTZ; i++) if (!strcmp(line, TZONES[i])) tz_sel = i;
+        if (tz_sel == TZ_AUTO && tz_name_ok(line)) {
+            snprintf(tz_other, sizeof tz_other, "%s", line);
+            tz_sel = TZ_OTHER;
+        }
+    }
     tz_apply();
 }
 
+/* the main loop: pick up a zone looked up after Wi-Fi connected */
+static void tz_poll(void) {
+    static Uint32 next;
+    if (DESKTOP || tz_sel != TZ_AUTO || SDL_GetTicks() < next) return;
+    next = SDL_GetTicks() + 10000;
+    if (tz_auto_read()) tz_apply();
+}
+
 static void tz_step(int d) {
-    tz_sel = (tz_sel + NTZ + d) % NTZ;
+    /* Automatic, then the list */
+    int i = tz_sel < 0 ? 0 : tz_sel + 1;
+    i = ((i + d) % (NTZ + 1) + (NTZ + 1)) % (NTZ + 1);
+    tz_sel = i - 1;
     tz_apply();
     char p[PATH_LEN], dir[PATH_LEN];
     snprintf(dir, sizeof dir, "%s/ember", G.data_dir);
@@ -2521,13 +2583,16 @@ static void tz_step(int d) {
     pf_mkdir(dir);
     tz_path(p, sizeof p);
     FILE *f = fopen(p, "w");
-    if (f) { fprintf(f, "%s\n", TZONES[tz_sel]); fclose(f); }
+    if (f) { fprintf(f, "%s\n", tz_sel < 0 ? "auto" : TZONES[tz_sel]); fclose(f); }
 }
 
-/* "Manila  UTC+8" (city from the zone name, offset as of now incl. DST) */
+/* "Manila  UTC+8" (city from the zone name, offset as of now incl. DST);
+   "Auto: Denver  UTC-7" when looked up from the internet */
 static void tz_label(char *buf, size_t n) {
-    const char *city = strrchr(TZONES[tz_sel], '/');
-    city = city ? city + 1 : TZONES[tz_sel];
+    const char *z = tz_cur();
+    if (tz_sel == TZ_AUTO && !tz_auto[0]) { snprintf(buf, n, "%s", tr("Automatic (once online)")); return; }
+    const char *city = strrchr(z, '/');
+    city = city ? city + 1 : z;
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);
@@ -2536,12 +2601,16 @@ static void tz_label(char *buf, size_t n) {
 #else
     long off = tm.tm_gmtoff / 60;
 #endif
-    char c[48];
-    snprintf(c, sizeof c, "%s", tz_sel == 0 ? "UTC" : city);
+    int utc = !strcmp(z, "Etc/UTC");
+    char c[48], o[24] = "";
+    snprintf(c, sizeof c, "%s", utc ? "UTC" : city);
     for (char *q = c; *q; q++) if (*q == '_') *q = ' ';
-    if (tz_sel == 0) snprintf(buf, n, "UTC");
-    else if (off % 60) snprintf(buf, n, "%s  UTC%c%ld:%02ld", c, off < 0 ? '-' : '+', labs(off) / 60, labs(off) % 60);
-    else snprintf(buf, n, "%s  UTC%c%ld", c, off < 0 ? '-' : '+', labs(off) / 60);
+    if (!utc) {
+        if (off % 60) snprintf(o, sizeof o, "  UTC%c%ld:%02ld", off < 0 ? '-' : '+', labs(off) / 60, labs(off) % 60);
+        else snprintf(o, sizeof o, "  UTC%c%ld", off < 0 ? '-' : '+', labs(off) / 60);
+    }
+    if (tz_sel == TZ_AUTO) snprintf(buf, n, "%s: %s%s", tr("Auto"), c, o);
+    else snprintf(buf, n, "%s%s", c, o);
 }
 
 /* ---------- drawing ---------- */
@@ -3852,6 +3921,7 @@ static const char *wifi_summary(void) {
     if (G.bg_pid > 0 && !strcmp(st, "OFF")) return "Turning on...";
     if (!strcmp(st, "UNAVAILABLE")) return "Not available";
     if (!strcmp(st, "OFF") || !st[0]) return "Off";
+    if (!strcmp(st, "HOTSPOT")) return "Playing without a router";   /* ember-wifi hotspot */
     if (!strcmp(st, "COMPLETED")) {
         if (G.wip[0]) snprintf(buf, sizeof buf, "Connected to %s  -  %s", G.wssid, G.wip);
         else snprintf(buf, sizeof buf, "Getting address from %s...", G.wssid);
@@ -5070,7 +5140,7 @@ static void kb_open(const char *ssid, enum KbFor what, const char *initial) {
     if (initial) snprintf(G.kb_text, sizeof G.kb_text, "%s", initial);
     G.kb_for = what;
     G.kb_row = what == KB_NETIP || what == KB_STREAMIP ? 0 : 1; G.kb_col = 0; G.kb_layer = 0;
-    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN || what == KB_PLAYER;
+    G.kb_show = what == KB_RA_USER || what == KB_SS_USER || what == KB_NICK || what == KB_NETIP || what == KB_STREAMIP || what == KB_SEARCH || what == KB_COLL || what == KB_COLLREN || what == KB_PLAYER || what == KB_DEVNAME;
     G.screen = SCR_KEYBOARD;
     SDL_StartTextInput();      /* lets a USB/desktop keyboard type too */
 }
@@ -5089,7 +5159,7 @@ static void search_open(int sys) {
 static void kb_close(void) {
     memset(G.kb_text, 0, sizeof G.kb_text);
     SDL_StopTextInput();
-    G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK ? SCR_SETTINGS
+    G.screen = G.kb_for == KB_WIFI ? SCR_WIFI : G.kb_for == KB_NICK || G.kb_for == KB_DEVNAME ? SCR_SETTINGS
              : G.kb_for == KB_NETIP ? SCR_JOIN : G.kb_for == KB_STREAMIP ? SCR_STREAM
              : G.kb_for == KB_SEARCH ? G.search_ret : G.kb_for == KB_COLL || G.kb_for == KB_COLLREN ? SCR_COLLS : G.kb_for == KB_PLAYER ? SCR_PROFILES : G.kb_for == KB_ALARM ? SCR_CLOCK : G.kb_for == KB_CAL ? SCR_CALENDAR
              : G.kb_for == KB_SS_USER || G.kb_for == KB_SS_PASS ? (G.wel_active ? SCR_WELCOME : SCR_SCRAPE) : SCR_CHEEVOS;
@@ -5143,6 +5213,15 @@ static void kb_done(void) {
         clk_label_done(t);
         return;
     }
+#ifndef EMBER_DESKTOP
+    if (G.kb_for == KB_DEVNAME) {
+        char n[64];
+        snprintf(n, sizeof n, "%s", G.kb_text);
+        kb_close();
+        devname_save(n);
+        return;
+    }
+#endif
     if (G.kb_for == KB_NICK) {
         char n[64];
         snprintf(n, sizeof n, "%s", G.kb_text);
@@ -5258,7 +5337,7 @@ static void draw_keyboard(void) {
     if (G.kb_show) snprintf(shown, sizeof shown, "%s", G.kb_text);
     else for (size_t i = 0; i < len && i < 63; i++) strcat(shown, "\xE2\x80\xA2");   /* bullet */
     int tw = len ? draw_text(G.f_med, shown, 40, 75, C_TEXT, 0, SCREEN_W - 100) : 0;
-    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER || G.kb_for == KB_SS_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay"
+    if (!len) draw_text(G.f_med, G.kb_for == KB_RA_USER || G.kb_for == KB_SS_USER ? "Enter username" : G.kb_for == KB_NICK ? "Your name in netplay" : G.kb_for == KB_DEVNAME ? "e.g. Wilsons-RG34XX"
                                  : G.kb_for == KB_NETIP ? "Host's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_STREAMIP ? "Your PC's address, e.g. 192.168.1.20"
                                  : G.kb_for == KB_SEARCH ? "Part of a game's name"
@@ -5961,7 +6040,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
@@ -6008,7 +6087,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
      {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #else
     {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
-     {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_STREAM, SET_NICK, -1}},
+     {SET_WIFI, SET_HOTSPOT, SET_BT, SET_WEB, SET_NETSHARE, SET_USBDRIVE, SET_STREAM, SET_NICK, SET_DEVNAME, SET_NETINFO, -1}},
     {"Saves", "Save sync, cloud backup", "saves",
      {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
@@ -6235,7 +6314,8 @@ static void draw_settings(void) {
                                     "Who's playing", "Ask who's playing", "Stick lights",
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
-                                    "Check the games card", "Reset settings", "Calibrate sticks"};
+                                    "Check the games card", "Reset settings", "Calibrate sticks",
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6400,6 +6480,8 @@ static void draw_settings(void) {
         case SET_CARDCHECK: cardcheck_value(val, sizeof val); break;
         case SET_RESET: snprintf(val, sizeof val, "%s", tr("Keeps games, saves and play time")); break;
         case SET_STICKCAL: stickcal_value(val, sizeof val); break;
+        case SET_HOTSPOT: snprintf(val, sizeof val, "%s", hotspot_value()); break;
+        case SET_DEVNAME: devname_value(val, sizeof val); break;
 #endif
         case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
         case SET_NAVSND: snprintf(val, sizeof val, "%s", NAVSND_NAMES[(pref_int("ember/navsnd", 0) % 3 + 3) % 3]); break;
@@ -8999,6 +9081,10 @@ static void settings_select(void) {
     case SET_CARDCHECK: cardcheck_go(); break;
     case SET_RESET: reset_go(); break;
     case SET_STICKCAL: stickcal_open(); break;
+    case SET_USBDRIVE: usbdrive_open(); break;
+    case SET_HOTSPOT: hotspot_open(); break;
+    case SET_NETINFO: netinfo_open(); break;
+    case SET_DEVNAME: devname_open(); break;
 #endif
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
@@ -9146,6 +9232,7 @@ static void switch_input(enum Action a) {
 #include "stats.h"               /* Play stats: time per console and game, play style, a web page of it */
 #ifndef EMBER_DESKTOP
 #include "devcare.h"             /* card check, reset settings, stick calibration (handhelds) */
+#include "netextra.h"            /* USB drive, play without a router, network details */
 #endif
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
@@ -10671,8 +10758,11 @@ static void handle(enum Action a) {
     case SCR_STATS: stats_input(a); break;
 #ifndef EMBER_DESKTOP
     case SCR_STICKCAL: stickcal_input(a); break;
+    case SCR_USBDRIVE: usbdrive_input(a); break;
+    case SCR_HOTSPOT: hotspot_input(a); break;
+    case SCR_NETINFO: netinfo_input(a); break;
 #else
-    case SCR_STICKCAL: G.screen = SCR_SETTINGS; break;
+    case SCR_STICKCAL: case SCR_USBDRIVE: case SCR_HOTSPOT: case SCR_NETINFO: G.screen = SCR_SETTINGS; break;
 #endif
     case SCR_BATHIST:
         if (a == A_LEFT) bathist_sel = (bathist_sel + NBATHIST - 1) % NBATHIST;
@@ -10919,6 +11009,9 @@ static void render(void) {
     case SCR_STATS: draw_stats(); break;
 #ifndef EMBER_DESKTOP
     case SCR_STICKCAL: draw_stickcal(); break;
+    case SCR_USBDRIVE: draw_usbdrive(); break;
+    case SCR_HOTSPOT: draw_hotspot(); break;
+    case SCR_NETINFO: draw_netinfo(); break;
 #endif
     case SCR_WEBQR: draw_webqr(); break;
     case SCR_SHARE: draw_share(); break;
@@ -11190,6 +11283,9 @@ int main(int argc, char **argv) {
     /* dev aid: EMBER_SHOT=file.bmp renders a few frames, saves one and exits;
        EMBER_KEYS="RRA" replays actions first (U D L R A B M) */
     G.shot = getenv("EMBER_SHOT");
+#ifndef EMBER_DESKTOP
+    usbdrive_boot();                      /* the card is on a computer: only that screen */
+#endif
     if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
     if (getenv("EMBER_STARTUP")) intro_end();               /* dev aid: what follows the start-up animation */
     srand((unsigned)time(NULL));
@@ -11207,6 +11303,7 @@ int main(int argc, char **argv) {
     Uint32 last_scan = SDL_GetTicks();
     while (G.running) {
         navsnd_idle();
+        tz_poll();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) G.running = 0;
