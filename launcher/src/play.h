@@ -1093,7 +1093,12 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
         unsigned ff = (PL.touch_bits & 1u << PL_FF_BIT) != 0;
         for (int p = 0; p < 4; p++)
             if ((pl_held[p] & (1u << PB_SELECT | 1u << PB_R2)) == (1u << PB_SELECT | 1u << PB_R2)) { ff = 1; pl_held[p] &= ~(1u << PB_R2); }
-        if (ff && !prev_ff && !PL.menu) {
+        /* one step per press: a trigger or finger that wavers on the line
+           within 0.15 s is the same press */
+        static Uint32 ff_at;
+        if (ff && !prev_ff && !PL.menu && SDL_GetTicks() - ff_at < 150) ff_at = SDL_GetTicks();
+        else if (ff && !prev_ff && !PL.menu) {
+            ff_at = SDL_GetTicks();
             int n;
             const int *st = pl_ff_steps(&n);
             PL.ff_step = PL.ff_step + 1 >= n ? -1 : PL.ff_step + 1;

@@ -28,9 +28,12 @@
  *
  * Fast-forward speeds: in a game, SELECT + R2 steps through them on every
  * console: 2x, 3x, 4x, 6x, Max, then off, with the speed shown on screen
- * (SET_FASTFORWARD_RATIO, an Ember patch to RetroArch). Holding R2 goes at the
+ * (SET_FAST_FORWARD, an Ember patch to RetroArch). Holding R2 goes at the
  * speed from Settings (/run/ember-ffspeed, 0 = Max, written by the launcher
- * for each game).
+ * for each game). Each change says the speed or "off" outright: RetroArch's
+ * own FAST_FORWARD only toggles, and two toggles close together (R2 pressed
+ * a moment before SELECT, or a pad that reports R2 twice) counted as one, so
+ * Ember's idea of the speed drifted from the game's.
  *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
@@ -105,6 +108,8 @@ static const int FF_STEPS[] = {2, 3, 4, 6, 0};    /* SELECT + R2, in turn (0 = M
 #define NFF_STEPS ((int)(sizeof FF_STEPS / sizeof FF_STEPS[0]))
 static int ff_step = -1;                /* the SELECT + R2 speed in use, -1 = off */
 static int ff_base = 2;                 /* Settings' speed, for holding R2 */
+static double ff_cycled_at;             /* the last SELECT + R2 step (one press is one step) */
+static unsigned r2_bits;                /* the controllers with R2 down (bit 1 built-in, 2/4/8/16 external) */
 static int sel_bits;                    /* SELECT held, by controller */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
@@ -360,24 +365,24 @@ static void ra_cmd(const char *cmd) {
     close(fd);
 }
 
-/* SELECT + R2: the next fast-forward speed, or off after Max */
-static void ff_ratio(int sp) {
+/* fast-forward on at a speed (0 = Max), or off (-1) */
+static void ff_set(int sp) {
     char m[48];
-    snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", sp);
+    if (sp < 0) snprintf(m, sizeof m, "SET_FAST_FORWARD OFF");
+    else snprintf(m, sizeof m, "SET_FAST_FORWARD %d", sp);
     ra_cmd(m);
 }
+/* SELECT + R2: the next fast-forward speed, or off after Max */
 static void ff_cycle(void) {
-    if (ff_on) { ra_cmd("FAST_FORWARD"); ff_on = 0; }     /* R2 held as well: start over from the steps */
+    ff_on = 0;                                             /* R2 held as well: the steps take over */
     ff_step = ff_step + 1 >= NFF_STEPS ? -1 : ff_step + 1;
     if (ff_step < 0) {
-        ra_cmd("FAST_FORWARD");                            /* off */
-        ff_ratio(ff_base);                                 /* holding R2 goes back to Settings' speed */
+        ff_set(-1);
         ra_cmd("SHOW_MSG Fast-forward off");
         return;
     }
     int sp = FF_STEPS[ff_step];
-    ff_ratio(sp);
-    if (ff_step == 0) ra_cmd("FAST_FORWARD");              /* on */
+    ff_set(sp);
     char m[48];
     if (sp) snprintf(m, sizeof m, "SHOW_MSG Fast-forward %dx", sp);
     else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
@@ -616,18 +621,27 @@ static void rocker_event(const struct input_event *ev) {
    (bit 1 = built-in, 2/4/8/16 = external pads) */
 static int last_bit = 1;          /* the controller pressed last (rumble goes there) */
 static void key_in(int bit, int code, int v) {
+    if (code == BTN_TR2) {
+        /* one press, one step: a pad that reports R2 twice (button and
+           trigger) or a press already seen from that controller is not
+           another one */
+        if (!v == !(r2_bits & (unsigned)bit)) return;
+        if (v) r2_bits |= (unsigned)bit; else r2_bits &= ~(unsigned)bit;
+    }
     if (v && bit != last_bit) { last_bit = bit; rumble_dirty = 1; }
     if (m_key(bit, code, v)) return;
     int d = dir_of(code);
     if (code == BTN_SELECT) { if (v) sel_bits |= bit; else sel_bits &= ~bit; }
     if (code == BTN_TR2 && v && sel_bits && in_game()) {
         swallowed[code] = 1;                     /* (its release too: m_key) */
-        ff_cycle();
+        /* a trigger that bounces is still one step */
+        if (now() - ff_cycled_at > 0.15) ff_cycle();
+        ff_cycled_at = now();
         return;
     }
     if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
         if (code == BTN_TR2 && ff_step >= 0) return;   /* on with SELECT + R2: that turns it off */
-        if (code == BTN_TR2 && v != ff_on) { ff_on = v; ra_cmd("FAST_FORWARD"); }
+        if (code == BTN_TR2 && v != ff_on) { ff_on = v; ff_set(v ? ff_base : -1); }
         if (code == BTN_TL2) { rw_held = v; next_rw = 0; }
         return;                                  /* the game doesn't use them */
     }
@@ -781,6 +795,8 @@ static void ext_release(int i) {
     Ext *e = &ext[i];
     int bit = 2 << i;
     for (int k = 0; k <= KEY_MAX; k++) if (held[k] & bit) key_in(bit, k, 0);
+    r2_bits &= ~(unsigned)bit;            /* (an R2 that went to fast-forward isn't in held) */
+    swallowed[BTN_TR2] = 0;
     memset(e->hat, 0, sizeof e->hat);
     memset(e->stick, 0, sizeof e->stick);
     memset(e->dbtn, 0, sizeof e->dbtn);
@@ -1180,6 +1196,13 @@ static int join_key(int which, const char *id, int code, int v) {
     return 1;
 }
 
+/* an analog trigger: pressed past 40%, let go below 25%, so one resting
+   near the line doesn't flicker on and off (each "on" is a press) */
+static int trig_level(const Ext *e, int t, int value, int was) {
+    int span = e->tmax[t] - e->tmin[t];
+    return value > e->tmin[t] + (was ? span / 4 : span * 2 / 5);
+}
+
 static void ext_direct(int i, int p, const struct input_event *ev) {
     Ext *e = &ext[i];
     Direct *d = &e->dr;
@@ -1200,7 +1223,7 @@ static void ext_direct(int i, int p, const struct input_event *ev) {
         } else {
             for (int t = 0; t < 2; t++) {
                 if (ev->code != e->trig[t]) continue;
-                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                int on = trig_level(e, t, ev->value, d->trig_on[t]);
                 if (on == d->trig_on[t]) return;
                 d->trig_on[t] = on;
                 direct_key(d, t ? BTN_TR2 : BTN_TL2, on);
@@ -1341,7 +1364,7 @@ static void ext_event(int i, const struct input_event *ev) {
         } else {
             for (int t = 0; t < 2; t++) {
                 if (ev->code != e->trig[t]) continue;
-                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                int on = trig_level(e, t, ev->value, e->trig_on[t]);
                 if (on == e->trig_on[t]) return;
                 e->trig_on[t] = on;
                 if (on) note_kind(e->kind);
@@ -1455,7 +1478,7 @@ int main(int argc, char **argv) {
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
             int f = access("/run/ember-ffrw", F_OK) == 0;
-            if (!f && ffrw_mode) { if (ff_on) ra_cmd("FAST_FORWARD"); ff_on = 0; rw_held = 0; }
+            if (!f && ffrw_mode) { if (ff_on) ff_set(-1); ff_on = 0; rw_held = 0; }
             int fs = read_file_int("/run/ember-ffspeed", -1);
             if (fs < 0) ff_step = -1;            /* no game: the next one starts with it off */
             else ff_base = fs;

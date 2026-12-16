@@ -1,8 +1,8 @@
 diff --git a/command.c b/command.c
-index 66d800c..edb9f76 100644
+index 66d800c..4708c08 100644
 --- a/command.c
 +++ b/command.c
-@@ -741,6 +741,23 @@ bool command_show_osd_msg(command_t *cmd, const char* arg)
+@@ -741,6 +741,77 @@ bool command_show_osd_msg(command_t *cmd, const char* arg)
  }
  
  
@@ -22,15 +22,74 @@ index 66d800c..edb9f76 100644
 +   return true;
 +}
 +
++/* Ember: fast-forward on at a speed ("SET_FAST_FORWARD 3", 0 = no limit) or
++   off ("SET_FAST_FORWARD OFF"). FAST_FORWARD only toggles, and two toggles
++   in the same or the next frame count as one, so the launcher's idea of
++   whether it is on could drift from RetroArch's; this says which it should
++   be, so a lost press can't leave it at the wrong speed. The same steps as
++   the fast-forward hotkey (runloop_check_state). */
++bool command_set_fast_forward(command_t *cmd, const char* arg)
++{
++   settings_t *settings           = config_get_ptr();
++   runloop_state_t *runloop_st    = runloop_state_get_ptr();
++   input_driver_state_t *input_st = input_state_get_ptr();
++   audio_driver_state_t *audio_st = audio_state_get_ptr();
++   video_driver_state_t *video_st = video_state_get_ptr();
++   bool on                        = arg && *arg && !string_is_equal_noncase(arg, "OFF");
++   bool was_on                    = (runloop_st->flags & RUNLOOP_FLAG_FASTMOTION) ? true : false;
++
++   if (on)
++      command_set_fastforward_ratio(cmd, arg);
++   /* as the hotkey: not while paused, nor when a core or netplay forbids it */
++   if (on && (   (runloop_st->flags & RUNLOOP_FLAG_PAUSED)
++              || runloop_st->fastmotion_override.current.inhibit_toggle))
++      return true;
++#ifdef HAVE_NETWORKING
++   if (on && !netplay_driver_ctl(RARCH_NETPLAY_CTL_ALLOW_TIMESKIP, NULL))
++      return true;
++#endif
++   if (on == was_on)
++      return true;
++
++   if (on)
++   {
++      input_st->flags   |= INP_FLAG_NONBLOCKING;
++      runloop_st->flags |= RUNLOOP_FLAG_FASTMOTION;
++      command_event(CMD_EVENT_SET_FRAME_LIMIT, NULL);
++   }
++   else
++   {
++      input_st->flags                     &= ~INP_FLAG_NONBLOCKING;
++      runloop_st->flags                   &= ~RUNLOOP_FLAG_FASTMOTION;
++      runloop_st->fastforward_after_frames = 1;
++   }
++
++   if (settings->bools.audio_fastforward_mute && on)
++      audio_st->flags |=  AUDIO_FLAG_MUTED;
++   else
++      audio_st->flags &= ~AUDIO_FLAG_MUTED;
++
++   driver_set_nonblock_state();
++
++   if (!on && settings->bools.frame_time_counter_reset_after_fastforwarding)
++      video_st->frame_time_count = 0;
++   return true;
++}
++
 +
  bool command_load_state_slot(command_t *cmd, const char *arg)
  {
     char state_path[PATH_MAX_LENGTH] = "";
 diff --git a/command.h b/command.h
-index 6fd2565..7cb7a3e 100644
+index 6fd2565..ba7593e 100644
 --- a/command.h
 +++ b/command.h
-@@ -426,6 +426,7 @@ bool command_version(command_t *cmd, const char* arg);
+@@ -422,10 +422,12 @@ struct cmd_action_map
+    const char *arg_desc;
+ };
+ 
++bool command_set_fast_forward(command_t *cmd, const char* arg);   /* Ember */
+ bool command_version(command_t *cmd, const char* arg);
  bool command_get_status(command_t *cmd, const char* arg);
  bool command_get_config_param(command_t *cmd, const char* arg);
  bool command_show_osd_msg(command_t *cmd, const char* arg);
@@ -38,7 +97,12 @@ index 6fd2565..7cb7a3e 100644
  bool command_load_state_slot(command_t *cmd, const char* arg);
  bool command_play_replay_slot(command_t *cmd, const char* arg);
  bool command_seek_replay(command_t *cmd, const char *arg);
-@@ -447,6 +448,7 @@ static const struct cmd_action_map action_map[] = {
+@@ -443,10 +445,12 @@ static const struct cmd_action_map action_map[] = {
+ #if defined(HAVE_CG) || defined(HAVE_GLSL) || defined(HAVE_SLANG) || defined(HAVE_HLSL)
+    { "SET_SHADER",       command_set_shader,       "<shader path>" },
+ #endif
++   { "SET_FAST_FORWARD", command_set_fast_forward, "<speed, 0 = no limit> or OFF" },
+    { "VERSION",          command_version,          "No argument"},
     { "GET_STATUS",       command_get_status,       "No argument" },
     { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
     { "SHOW_MSG",         command_show_osd_msg,     "No argument" },

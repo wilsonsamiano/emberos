@@ -56,7 +56,14 @@ unpack() {
 	rm -rf "$SRC"; mkdir -p "$SRC"
 	tar xzf "$t" -C "$SRC" --strip-components=1
 }
-fresh() { local t; t=$(tarball "$(pkg_of "$1")"); [ -f "$WORK/$1.done" ] && [ "$(cat "$WORK/$1.done")" = "$(basename "${t:-none}")" ]; }
+# what a build was made from: the source tarball, and for RetroArch Ember's
+# patches too (a changed patch builds it again)
+stamp() {
+	local t; t=$(tarball "$(pkg_of "$1")")
+	basename "${t:-none}"
+	[ "$1" != retroarch ] || cat "$TOP"/external/package/retroarch/*.patch 2>/dev/null | md5sum | cut -c1-12
+}
+fresh() { [ -f "$WORK/$1.done" ] && [ "$(cat "$WORK/$1.done")" = "$(stamp "$1")" ]; }
 lic() {
 	find "$SRC" -maxdepth 2 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' \) | head -4 |
 		while read -r f; do cp "$f" "$LIB/licenses/$1-$(basename "$f")"; done; return 0
@@ -150,7 +157,7 @@ for c in ${@:-retroarch data $CORES $BETTER}; do
 	printf '%-18s ' "$c"; s=$SECONDS
 	case $c in retroarch) fn=build_retroarch ;; data) fn=build_data ;; sdl2_image) fn=build_sdl2_image ;; *) fn="build_core $c" ;; esac
 	if ( set +u; $fn ) > "$WORK/$c.log" 2>&1; then
-		basename "$(tarball "$(pkg_of "$c")")" > "$WORK/$c.done"
+		stamp "$c" > "$WORK/$c.done"
 		echo "ok ($((SECONDS - s)) s)"
 	else echo "FAILED, see $WORK/$c.log"; rm -f "$WORK/$c.done"; bad="$bad $c"; fi
 	rm -rf "$WORK/$(pkg_of "$c")"
