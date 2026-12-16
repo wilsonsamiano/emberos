@@ -225,7 +225,7 @@ static struct {
     int ntiles;
     int coll_count[T_SETTINGS + 1];
     int coll_dirty;
-    int home_flags[14];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played, Today's game, Music & videos, Shelves tiles shown */
+    int home_flags[18];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played, Today's game, Music & videos, Shelves, My shelf, Collections, Who's playing, Nearby tiles shown */
     char genres[64][40];        /* the Genres list: main genre names */
     int genre_n[64], ngenres, genre_sel, genre_top;
     char cur_genre[40];         /* the genre whose games are listed */
@@ -1319,14 +1319,41 @@ static long play_total(int sys, const char *path) {
 
 /* ---------- home tiles and collections ---------- */
 static int pref_int(const char *name, int def);
-static const char *HOME_PREF[14] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most", "ember/home_daily", "ember/home_media", "ember/home_shelves"};
-static const char *HOME_NAME[14] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played", "Today's game", "Music & videos", "Shelves"};
-#define NHOME 14
-static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : k == T_DAILY ? 11 : k == T_MUSIC || k == T_VIDEOS ? 12 : k == T_SHELVES ? 13 : 9; }
+static const char *HOME_PREF[18] = {"ember/home_fav", "ember/home_recent", "ember/home_multi", "ember/home_party", "ember/home_discover", "ember/home_search", "ember/home_genres", "ember/home_clock", "ember/home_calendar", "ember/home_photos", "ember/home_most", "ember/home_daily", "ember/home_media", "ember/home_shelves", "ember/home_mine", "ember/home_colls", "ember/home_player", "ember/home_nearby"};
+static const char *HOME_NAME[18] = {"Favorites", "Recent", "2 Players", "3-4 Players", "Discover", "Search", "Genres", "Clock", "Calendar", "Photos", "Most played", "Today's game", "Music & videos", "Shelves", "My shelf", "Collections", "Who's playing", "Games nearby"};
+#define NHOME 18
+static int home_idx(enum TileKind k) { return k == T_FAV ? 0 : k == T_RECENT ? 1 : k == T_MULTI ? 2 : k == T_PARTY ? 3 : k == T_DISCOVER ? 4 : k == T_SEARCH ? 5 : k == T_GENRE ? 6 : k == T_CLOCK ? 7 : k == T_CALENDAR ? 8 : k == T_MOST ? 10 : k == T_DAILY ? 11 : k == T_MUSIC || k == T_VIDEOS ? 12 : k == T_SHELVES ? 13 : k == T_MINE ? 14 : k == T_COLL ? 15 : k == T_PLAYER ? 16 : k == T_NEARBY ? 17 : 9; }
+
+/* console tiles taken off Home (Settings > Home screen): ids in DATA/ember/home-consoles-off.txt.
+   The console's games stay everywhere else (Search, Shelves, Recent...). */
+static unsigned char home_sys_off[MAX_SYSTEMS];
+static void home_sys_load(void) {
+    memset(home_sys_off, 0, sizeof home_sys_off);
+    char p[PATH_LEN + 64], line[128];
+    snprintf(p, sizeof p, "%s/ember/home-consoles-off.txt", G.data_dir);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        for (int i = 0; i < G.nsys; i++) if (line[0] && !strcmp(G.systems[i].id, line)) home_sys_off[i] = 1;
+    }
+    fclose(f);
+}
+static void home_sys_save(void) {
+    char p[PATH_LEN + 64];
+    snprintf(p, sizeof p, "%s/ember", G.data_dir);
+    pf_mkdirs(p);
+    snprintf(p, sizeof p, "%s/ember/home-consoles-off.txt", G.data_dir);
+    FILE *f = fopen(p, "w");                     /* small: written in place (rename can't replace on Windows) */
+    if (!f) return;
+    for (int i = 0; i < G.nsys; i++) if (home_sys_off[i]) fprintf(f, "%s\n", G.systems[i].id);
+    fclose(f);
+}
 
 static void home_flags_load(void) {
     /* every list is shown at first except Genres */
     for (int i = 0; i < NHOME; i++) G.home_flags[i] = pref_int(HOME_PREF[i], i == 6 ? 0 : 1) != 0;
+    home_sys_load();
 }
 
 static int near_seen_count(void);
@@ -1350,18 +1377,18 @@ static void build_tiles(void) {
         for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
         goto keep_sel;
     }
-    if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
-    if (!DESKTOP) { kg_load(); G.tiles[G.ntiles++] = (Tile){T_MINE, -1}; }   /* My shelf, first (myshelf.h) */
+    if (G.home_flags[17] && near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
+    if (!DESKTOP && G.home_flags[14]) { kg_load(); G.tiles[G.ntiles++] = (Tile){T_MINE, -1}; }   /* My shelf, first (myshelf.h) */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
     if (G.home_flags[13] && G.nvis) G.tiles[G.ntiles++] = (Tile){T_SHELVES, -1};   /* the library as a bookcase (shelves.h) */
     if (G.home_flags[11] && daily_has()) G.tiles[G.ntiles++] = (Tile){T_DAILY, -1};   /* Today's game (daily.h) */
     if (G.home_flags[10]) G.tiles[G.ntiles++] = (Tile){T_MOST, -1};
-    for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
+    if (G.home_flags[15]) for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
     if (G.home_flags[4]) G.tiles[G.ntiles++] = (Tile){T_DISCOVER, -1};
     if (G.home_flags[5]) G.tiles[G.ntiles++] = (Tile){T_SEARCH, -1};
     if (G.home_flags[6]) G.tiles[G.ntiles++] = (Tile){T_GENRE, -1};
-    for (int i = 0; i < G.nvis; i++) G.tiles[G.ntiles++] = (Tile){T_SYS, G.vis[i]};
+    for (int i = 0; i < G.nvis; i++) if (!home_sys_off[G.vis[i]]) G.tiles[G.ntiles++] = (Tile){T_SYS, G.vis[i]};
     if (G.home_flags[2]) G.tiles[G.ntiles++] = (Tile){T_MULTI, -1};
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
     if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
@@ -1372,8 +1399,8 @@ static void build_tiles(void) {
         G.tiles[G.ntiles++] = (Tile){T_VIDEOS, -1};
     }
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
-    if (prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
-    G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
+    if (G.home_flags[16] && prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
+    G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};   /* never hidden: the way back to Settings > Home screen */
 keep_sel:
     /* stay on the same tile if it is still there */
     for (int i = 0; i < G.ntiles; i++)
@@ -1383,6 +1410,18 @@ keep_sel:
 }
 
 static const char *sys_name(int sys) { return sys >= 0 && sys < G.nsys ? G.systems[sys].name : "?"; }
+
+/* Settings > Home screen rows: k < NHOME a list, k >= HS_SYS a console (k - HS_SYS), HS_SETTINGS */
+#define HS_SYS 1000
+#define HS_SETTINGS 999
+static int homeset_rows(void) { return NHOME - (DESKTOP ? 1 : 0) + G.nvis + 1; }
+static int homeset_row(int r) {
+    int nl = NHOME - (DESKTOP ? 1 : 0);            /* My shelf is handheld only */
+    if (r < nl) return DESKTOP && r >= 14 ? r + 1 : r;
+    if (r - nl < G.nvis) return HS_SYS + G.vis[r - nl];
+    return HS_SETTINGS;
+}
+static int homeset_shown(int k) { return k == HS_SETTINGS ? 1 : k >= HS_SYS ? !home_sys_off[k - HS_SYS] : G.home_flags[k]; }
 
 /* games for a collection tile; out NULL only counts */
 static void media_load(int sys);
@@ -6617,9 +6656,9 @@ static void draw_settings(void) {
             break;
         case SET_RA: snprintf(val, sizeof val, "%s", !G.ra_on ? "Off" : G.ra_user[0] ? G.ra_user : "On"); break;
         case SET_HOME: {
-            int on = 0;
-            for (int k = 0; k < NHOME; k++) on += G.home_flags[k];
-            snprintf(val, sizeof val, "%d of %d lists shown", on, NHOME);
+            int on = 0, all = 0;
+            for (int r = 0; r < homeset_rows(); r++) { int k = homeset_row(r); if (k != HS_SETTINGS) { all++; on += homeset_shown(k); } }
+            snprintf(val, sizeof val, "%d of %d tiles shown", on, all);
             break;
         }
         case SET_DPAD: snprintf(val, sizeof val, "< %s >", DPAD_NAMES[pref_int("dpad_filter", 0) & 3]); break;
@@ -9020,16 +9059,33 @@ static void join_go(const char *ip, int port, const char *session) {
 }
 
 /* ---------- Settings > Home screen ---------- */
+/* Every Home tile can be hidden here except Settings, which is always last on Home:
+   with everything else hidden, it is still the way back in. Rows: the lists
+   (HOME_NAME), then each console that has games, then Settings. */
+static int homeset_top;
 static void draw_homeset(void) {
     draw_header("Home screen");
-    int rh = (SCREEN_H - 34 - 50 - 28) / NHOME;
-    if (rh > 33) rh = 33;
-    for (int i = 0; i < NHOME; i++) {
-        int y = 50 + i * rh, sel = i == G.homeset_sel;
+    int n = homeset_rows(), rh = 33, top = 50, list_h = SCREEN_H - 34 - top - 30;
+    int vis = list_h / rh;
+    if (vis < 1) vis = 1;
+    if (G.homeset_sel >= n) G.homeset_sel = n - 1;
+    if (G.homeset_sel < homeset_top) homeset_top = G.homeset_sel;
+    if (G.homeset_sel >= homeset_top + vis) homeset_top = G.homeset_sel - vis + 1;
+    if (homeset_top > n - vis) homeset_top = n - vis > 0 ? n - vis : 0;
+    int nl = NHOME - (DESKTOP ? 1 : 0);
+    for (int r = homeset_top; r < n && r < homeset_top + vis; r++) {
+        int k = homeset_row(r), y = top + (r - homeset_top) * rh, sel = r == G.homeset_sel;
+        if (r == nl) fill(24, y - 2, SCREEN_W - 52, 1, C_DIM);   /* consoles start here */
+        hot_add(12, y, SCREEN_W - 28, rh - 3, r, G.homeset_sel, A_DOWN, A_UP, 1);
         fill_round(12, y, SCREEN_W - 28, rh - 3, 12, sel ? C_ACCENT : C_PANEL);
-        TTF_Font *hf = rh < 30 ? G.f_small : G.f_med;     /* 14 lists: smaller text to fit */
-        draw_text(hf, HOME_NAME[i], 30, y + 1, sel ? C_DARK : C_TEXT, 0, 0);
-        draw_text(hf, G.home_flags[i] ? "Shown" : "Hidden", SCREEN_W - 34, y + 1, sel ? C_DARK : C_DIM, 2, 0);
+        const char *name = k == HS_SETTINGS ? "Settings" : k >= HS_SYS ? sys_name(k - HS_SYS) : HOME_NAME[k];
+        const char *st = k == HS_SETTINGS ? "Always shown" : homeset_shown(k) ? "Shown" : "Hidden";
+        draw_text(G.f_med, name, 30, y + 1, sel ? C_DARK : C_TEXT, 0, SCREEN_W - 230);
+        draw_text(G.f_med, st, SCREEN_W - 34, y + 1, sel ? C_DARK : homeset_shown(k) ? C_DIM : C_ACCENT2, 2, 0);
+    }
+    if (n > vis) {                                    /* where you are in the list */
+        int bh = list_h * vis / n, by = top + (list_h - bh) * homeset_top / (n - vis);
+        fill_round(SCREEN_W - 10, by, 4, bh, 2, C_DIM);
     }
     static const char *about[NHOME] = {"Games you marked with Y.", "The games you played last.",
         "Every game two or more people can play together.", "Every game three or four people can play together.",
@@ -9041,17 +9097,43 @@ static void draw_homeset(void) {
         "The games you've played longest, with their play time.",
         "A game picked for you every day. Play it 10 minutes a day to keep your streak going.",
         "Your own music (it keeps playing while you browse) and videos, from the music and videos folders.",
-        "Your games as shelves of boxes: Favorites, collections, each console."};
-
-    draw_text(G.f_small, about[G.homeset_sel % NHOME], 30, 50 + NHOME * rh + 2, C_DIM, 0, SCREEN_W - 60);
-    draw_footer("A  show/hide     B  back");
+        "Your games as shelves of boxes: Favorites, collections, each console.",
+        "The games you picked yourself, in your order.",
+        "Your own collections (X on a game > Collections), one tile each.",
+        "Switch player. Shown when there are two or more players.",
+        "Shown when someone on this Wi-Fi is hosting a game."};
+    int k = homeset_row(G.homeset_sel);
+    const char *ab = k == HS_SETTINGS ? "Always on Home, so you can get back here even with every other tile hidden."
+                   : k >= HS_SYS ? "Its games still show in Search, Recent and Shelves."
+                   : about[k];
+    draw_text(G.f_small, ab, 30, top + vis * rh + 2, C_DIM, 0, SCREEN_W - 60);
+    draw_footer("A  show/hide     Y  show all/hide all     B  back");
 }
 
-static void homeset_toggle(int i) {
-    G.home_flags[i] = !G.home_flags[i];
-    pref_set_int(HOME_PREF[i], G.home_flags[i]);
+static void homeset_set(int k, int on) {
+    if (k == HS_SETTINGS) return;
+    if (k >= HS_SYS) home_sys_off[k - HS_SYS] = !on;
+    else { G.home_flags[k] = on; pref_set_int(HOME_PREF[k], on); }
+}
+
+static void homeset_toggle(int r) {
+    int k = homeset_row(r);
+    if (k == HS_SETTINGS) { toast("Settings always stays on Home"); return; }
+    homeset_set(k, !homeset_shown(k));
+    if (k >= HS_SYS) home_sys_save();
     G.coll_dirty = 1;
     build_tiles();
+}
+
+/* Y: hide everything (but Settings), or show everything again if all are hidden */
+static void homeset_all(void) {
+    int any = 0, n = homeset_rows();
+    for (int r = 0; r < n; r++) { int k = homeset_row(r); if (k != HS_SETTINGS) any |= homeset_shown(k); }
+    for (int r = 0; r < n; r++) homeset_set(homeset_row(r), !any);
+    home_sys_save();
+    G.coll_dirty = 1;
+    build_tiles();
+    toast(any ? "Everything hidden. Settings stays on Home" : "Everything shown");
 }
 
 static void power_action(int which) {
@@ -9420,7 +9502,7 @@ static void settings_select(void) {
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
     case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: settings_change(1); break;
-    case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
+    case SET_HOME: G.homeset_sel = 0; homeset_top = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
 #ifndef EMBER_DESKTOP
@@ -11140,9 +11222,12 @@ static void handle(enum Action a) {
         if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
         break;
     case SCR_HOMESET:
-        if (a == A_UP) G.homeset_sel = (G.homeset_sel + NHOME - 1) % NHOME;
-        if (a == A_DOWN) G.homeset_sel = (G.homeset_sel + 1) % NHOME;
+        if (a == A_UP) G.homeset_sel = (G.homeset_sel + homeset_rows() - 1) % homeset_rows();
+        if (a == A_DOWN) G.homeset_sel = (G.homeset_sel + 1) % homeset_rows();
+        if (a == A_PGUP) G.homeset_sel = G.homeset_sel > 8 ? G.homeset_sel - 8 : 0;
+        if (a == A_PGDN) G.homeset_sel = G.homeset_sel + 8 < homeset_rows() ? G.homeset_sel + 8 : homeset_rows() - 1;
         if (a == A_OK || a == A_LEFT || a == A_RIGHT) homeset_toggle(G.homeset_sel);
+        if (a == A_Y) homeset_all();
         if (a == A_BACK) G.screen = SCR_SETTINGS;
         break;
     case SCR_RECENT:
