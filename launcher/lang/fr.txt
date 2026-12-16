@@ -2,13 +2,16 @@
 %d from your games	%d de vos jeux
 %d game	%d jeu
 %d game you picked	%d jeu choisi
+%d game, your way	%d jeu, à ta façon
 %d games	%d jeux
 %d games you picked	%d jeux choisis
+%d games, your way	%d jeux, à ta façon
 %d of %d picked	%d sur %d choisis
 %d picked	%d choisis
 %d player joined	%d joueur connecté
 %d players joined	%d joueurs connectés
 %ld of %d minutes played today	%ld min sur %d joués aujourd'hui
+%s  ·  %d of %d on your shelf	%s  ·  %d sur %d sur ton étagère
 %s  ·  %d-day streak	%s  ·  série de %d jours
 %s  ·  1-day streak	%s  ·  série de 1 jour
 %s to download	%s à télécharger
@@ -122,6 +125,7 @@
 A  Install now	A  Installer
 A  add     L/R  page     B  back	A  ajouter     L/R  page     B  retour
 A  add a city     Y  12 / 24 hours     L/R  tabs     B  back	A  ajouter une ville     Y  12 / 24 heures     L/R  onglets     B  retour
+A  add games     B  back	A  ajouter des jeux     B  retour
 A  change     LEFT/RIGHT  on/off     B  back	A  changer     GAUCHE/DROITE  oui/non     B  retour
 A  choose     B  back	A  choisir     B  retour
 A  choose     B  close	A  choisir     B  fermer
@@ -157,6 +161,7 @@ A  play     X  options     Y  favorite     B  back     R2  search	A  jouer     X
 A  play     X  options     Y  favorite     SELECT  arrange     B  back	A  jouer     X  options     Y  favori     SELECT  ranger     B  retour
 A  play     X  options     Y  favorite     SELECT  arrange     R2  My shelf	A  jouer     X  options     Y  favori     SELECT  ranger     R2  Mon étagère
 A  play     X  options     Y  favorite     SELECT  arrange     R2  every game	A  jouer     X  options     Y  favori     SELECT  ranger     R2  tous
+A  play     X  options     Y  favorite     SELECT  move     B  back	A  jouer     X  options     Y  favori     SELECT  déplacer     B  retour
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  lire     X  pause     Y  arrêter     L/R  précédent/suivant     B  retour (continue)
 A  play     Y  game's picture     X  delete     B  back	A  jouer     Y  image du jeu     X  supprimer     B  retour
@@ -218,8 +223,10 @@ About this device	À propos de l'appareil
 About this game	À propos du jeu
 Achievements	Succès
 Action	Action
+Add	Ajouter
 Add a city	Ajouter une ville
 Add a minute	Ajouter une minute
+Add games	Ajouter des jeux
 Add games to Favorites first (Y on a game): Kid mode shows only those	Ajoutez d'abord des jeux aux favoris (Y sur un jeu) : le mode enfant n'affiche qu'eux
 Add games to the card, mark favorites with Y, or make a collection (X > Collections on a game)	Ajoutez des jeux sur la carte, marquez des favoris avec Y ou créez une collection (X > Collections sur un jeu)
 Add games, and Ember picks one for you every day.	Ajoutez des jeux et Ember en choisit un pour vous chaque jour.
@@ -379,6 +386,7 @@ Couldn't set up the check	Impossible de préparer la vérification
 Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.	Compte 30 secondes, sauvegarde la partie et éteint avant que la batterie ne lâche. Brancher le chargeur l'arrête.
 D-PAD  day     A  that day     X  new     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce jour     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
 D-PAD  day     A  that month     Y  today     L/R  view     START  display     B  back	CROIX  jour     A  ce mois     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
+D-PAD  move it     A  put it down     B  put it down	CROIX  déplacer     A  poser     B  poser
 D-pad + analog stick	Croix + stick analogique
 D-pad acts as	La croix sert de
 D-pad filter	Filtre de croix
@@ -616,11 +624,13 @@ Most of your time goes to one console.	La plupart de votre temps va à une conso
 Most played	Les plus joués
 Most players	Plus de joueurs
 Mouse	Souris
+Move it with the d-pad, A puts it down here	Déplace-le avec la croix, A le pose ici
 Moving: %s	Déplacement : %s
 Music	Musique
 Music, fast-forward and screensaver sound	Musique, avance rapide et son de l'écran de veille
 Muted	Muet
 My shelf	Mon étagère
+My shelf  ·  moving	Mon étagère  ·  déplacement
 Name	Nom
 Needs rclone (rclone.org) installed on this computer.	Nécessite rclone (rclone.org) installé sur cet ordinateur.
 Netplay name	Nom en ligne
@@ -723,6 +733,7 @@ Paused:	En pause :
 Performance	Performances
 Performance, charge limit, low battery	Performances, limite de charge, batterie faible
 Photos	Photos
+Pick any games, from any console. They stay in the order you put them.	Choisis n'importe quels jeux, de n'importe quelle console. Ils restent dans l'ordre où tu les mets.
 Pick your own games in Settings > Library > My shelf (or X > On my shelf)	Choisis tes jeux dans Réglages > Bibliothèque > Mon étagère (ou X > Sur mon étagère)
 Picture size	Taille de l'image
 Picture size on the TV	Taille de l'image sur la télé
@@ -1014,6 +1025,7 @@ This page can't be shown	Cette page ne peut pas s'afficher
 This picture could not be opened	Impossible d'ouvrir cette image
 This theme	Ce thème
 Thu	Jeu
+Tick the games you want on your shelf. New ones go at the end.	Coche les jeux à mettre sur ton étagère. Les nouveaux vont à la fin.
 Tick the games you want out. Shelves then show only those.	Coche les jeux à mettre en avant. Les étagères n'afficheront qu'eux.
 Time per photo	Durée par photo
 Time zone	Fuseau horaire
@@ -1126,6 +1138,7 @@ Your name in netplay	Votre nom en ligne
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Vos photos, et un cadre photo pour la maison. Ajoutez-les depuis la page Photos de l'appli compagnon.
 Your picture	Votre image
 Your sessions last over an hour on average.	Vos sessions durent plus d'une heure en moyenne.
+Your shelf is empty	Ton étagère est vide
 and Switch pads play as player 1, on a TV too.	et Switch sont le joueur 1, même sur la télé.
 as in Settings	comme dans Réglages
 back	retour
@@ -1147,6 +1160,7 @@ file you already have	fichier que vous avez déjà
 files you already have	fichiers que vous avez déjà
 game on this Wi-Fi	jeu sur ce Wi-Fi
 game options: controls, delete...	options du jeu : commandes, supprimer...
+games	jeux
 games  >	jeux  >
 games have none online	jeux n'en ont aucune en ligne
 games on this Wi-Fi	jeux sur ce Wi-Fi
@@ -1180,6 +1194,7 @@ pictures and photo frame	images et cadre photo
 platform, RPG, racing...	plateforme, RPG, course...
 plugged in	branché
 press Y on a game	appuyez sur Y sur un jeu
+put your games here	range tes jeux ici
 save file	fichier de sauvegarde
 save files	fichiers de sauvegarde
 saves	sauvegardes
