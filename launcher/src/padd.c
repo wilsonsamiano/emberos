@@ -28,9 +28,16 @@
  *
  * Fast-forward speeds: in a game, SELECT + R2 steps through them on every
  * console: 2x, 3x, 4x, 6x, Max, then off, with the speed shown on screen
- * (SET_FASTFORWARD_RATIO, an Ember patch to RetroArch). Holding R2 goes at the
+ * (SET_FAST_FORWARD, an Ember patch to RetroArch). Holding R2 goes at the
  * speed from Settings (/run/ember-ffspeed, 0 = Max, written by the launcher
- * for each game).
+ * for each game). Each change says the speed or "off" outright: RetroArch's
+ * own FAST_FORWARD only toggles, and two toggles close together (R2 pressed
+ * a moment before SELECT, or a pad that reports R2 twice) counted as one, so
+ * Ember's idea of the speed drifted from the game's.
+ *
+ * In-game menu: M tapped in a game opens Ember's own menu (see quick_menu)
+ * where the launcher allows it, else RetroArch's. M held for a second on its
+ * own opens the game's manual instead, when it has one (/run/ember-manual).
  *
  * Other controllers (Bluetooth/USB): every gamepad that is connected is also
  * read and fed into the same virtual pad, so it plays as player 1 with the
@@ -105,6 +112,8 @@ static const int FF_STEPS[] = {2, 3, 4, 6, 0};    /* SELECT + R2, in turn (0 = M
 #define NFF_STEPS ((int)(sizeof FF_STEPS / sizeof FF_STEPS[0]))
 static int ff_step = -1;                /* the SELECT + R2 speed in use, -1 = off */
 static int ff_base = 2;                 /* Settings' speed, for holding R2 */
+static double ff_cycled_at;             /* the last SELECT + R2 step (one press is one step) */
+static unsigned r2_bits;                /* the controllers with R2 down (bit 1 built-in, 2/4/8/16 external) */
 static int sel_bits;                    /* SELECT held, by controller */
 static double next_rw;
 static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRIGGER_HAPPY3, BTN_TRIGGER_HAPPY4, BTN_TRIGGER_HAPPY5};
@@ -115,6 +124,8 @@ static const int TOUCH_KEY[5] = {BTN_TRIGGER_HAPPY1, BTN_TRIGGER_HAPPY2, BTN_TRI
    button (pressed, then released a moment later so RetroArch sees it). */
 static int m_down, m_used, m_sent, m_bits;
 static double m_release_at;       /* tap in flight: release M at this time */
+static double m_since;            /* when M went down */
+#define MANUAL_HOLD 1.0           /* M held this long alone: the game's manual */
 static int rocker_fd = -1;        /* the volume rocker (gpio-keys), read alongside ember-hwd */
 static unsigned char swallowed[KEY_MAX + 1];   /* presses kept back: keep their release back too */
 static int dirty;                 /* something was sent since the last SYN */
@@ -127,8 +138,11 @@ static int sent_dir[NDIR];                /* what the virtual pad last reported 
 static int rh_code, rh_bit, rh_fired;
 static double rh_since;
 
-enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE };
-static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote"};
+/* K_8BITDO: an 8BitDo pad in its own (D-input) mode. Nintendo labels, but its
+   HID buttons come as SOUTH = A (right) and EAST = B (bottom), the other way
+   round from the Linux layout; it tells the launcher "nintendo" */
+enum { K_BUILTIN, K_XBOX, K_PS, K_NINTENDO, K_GENERIC, K_REMOTE, K_8BITDO };
+static const char *KIND_NAME[] = {"builtin", "xbox", "playstation", "nintendo", "generic", "remote", "nintendo"};
 static int last_kind = -1;
 static int rumble_dirty;              /* who rumbles may have changed: rumble_apply */
 static int rumble_next_ms(void);
@@ -163,6 +177,7 @@ typedef struct {
     int dbtn[NDIR];                   /* d-pad buttons */
     int dir[NDIR];                    /* combined direction state sent */
     int ff, fx_id, fx_s, fx_w;        /* rumble: has a motor; its effect (id + 1) and what it plays */
+    int lit;                          /* player lights last set for: player + 1, 0 = not yet */
     double fx_at;                     /* when that was last sent */
 } Ext;
 static Ext ext[MAXEXT];
@@ -297,6 +312,10 @@ static double kill_at;
 static int next_timeout_ms(void) {
     int ms = rw_held ? 8 : m_release_at ? 20 : 500;   /* also how often the mode is re-read */
     double t = now();
+    if (m_down && !m_used && !m_sent) {
+        int left = (int)((m_since + MANUAL_HOLD - t) * 1000) + 1;
+        if (left > 0 && left < ms) ms = left;
+    }
     if (rh_code && !rh_fired) {
         int left = (int)((rh_since + HOLD_S - t) * 1000) + 1;
         if (left < ms) ms = left < 0 ? 0 : left;
@@ -360,24 +379,24 @@ static void ra_cmd(const char *cmd) {
     close(fd);
 }
 
-/* SELECT + R2: the next fast-forward speed, or off after Max */
-static void ff_ratio(int sp) {
+/* fast-forward on at a speed (0 = Max), or off (-1) */
+static void ff_set(int sp) {
     char m[48];
-    snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", sp);
+    if (sp < 0) snprintf(m, sizeof m, "SET_FAST_FORWARD OFF");
+    else snprintf(m, sizeof m, "SET_FAST_FORWARD %d", sp);
     ra_cmd(m);
 }
+/* SELECT + R2: the next fast-forward speed, or off after Max */
 static void ff_cycle(void) {
-    if (ff_on) { ra_cmd("FAST_FORWARD"); ff_on = 0; }     /* R2 held as well: start over from the steps */
+    ff_on = 0;                                             /* R2 held as well: the steps take over */
     ff_step = ff_step + 1 >= NFF_STEPS ? -1 : ff_step + 1;
     if (ff_step < 0) {
-        ra_cmd("FAST_FORWARD");                            /* off */
-        ff_ratio(ff_base);                                 /* holding R2 goes back to Settings' speed */
+        ff_set(-1);
         ra_cmd("SHOW_MSG Fast-forward off");
         return;
     }
     int sp = FF_STEPS[ff_step];
-    ff_ratio(sp);
-    if (ff_step == 0) ra_cmd("FAST_FORWARD");              /* on */
+    ff_set(sp);
     char m[48];
     if (sp) snprintf(m, sizeof m, "SHOW_MSG Fast-forward %dx", sp);
     else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
@@ -545,30 +564,80 @@ static void leave_game(void) {
     } else end_port();
 }
 
+/* M tapped in a game: the in-game menu the launcher picked for it
+   (/run/ember-qmenu): 2 RetroArch's Quick Menu over the paused game (Ember's
+   QUICK_MENU command, which also closes it again); 1 Ember's own menu:
+   RetroArch is told to close, which saves the resume point and its picture,
+   and the launcher, seeing /run/ember-qmenu-open, opens its menu over that
+   picture. Returns 0 (M goes to RetroArch: its whole menu) otherwise. */
+static int quick_menu(void) {
+    int mode = read_file_int("/run/ember-qmenu", 0);
+    if (!mode || !in_game()) return 0;
+    if (mode == 2) {
+        ra_cmd("QUICK_MENU");
+        return 1;
+    }
+    int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    close(fd);
+    fprintf(stderr, "padd: M: Ember's in-game menu\n");
+    rumble_stop_all();
+    ra_cmd("QUIT");
+    return 1;
+}
+
+/* M held alone in a game: the game's manual (and map), when the launcher said
+   it has one (/run/ember-manual). As for Ember's menu, RetroArch is told to
+   close (the resume point is saved) and the launcher, finding "manual" in
+   /run/ember-qmenu-open, shows the manual; B goes back into the game. */
+static int manual_open(void) {
+    if (!in_game() || access("/run/ember-manual", F_OK) != 0) return 0;
+    int fd = open("/run/ember-qmenu-open", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    if (write(fd, "manual\n", 7) != 7) { /* the menu opens instead: fine */ }
+    close(fd);
+    fprintf(stderr, "padd: M held: the game's manual\n");
+    rumble_stop_all();
+    ra_cmd("QUIT");
+    return 1;
+}
+
+/* M + START held 3 s with no game or port running: the launcher is restarted
+   (init starts it again), for when it hangs. Like Knulli's soft reset. */
+static double restart_at;
+static void restart_launcher(void) {
+    fprintf(stderr, "padd: M + START held: restarting the launcher\n");
+    pid_t p = fork();
+    if (p == 0) { execlp("killall", "killall", "ember", (char *)NULL); _exit(127); }
+}
+
 /* M as a modifier; returns 1 when the event was used up here */
 static int m_key(int bit, int code, int v) {
     if (code == BTN_MODE) {
         if (v) {
-            if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; }
+            if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; m_since = now(); }
             m_bits |= bit;
             return 1;
         }
         m_bits &= ~bit;
         if (m_bits) return 1;
         m_down = 0;
+        restart_at = 0;
         if (m_sent) press(BTN_MODE, 1, 0);
-        else if (!m_used) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
+        else if (!m_used && !quick_menu()) { press(BTN_MODE, 1, 1); m_release_at = now() + 0.08; }   /* a tap */
         return 1;
     }
     if (code < 0 || code > KEY_MAX) return 0;
     if (!v && swallowed[code]) {
         swallowed[code] = 0;
+        if (code == BTN_START) restart_at = 0;
         return 1;
     }
     if (!m_down || !v) return 0;
     m_used = 1;
     if (code == BTN_START) {
         swallowed[code] = 1;
+        restart_at = !in_game() && access("/run/ember-port.pid", F_OK) != 0 ? now() + 3 : 0;
         leave_game();
         return 1;
     }
@@ -579,7 +648,9 @@ static int m_key(int bit, int code, int v) {
 
 /* timers: a tap's release */
 static void m_tick(void) {
+    if (restart_at && now() >= restart_at) { restart_at = 0; restart_launcher(); }
     if (m_release_at && now() >= m_release_at) { m_release_at = 0; press(BTN_MODE, 1, 0); }
+    if (m_down && !m_used && !m_sent && now() - m_since >= MANUAL_HOLD && manual_open()) m_used = 1;
 }
 
 /* the volume rocker: not grabbed (ember-hwd sets the volume from it), only
@@ -616,18 +687,27 @@ static void rocker_event(const struct input_event *ev) {
    (bit 1 = built-in, 2/4/8/16 = external pads) */
 static int last_bit = 1;          /* the controller pressed last (rumble goes there) */
 static void key_in(int bit, int code, int v) {
+    if (code == BTN_TR2) {
+        /* one press, one step: a pad that reports R2 twice (button and
+           trigger) or a press already seen from that controller is not
+           another one */
+        if (!v == !(r2_bits & (unsigned)bit)) return;
+        if (v) r2_bits |= (unsigned)bit; else r2_bits &= ~(unsigned)bit;
+    }
     if (v && bit != last_bit) { last_bit = bit; rumble_dirty = 1; }
     if (m_key(bit, code, v)) return;
     int d = dir_of(code);
     if (code == BTN_SELECT) { if (v) sel_bits |= bit; else sel_bits &= ~bit; }
     if (code == BTN_TR2 && v && sel_bits && in_game()) {
         swallowed[code] = 1;                     /* (its release too: m_key) */
-        ff_cycle();
+        /* a trigger that bounces is still one step */
+        if (now() - ff_cycled_at > 0.15) ff_cycle();
+        ff_cycled_at = now();
         return;
     }
     if (ffrw_mode && (code == BTN_TR2 || code == BTN_TL2)) {
         if (code == BTN_TR2 && ff_step >= 0) return;   /* on with SELECT + R2: that turns it off */
-        if (code == BTN_TR2 && v != ff_on) { ff_on = v; ra_cmd("FAST_FORWARD"); }
+        if (code == BTN_TR2 && v != ff_on) { ff_on = v; ff_set(v ? ff_base : -1); }
         if (code == BTN_TL2) { rw_held = v; next_rw = 0; }
         return;                                  /* the game doesn't use them */
     }
@@ -668,13 +748,39 @@ static void note_kind(int kind) {
 
 /* ---------- external controllers ---------- */
 
-static int pad_kind(int fd) {
+/* the kernel driver behind /dev/input/eventN ("xpad", "hid-generic"...) */
+static void pad_driver(const char *path, char *out, size_t n) {
+    char link[256], target[256];
+    const char *ev = strrchr(path, '/');
+    out[0] = 0;
+    snprintf(link, sizeof link, "/sys/class/input/%s/device/device/driver", ev ? ev + 1 : path);
+    ssize_t r = readlink(link, target, sizeof target - 1);
+    if (r <= 0) return;
+    target[r] = 0;
+    const char *b = strrchr(target, '/');
+    snprintf(out, n, "%s", b ? b + 1 : target);
+}
+
+static int pad_kind(int fd, const char *path) {
     struct input_id id;
     char name[128] = {0};
     memset(&id, 0, sizeof id);
     ioctl(fd, EVIOCGID, &id);
     ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
     for (char *c = name; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+    /* 8BitDo (vendor 2dc8; older pads 3820 and 2810) in D-input mode, read by
+       the generic HID driver. In X-input mode (xpad) they are Xbox pads, in
+       Switch mode they say they are a Pro Controller. Their Sega, N64,
+       NEOGEO, GameCube and P30 pads are laid out differently: generic */
+    if ((id.vendor == 0x2dc8 || id.vendor == 0x3820 || id.vendor == 0x2810 || !strncmp(name, "8bitdo", 6)) &&
+        !strstr(name, "m30") && !strstr(name, " 64") && !strstr(name, "n64") && !strstr(name, "neogeo") &&
+        !strstr(name, "gamecube") && !strstr(name, "p30")) {
+        char drv[256];
+        pad_driver(path, drv, sizeof drv);
+        if (!strcmp(drv, "xpad")) return K_XBOX;
+        if (drv[0] && strncmp(drv, "hid-", 4) && strcmp(drv, "hid")) return K_GENERIC;   /* another driver: leave as is */
+        if (id.vendor != 0x045e && id.vendor != 0x057e) return K_8BITDO;
+    }
     if (id.vendor == 0x045e || strstr(name, "xbox") || strstr(name, "x-box") || strstr(name, "xinput")) return K_XBOX;
     if (id.vendor == 0x054c || strstr(name, "dualsense") || strstr(name, "dualshock") || strstr(name, "playstation") ||
         !strcmp(name, "wireless controller")) return K_PS;
@@ -684,7 +790,7 @@ static int pad_kind(int fd) {
 
 /* an external pad's button in the built-in pad's codes (-1: not used) */
 static int map_key(int kind, int code) {
-    int swap_ab = kind == K_XBOX || kind == K_PS;   /* A/Cross is at the bottom */
+    int swap_ab = kind == K_XBOX || kind == K_PS || kind == K_8BITDO;   /* A/Cross is at the bottom; 8BitDo: see K_8BITDO */
     switch (code) {
     case BTN_SOUTH: return swap_ab ? BTN_EAST : BTN_SOUTH;
     case BTN_EAST: return swap_ab ? BTN_SOUTH : BTN_EAST;
@@ -781,6 +887,8 @@ static void ext_release(int i) {
     Ext *e = &ext[i];
     int bit = 2 << i;
     for (int k = 0; k <= KEY_MAX; k++) if (held[k] & bit) key_in(bit, k, 0);
+    r2_bits &= ~(unsigned)bit;            /* (an R2 that went to fast-forward isn't in held) */
+    swallowed[BTN_TR2] = 0;
     memset(e->hat, 0, sizeof e->hat);
     memset(e->stick, 0, sizeof e->stick);
     memset(e->dbtn, 0, sizeof e->dbtn);
@@ -824,6 +932,52 @@ static int abs_range(int fd, int code, int *mn, int *mx) {
 
 /* ---------- players (see the top): who plays as whom in a game for two or
    more, and their own virtual pads for players 2-4 ---------- */
+/* ---- stick calibration (Settings > Controls > Calibrate sticks) ----
+   DATA/stick-cal.txt, "axis centre min max" per line in the stick's own
+   units, written by the launcher's calibration screen. Each half of an axis
+   is stretched so the stick's real centre and edges land on the middle and
+   ends of the range it reports, with a small dead zone round the centre (worn
+   or off-centre sticks drift, and some never reach the edge). While the
+   screen runs (/run/ember-stickcal) the sticks pass through as they are. */
+static struct { int on, centre, min, max, lo, hi; } cal[ABS_RY + 1];
+static double cal_next;
+static time_t cal_mtime = -1;
+static int cal_raw;                     /* the calibration screen is open */
+static void cal_load(void) {
+    double t = now();
+    if (t < cal_next) return;
+    cal_next = t + 0.5;
+    cal_raw = access("/run/ember-stickcal", F_OK) == 0;
+    char p[256];
+    snprintf(p, sizeof p, "%s/stick-cal.txt", DATA);
+    struct stat st;
+    time_t m = stat(p, &st) == 0 ? st.st_mtime : 0;
+    if (m == cal_mtime) return;
+    cal_mtime = m;
+    for (int a = 0; a <= ABS_RY; a++) cal[a].on = 0;
+    FILE *f = m ? fopen(p, "r") : NULL;
+    int a, c, lo, hi;
+    while (f && fscanf(f, "%d %d %d %d", &a, &c, &lo, &hi) == 4) {
+        struct input_absinfo ai;
+        if (a < 0 || a > ABS_RY || !(lo < c && c < hi) || in_fd < 0 || ioctl(in_fd, EVIOCGABS(a), &ai) < 0 || ai.maximum <= ai.minimum) continue;
+        cal[a].on = 1; cal[a].centre = c; cal[a].min = lo; cal[a].max = hi; cal[a].lo = ai.minimum; cal[a].hi = ai.maximum;
+    }
+    if (f) fclose(f);
+}
+static int cal_apply(int code, int v) {
+    if (code < 0 || code > ABS_RY) return v;
+    cal_load();
+    if (cal_raw || !cal[code].on) return v;
+    double mid = (cal[code].lo + cal[code].hi) / 2.0, half = (cal[code].hi - cal[code].lo) / 2.0;
+    double x = v < cal[code].centre ? -(double)(cal[code].centre - v) / (cal[code].centre - cal[code].min)
+                                    : (double)(v - cal[code].centre) / (cal[code].max - cal[code].centre);
+    if (x > 1) x = 1;
+    if (x < -1) x = -1;
+    if (x > -0.06 && x < 0.06) x = 0;                          /* dead zone */
+    else x = x > 0 ? (x - 0.06) / 0.94 : (x + 0.06) / 0.94;
+    return (int)(mid + x * half + (x >= 0 ? 0.5 : -0.5));
+}
+
 static void emit_to(int fd, int type, int code, int value) {
     if (fd < 0) return;
     struct input_event ev;
@@ -905,7 +1059,86 @@ static int route_player(const char *id) {
     return order_set ? 0 : 1;
 }
 
+/* ---------- player lights: the controller shows the player it plays as ----------
+   With the colours of the Controllers screen (red, blue, yellow, green) on a
+   light bar (DualSense, DualShock 4) and the player number on the player
+   lights: Switch-style 1-4 lights on Nintendo pads, the DualSense's five
+   (its own patterns), the Xbox 360 ring. Not playing: lights off. The LEDs
+   are the kernel drivers' (hid-playstation, hid-sony, hid-nintendo, xpad),
+   under the controller's device in sysfs; a pad without any is left alone. */
+static const unsigned char PLAYER_RGB[5][3] = {{40, 40, 40}, {235, 80, 80}, {70, 150, 255}, {245, 200, 60}, {80, 200, 120}};
+
+static void led_write(const char *dir, const char *file, const char *v) {
+    char p[512];
+    snprintf(p, sizeof p, "%s/%s", dir, file);
+    int fd = open(p, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    if (write(fd, v, strlen(v)) < 0) { /* the pad went: nothing to do */ }
+    close(fd);
+}
+
+static int led_max(const char *dir) {
+    char p[512], b[16] = {0};
+    snprintf(p, sizeof p, "%s/max_brightness", dir);
+    int fd = open(p, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 1;
+    ssize_t r = read(fd, b, sizeof b - 1);
+    close(fd);
+    int m = r > 0 ? atoi(b) : 1;
+    return m > 0 ? m : 1;
+}
+
+static void pad_lights(Ext *e, int player) {
+    if (e->lit == player + 1 || e->kind == K_REMOTE) return;
+    e->lit = player + 1;
+    if (player < 0 || player > 4) player = 0;
+    const char *ev = strrchr(e->path, '/');
+    char pat[160];
+    snprintf(pat, sizeof pat, "/sys/class/input/%s/device/device/leds/*", ev ? ev + 1 : e->path);
+    glob_t g;
+    if (glob(pat, 0, NULL, &g) != 0) return;
+    /* the DualSense's five white lights, as the PS5 shows players 1-4 (its
+       driver's own table); Nintendo's four green ones: Switch-style 1, 1-2,
+       1-3, 1-4 (its Home light is "blue:player-5": left alone) */
+    static const unsigned char DS5[5] = {0, 0x04, 0x0a, 0x15, 0x1b};
+    static const unsigned char SW[5] = {0, 0x1, 0x3, 0x7, 0xf};
+    for (size_t i = 0; i < g.gl_pathc; i++) {
+        const char *d = g.gl_pathv[i], *b = strrchr(d, '/');
+        b = b ? b + 1 : d;
+        char v[48];
+        const char *pl = strstr(b, ":player-");
+        if (pl) {
+            int k = atoi(pl + 8) - 1, white = strstr(b, ":white:player-") != NULL;
+            if (k < 0 || k > (white ? 4 : 3)) continue;
+            int on = (white ? DS5[player] : SW[player]) >> k & 1;
+            snprintf(v, sizeof v, "%d", on ? led_max(d) : 0);
+            led_write(d, "brightness", v);
+        } else if (strstr(b, ":rgb:") || strstr(b, ":indicator")) {
+            /* a multicolour light bar (DualSense): colour, then brightness */
+            snprintf(v, sizeof v, "%d %d %d", PLAYER_RGB[player][0], PLAYER_RGB[player][1], PLAYER_RGB[player][2]);
+            led_write(d, "multi_intensity", v);
+            snprintf(v, sizeof v, "%d", led_max(d));
+            led_write(d, "brightness", v);
+        } else if (!strncmp(b, "xpad", 4) && b[4] >= '0' && b[4] <= '9') {
+            /* the Xbox 360 ring: 6-9 light quarter 1-4, 0 off */
+            snprintf(v, sizeof v, "%d", player ? 5 + player : 0);
+            led_write(d, "brightness", v);
+        } else {
+            /* a light bar in three parts (DualShock 4: ...:red, :green, :blue) */
+            size_t n = strlen(b);
+            int c = n > 4 && !strcmp(b + n - 4, ":red") ? 0 : n > 6 && !strcmp(b + n - 6, ":green") ? 1
+                  : n > 5 && !strcmp(b + n - 5, ":blue") ? 2 : -1;
+            if (c < 0) continue;
+            snprintf(v, sizeof v, "%d", PLAYER_RGB[player][c] * led_max(d) / 255);
+            led_write(d, "brightness", v);
+        }
+    }
+    globfree(&g);
+}
+
 static void players_write(void) {
+    for (int i = 0; i < MAXEXT; i++)
+        if (ext[i].fd >= 0 && ext[i].kind != K_REMOTE) pad_lights(&ext[i], player_of(ext[i].id));
     FILE *f = fopen("/run/ember-pads.tmp", "w");
     if (!f) return;
     fprintf(f, "%d|builtin|Built-in controls|builtin\n", player_of("builtin"));
@@ -1180,6 +1413,13 @@ static int join_key(int which, const char *id, int code, int v) {
     return 1;
 }
 
+/* an analog trigger: pressed past 40%, let go below 25%, so one resting
+   near the line doesn't flicker on and off (each "on" is a press) */
+static int trig_level(const Ext *e, int t, int value, int was) {
+    int span = e->tmax[t] - e->tmin[t];
+    return value > e->tmin[t] + (was ? span / 4 : span * 2 / 5);
+}
+
 static void ext_direct(int i, int p, const struct input_event *ev) {
     Ext *e = &ext[i];
     Direct *d = &e->dr;
@@ -1200,7 +1440,7 @@ static void ext_direct(int i, int p, const struct input_event *ev) {
         } else {
             for (int t = 0; t < 2; t++) {
                 if (ev->code != e->trig[t]) continue;
-                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                int on = trig_level(e, t, ev->value, d->trig_on[t]);
                 if (on == d->trig_on[t]) return;
                 d->trig_on[t] = on;
                 direct_key(d, t ? BTN_TR2 : BTN_TL2, on);
@@ -1250,7 +1490,7 @@ static void ext_open(const char *path) {
     memset(e, 0, sizeof *e);
     e->fd = fd;
     snprintf(e->path, sizeof e->path, "%s", path);
-    e->kind = pad_kind(fd);
+    e->kind = pad_kind(fd, path);
     char uniq[64] = {0};
     ioctl(fd, EVIOCGUNIQ(sizeof uniq - 1), uniq);
     snprintf(e->id, sizeof e->id, "%s", uniq[0] ? uniq : ph);
@@ -1276,7 +1516,7 @@ static void ext_open(const char *path) {
             e->trig[1] = r;
         }
     }
-    fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, KIND_NAME[e->kind]);
+    fprintf(stderr, "padd: %s \"%s\" (%s) connected\n", path, name, e->kind == K_8BITDO ? "8bitdo" : KIND_NAME[e->kind]);
     ext_grab(slot, 1);                           /* always ours: players 2+ get their own virtual pads */
 }
 
@@ -1341,7 +1581,7 @@ static void ext_event(int i, const struct input_event *ev) {
         } else {
             for (int t = 0; t < 2; t++) {
                 if (ev->code != e->trig[t]) continue;
-                int on = ev->value > e->tmin[t] + (e->tmax[t] - e->tmin[t]) * 2 / 5;
+                int on = trig_level(e, t, ev->value, e->trig_on[t]);
                 if (on == e->trig_on[t]) return;
                 e->trig_on[t] = on;
                 if (on) note_kind(e->kind);
@@ -1430,7 +1670,8 @@ int main(int argc, char **argv) {
                         }
                         if (ev.value) note_kind(K_BUILTIN);
                         key_in(1, ev.code, ev.value != 0);
-                    } else if (ev.type == EV_ABS) {           /* sticks pass through */
+                    } else if (ev.type == EV_ABS) {           /* sticks pass through (calibrated) */
+                        ev.value = cal_apply(ev.code, ev.value);
                         if (bp >= 2) { emit_to(pfd[bp], EV_ABS, ev.code, ev.value); emit_to(pfd[bp], EV_SYN, SYN_REPORT, 0); }
                         else if (bp == 1) emit(EV_ABS, ev.code, ev.value);
                     }
@@ -1455,7 +1696,7 @@ int main(int argc, char **argv) {
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
             int f = access("/run/ember-ffrw", F_OK) == 0;
-            if (!f && ffrw_mode) { if (ff_on) ra_cmd("FAST_FORWARD"); ff_on = 0; rw_held = 0; }
+            if (!f && ffrw_mode) { if (ff_on) ff_set(-1); ff_on = 0; rw_held = 0; }
             int fs = read_file_int("/run/ember-ffspeed", -1);
             if (fs < 0) ff_step = -1;            /* no game: the next one starts with it off */
             else ff_base = fs;

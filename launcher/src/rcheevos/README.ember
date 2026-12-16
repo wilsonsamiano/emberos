@@ -1,0 +1,8 @@
+rcheevos, the RetroAchievements client library (MIT, see LICENSE), from
+https://github.com/RetroAchievements/rcheevos at commit
+1376722fa59c223a7e7e79edc978e1c5fb6f74aa (v12.5.0 + fixes, Dec 11 2026).
+
+Only what ember-cheevos (../cheevos.c) needs is kept: include/, src/api,
+src/hash (game identification, the same hashes RetroArch sends), src/util
+and src/runtime (the api parsers link against a few of its functions).
+Not changed. To update: copy the same folders from a newer rcheevos.

@@ -103,7 +103,26 @@ photo of Settings › System › About.
       Xbox button = M.
 - [ ] PlayStation pad (Bluetooth and USB): Cross confirms, on-screen hints show its button names.
 - [ ] Switch Pro and Joy-Cons (single and paired).
-- [ ] A generic or 8BitDo pad in each of its modes.
+- [ ] A generic or 8BitDo pad in each of its modes. 8BitDo in D-input (its own) mode over
+      Bluetooth: A (right) confirms, B (bottom) goes back, X/Y where they are printed; the
+      Controllers screen says "8BitDo". In X-input mode it acts as an Xbox pad.
+- [ ] Player lights: on the Controllers screen each pad shows its player. DualSense and
+      DualShock 4 light bars take the card's colour (red, blue, yellow, green); DualSense
+      player dots and Switch Pro lights show the number; an Xbox 360 pad's ring its quarter.
+      Pressing B on the screen (leaving) turns them off.
+- [ ] Bluetooth headphones/speaker: Settings › Network › Bluetooth, Y, put them in pairing
+      mode, A on them. "Sound plays on: <name>" appears, the launcher's sounds and the next
+      game play there, the volume buttons still work. Turning them off: "Sound is back on
+      the speaker" (or the TV). After sleep and after a restart they connect again by
+      themselves when they are on. Note how late the sound is in a game (expect 0.15-0.25 s)
+      and whether it crackles (/roms/.ember/logs/retroarch.log).
+- [ ] Headphones connected mid-game: the game's sound moves to them within a second or two
+      (no crackle); turning them off mid-game brings it back to the speaker without leaving
+      the game. Same for plugging in/unplugging HDMI mid-game (sound follows the TV).
+- [ ] After a game on headphones, a game on the speaker has the quick sound again
+      (audio_latency 64 in /roms/.ember/retroarch/retroarch.cfg).
+- [ ] An Xbox Series pad over Bluetooth LE feels as quick as the built-in controls (the
+      connection interval is now 7.5-11.25 ms, /etc/bluetooth/main.conf).
 - [ ] Two external pads plus the built-in controls in a 4-player game (multitap switched on automatically).
 - [ ] Pairing from Settings › Controls › Controllers & players; Forget works.
 - [ ] A pad disconnecting mid-game and reconnecting goes back to the same player.
@@ -122,6 +141,16 @@ photo of Settings › System › About.
 - [ ] Hold OK for options, hold Back for the power menu, up from the top of the Calendar or
       Clock switches views.
 - [ ] Sleep and wake with HDMI plugged in.
+- [ ] TV mode: on the TV the home tiles, text and list rows are bigger and game lists show
+      box art; Settings > TV > Couch layout Off brings back the usual layout at once. The
+      handheld's own game list view is unchanged after unplugging.
+- [ ] Plugging in opens "Playing on the TV": controllers (and the handheld) join with A. With no
+      other controller connected Bluetooth turns on and searches; a pad in pairing mode pairs
+      by itself. Same when Ember starts with the TV already plugged in (after the start-up
+      animation). Settings > TV > When the TV connects: Do nothing stops it.
+- [ ] Settings > TV > Picture size 97% to 85%: the launcher's picture shrinks, black round it,
+      on a TV that cuts the edges off. Games shrink the same way, keeping their shape (N64 and
+      Dreamcast 16:9); a game with a bezel keeps the bezel's frame.
 
 ## 7. Night light, alarms, Clock, Calendar, Photos
 
@@ -145,17 +174,31 @@ photo of Settings › System › About.
 - [ ] Box art download (`ember-scrape`) for a full console; missing art shows a fallback.
 - [ ] Every built-in theme, all 3 styles (Flat, Glass, Gloss), RGUI themes, frame-style themes.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
-- [ ] Music player during browsing; it stops for a game.
+- [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
+- [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
+- [ ] Videos (Home): 480p and 720p MP4 play smoothly with sound; LEFT/RIGHT, UP/DOWN seek; A pause; B and open again picks up there; Y from the start.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
 - [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the
       time, the number of times played and the date. Time asleep in the game isn't counted.
       A game with play time from a Knulli card shows both added together.
 - [ ] Most played: lists the longest-played games in order; can be switched off in Home screen.
+- [ ] Today's game: the Home tile shows the same game all day (also after a restart), a new one
+      the next day (change the date), never a port, Steam game, hidden game or arcade BIOS. Play it
+      10 minutes (one go or several): a "done" message, the streak goes up by one; skip a day and it
+      starts again from 1. With two or more players each has their own streak, all shown on the
+      screen. Can be switched off in Home screen.
 - [ ] Collections: X > Collections > New collection makes a Home tile; A adds/takes out a game,
       Y renames, X twice deletes (the games stay). A deleted game leaves its collections.
 - [ ] Hide game: gone from its console, Favorites, Recent, Search, Discover and collections.
       Settings > Library > Hidden games shows them marked "(hidden)"; X > Unhide game.
 - [ ] A game options menu with more items than fit scrolls, with a scrollbar.
+- [ ] Bezels (BEZELS.md): Settings > Display > Download bezels (Wi-Fi) fills ROMS/.ember/bezels.
+      Bezels > Artwork: a SNES and a Game Boy game show their picture round the game, the game
+      exactly in the hole, nothing over it in RetroArch's menu. Theme frame: a frame in the theme's
+      colours. X on a game > Bezel: Off for one game; A there for the whole console. A GBA game on
+      the RG34XX shows no bezel (fills the screen). On a TV over HDMI: a 16:9 picture. On the
+      CubeXX: theme frame above and below. Linux/Windows/Mac app, full screen: same at the
+      monitor's size; in a window: no bezel.
 
 ## 9. Second SD card
 
@@ -182,6 +225,28 @@ to the launcher.
       instead of the usual core, and A making it the default for the whole console.
 - [ ] Fast-forward, rewind, screenshots, cheats, RetroAchievements login.
 - [ ] Missing BIOS: a clear message, not a black screen.
+- [ ] In-game menu (M tapped in a game, default "Quick menu"): RetroArch's Quick Menu at once, in
+      the theme's colours with the game paused behind it; B or M goes back to the game. Save States >
+      Save/Load State shows the slot's picture. Close Content goes back to Ember (not RetroArch's
+      main menu). Works with PlayStation and PSP too, with no wait.
+- [ ] Settings > Controls > M in a game = Ember menu: the game closes and Ember's menu shows over a
+      picture of that moment. How long Resume takes on GBA, SNES, PlayStation and PSP (the menu
+      reopens the game). Save state to slot 3, play on, M > Load state > slot 3: back where it was
+      saved, with the right picture. A slot saved with SELECT + R1 shows in Load state.
+- [ ] Ember menu > RetroArch menu: the game comes back with RetroArch's menu open; M closes it.
+      With RetroAchievements hardcore on, the Ember menu setting gives the quick menu instead.
+      M in a game = RetroArch menu: RetroArch's whole menu, as before. M + START still quits,
+      M + volume still sets brightness.
+- [ ] Settings > System > On start-up = Resume last game: after the start-up animation the last
+      game continues; B during the animation goes to Home. Pull the battery (or reset) within 20 s
+      of that start: the next start goes to Home with a message, then resumes again after that.
+- [ ] Settings > Library > BIOS & game check: consoles with games listed first; a missing
+      syscard3.pce / lynxboot.img shows "BIOS missing"; a wrong copy shows "Wrong BIOS file".
+- [ ] Starting a PC Engine CD game with no syscard3.pce: a message first; starting it again
+      within 20 s tries anyway.
+- [ ] "Check games" on Wi-Fi: lists download once (DATA/ember/romcheck/dats), then a toast
+      with verified / problems / unknown; a game's "About this game" says "Verified good dump".
+      Time it on a full card (N64 and GBA games are the slow ones).
 
 ## 11. Ports
 
@@ -190,6 +255,9 @@ to the launcher.
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
+- [ ] Port updates (Settings › Library): with a port installed a while ago, A checks and
+      shows "N to update"; A again updates and its saves are still there; a day later the
+      launcher checks by itself and says so on Home.
 
 ## 12. Network features
 
@@ -205,8 +273,24 @@ to the launcher.
       a .conflict1 copy; Back up saves, then Restore last backup puts it back and keeps the
       replaced save in .ember/cloud/undo; with Wi-Fi off it says why and nothing is lost.
 - [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
-- [ ] Companion web app: upload a game, a BIOS, a theme and music; download saves;
+- [ ] Companion web app: upload a game, a BIOS, a theme, music and a video; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
+- [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
+      from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and
+      the password shown: copy a game in and a save out. FileZilla/WinSCP on
+      `sftp://<address>`: same. `ssh ember@<address>` is refused a shell. Y makes a new
+      password (the old one stops working); turn it off and both stop; it comes back on
+      after a reboot if it was left on. Developer builds: key login as root still works.
+- [ ] Send to another Ember (two devices on the same Wi-Fi): X on a game > Send to another
+      Ember lists the other device by name and model within a couple of seconds. Send:
+      the other device asks; B there says no thanks on both. A: progress on both, then the
+      game is in its console's list with its box art, and its saves work there (a
+      .cue/.m3u game keeps its folder and all its discs). A save the receiver already had
+      that differs is in .ember/ember/received-backups/<time>/; one that was the same is
+      left out. Saves only (LEFT/RIGHT) sends no game. Settings > Saves > Send all saves.
+      A PS2/GameCube game to an H700 is turned down with why. Receive from other Embers
+      off (Settings > Network): the device doesn't show up. B mid-send on either side:
+      no .part file left behind. Note MB/s on Wi-Fi.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
       accounts or game names in it.
 

@@ -57,7 +57,7 @@ sec version; cat /etc/emberos-version; uname -a; uptime
 sec processes; ps -o pid,comm,args | grep -v '\[' 
 sec "input devices"; cat /proc/bus/input/devices
 sec "ember-hwd log"; tail -n 40 /tmp/ember-hwd.log 2>/dev/null
-sec "audio"; cat /proc/asound/cards; cat /etc/asound.conf 2>/dev/null; amixer scontents 2>&1 | head -n 80
+sec "audio"; cat /proc/asound/cards; cat /etc/asound.conf 2>/dev/null; cat /run/ember-audio-bt 2>/dev/null; bluealsa-cli list-pcms 2>/dev/null; amixer scontents 2>&1 | head -n 80
 sec "volume state"; cat /roms/.ember/volume 2>/dev/null
 sec "power"; for f in /sys/class/power_supply/*/*; do [ -f "$f" ] && case "$f" in *uevent) ;; *) echo "$f: $(cat "$f" 2>/dev/null)" ;; esac; done
 cat /sys/power/state /sys/power/mem_sleep 2>/dev/null

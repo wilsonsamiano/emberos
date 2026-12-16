@@ -7,9 +7,16 @@ developer SSH key out. Writes output/release/:
   rg34xx.manifest, rg34xx.boot.vfat.gz, rg34xx.rootfs.ext4.gz
                                     what Settings > Update downloads
   SHA256SUMS
+  rootfs.delta-<old version>.bin  with --delta: small updates (ember-delta)
+                                    for handhelds on an earlier release
 Usage:  tools/ember-release.py            pack only
         tools/ember-release.py --publish TAG "Title" [--prerelease]
                                     also create the GitHub release (gh CLI)
+        --delta OLD                 (repeatable) also a small update from OLD:
+                                    a release tag (its system image is
+                                    downloaded with gh) or a rootfs.ext4[.gz]
+        --prerelease                the release goes to the Test channel only
+                                    (Settings > System > Update channel)
 """
 import hashlib, os, shutil, subprocess, sys
 
@@ -47,7 +54,71 @@ def gz(src, dst):
         shutil.copyfileobj(fi, fo, 1 << 20)
 
 
+DELTA_TOOL = os.path.join(HERE, "..", "external", "board", "rg34xx", "rootfs-overlay", "usr", "bin", "ember-delta")
+
+
+def take_deltas(argv):
+    """--delta X pairs out of argv"""
+    olds, rest, i = [], [], 0
+    while i < len(argv):
+        if argv[i] == "--delta" and i + 1 < len(argv):
+            olds.append(argv[i + 1])
+            i += 2
+        else:
+            rest.append(argv[i])
+            i += 1
+    return olds, rest
+
+
+def old_image(spec, work):
+    """(path to an uncompressed rootfs.ext4, its version) for --delta SPEC"""
+    if not os.path.exists(spec):              # a release tag
+        d = os.path.join(work, spec.replace("/", "_"))
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["gh", "release", "download", spec, "-p", f"{DEVICE}.rootfs.ext4.gz",
+                        "-D", d, "--clobber"], check=True)
+        spec = os.path.join(d, f"{DEVICE}.rootfs.ext4.gz")
+    path = spec
+    if spec.endswith(".gz"):
+        path = os.path.join(work, os.path.basename(spec)[:-3] + f".{abs(hash(spec))}")
+        import gzip
+        with gzip.open(spec, "rb") as fi, open(path, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
+    r = subprocess.run(["debugfs", "-R", "cat /etc/emberos-version", path],
+                       capture_output=True, text=True)
+    ver = r.stdout.strip()
+    if not ver:
+        sys.exit(f"--delta {spec}: no /etc/emberos-version in it (is debugfs installed? e2fsprogs)")
+    return path, ver
+
+
+def make_deltas(olds, root, version):
+    """[(old version, file name, size, sha256)]"""
+    if not olds:
+        return []
+    spec = importlib.util.spec_from_loader("ember_delta", loader=None)
+    ed = importlib.util.module_from_spec(spec)
+    exec(compile(open(DELTA_TOOL).read(), DELTA_TOOL, "exec"), ed.__dict__)
+    work = os.path.join(OUT, "..", "delta-work")
+    os.makedirs(work, exist_ok=True)
+    out = []
+    for o in olds:
+        path, ver = old_image(o, work)
+        if ver.split(" ")[0] == version.split(" ")[0]:
+            print(f"  --delta {o}: same version as this build, skipped")
+            continue
+        name = f"rootfs.delta-{ver.split(' ')[0]}.bin"
+        print(f"Small update from {ver}...")
+        h = ed.make(path, root, os.path.join(OUT, name), ver, version)
+        size = os.path.getsize(os.path.join(OUT, name))
+        print(f"  {name}: {size // 1024} KB ({h['new']} new blocks of {h['copy'] + h['new'] + h['zero']})")
+        out.append((ver, name, size, sha256(os.path.join(OUT, name))))
+    shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
 def main():
+    olds, sys.argv[1:] = take_deltas(sys.argv[1:])
     if os.path.exists(os.path.join(TARGET, "root", ".ssh", "authorized_keys")):
         sys.exit("This build has the developer SSH key in it. Build with `make release` first.")
     version = open(os.path.join(TARGET, "etc", "emberos-version")).read().strip()
@@ -59,6 +130,7 @@ def main():
     root_size, root_sha = os.path.getsize(root), sha256(root)
     # the system image is the same for every device: published once
     shutil.copy(os.path.join(push.CACHE, "rootfs.ext4.gz"), os.path.join(OUT, f"{DEVICE}.rootfs.ext4.gz"))
+    deltas = make_deltas(olds, root, version)
     packed = []
     for dev, name, status in devices():
         boot = os.path.join(IMAGES, "boot.vfat" if dev == DEVICE else f"boot-{dev}.vfat")
@@ -73,6 +145,9 @@ def main():
             m.write(f"version={version}\ndevice={dev}\n")
             m.write(f"boot_size={os.path.getsize(boot)}\nboot_sha256={sha256(boot)}\n")
             m.write(f"rootfs_size={root_size}\nrootfs_sha256={root_sha}\nrootfs_file={DEVICE}.rootfs.ext4.gz\n")
+            # small updates: delta=<installed version>|<file>|<size>|<sha256>
+            for ver, fn, size, dsha in deltas:
+                m.write(f"delta={ver.split(' ')[0]}|{fn}|{size}|{dsha}\n")
         with open(os.path.join(OUT, f"emberos-{dev}-{short}.img.xz"), "wb") as fo:
             subprocess.run(["xz", "-T0", "-6", "-c", img_src], stdout=fo, check=True)
     files = sorted(os.listdir(OUT))

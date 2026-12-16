@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_POTATOR
+	bool "libretro-potator"
+	help
+	  Potator: Watara Supervision (libretro core).

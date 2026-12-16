@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""ember-delta: small system updates.
+
+A delta rebuilds the new system image (rootfs.ext4) from the one already on
+the card plus only what changed, so an update is a few MB to tens of MB
+instead of the whole ~250 MB image.
+
+ext4 keeps file data in 4 KiB blocks, so a file that moved still matches
+block for block. The delta says, for each 4 KiB block of the new image: copy
+block N of the old image (with a short hash of what that block must hold),
+here are the new bytes, or it's zeros.
+
+  ember-delta make OLD.ext4[.gz] NEW.ext4[.gz] OUT.delta
+                    on the PC, by tools/ember-release.py
+  ember-delta apply OLD (file or /dev/mmcblk0p2) IN.delta OUT.ext4
+                    on the handheld, by ember-update; exit 3 when the card's
+                    system no longer matches (then the full image is used)
+  ember-delta info IN.delta
+
+The system partition is mounted read-write, so a few blocks may differ from
+the image it was installed from: every copied block is checked, and
+ember-update checks the whole result against the release's SHA-256.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+"""
+import gzip, hashlib, json, os, struct, sys, zlib
+
+MAGIC = b"EMBERDELTA1\n"
+BS = 4096
+ZERO = bytes(BS)
+
+
+def h8(b):
+    return hashlib.blake2b(b, digest_size=8).digest()
+
+
+def opener(p):
+    return gzip.open(p, "rb") if p.endswith(".gz") else open(p, "rb")
+
+
+def blocks(f):
+    while True:
+        b = f.read(BS)
+        if not b:
+            return
+        if len(b) < BS:
+            b += bytes(BS - len(b))
+        yield b
+
+
+class Out:
+    """zlib stream of records: C src n hashes | L n bytes | Z n"""
+    def __init__(self, f):
+        self.f, self.z = f, zlib.compressobj(9)
+        self.kind, self.src, self.items = None, 0, []
+
+    def w(self, b):
+        self.f.write(self.z.compress(b))
+
+    def flush_run(self):
+        if not self.items:
+            return
+        n = len(self.items)
+        if self.kind == b"C":
+            self.w(b"C" + struct.pack("<II", self.src, n) + b"".join(self.items))
+        elif self.kind == b"L":
+            self.w(b"L" + struct.pack("<I", n) + b"".join(self.items))
+        else:
+            self.w(b"Z" + struct.pack("<I", n))
+        self.kind, self.items = None, []
+
+    def add(self, kind, item, src=0):
+        cont = kind == self.kind and len(self.items) < 4096 and \
+            (kind != b"C" or src == self.src + len(self.items))
+        if not cont:
+            self.flush_run()
+            self.kind, self.src = kind, src
+        self.items.append(item if kind != b"Z" else b"")
+
+    def close(self):
+        self.flush_run()
+        self.f.write(self.z.flush())
+
+
+def ext4_metadata(path):
+    """Blocks of an ext4 image that a mounted system rewrites by itself
+    (superblocks, group descriptors, bitmaps, inode tables: access times,
+    the mount count...). A delta never copies these from the card."""
+    meta = set()
+    with opener(path) as f:
+        sb = f.read(2048)[1024:]
+        if len(sb) < 1024 or struct.unpack_from("<H", sb, 56)[0] != 0xEF53:
+            return meta
+        u32 = lambda o: struct.unpack_from("<I", sb, o)[0]
+        u16 = lambda o: struct.unpack_from("<H", sb, o)[0]
+        bsize = 1024 << u32(24)
+        if bsize != BS:
+            return meta
+        first, bpg, ipg, isz = u32(20), u32(32), u32(40), u16(88)
+        nblocks = u32(4) | (u32(0x150) << 32 if u32(96) & 0x80 else 0)
+        is64 = bool(u32(96) & 0x80)
+        dsz = u16(254) if is64 else 32
+        ngroups = -(-(nblocks - first) // bpg)
+        gdt_blocks = -(-(ngroups * dsz) // BS)
+        sparse = bool(u32(100) & 1)
+        f.seek((first + 1) * BS)
+        gdt = f.read(gdt_blocks * BS)
+    def backup(g):
+        if not sparse or g <= 1:
+            return True
+        for p in (3, 5, 7):
+            x = p
+            while x < g:
+                x *= p
+            if x == g:
+                return True
+        return False
+    itb = -(-(ipg * isz) // BS)
+    for g in range(ngroups):
+        start = first + g * bpg
+        if backup(g):
+            meta.update(range(start, start + 1 + gdt_blocks + u16_res(sb)))
+        d = gdt[g * dsz:(g + 1) * dsz]
+        if len(d) < 12:
+            break
+        lo = struct.unpack_from("<III", d, 0)
+        hi = struct.unpack_from("<III", d, 0x20) if is64 and dsz >= 0x2c else (0, 0, 0)
+        bb, ib, it = (l | (h << 32) for l, h in zip(lo, hi))
+        meta.update((bb, ib))
+        meta.update(range(it, it + itb))
+    return meta
+
+
+def u16_res(sb):
+    return struct.unpack_from("<H", sb, 206)[0]      # reserved GDT blocks
+
+
+def make(old, new, out, old_version="", new_version=""):
+    index = {}
+    meta = ext4_metadata(old)
+    with opener(old) as f:
+        for i, b in enumerate(blocks(f)):
+            if b != ZERO and i not in meta:
+                index.setdefault(hashlib.blake2b(b, digest_size=16).digest(), i)
+            old_blocks = i + 1
+    sha, size, stats = hashlib.sha256(), 0, {"copy": 0, "new": 0, "zero": 0}
+    tmp = out + ".part"
+    with open(tmp, "wb") as fo:
+        fo.write(MAGIC)
+        body = open(tmp + ".body", "wb")
+        o = Out(body)
+        with opener(new) as f:
+            while True:
+                b = f.read(BS)
+                if not b:
+                    break
+                sha.update(b)
+                size += len(b)
+                if len(b) < BS:
+                    b += bytes(BS - len(b))
+                if b == ZERO:
+                    o.add(b"Z", None); stats["zero"] += 1
+                    continue
+                k = hashlib.blake2b(b, digest_size=16).digest()
+                src = index.get(k)
+                if src is not None:
+                    o.add(b"C", h8(b), src); stats["copy"] += 1
+                else:
+                    o.add(b"L", b); stats["new"] += 1
+        o.close()
+        body.close()
+        head = {"block": BS, "old_blocks": old_blocks, "skipped_metadata": len(meta), "new_size": size,
+                "new_sha256": sha.hexdigest(), "old_version": old_version,
+                "new_version": new_version, **stats}
+        fo.write(json.dumps(head).encode() + b"\n")
+        with open(tmp + ".body", "rb") as fb:
+            while True:
+                c = fb.read(1 << 20)
+                if not c:
+                    break
+                fo.write(c)
+        os.unlink(tmp + ".body")
+    os.replace(tmp, out)
+    return head
+
+
+def read_head(f):
+    if f.read(len(MAGIC)) != MAGIC:
+        raise SystemExit("ember-delta: not a delta file")
+    return json.loads(f.readline())
+
+
+class In:
+    def __init__(self, f):
+        self.f, self.z, self.buf = f, zlib.decompressobj(), b""
+
+    def need(self, n):
+        while len(self.buf) < n:
+            c = self.f.read(1 << 16)
+            if not c:
+                d = self.z.flush()
+                if not d:
+                    return None
+                self.buf += d
+                continue
+            self.buf += self.z.decompress(c)
+        r, self.buf = self.buf[:n], self.buf[n:]
+        return r
+
+
+def apply(old, delta, out, progress=None):
+    with open(delta, "rb") as fd:
+        head = read_head(fd)
+        if head.get("block") != BS:
+            raise SystemExit("ember-delta: unknown block size")
+        total = -(-head["new_size"] // BS)
+        inp = In(fd)
+        sha, done = hashlib.sha256(), 0
+        with open(old, "rb") as fo_old, open(out + ".part", "wb") as fo:
+            def put(b):
+                nonlocal done
+                left = head["new_size"] - done * BS
+                b = b[:left] if left < BS else b
+                sha.update(b)
+                fo.write(b)
+                done += 1
+                if progress and done % 2048 == 0:
+                    progress(done * 100 // total)
+            while True:
+                k = inp.need(1)
+                if k is None:
+                    break
+                if k == b"C":
+                    src, n = struct.unpack("<II", inp.need(8))
+                    hashes = inp.need(8 * n)
+                    fo_old.seek(src * BS)
+                    data = fo_old.read(n * BS)
+                    for j in range(n):
+                        b = data[j * BS:(j + 1) * BS]
+                        if len(b) < BS:
+                            b += bytes(BS - len(b))
+                        if h8(b) != hashes[j * 8:(j + 1) * 8]:
+                            fo.close()
+                            os.unlink(out + ".part")
+                            print(f"ember-delta: block {src + j} of the system on the card has changed", file=sys.stderr)
+                            sys.exit(3)
+                        put(b)
+                elif k == b"L":
+                    (n,) = struct.unpack("<I", inp.need(4))
+                    data = inp.need(n * BS)
+                    for j in range(n):
+                        put(data[j * BS:(j + 1) * BS])
+                elif k == b"Z":
+                    (n,) = struct.unpack("<I", inp.need(4))
+                    for _ in range(n):
+                        put(ZERO)
+                else:
+                    raise SystemExit("ember-delta: damaged delta")
+        if done != total or sha.hexdigest() != head["new_sha256"]:
+            os.unlink(out + ".part")
+            print("ember-delta: the rebuilt system doesn't match", file=sys.stderr)
+            sys.exit(3)
+    os.replace(out + ".part", out)
+    return head
+
+
+def main(a):
+    if len(a) >= 4 and a[0] == "make":
+        h = make(a[1], a[2], a[3], *(a[4:6]))
+        print(f"{a[3]}: {os.path.getsize(a[3]) // 1024} KB; blocks copied {h['copy']}, new {h['new']}, zero {h['zero']}")
+    elif len(a) == 4 and a[0] == "apply":
+        status = os.environ.get("EMBER_UPDATE_STATUS")
+
+        def progress(p):
+            if status:
+                with open(status + ".tmp", "w") as f:
+                    f.write(f"build {p}\n")
+                os.replace(status + ".tmp", status)
+        apply(a[1], a[2], a[3], progress)
+    elif len(a) == 2 and a[0] == "info":
+        with open(a[1], "rb") as f:
+            print(json.dumps(read_head(f), indent=1))
+    else:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

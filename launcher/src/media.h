@@ -1,0 +1,949 @@
+/* ---------- Music and Videos: Ember's own players ----------
+ *
+ * Included into main.c. Both screens use SCR_MUSIC (md_videos says which).
+ *
+ * Music: ROMS/music (and music/ on the second card), in any folders
+ * (Artist/Album/01 Song.mp3). The library goes by those folders; A on a song
+ * plays its folder from there, X plays it shuffled. Now playing shows the
+ * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
+ * the song's title, artist and album (ffprobe, else the folder names), time
+ * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
+ * goes on while you browse. In games: Settings > Sound > Music in games
+ * (ember/music_games: 0 off, 1 quieter, 2 same volume). On the handheld that
+ * needs ALSA's dmix in front of the sound card (ember-volume mix), and it is
+ * only kept on when /etc/asound.conf has it (not on Bluetooth): the game must
+ * never lose its sound to the music. Off: the music waits and goes on after.
+ * While music plays and nobody touches the device, the screen goes off
+ * instead of the device going to sleep; any button turns it back on.
+ *
+ * Videos: ROMS/videos (and videos/ on the second card), MP4/MKV/AVI/WEBM...
+ * played full screen through the video preview pipe (pv, main.c) with sound.
+ * Pause, seek, next; each video picks up where you stopped it
+ * (DATA/video-resume).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+static int md_videos;                       /* SCR_MUSIC shows: 0 Music, 1 Videos */
+static enum Screen md_ret = SCR_HOME;
+
+/* whether this build can play (ffmpeg is there) */
+static int md_available(void) {
+#if defined(__ANDROID__) || defined(_WIN32)
+    return 0;                               /* no ffmpeg sound output there yet */
+#else
+    static int have = -1;
+    if (have < 0) have = pf_find_program("ffmpeg");
+    return have;
+#endif
+}
+
+static int md_ext(const char *n, const char *const *ok) {
+    const char *d = strrchr(n, '.');
+    if (!d) return 0;
+    for (int i = 0; ok[i]; i++) if (!strcasecmp(d, ok[i])) return 1;
+    return 0;
+}
+static const char *const MU_EXT[] = {".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", ".aac", ".wma", NULL};
+static const char *const VD_EXT[] = {".mp4", ".mkv", ".avi", ".webm", ".mov", ".m4v", ".mpg", ".mpeg", ".wmv", ".flv", ".3gp", ".ts", NULL};
+
+/* "1:05:09" or "4:07" */
+static void md_time(double s, char *out, size_t n) {
+    long t = s > 0 ? (long)s : 0;
+    if (t >= 3600) snprintf(out, n, "%ld:%02ld:%02ld", t / 3600, t / 60 % 60, t % 60);
+    else snprintf(out, n, "%ld:%02ld", t / 60, t % 60);
+}
+
+/* the file's name without its folder and type */
+static void md_base(const char *path, char *out, size_t n) {
+    const char *b = strrchr(path, '/');
+    snprintf(out, n, "%s", b ? b + 1 : path);
+    char *dot = strrchr(out, '.');
+    if (dot && dot != out) *dot = 0;
+}
+
+/* ffprobe: length in seconds, and the title/artist/album tags (any may stay
+   empty). 0 when ffprobe isn't there or knows nothing. */
+static double md_probe(const char *path, char *title, char *artist, char *album, size_t n) {
+    if (title) title[0] = 0;
+    if (artist) artist[0] = 0;
+    if (album) album[0] = 0;
+    char *argv[] = {"ffprobe", "-v", "quiet", "-show_entries", "format=duration:format_tags=title,artist,album",
+                    "-of", "default=nw=1", (char *)path, NULL};
+    int fd;
+    pf_pid pid = pf_spawn_reader(argv, PF_NO_INPUT | PF_WITH_PARENT, &fd, 0, 0);
+    if (pid < 0) return 0;
+    char buf[4096];
+    size_t have = 0;
+    long r;
+    while (have < sizeof buf - 1 && (r = pf_read(fd, buf + have, sizeof buf - 1 - have)) > 0) have += (size_t)r;
+    buf[have] = 0;
+    pf_close(fd);
+    pf_wait(pid);
+    double dur = 0;
+    for (char *line = strtok(buf, "\r\n"); line; line = strtok(NULL, "\r\n")) {
+        if (!strncmp(line, "duration=", 9)) dur = atof(line + 9);
+        else if (title && !strncasecmp(line, "TAG:title=", 10)) snprintf(title, n, "%s", line + 10);
+        else if (artist && !strncasecmp(line, "TAG:artist=", 11)) snprintf(artist, n, "%s", line + 11);
+        else if (album && !strncasecmp(line, "TAG:album=", 10)) snprintf(album, n, "%s", line + 10);
+    }
+    return dur;
+}
+
+/* ================= library: the files under the music or videos folders ================= */
+
+#define MD_MAX 4000
+typedef struct {
+    char (*files)[PATH_LEN];
+    int n;
+    char roots[4][PATH_LEN];
+    int nroots;
+} MdLib;
+static MdLib mu_lib, vd_lib;
+
+static void md_scan_dir(MdLib *L, const char *dir, int depth, const char *const *ext) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) && L->n < MD_MAX) {
+        if (e->d_name[0] == '.') continue;
+        char p[PATH_LEN];
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (stat(p, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode) && depth < 5) md_scan_dir(L, p, depth + 1, ext);
+        else if (S_ISREG(st.st_mode) && md_ext(e->d_name, ext)) snprintf(L->files[L->n++], PATH_LEN, "%s", p);
+    }
+    closedir(d);
+}
+
+/* by folder, then name: an album's tracks stay together and in order */
+static int md_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+
+static void md_scan(MdLib *L, const char *folder, const char *const *ext) {
+    if (!L->files) L->files = calloc(MD_MAX, PATH_LEN);
+    if (!L->files) return;
+    L->n = 0;
+    L->nroots = 0;
+    snprintf(L->roots[L->nroots++], PATH_LEN, "%s/%s", G.roms_dir, folder);
+    for (int r = 0; r < G.nroots && L->nroots < 4; r++)
+        snprintf(L->roots[L->nroots++], PATH_LEN, "%s/%s", G.roots[r], folder);
+    for (int r = 0; r < L->nroots; r++) md_scan_dir(L, L->roots[r], 0, ext);
+    qsort(L->files, (size_t)L->n, PATH_LEN, md_cmp);
+}
+
+/* one line of the library: a folder, a file, or (at the top) a shortcut */
+enum { ME_FILE, ME_DIR, ME_SHUFFLE, ME_ALL };
+typedef struct { char name[256]; char path[PATH_LEN]; int kind, idx, count; } MdEnt;
+static MdEnt *md_ents;
+static int md_nents, md_sel, md_top;
+static char md_dir[PATH_LEN];               /* the folder shown; "" = the top */
+static char md_back_to[PATH_LEN];           /* after B: stand on the folder we came from */
+
+static int md_ent_cmp(const void *a, const void *b) {
+    const MdEnt *x = a, *y = b;
+    if (x->kind != y->kind) return y->kind - x->kind;          /* folders first */
+    return x->kind == ME_DIR ? strcasecmp(x->name, y->name) : x->idx - y->idx;   /* files: as sorted */
+}
+
+static void md_children(MdLib *L, const char *dir) {
+    size_t len = strlen(dir);
+    int first = md_nents;
+    for (int i = 0; i < L->n && md_nents < MD_MAX; i++) {
+        const char *f = L->files[i];
+        if (strncmp(f, dir, len) || f[len] != '/') continue;
+        const char *rest = f + len + 1, *slash = strchr(rest, '/');
+        if (slash) {
+            char path[PATH_LEN];
+            snprintf(path, sizeof path, "%.*s", (int)(slash - f), f);
+            int k;
+            for (k = first; k < md_nents; k++) if (md_ents[k].kind == ME_DIR && !strcmp(md_ents[k].path, path)) break;
+            if (k < md_nents) { md_ents[k].count++; continue; }
+            MdEnt *e = &md_ents[md_nents++];
+            snprintf(e->path, sizeof e->path, "%s", path);
+            snprintf(e->name, sizeof e->name, "%.*s", (int)(slash - rest), rest);
+            e->kind = ME_DIR; e->idx = i; e->count = 1;
+        } else {
+            MdEnt *e = &md_ents[md_nents++];
+            snprintf(e->path, sizeof e->path, "%s", f);
+            md_base(f, e->name, sizeof e->name);
+            e->kind = ME_FILE; e->idx = i; e->count = 1;
+        }
+    }
+    qsort(md_ents + first, (size_t)(md_nents - first), sizeof *md_ents, md_ent_cmp);
+}
+
+static MdLib *md_lib(void) { return md_videos ? &vd_lib : &mu_lib; }
+
+static void md_list(void) {
+    MdLib *L = md_lib();
+    if (!md_ents) md_ents = calloc(MD_MAX + 2, sizeof *md_ents);
+    if (!md_ents) return;
+    md_nents = 0;
+    if (!md_dir[0]) {
+        if (!md_videos && L->n > 1) {
+            md_ents[md_nents++] = (MdEnt){"Shuffle all songs", "", ME_SHUFFLE, -1, L->n};
+            md_ents[md_nents++] = (MdEnt){"All songs", "", ME_ALL, -1, L->n};
+        }
+        for (int r = 0; r < L->nroots; r++) md_children(L, L->roots[r]);
+    } else md_children(L, md_dir);
+    md_sel = md_top = 0;
+    for (int i = 0; md_back_to[0] && i < md_nents; i++)
+        if (!strcmp(md_ents[i].path, md_back_to)) md_sel = i;
+    md_back_to[0] = 0;
+}
+
+/* the files in a folder and its folders ("" = all): first index, count (sorted, so they're together) */
+static int md_range(MdLib *L, const char *dir, int *first) {
+    size_t len = strlen(dir);
+    int a = -1, n = 0;
+    for (int i = 0; i < L->n; i++)
+        if (!len || (!strncmp(L->files[i], dir, len) && L->files[i][len] == '/')) { if (a < 0) a = i; n++; }
+    *first = a < 0 ? 0 : a;
+    return n;
+}
+
+/* ================= music: the queue and the player ================= */
+
+static int *mu_q, mu_nq, mu_qpos = -1;      /* play order: indexes into mu_lib */
+static int song_cur = -1;                   /* the song (mu_lib index), playing, paused or stopped */
+static pf_pid song_pid;
+static int song_paused;
+static double mu_pos0, mu_dur, mu_stop_pos;
+static Uint32 mu_t0, mu_pause_t, mu_paused_ms;
+static int mu_fails, mu_quiet, mu_wait_game;
+static char mu_title[256], mu_artist[256], mu_album[256];
+static int mu_view;                         /* 0 Now playing, 1 Library */
+static SDL_Texture *mu_cover;
+static unsigned mu_cover_gen;
+static char mu_cover_file[PATH_LEN];        /* picture to load, "" none */
+static pf_pid mu_cover_pid;
+static int mu_screen_off;                   /* the backlight is off for the music */
+
+static int mu_shuffle(void) { return pref_int("ember/music_shuffle", 0); }
+static int mu_repeat(void) { return pref_int("ember/music_repeat", 0) % 3; }  /* 0 all, 1 one, 2 off */
+
+static int music_playing(void) { return song_pid > 0 && !song_paused; }
+
+static double mu_elapsed(void) {
+    if (song_cur < 0) return 0;
+    if (song_pid <= 0) return mu_stop_pos;
+    Uint32 now = song_paused ? mu_pause_t : SDL_GetTicks();
+    double e = mu_pos0 + (double)(now - mu_t0 - mu_paused_ms) / 1000.0;
+    return mu_dur > 0 && e > mu_dur ? mu_dur : e;
+}
+
+static void mu_kill(void) {
+    if (song_pid > 0) {
+        if (song_paused) pf_signal(song_pid, PF_RESUME);
+        pf_signal(song_pid, PF_KILL);       /* never wait on a stuck player */
+        pf_wait(song_pid);
+    }
+    song_pid = 0;
+    song_paused = 0;
+}
+
+/* the sound for the song from 'at' seconds */
+static void mu_spawn(double at) {
+    navsnd_close();                       /* ffmpeg needs the sound card (uisound.h) */
+    mu_kill();
+    if (song_cur < 0 || song_cur >= mu_lib.n) return;
+    char ss[32], vol[32];
+    snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
+    snprintf(vol, sizeof vol, "volume=%s", mu_quiet ? "0.35" : "1.0");
+    char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-ss", ss, "-i", mu_lib.files[song_cur], "-vn",
+                    "-af", vol, "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
+    song_pid = pid > 0 ? pid : 0;
+    mu_pos0 = at > 0 ? at : 0;
+    mu_t0 = SDL_GetTicks();
+    mu_paused_ms = 0;
+}
+
+/* a picture beside the song, by its usual names */
+static int mu_cover_beside(const char *song, char *out, size_t n) {
+    char dir[PATH_LEN];
+    snprintf(dir, sizeof dir, "%s", song);
+    char *sl = strrchr(dir, '/');
+    if (!sl) return 0;
+    *sl = 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    static const char *names[] = {"cover", "folder", "front", "album", "albumart", NULL};
+    static const char *const exts[] = {".jpg", ".jpeg", ".png", ".webp", NULL};
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (!md_ext(e->d_name, exts)) continue;
+        char b[256];
+        md_base(e->d_name, b, sizeof b);
+        for (int i = 0; names[i]; i++) if (!strcasecmp(b, names[i])) { snprintf(out, n, "%s/%s", dir, e->d_name); found = 1; break; }
+    }
+    closedir(d);
+    return found;
+}
+
+static void mu_cover_drop(void) {
+    if (mu_cover && mu_cover_gen == ren_gen) SDL_DestroyTexture(mu_cover);
+    mu_cover = NULL;
+}
+
+/* a new song: its title, artist, album, length and cover */
+static void mu_song_info(void) {
+    const char *f = mu_lib.files[song_cur];
+    mu_dur = md_probe(f, mu_title, mu_artist, mu_album, sizeof mu_title);
+    if (!mu_title[0]) md_base(f, mu_title, sizeof mu_title);
+    /* no tags: the folders say it (Artist/Album/song) */
+    char dir[PATH_LEN];
+    snprintf(dir, sizeof dir, "%s", f);
+    char *sl = strrchr(dir, '/');
+    int is_root = 0;
+    if (sl) *sl = 0;
+    for (int r = 0; r < mu_lib.nroots; r++) if (!strcmp(dir, mu_lib.roots[r])) is_root = 1;
+    if (!is_root && sl) {
+        char *b = strrchr(dir, '/');
+        if (!mu_album[0]) snprintf(mu_album, sizeof mu_album, "%s", b ? b + 1 : dir);
+        if (b) {
+            *b = 0;
+            int up_root = 0;
+            for (int r = 0; r < mu_lib.nroots; r++) if (!strcmp(dir, mu_lib.roots[r])) up_root = 1;
+            char *b2 = strrchr(dir, '/');
+            if (!up_root && !mu_artist[0]) snprintf(mu_artist, sizeof mu_artist, "%s", b2 ? b2 + 1 : dir);
+        }
+    }
+    mu_cover_drop();
+    mu_cover_file[0] = 0;
+    if (mu_cover_pid > 0) { pf_signal(mu_cover_pid, PF_KILL); pf_wait(mu_cover_pid); mu_cover_pid = 0; }
+    if (!mu_cover_beside(f, mu_cover_file, sizeof mu_cover_file)) {
+        /* the picture inside the file (MP3/FLAC/M4A), copied out in the background */
+        const char *out = RP("/tmp/ember-cover.img");
+        unlink(out);
+        char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-i", (char *)f, "-an", "-map", "0:v:0?",
+                        "-c:v", "copy", "-frames:v", "1", "-f", "image2", (char *)out, NULL};
+        pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT | PF_LOW_PRIORITY);
+        mu_cover_pid = pid > 0 ? pid : 0;
+    }
+}
+
+static void mu_start(int qpos, double at) {
+    if (qpos < 0 || qpos >= mu_nq) return;
+    mu_qpos = qpos;
+    int changed = song_cur != mu_q[qpos];
+    song_cur = mu_q[qpos];
+    if (changed || !mu_title[0]) mu_song_info();
+    mu_spawn(at);
+}
+
+static void mu_shuffle_queue(int keep_first) {
+    for (int i = mu_nq - 1; i > 0; i--) {
+        int j = rand() % (i + 1), t = mu_q[i];
+        mu_q[i] = mu_q[j]; mu_q[j] = t;
+    }
+    if (keep_first >= 0)
+        for (int i = 0; i < mu_nq; i++) if (mu_q[i] == keep_first) { mu_q[i] = mu_q[0]; mu_q[0] = keep_first; break; }
+}
+
+/* plays the songs in dir ("" all) from song 'from' (-1: the first, or a random one shuffled) */
+static void mu_play_folder(const char *dir, int from, int shuffle) {
+    int first, n = md_range(&mu_lib, dir, &first);
+    if (n <= 0) return;
+    if (!mu_q) mu_q = malloc(MD_MAX * sizeof *mu_q);
+    if (!mu_q) return;
+    mu_nq = n;
+    for (int i = 0; i < n; i++) mu_q[i] = first + i;
+    int pos = from >= first && from < first + n ? from - first : 0;
+    if (shuffle) {
+        mu_shuffle_queue(from >= 0 ? from : -1);
+        pos = 0;
+    }
+    mu_fails = 0;
+    mu_wait_game = 0;
+    mu_start(pos, 0);
+}
+
+static void music_stop(void) {
+    if (song_pid > 0) mu_stop_pos = mu_elapsed();
+    mu_kill();
+}
+
+/* next (+1) or previous (-1); by_itself: the song ended */
+static void mu_step(int d, int by_itself) {
+    if (mu_nq <= 0) return;
+    if (by_itself && mu_repeat() == 1) { mu_start(mu_qpos, 0); return; }
+    if (d < 0 && mu_elapsed() > 4) { mu_start(mu_qpos, 0); return; }   /* the start of this one first */
+    int p = mu_qpos + d;
+    if (p >= mu_nq) {
+        if (by_itself && mu_repeat() == 2) { mu_kill(); mu_stop_pos = 0; mu_qpos = 0; song_cur = mu_q[0]; mu_song_info(); return; }
+        if (mu_shuffle()) mu_shuffle_queue(-1);         /* a new order each time round */
+        p = 0;
+    }
+    if (p < 0) p = mu_nq - 1;
+    mu_start(p, 0);
+}
+
+static void mu_toggle_pause(void) {
+    if (song_cur < 0) return;
+    if (song_pid <= 0) { mu_spawn(mu_stop_pos); return; }   /* stopped: on from there */
+    song_paused = !song_paused;
+    if (song_paused) mu_pause_t = SDL_GetTicks();
+    else mu_paused_ms += SDL_GetTicks() - mu_pause_t;
+    pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME);
+}
+
+static void mu_seek(double by) {
+    if (song_cur < 0) return;
+    double at = mu_elapsed() + by;
+    if (at < 0) at = 0;
+    if (mu_dur > 0 && at > mu_dur - 1) { mu_step(1, 0); return; }
+    if (song_pid <= 0 || song_paused) { mu_kill(); mu_stop_pos = at; return; }   /* stays paused, at the new place */
+    mu_spawn(at);
+}
+
+static void mu_set_shuffle(int on) {
+    pref_set_int("ember/music_shuffle", on);
+    if (mu_nq <= 1 || song_cur < 0) return;
+    if (on) mu_shuffle_queue(song_cur);
+    else {
+        /* back in order: the queue was a folder's songs, which are together */
+        int lo = mu_q[0];
+        for (int i = 1; i < mu_nq; i++) if (mu_q[i] < lo) lo = mu_q[i];
+        for (int i = 0; i < mu_nq; i++) mu_q[i] = lo + i;
+    }
+    for (int i = 0; i < mu_nq; i++) if (mu_q[i] == song_cur) mu_qpos = i;
+}
+
+/* the backlight off (1) or on (0) while the music plays (handheld) */
+static void mu_backlight(int off) {
+#ifndef EMBER_DESKTOP
+    char p[PATH_LEN];
+    if (!first_glob("/sys/class/backlight/*/bl_power", p, sizeof p)) return;
+    write_int_file(p, off ? 4 : 0);
+#endif
+    mu_screen_off = off;
+}
+
+/* the next song when one ends (every second, and in games every 250 ms) */
+static void music_tick(void) {
+    if (mu_cover_pid > 0 && pf_done(mu_cover_pid, NULL)) {
+        mu_cover_pid = 0;
+        const char *out = RP("/tmp/ember-cover.img");
+        if (file_exists(out)) snprintf(mu_cover_file, sizeof mu_cover_file, "%s", out);
+        mu_cover_drop();
+    }
+    if (song_pid <= 0 || song_paused || !pf_done(song_pid, NULL)) return;
+    song_pid = 0;
+    /* ends at once: a file ffmpeg can't play. Skip it, but not round and round */
+    if (SDL_GetTicks() - mu_t0 < 1500) mu_fails++;
+    else mu_fails = 0;
+    if (mu_fails >= (mu_nq < 8 ? mu_nq : 8)) {
+        mu_fails = 0;
+        mu_stop_pos = 0;
+        if (G.ren) toast("Couldn't play these songs");
+        return;
+    }
+    mu_step(1, 1);
+}
+
+/* the sound card can take the game and the music together */
+static int mu_can_mix(void) {
+#ifdef EMBER_DESKTOP
+    return 1;                               /* PulseAudio/PipeWire mix by themselves */
+#else
+    FILE *f = fopen(env_or("EMBER_ASOUND", "/etc/asound.conf"), "r");
+    if (!f) return 0;
+    char line[512];
+    int dmix = 0;
+    while (fgets(line, sizeof line, f)) if (strstr(line, "type dmix")) dmix = 1;
+    fclose(f);
+    return dmix;
+#endif
+}
+
+/* a game starts: the music goes on (quieter or not), or waits for it */
+static void music_game_begin(void) {
+    if (song_pid <= 0) return;
+    int mode = pref_int("ember/music_games", 0) % 3;
+    if (mode && mu_can_mix()) {
+        if (mode == 1 && !song_paused) { mu_quiet = 1; mu_spawn(mu_elapsed()); }
+        return;
+    }
+    mu_wait_game = !song_paused;
+    music_stop();
+}
+
+static void music_game_end(void) {
+    if (mu_quiet) {
+        mu_quiet = 0;
+        if (song_pid > 0 && !song_paused) mu_spawn(mu_elapsed());
+    }
+    if (mu_wait_game) { mu_wait_game = 0; if (song_cur >= 0 && song_pid <= 0) mu_spawn(mu_stop_pos); }
+}
+
+/* Settings > Sound > Music in games */
+static const char *MU_GAME_NAMES[3] = {"Off", "On, quieter", "On"};
+static void music_games_val(char *val, size_t n) { snprintf(val, n, "< %s >", tr(MU_GAME_NAMES[pref_int("ember/music_games", 0) % 3])); }
+static void music_games_change(int d) {
+    int m = (pref_int("ember/music_games", 0) % 3 + 3 + d) % 3;
+    pref_set_int("ember/music_games", m);
+#ifndef EMBER_DESKTOP
+    /* the sound setup with (or without) the mixer; the music opens it again */
+    int was = song_pid > 0 && !song_paused;
+    music_stop();
+    char *argv[] = {"ember-volume", "mix", NULL};
+    run_quiet(argv);
+    if (was) mu_spawn(mu_stop_pos);
+    if (m && !mu_can_mix()) { toast("Not with Bluetooth headphones: the music waits for the game there"); return; }
+#endif
+    toast(m ? "Your music keeps playing in games" : "Your music waits while you play, then goes on");
+}
+
+/* ================= videos ================= */
+
+static int vd_cur = -1;                     /* vd_lib index playing, or -1 */
+static int vd_paused, vd_osd_until;
+static double vd_pos0, vd_dur, vd_pause_pos;
+static Uint32 vd_t0;
+static int vd_was_music;
+
+static const char *vd_resume_file(void) {
+    static char p[PATH_LEN + 32];
+    snprintf(p, sizeof p, "%s/video-resume", G.data_dir);
+    return p;
+}
+
+/* where this video was stopped (0: from the start) */
+static double vd_resume_get(const char *path) {
+    FILE *f = fopen(vd_resume_file(), "r");
+    if (!f) return 0;
+    char line[PATH_LEN + 32];
+    double at = 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *tab = strchr(line, '\t');
+        if (tab && !strcmp(tab + 1, path)) at = atof(line);
+    }
+    fclose(f);
+    return at;
+}
+
+/* keeps the last 100 videos' places; at 0 forgets this one */
+static void vd_resume_set(const char *path, double at) {
+    char (*keep)[PATH_LEN + 32] = calloc(100, PATH_LEN + 32);
+    if (!keep) return;
+    int n = 0;
+    FILE *f = fopen(vd_resume_file(), "r");
+    if (f) {
+        char line[PATH_LEN + 32];
+        while (fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            char *tab = strchr(line, '\t');
+            if (!tab || !strcmp(tab + 1, path)) continue;
+            if (n == 99) { memmove(keep[0], keep[1], (size_t)98 * sizeof *keep); n = 98; }
+            snprintf(keep[n++], sizeof *keep, "%s", line);
+        }
+        fclose(f);
+    }
+    if (at > 0) snprintf(keep[n++], sizeof *keep, "%.0f\t%s", at, path);
+    char tmp[PATH_LEN + 40];
+    snprintf(tmp, sizeof tmp, "%s.tmp", vd_resume_file());
+    if ((f = fopen(tmp, "w"))) {
+        for (int i = 0; i < n; i++) fprintf(f, "%s\n", keep[i]);
+        fclose(f);
+        rename(tmp, vd_resume_file());
+    }
+    free(keep);
+}
+
+static double vd_elapsed(void) {
+    if (vd_paused) return vd_pause_pos;
+    double e = vd_pos0 + (SDL_GetTicks() - vd_t0) / 1000.0;
+    return vd_dur > 0 && e > vd_dur ? vd_dur : e;
+}
+
+/* the frames at screen size (twice that on a computer: big windows) */
+static void vd_spawn(double at) {
+    preview_stop();
+    navsnd_close();                       /* the video's sound needs the sound card (uisound.h) */
+    int k = DESKTOP ? 2 : 1;
+    preview_start_at(vd_lib.files[vd_cur], SCREEN_W * k & ~1, SCREEN_H * k & ~1, at, 1);
+    vd_pos0 = at;
+    vd_t0 = SDL_GetTicks();
+    vd_paused = 0;
+}
+
+static void vd_osd(void) { vd_osd_until = (int)(SDL_GetTicks() + 3000); }
+
+static void vd_play(int idx, int resume) {
+    if (idx < 0 || idx >= vd_lib.n) return;
+    if (song_pid > 0 && !song_paused) { vd_was_music = 1; music_stop(); }   /* one sound at a time */
+    vd_cur = idx;
+    vd_dur = md_probe(vd_lib.files[idx], NULL, NULL, NULL, 0);
+    double at = resume ? vd_resume_get(vd_lib.files[idx]) : 0;
+    if (vd_dur > 0 && at > vd_dur - 10) at = 0;
+    vd_spawn(at);
+    vd_osd();
+    if (at > 0) {
+        char t[32], m[96];
+        md_time(at, t, sizeof t);
+        snprintf(m, sizeof m, tr("Picking up at %s (Y: from the start)"), t);
+        toast(m);
+    }
+}
+
+/* back to the list; remembers the place (not near either end) */
+static void vd_close(void) {
+    if (vd_cur < 0) return;
+    double at = vd_elapsed();
+    vd_resume_set(vd_lib.files[vd_cur], at > 20 && (vd_dur <= 0 || at < vd_dur - 20) ? at : 0);
+    preview_stop();
+    vd_cur = -1;
+    vd_paused = 0;
+    if (vd_was_music) { vd_was_music = 0; if (song_cur >= 0 && song_pid <= 0) mu_spawn(mu_stop_pos); }
+}
+
+static void vd_toggle_pause(void) {
+    if (vd_paused) { vd_spawn(vd_pause_pos); return; }
+    vd_pause_pos = vd_elapsed();
+    preview_stop();                          /* the last frame stays in pv.tex */
+    vd_paused = 1;
+}
+
+static void vd_seek(double by) {
+    double at = vd_elapsed() + by;
+    if (at < 0) at = 0;
+    if (vd_dur > 0 && at > vd_dur - 2) at = vd_dur - 2 > 0 ? vd_dur - 2 : 0;
+    if (vd_paused) { vd_pause_pos = at; return; }
+    vd_spawn(at);
+}
+
+/* ================= the screens ================= */
+
+static void md_scan_now(void) {
+    if (md_videos) md_scan(&vd_lib, "videos", VD_EXT);
+    else md_scan(&mu_lib, "music", MU_EXT);
+}
+
+static void music_open_from(enum Screen ret) {
+    md_videos = 0;
+    md_ret = ret;
+    /* a rescan would move the indexes under the song playing: only when idle */
+    if (song_cur < 0 || !mu_lib.files) md_scan_now();
+    md_dir[0] = 0;
+    md_list();
+    mu_view = song_cur >= 0 ? 0 : 1;
+    G.screen = SCR_MUSIC;
+}
+
+static void videos_open_from(enum Screen ret) {
+    md_videos = 1;
+    md_ret = ret;
+    md_scan_now();
+    md_dir[0] = 0;
+    md_list();
+    vd_cur = -1;
+    G.screen = SCR_MUSIC;
+}
+
+static void draw_md_list(int y0, int rows) {
+    int rh = 40;
+    if (md_sel < md_top) md_top = md_sel;
+    if (md_sel >= md_top + rows) md_top = md_sel - rows + 1;
+    for (int r = 0; r < rows && md_top + r < md_nents; r++) {
+        int i = md_top + r, y = y0 + r * rh, sel = i == md_sel;
+        MdEnt *e = &md_ents[i];
+        if (sel) fill_round(16, y, SCREEN_W - 32, rh - 4, 10, C_ACCENT);
+        Col c = sel ? C_DARK : C_TEXT;
+        char right[48] = "";
+        if (e->kind == ME_DIR) snprintf(right, sizeof right, "%d  >", e->count);
+        else if (e->kind == ME_ALL || e->kind == ME_SHUFFLE) snprintf(right, sizeof right, "%d", e->count);
+        else if (!md_videos && e->idx == song_cur) snprintf(right, sizeof right, "%s", music_playing() ? tr("playing") : tr("paused"));
+        else if (md_videos && vd_resume_get(e->path) > 0) {
+            char t[32];
+            md_time(vd_resume_get(e->path), t, sizeof t);
+            snprintf(right, sizeof right, "%s %s", tr("at"), t);
+        }
+        int rw = right[0] ? 110 : 0;
+        char name[300];
+        snprintf(name, sizeof name, "%s%s", e->kind == ME_DIR ? "/ " : e->kind == ME_SHUFFLE ? "~ " : "", tr(e->name));
+        draw_text(G.f_med, name, 32, y + 6, !sel && e->kind == ME_FILE && !md_videos && e->idx == song_cur ? C_ACCENT2 : c, 0, SCREEN_W - 72 - rw);
+        if (right[0]) draw_text(G.f_small, right, SCREEN_W - 32, y + 10, sel ? C_DARK : C_DIM, 2, rw);
+    }
+}
+
+static void draw_md_title(const char *what) {
+    char t[PATH_LEN + 64];
+    if (md_dir[0]) {
+        const char *b = strrchr(md_dir, '/');
+        snprintf(t, sizeof t, "%s / %s", tr(what), b ? b + 1 : md_dir);
+    } else snprintf(t, sizeof t, "%s  (%d)", tr(what), md_lib()->n);
+    draw_header(t);
+}
+
+static void draw_mu_library(void) {
+    draw_md_title("Music");
+    if (!mu_lib.n) {
+        draw_text(G.f_med, "No music yet", SCREEN_W / 2, 150, C_TEXT, 1, SCREEN_W - 40);
+        draw_text(G.f_small, DESKTOP ? "Put MP3, OGG, FLAC or M4A files in the music folder of your games folder"
+                                     : "Put MP3, OGG, FLAC or M4A files in the music folder of your games card", SCREEN_W / 2, 200, C_DIM, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "Folders are fine: music/Artist/Album/01 Song.mp3", SCREEN_W / 2, 228, C_DIM, 1, SCREEN_W - 40);
+        if (!DESKTOP) draw_text(G.f_small, "The companion app's Music page uploads them over Wi-Fi.", SCREEN_W / 2, 256, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("B  back");
+        return;
+    }
+    int rows = (SCREEN_H - 34 - 56 - (song_cur >= 0 ? 30 : 0)) / 40;
+    draw_md_list(56, rows);
+    if (song_cur >= 0) {
+        char now[600];
+        snprintf(now, sizeof now, "%s %s%s%s", tr(music_playing() ? "Playing:" : "Paused:"), mu_title, mu_artist[0] ? "  -  " : "", mu_artist);
+        draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 26, C_ACCENT2, 1, SCREEN_W - 40);
+    }
+    draw_footer(song_cur >= 0 ? "A  play     X  shuffle     SELECT  now playing     B  back"
+                              : "A  play     X  play shuffled     B  back");
+}
+
+/* a bar with a filled part */
+static void md_bar(int x, int y, int w, int h, double frac) {
+    if (frac < 0) frac = 0;
+    if (frac > 1) frac = 1;
+    fill_round(x, y, w, h, h / 2, C_PANEL);
+    if (frac > 0) fill_round(x, y, (int)(w * frac) > h ? (int)(w * frac) : h, h, h / 2, C_ACCENT);
+}
+
+static void draw_mu_now(void) {
+    draw_header("Now playing");
+    int cs = SCREEN_H >= 480 ? 220 : 180, cx = 30, cy = 66;
+    fill_round(cx - 4, cy - 4, cs + 8, cs + 8, 14, C_PANEL);
+    if (mu_cover_file[0] && (!mu_cover || mu_cover_gen != ren_gen)) {
+        mu_cover = NULL;
+        mu_cover_gen = ren_gen;
+        SDL_Surface *sf = IMG_Load(mu_cover_file);
+        if (sf) { mu_cover = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+        if (!mu_cover) mu_cover_file[0] = 0;   /* not a picture after all */
+    }
+    if (mu_cover) draw_art(mu_cover, cx, cy, cs, cs);
+    else {
+        int custom = 0;
+        SDL_Texture *ic = tile_icon(MAX_SYSTEMS + T_MUSIC, "music", &custom);
+        if (ic) {
+            if (!custom) SDL_SetTextureColorMod(ic, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b);
+            draw_art(ic, cx + cs / 4, cy + cs / 4, cs / 2, cs / 2);
+            SDL_SetTextureColorMod(ic, 255, 255, 255);
+        }
+    }
+    int tx = cx + cs + 26, tw = SCREEN_W - tx - 24;
+    draw_text(G.f_med, mu_title, tx, cy + 6, C_TEXT, 0, tw);
+    if (mu_artist[0]) draw_text(G.f_small, mu_artist, tx, cy + 44, C_ACCENT2, 0, tw);
+    if (mu_album[0]) draw_text(G.f_small, mu_album, tx, cy + 70, C_DIM, 0, tw);
+    char st[96];
+    snprintf(st, sizeof st, "%s %d / %d", tr("Song"), mu_qpos + 1, mu_nq);
+    draw_text(G.f_small, st, tx, cy + 110, C_DIM, 0, tw);
+    static const char *rep[3] = {"Repeat: all", "Repeat: this song", "Repeat: off"};
+    snprintf(st, sizeof st, "%s     %s", tr(mu_shuffle() ? "Shuffle: on" : "Shuffle: off"), tr(rep[mu_repeat()]));
+    draw_text(G.f_small, st, tx, cy + 136, C_DIM, 0, tw);
+    const char *state = song_pid <= 0 ? "Stopped" : song_paused ? "Paused" : "Playing";
+    draw_text(G.f_med, state, tx, cy + cs - 34, song_pid > 0 && !song_paused ? C_ACCENT : C_DIM, 0, tw);
+
+    /* time and progress */
+    int by = cy + cs + 28;
+    double e = mu_elapsed();
+    md_bar(30, by, SCREEN_W - 60, 10, mu_dur > 0 ? e / mu_dur : 0);
+    char a[32], b[32];
+    md_time(e, a, sizeof a);
+    draw_text(G.f_small, a, 30, by + 18, C_DIM, 0, 0);
+    if (mu_dur > 0) { md_time(mu_dur, b, sizeof b); draw_text(G.f_small, b, SCREEN_W - 30, by + 18, C_DIM, 2, 0); }
+    if (mu_nq > 1) {
+        int nx = mu_qpos + 1 < mu_nq ? mu_qpos + 1 : 0;
+        char nm[256], up[320];
+        md_base(mu_lib.files[mu_q[nx]], nm, sizeof nm);
+        snprintf(up, sizeof up, "%s %s", tr("Next:"), nm);
+        draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
+    }
+    draw_footer("A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
+}
+
+static void draw_vd_player(void) {
+    fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 255});
+    SDL_Texture *t = vd_paused ? pv.tex : preview_pump();
+    if (t && pv.ren == G.ren) { SDL_Rect r = {0, 0, SCREEN_W, SCREEN_H}; SDL_RenderCopy(G.ren, t, NULL, &r); }
+    else if (!vd_paused) draw_text(G.f_small, "Starting...", SCREEN_W / 2, SCREEN_H / 2 - 10, C_DIM, 1, 0);
+    if (!vd_paused && pv.eof && pv.pid > 0) {
+        /* the end: the next one in the folder, else back to the list */
+        int nx = vd_cur + 1;
+        double at = vd_dur;
+        (void)at;
+        vd_resume_set(vd_lib.files[vd_cur], 0);
+        preview_stop();
+        int first, n = md_range(&vd_lib, md_dir, &first);
+        if (nx < first + n && nx < vd_lib.n) { vd_play(nx, 1); return; }
+        vd_cur = -1;
+        if (vd_was_music) { vd_was_music = 0; if (song_cur >= 0 && song_pid <= 0) mu_spawn(mu_stop_pos); }
+        return;
+    }
+    if (!vd_paused && (int)SDL_GetTicks() > vd_osd_until) return;
+    /* the bar at the bottom: name, time, progress */
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    fill(0, SCREEN_H - 96, SCREEN_W, 96, (Col){0, 0, 0, 170});
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
+    char nm[256], a[32], b[32], line[96];
+    md_base(vd_lib.files[vd_cur], nm, sizeof nm);
+    draw_text(G.f_med, nm, 24, SCREEN_H - 90, C_TEXT, 0, SCREEN_W - 150);
+    if (vd_paused) draw_text(G.f_med, "Paused", SCREEN_W - 24, SCREEN_H - 90, C_ACCENT, 2, 0);
+    double e = vd_elapsed();
+    md_bar(24, SCREEN_H - 52, SCREEN_W - 48, 8, vd_dur > 0 ? e / vd_dur : 0);
+    md_time(e, a, sizeof a);
+    if (vd_dur > 0) { md_time(vd_dur, b, sizeof b); snprintf(line, sizeof line, "%s / %s", a, b); }
+    else snprintf(line, sizeof line, "%s", a);
+    draw_text(G.f_small, line, 24, SCREEN_H - 36, C_DIM, 0, 0);
+    draw_text(G.f_small, "A  pause    LEFT/RIGHT  seek    L/R  video    B  stop", SCREEN_W - 24, SCREEN_H - 36, C_DIM, 2, SCREEN_W - 160);
+}
+
+static void draw_vd_library(void) {
+    draw_md_title("Videos");
+    if (!vd_lib.n) {
+        draw_text(G.f_med, "No videos yet", SCREEN_W / 2, 150, C_TEXT, 1, SCREEN_W - 40);
+        draw_text(G.f_small, DESKTOP ? "Put MP4, MKV, AVI or WEBM files in the videos folder of your games folder"
+                                     : "Put MP4, MKV, AVI or WEBM files in the videos folder of your games card", SCREEN_W / 2, 200, C_DIM, 1, SCREEN_W - 40);
+        if (!DESKTOP) draw_text(G.f_small, "720p or smaller plays smoothly on this device.", SCREEN_W / 2, 228, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("B  back");
+        return;
+    }
+    draw_md_list(56, (SCREEN_H - 34 - 56) / 40);
+    draw_footer("A  play     Y  from the start     B  back");
+}
+
+static void draw_music(void) {
+    if (md_videos) { if (vd_cur >= 0) draw_vd_player(); else draw_vd_library(); return; }
+    if (mu_view == 0 && song_cur >= 0) draw_mu_now();
+    else draw_mu_library();
+}
+
+/* A or X on a library line */
+static void md_choose(int shuffle, int from_start) {
+    if (md_sel < 0 || md_sel >= md_nents) return;
+    MdEnt *e = &md_ents[md_sel];
+    if (e->kind == ME_DIR && !shuffle) {
+        snprintf(md_dir, sizeof md_dir, "%s", e->path);
+        md_list();
+        return;
+    }
+    if (md_videos) {
+        if (e->kind == ME_FILE) vd_play(e->idx, !from_start);
+        return;
+    }
+    if (e->kind == ME_SHUFFLE || e->kind == ME_ALL) { mu_set_shuffle(e->kind == ME_SHUFFLE); mu_play_folder("", -1, e->kind == ME_SHUFFLE); }
+    else if (e->kind == ME_DIR) { mu_set_shuffle(1); mu_play_folder(e->path, -1, 1); }
+    else {
+        if (shuffle) mu_set_shuffle(1);
+        /* the song's folder from this song (the top: every song there is) */
+        mu_play_folder(md_dir, e->idx, mu_shuffle());
+    }
+    mu_view = 0;
+}
+
+static void md_list_input(enum Action a) {
+    if (a == A_UP && md_nents) md_sel = (md_sel + md_nents - 1) % md_nents;
+    if (a == A_DOWN && md_nents) md_sel = (md_sel + 1) % md_nents;
+    if (a == A_PGUP && md_nents) md_sel = md_sel > 8 ? md_sel - 8 : 0;
+    if (a == A_PGDN && md_nents) md_sel = md_sel + 8 < md_nents ? md_sel + 8 : md_nents - 1;
+    if (a == A_BACK) {
+        if (md_dir[0]) {
+            /* up a folder; the top of each music folder is the top */
+            snprintf(md_back_to, sizeof md_back_to, "%s", md_dir);
+            char *sl = strrchr(md_dir, '/');
+            if (sl) *sl = 0;
+            for (int r = 0; r < md_lib()->nroots; r++) if (!strcmp(md_dir, md_lib()->roots[r])) md_dir[0] = 0;
+            if (!sl) md_dir[0] = 0;
+            md_list();
+        } else G.screen = md_ret;
+        return;
+    }
+    if (a == A_OK) md_choose(0, 0);
+    if (a == A_X) md_choose(1, 0);
+    if (a == A_Y && md_videos) md_choose(0, 1);
+}
+
+static void music_input(enum Action a) {
+    if (md_videos) {
+        if (vd_cur < 0) { md_list_input(a); return; }
+        vd_osd();
+        if (a == A_BACK) { vd_close(); return; }
+        if (a == A_OK || a == A_X) vd_toggle_pause();
+        if (a == A_LEFT) vd_seek(-10);
+        if (a == A_RIGHT) vd_seek(10);
+        if (a == A_DOWN) vd_seek(-60);
+        if (a == A_UP) vd_seek(60);
+        if (a == A_Y) { vd_resume_set(vd_lib.files[vd_cur], 0); vd_spawn(0); }
+        if (a == A_PGUP || a == A_PGDN) {
+            int first, n = md_range(&vd_lib, md_dir, &first), nx = vd_cur + (a == A_PGDN ? 1 : -1);
+            if (nx >= first && nx < first + n) { vd_close(); vd_play(nx, 1); }
+        }
+        return;
+    }
+    if (mu_view == 1 || song_cur < 0) {
+        if (a == A_CANCEL && song_cur >= 0) { mu_view = 0; return; }
+        md_list_input(a);
+        return;
+    }
+    /* Now playing */
+    if (a == A_BACK) { G.screen = md_ret; return; }
+    if (a == A_CANCEL) { mu_view = 1; return; }
+    if (a == A_OK) mu_toggle_pause();
+    if (a == A_PGUP) mu_step(-1, 0);
+    if (a == A_PGDN) mu_step(1, 0);
+    if (a == A_LEFT) mu_seek(-10);
+    if (a == A_RIGHT) mu_seek(10);
+    if (a == A_X) { mu_set_shuffle(!mu_shuffle()); toast(mu_shuffle() ? "Shuffle on" : "Shuffle off"); }
+    if (a == A_Y) {
+        int r = (mu_repeat() + 1) % 3;
+        pref_set_int("ember/music_repeat", r);
+        static const char *what[3] = {"Repeat all", "Repeat this song", "Repeat off"};
+        toast(what[r]);
+    }
+    if (a == A_UP || a == A_DOWN) { mu_view = 1; }
+}
+
+/* a button with the screen off for the music: the screen comes back, and
+   that press does nothing else */
+static int music_wake(void) {
+    if (!mu_screen_off) return 0;
+    mu_backlight(0);
+    return 1;
+}
+
+#ifndef EMBER_DESKTOP
+/* instead of sleeping while music plays: the screen off (1 = done so) */
+static int music_idle(void) {
+    if (G.screen == SCR_MUSIC && md_videos && vd_cur >= 0 && !vd_paused) return 1;   /* watching: stay awake */
+    if (!music_playing()) { if (mu_screen_off) mu_backlight(0); return 0; }
+    if (!mu_screen_off) mu_backlight(1);
+    return 1;
+}
+#endif
+
+/* a line about the music on the home screen and the in-game menu */
+static void music_now_line(int y) {
+    if (song_cur < 0 || song_pid <= 0) return;
+    char now[600];
+    snprintf(now, sizeof now, "%s %s%s%s", tr(song_paused ? "Paused:" : "Playing:"), mu_title, mu_artist[0] ? "  -  " : "", mu_artist);
+    draw_text(G.f_small, now, SCREEN_W / 2, y, C_DIM, 1, SCREEN_W - 60);
+}
+
+/* the in-game menu (M): X pauses the music, L/R change the song */
+static int music_qm_input(enum Action a) {
+    if (song_cur < 0 || song_pid <= 0) return 0;
+    if (a == A_X) { mu_toggle_pause(); return 1; }
+    if (a == A_PGUP) { mu_step(-1, 0); return 1; }
+    if (a == A_PGDN) { mu_step(1, 0); return 1; }
+    return 0;
+}
+static void music_qm_draw(void) {
+    if (song_cur < 0 || song_pid <= 0) return;
+    char now[600];
+    snprintf(now, sizeof now, "%s %s     %s", tr(song_paused ? "Paused:" : "Playing:"), mu_title, tr("X  pause/play   L/R  song"));
+    draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 24, C_DIM, 1, SCREEN_W - 40);
+}
+
+/* the Music tile's second line */
+static void music_tile_sub(char *sub, size_t n) {
+    if (song_cur >= 0 && song_pid > 0) snprintf(sub, n, "%s%s", song_paused ? "|| " : "> ", mu_title);
+    else snprintf(sub, n, "%s", tr("your songs, while you play"));
+}

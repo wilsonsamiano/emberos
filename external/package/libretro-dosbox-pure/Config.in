@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIBRETRO_DOSBOX_PURE
+	bool "libretro-dosbox-pure"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  DOSBox Pure: DOS games (zip files work as they are) (libretro core).

@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_FREECHAF
+	bool "libretro-freechaf"
+	help
+	  FreeChaF: Fairchild Channel F (needs sl31253.bin, sl31254.bin) (libretro core).

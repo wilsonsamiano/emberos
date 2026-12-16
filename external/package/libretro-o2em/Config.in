@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_O2EM
+	bool "libretro-o2em"
+	help
+	  O2EM: Magnavox Odyssey 2 / Videopac (needs o2rom.bin) (libretro core).

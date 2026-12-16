@@ -8,7 +8,23 @@
 #   ember-wifi list               one network per line: signal|secure|saved|ssid
 #   ember-wifi connect SSID [PSK] join (and save) a network
 #   ember-wifi forget SSID        remove a saved network
-IFACE=wlan0
+#   ember-wifi hotspot on|off|status
+#                                 "Play without a router": the handheld becomes
+#                                 a Wi-Fi network the other players join
+#   ember-wifi iface              the Wi-Fi interface in use (built-in or USB)
+HOTSPOT_STATE=/run/ember-hotspot
+HOTSPOT_IP=10.77.0.1
+# the built-in radio is wlan0; a device without one (or with its radio off
+# the bus) uses the first USB dongle
+pick_iface() {
+	[ -n "$EMBER_WIFI_IFACE" ] && { echo "$EMBER_WIFI_IFACE"; return; }
+	[ -d /sys/class/net/wlan0 ] && { echo wlan0; return; }
+	for d in /sys/class/net/*/wireless; do
+		[ -d "$d" ] && { basename "$(dirname "$d")"; return; }
+	done
+	echo wlan0
+}
+IFACE=$(pick_iface)
 DIR=${EMBER_WIFI_DIR:-/roms/.ember/wifi}
 CONF=$DIR/wpa_supplicant.conf
 CTRL=${EMBER_WIFI_CTRL:-/var/run/wpa_supplicant}
@@ -35,7 +51,8 @@ do_on() {
 	ensure_conf
 	echo 1 > "$DIR/enabled"
 	modprobe rtw88_8821cs 2>/dev/null
-	for i in 1 2 3 4 5; do [ -d /sys/class/net/$IFACE ] && break; sleep 1; done
+	for i in 1 2 3 4 5; do [ -d /sys/class/net/$IFACE ] && break; sleep 1; IFACE=$(pick_iface); done
+	WPA="wpa_cli -p $CTRL -i $IFACE"
 	[ -d /sys/class/net/$IFACE ] || { echo "no wifi interface" >&2; exit 1; }
 	rfkill unblock wifi 2>/dev/null
 	ip link set $IFACE up
@@ -54,12 +71,106 @@ do_off() {
 	ip link set $IFACE down 2>/dev/null
 }
 
+# --- hotspot ---------------------------------------------------------------
+HOT=$DIR/hotspot
+
+# name and password are made once and kept, so other players' devices
+# remember the network
+hotspot_conf() {
+	mkdir -p "$DIR"
+	if [ ! -s "$HOT" ]; then
+		id=$(tr -dc 'A-HJ-NP-Z2-9' </dev/urandom 2>/dev/null | head -c 4)
+		pw=$(tr -dc 'a-km-z2-9' </dev/urandom 2>/dev/null | head -c 8)
+		printf 'ssid=Ember-%s\npsk=%s\n' "${id:-PLAY}" "${pw:-emberplay}" > "$HOT"
+	fi
+	HSSID=$(sed -n 's/^ssid=//p' "$HOT")
+	HPSK=$(sed -n 's/^psk=//p' "$HOT")
+}
+
+hotspot_on() {
+	hotspot_conf
+	[ -f $HOTSPOT_STATE ] && return 0
+	# leave the home network (the saved on/off choice is kept for later)
+	killall wpa_cli udhcpc 2>/dev/null
+	running && $WPA terminate >/dev/null 2>&1
+	sleep 1
+	modprobe rtw88_8821cs 2>/dev/null
+	for i in 1 2 3 4 5; do [ -d /sys/class/net/$IFACE ] && break; sleep 1; IFACE=$(pick_iface); done
+	[ -d /sys/class/net/$IFACE ] || { echo "no wifi interface" >&2; exit 1; }
+	rfkill unblock wifi 2>/dev/null
+	ip link set $IFACE up
+	ip addr flush dev $IFACE 2>/dev/null
+	ip addr add $HOTSPOT_IP/24 dev $IFACE
+	iw dev $IFACE set power_save off 2>/dev/null
+	R=/run/ember-hotspot.d; mkdir -p $R
+	cat > $R/wpa.conf <<EOC
+ctrl_interface=$CTRL
+network={
+	ssid="$HSSID"
+	mode=2
+	frequency=2437
+	key_mgmt=WPA-PSK
+	proto=RSN
+	pairwise=CCMP
+	group=CCMP
+	psk="$HPSK"
+}
+EOC
+	cat > $R/udhcpd.conf <<EOC
+start 10.77.0.10
+end 10.77.0.60
+interface $IFACE
+lease_file $R/leases
+option subnet 255.255.255.0
+option router $HOTSPOT_IP
+option lease 86400
+EOC
+	: > $R/leases
+	wpa_supplicant -B -i $IFACE -c $R/wpa.conf -D nl80211 >/dev/null 2>&1 || {
+		echo "this Wi-Fi radio can't make a hotspot" >&2; ip addr flush dev $IFACE; exit 4; }
+	udhcpd $R/udhcpd.conf
+	# Play together finds games by broadcast, which needs a route out: the
+	# joining players get one from the address above, this one gets this
+	ip route add 255.255.255.255 dev $IFACE 2>/dev/null
+	echo "$IFACE" > $HOTSPOT_STATE
+}
+
+hotspot_off() {
+	[ -f $HOTSPOT_STATE ] || return 0
+	killall udhcpd 2>/dev/null
+	running && $WPA terminate >/dev/null 2>&1
+	ip addr flush dev $IFACE 2>/dev/null
+	rm -rf $HOTSPOT_STATE /run/ember-hotspot.d
+	sleep 1
+	# back to the home network if Wi-Fi was on
+	[ "$(cat "$DIR/enabled" 2>/dev/null)" = 1 ] && do_on
+	return 0
+}
+
+hotspot_status() {
+	hotspot_conf
+	if [ -f $HOTSPOT_STATE ]; then echo "state=on"; else echo "state=off"; fi
+	echo "ssid=$HSSID"
+	echo "psk=$HPSK"
+	echo "ip=$HOTSPOT_IP"
+	[ -f $HOTSPOT_STATE ] && echo "players=$(iw dev $IFACE station dump 2>/dev/null | grep -c '^Station')"
+}
+
 case "$1" in
 enabled)
 	cat "$DIR/enabled" 2>/dev/null || echo 0 ;;
-on)  do_on ;;
-off) do_off ;;
+on)  [ -f $HOTSPOT_STATE ] || do_on ;;
+off) hotspot_off; do_off ;;
+iface) echo "$IFACE" ;;
+hotspot)
+	case "$2" in
+	on) hotspot_on ;;
+	off) hotspot_off ;;
+	new) rm -f "$HOT"; hotspot_conf; [ -f $HOTSPOT_STATE ] && { hotspot_off; hotspot_on; } ;;
+	*) hotspot_status ;;
+	esac ;;
 status)
+	[ -f $HOTSPOT_STATE ] && { echo "state=HOTSPOT"; echo "ip=$HOTSPOT_IP"; exit 0; }
 	if ! running; then echo "state=OFF"; exit 0; fi
 	$WPA status 2>/dev/null | while IFS='=' read -r k v; do
 		case "$k" in
@@ -88,6 +199,7 @@ list)
 connect)
 	SSID="$2"; PSK="$3"
 	[ -n "$SSID" ] || exit 2
+	hotspot_off
 	running || do_on
 	ID=$(net_id "$SSID")
 	if [ -z "$ID" ] || [ -n "$PSK" ]; then
@@ -109,6 +221,6 @@ forget)
 	[ -n "$ID" ] && $WPA remove_network "$ID" >/dev/null && $WPA save_config >/dev/null
 	$WPA enable_network all >/dev/null 2>&1 ;;
 *)
-	echo "usage: ember-wifi enabled|on|off|status|scan|list|connect SSID [PSK]|forget SSID" >&2
+	echo "usage: ember-wifi enabled|on|off|status|scan|list|connect SSID [PSK]|forget SSID|hotspot on|off|new|status|iface" >&2
 	exit 2 ;;
 esac

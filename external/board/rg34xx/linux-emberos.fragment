@@ -68,3 +68,24 @@ CONFIG_MEDIA_CEC_RC=y
 # CONFIG_RC_MAP is not set
 # CONFIG_RC_DECODERS is not set
 # CONFIG_RC_DEVICES is not set
+# Network share (ember-share): the kernel's own SMB3 server, as a module that
+# loads only when the share is turned on
+CONFIG_SMB_SERVER=m
+# USB Wi-Fi dongles (OTG adapter): for devices without built-in Wi-Fi, or a
+# stronger/5 GHz radio. Modules, so they only load when a dongle is plugged in.
+CONFIG_RTW88_USB=m
+CONFIG_RTW88_8821CU=m
+CONFIG_RTW88_8822BU=m
+CONFIG_RTW88_8822CU=m
+CONFIG_RTW88_8821AU=m
+CONFIG_RTW88_8812AU=m
+CONFIG_RTL8XXXU=m
+CONFIG_RTL8XXXU_UNTESTED=y
+CONFIG_MT7601U=m
+CONFIG_RT2X00=m
+CONFIG_RT2800USB=m
+CONFIG_RT2800USB_RT33XX=y
+CONFIG_RT2800USB_RT35XX=y
+CONFIG_RT2800USB_RT3573=y
+CONFIG_RT2800USB_RT53XX=y
+CONFIG_RT2800USB_RT55XX=y

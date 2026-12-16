@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stick lights (RG40XX H/V, RG CubeXX): see ember-lights. Nothing on others.
+case "$1" in
+start)
+	ember-lights has || exit 0
+	pgrep -f 'ember-lights watch' >/dev/null || setsid /usr/bin/ember-lights watch </dev/null >/dev/null 2>&1 & ;;
+stop)
+	pkill -f 'ember-lights watch' 2>/dev/null
+	ember-lights off ;;
+esac
