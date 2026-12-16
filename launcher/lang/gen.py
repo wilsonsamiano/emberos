@@ -1280,6 +1280,23 @@ T = {
 "A  pause   L/R  station   SELECT  library": ("A  pausa   L/R  emisora   SELECT  biblioteca", "A  pausar   L/R  estação   SELECT  biblioteca", "A  pause   L/R  station   SELECT  bibliothèque", "A  Pause   L/R  Sender   SELECT  Bibliothek"),
 "This station isn't answering. Try another one": ("Esta emisora no responde. Prueba otra", "Esta estação não responde. Tente outra", "Cette station ne répond pas. Essaie une autre", "Dieser Sender antwortet nicht. Versuch einen anderen"),
 "Internet radio needs Wi-Fi": ("La radio por internet necesita Wi-Fi", "A rádio pela internet precisa de Wi-Fi", "La radio internet a besoin du Wi-Fi", "Internetradio braucht WLAN"),
+# In-game menu rows (qmrows.h), power hold (hwd.c)
+"In-game menu rows": ("Opciones del menú en juego", "Itens do menu no jogo", "Lignes du menu en jeu", "Zeilen im Spielmenü"),
+"Hold power to turn off": ("Mantener encendido para apagar", "Segurar o botão para desligar", "Maintenir pour éteindre", "Zum Ausschalten halten"),
+"%d hidden": ("%d ocultas", "%d ocultos", "%d masquées", "%d ausgeblendet"),
+"All shown": ("Todas visibles", "Todos visíveis", "Toutes affichées", "Alle sichtbar"),
+"< %d seconds >": ("< %d segundos >", "< %d segundos >", "< %d secondes >", "< %d Sekunden >"),
+"Save & load states": ("Guardar y cargar estados", "Salvar e carregar estados", "Sauver et charger", "Zustände speichern & laden"),
+"Restart": ("Reiniciar", "Reiniciar", "Recommencer", "Neu starten"),
+"Game options": ("Opciones del juego", "Opções do jogo", "Options du jeu", "Spieloptionen"),
+"Cheats": ("Trucos", "Trapaças", "Codes de triche", "Cheats"),
+"Shaders": ("Shaders", "Shaders", "Shaders", "Shader"),
+"Take screenshot": ("Captura de pantalla", "Capturar tela", "Capture d'écran", "Bildschirmfoto"),
+"Manual & map": ("Manual y mapa", "Manual e mapa", "Manuel et carte", "Anleitung & Karte"),
+"RetroArch menu": ("Menú de RetroArch", "Menu do RetroArch", "Menu RetroArch", "RetroArch-Menü"),
+"A  show/hide     B  back     (Resume and Quit are always there)": ("A  mostrar/ocultar     B  volver     (Continuar y Salir siempre están)", "A  mostrar/ocultar     B  voltar     (Continuar e Sair sempre aparecem)", "A  afficher/masquer     B  retour     (Reprendre et Quitter restent)", "A  zeigen/verbergen     B  zurück     (Fortsetzen und Beenden bleiben)"),
+"Hold the power button this long: your game saves and the device turns off. A short press still sleeps": ("Mantén el botón así de tiempo: el juego se guarda y se apaga. Una pulsación corta sigue suspendiendo", "Segure o botão por esse tempo: o jogo salva e o aparelho desliga. Um toque curto ainda suspende", "Maintiens le bouton aussi longtemps : le jeu se sauvegarde et l'appareil s'éteint. Un appui court met en veille", "So lange halten: das Spiel speichert und das Gerät geht aus. Kurz drücken schläft weiter"),
+"Holding the power button does nothing (the power chip still cuts off after a long hold)": ("Mantener el botón no hace nada (el chip de energía igual corta tras mucho tiempo)", "Segurar o botão não faz nada (o chip de energia ainda corta após muito tempo)", "Maintenir le bouton ne fait rien (la puce coupe quand même après un long appui)", "Halten macht nichts (der Stromchip schaltet nach langem Halten trotzdem ab)"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

@@ -6,6 +6,7 @@
 %d games	%d juegos
 %d games you picked	%d juegos elegidos
 %d games, your way	%d juegos, a tu manera
+%d hidden	%d ocultas
 %d of %d picked	%d de %d elegidos
 %d picked	%d elegidos
 %d player joined	%d jugador conectado
@@ -34,6 +35,7 @@
 8 hours	8 horas
 8-63 characters	8-63 caracteres
 90 days	90 días
+< %d seconds >	< %d segundos >
 < 4-way >	< 4 direcciones >
 < 8 PM to 7 AM >	< De 20:00 a 7:00 >
 < A confirms, B cancels >	< A confirma, B cancela >
@@ -181,6 +183,7 @@ A  send     B  back	A  enviar     B  volver
 A  send     LEFT/RIGHT  game or saves only     B  back	A  enviar     IZQ/DER  juego o solo partidas     B  volver
 A  set up Wi-Fi     Y  skip     B  back	A  configurar Wi-Fi     Y  omitir     B  volver
 A  show/hide     B  back	A  mostrar/ocultar     B  volver
+A  show/hide     B  back     (Resume and Quit are always there)	A  mostrar/ocultar     B  volver     (Continuar y Salir siempre están)
 A  start     B  back	A  empezar     B  atrás
 A  start     B  skip	A  empezar     B  omitir
 A  start     L/R  tabs     B  back	A  iniciar     L/R  pestañas     B  volver
@@ -253,6 +256,7 @@ All day	Todo el día
 All in one list	Todo en una lista
 All saves	Todas las partidas
 All sent	Todo enviado
+All shown	Todas visibles
 All-rounder	Todoterreno
 Already have games? X downloads their box art now.	¿Ya tienes juegos? X descarga sus carátulas ahora.
 Another download is running	Hay otra descarga en curso
@@ -340,6 +344,7 @@ Charger connected	Cargador conectado
 Charging	Cargando
 Charging - carrying on	Cargando: seguimos
 Charging the battery	Cargando la batería
+Cheats	Trucos
 Check the games card	Revisar la tarjeta de juegos
 Checking for updates...	Buscando actualizaciones...
 Chime	Campanilla
@@ -498,6 +503,7 @@ Game Boy green	Verde Game Boy
 Game and saves	Juego y partidas
 Game info & art	Info y arte de juegos
 Game list view	Vista de la lista de juegos
+Game options	Opciones del juego
 Game streaming	Streaming de juegos
 Games	Juegos
 Games are scaled by whole pixels: sharpest, with a border	Los juegos se escalan por píxeles enteros: más nítidos, con borde
@@ -536,7 +542,10 @@ Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en u
 Hold it	Cómo sostenerla
 Hold it with the D-pad at the bottom	Sostenla con la cruceta abajo
 Hold it with the D-pad at the top	Sostenla con la cruceta arriba
+Hold power to turn off	Mantener encendido para apagar
+Hold the power button this long: your game saves and the device turns off. A short press still sleeps	Mantén el botón así de tiempo: el juego se guarda y se apaga. Una pulsación corta sigue suspendiendo
 Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Al mantener R2 se va a esta velocidad. En un juego, SELECT + R2 pasa por 2x, 3x, 4x, 6x, Máximo y apagado
+Holding the power button does nothing (the power chip still cuts off after a long hold)	Mantener el botón no hace nada (el chip de energía igual corta tras mucho tiempo)
 Home screen	Pantalla de inicio
 Home screen, previews, box art, ports, achievements	Inicio, vistas previas, carátulas, ports, logros
 Host on this Wi-Fi	Crear partida en este Wi-Fi
@@ -556,6 +565,7 @@ In games, from the next one started. Ember's own screens keep their theme.	En lo
 In games: the battery and the time at the start, then each 10% drop	En los juegos: la batería y la hora al empezar, luego cada 10% menos
 In games: the battery level each time it drops 10%	En los juegos: el nivel de batería cada vez que baja un 10%
 In-game menu	Menú en el juego
+In-game menu rows	Opciones del menú en juego
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: mantén SELECT + START.
 Install it, or put its AppImage in the emulators folder of your games	Instálalo o pon su AppImage en la carpeta emulators de tus juegos
@@ -841,9 +851,11 @@ Repeats	Se repite
 Rescan games	Volver a buscar juegos
 Reset	Reiniciar
 Reset settings	Restablecer ajustes
+Restart	Reiniciar
 Resume	Continuar
 RetroAchievements password	Contraseña de RetroAchievements
 RetroAchievements username	Usuario de RetroAchievements
+RetroArch menu	Menú de RetroArch
 Rewind	Rebobinar
 Rewind off: fast-forward still works	Rebobinar desactivado: el avance rápido sigue funcionando
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Rebobinar activado: mantén L2 (o SELECT + L2). No en GBA, PlayStation y otras consolas exigentes, donde ralentiza los juegos
@@ -865,6 +877,7 @@ START  play     Y  pair a controller     X  usual order     B  back	START  jugar
 START + M leaves the game	START + M sale del juego
 Sat	Sáb
 Save	Guardar
+Save & load states	Guardar y cargar estados
 Save and turn off at	Guardar y apagar al
 Save sync	Sincronizar partidas
 Save sync device ID	ID de sincronización
@@ -920,6 +933,7 @@ Settings > Box art & players finds out which games are multiplayer	Ajustes > Car
 Settings > Network > Wi-Fi. Then come back here for the code to scan.	Ajustes > Red > Wi-Fi. Luego vuelve aquí para escanear el código.
 Settings > Wi-Fi, then come back here.	Ajustes > Wi-Fi y luego vuelve aquí.
 Setup wizard	Asistente de configuración
+Shaders	Shaders
 Share art with other systems	Compartir carátulas con otros sistemas
 Sharing box art with other systems on this card	Compartiendo carátulas con otros sistemas de esta tarjeta
 Sharp pixels	Píxeles nítidos
@@ -997,6 +1011,7 @@ Switch to a recent game	Cambiar a un juego reciente
 System	Sistema
 System partition	Partición del sistema
 TV	TV
+Take screenshot	Captura de pantalla
 Taken off My shelf	Quitado de Mi estante
 Takes about a minute and restarts. Don't turn the device off.	Tarda un minuto y se reinicia. No apagues el dispositivo.
 Tap A to pair	Pulsa A para vincular
