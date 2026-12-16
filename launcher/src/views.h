@@ -25,11 +25,10 @@ static void va_frame(void) {
 
 /* the ROM's cover (kind 0) or a picture of its cartridge or disc (kind 1),
    NULL while it loads or when it has none (*none says which) */
-static SDL_Texture *view_pic(int ri, int kind, int *none) {
-    Rom *r = &G.roms[ri];
+static SDL_Texture *view_pic_of(const char *path, int sys, int kind, int *none) {
     int slot = -1, old = 0;
     for (int i = 0; i < VA_N; i++) {
-        if (va[i].path[0] && va[i].kind == kind && !strcmp(va[i].path, r->path)) {
+        if (va[i].path[0] && va[i].kind == kind && !strcmp(va[i].path, path)) {
             va[i].used = SDL_GetTicks();
             if (none) *none = va[i].none;
             return va[i].t;
@@ -45,14 +44,14 @@ static SDL_Texture *view_pic(int ri, int kind, int *none) {
         if (va[slot].t) SDL_DestroyTexture(va[slot].t);
     }
     memset(&va[slot], 0, sizeof va[slot]);
-    snprintf(va[slot].path, sizeof va[slot].path, "%s", r->path);
+    snprintf(va[slot].path, sizeof va[slot].path, "%s", path);
     va[slot].kind = kind;
     va[slot].used = SDL_GetTicks();
     char p[PATH_LEN + 600];
     SDL_Surface *sf = NULL;
-    if (kind == 0) sf = art_find(G.systems[r->sys].id, r->path, p, sizeof p) ? load_art_cached(p) : NULL;
+    if (kind == 0) sf = art_find(G.systems[sys].id, path, p, sizeof p) ? load_art_cached(p) : NULL;
     else {
-        MEnt *m = media_get(r->sys, r->path);
+        MEnt *m = media_get(sys, path);
         if (m && m->f[MF_CART] && file_exists(m->f[MF_CART])) sf = load_art_cached(m->f[MF_CART]);
     }
     if (sf) {
@@ -63,6 +62,7 @@ static SDL_Texture *view_pic(int ri, int kind, int *none) {
     if (none) *none = va[slot].none;
     return va[slot].t;
 }
+static SDL_Texture *view_pic(int ri, int kind, int *none) { return view_pic_of(G.roms[ri].path, G.roms[ri].sys, kind, none); }
 static SDL_Texture *view_art(int ri, int *none) { return view_pic(ri, 0, none); }
 
 
