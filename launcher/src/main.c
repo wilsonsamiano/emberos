@@ -4564,6 +4564,12 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
             }
         }
     }
+    if (!found && !strcasecmp(base, "PortMaster.sh")) {
+        /* PortMaster isn't a game and has no box anywhere: Ember's own
+           (launcher/boxes; ember-media lists it too, once it has scanned) */
+        snprintf(p, pn, "%s", SHARE("boxes/portmaster.png"));
+        found = file_exists(p);
+    }
     return found;
 }
 
@@ -7819,6 +7825,7 @@ static void near_host_end(void);
 #ifdef EMBER_DESKTOP
 #include "play.h"               /* games played inside Ember: libretro cores (Android) */
 #endif
+static void players_refresh(int online);
 static void launch_net_run(int sys_idx, const char *rom, const Net *net);
 /* Ember's in-game menu (quickmenu.h) */
 static void qm_leaving(void);
@@ -8009,6 +8016,12 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* the time it was open goes on the game's play time (not when it couldn't start) */
     if (pid > 0 && code != 127)
         play_add(s->id, rom, (long)((SDL_GetTicks() - play_t0) / 1000));
+    /* back from PortMaster: the ports it installed bring their own covers
+       (gameinfo.xml, port.json), indexed by ember-media */
+    {
+        const char *rb = strrchr(rom, '/');
+        if (!strcmp(s->core, "port") && !strcasecmp(rb ? rb + 1 : rom, "PortMaster.sh")) players_refresh(0);
+    }
 #ifndef _WIN32
     if (chk_pid > 0) kill(chk_pid, SIGCONT);
 #endif
@@ -8102,11 +8115,14 @@ static void players_refresh(int online) {
     if (pid > 0) G.players_pid = pid;
 }
 
+static void va_forget_none(void);
 static void players_reap(void) {
     if (pf_done(G.players_pid, NULL)) {
         G.players_pid = 0;
         players_check();
+        time_t was = media_mtime;
         media_index_check();
+        if (media_mtime != was) { art_clear(); va_forget_none(); }   /* e.g. new ports' covers */
     }
 }
 
