@@ -6317,11 +6317,12 @@ static void snd_open_all(void);
 static void rcv_toggle(void);
 static int snd_receive_on(void);
 #include "qmrows.h"              /* Settings > Controls > In-game menu rows */
+#include "tips.h"                /* first-time tips on each screen */
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6389,7 +6390,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_TIPS, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
@@ -6603,7 +6604,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6639,6 +6640,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_THEME: snprintf(val, sizeof val, "< %s >", THEMES[theme_sel].name); break;
+        case SET_TIPS: tips_value(val, sizeof val); break;
         case SET_QMROWS: {
             int h = 0;
             for (int i = 0; i < QR_N; i++) h += qr_hidden(i);
@@ -6833,7 +6835,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_TEXTSIZE || G.set_sel == SET_FONT || G.set_sel == SET_PWRHOLD || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_TEXTSIZE || G.set_sel == SET_FONT || G.set_sel == SET_PWRHOLD || G.set_sel == SET_TIPS || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -9180,6 +9182,7 @@ static void settings_change(int d) {
     case SET_TZ: tz_step(d); break;
     case SET_THEMERAND: pref_set_int("ember/theme_random", !pref_int("ember/theme_random", 0)); break;
     case SET_TEXTSIZE: ts_size_step(d); break;
+    case SET_TIPS: tips_change(); break;
     case SET_PWRHOLD: {
         static const int HOLD_S[5] = {0, 2, 3, 4, 6};
         int cur = pref_int("power_hold", 3), k = 2;
@@ -9483,7 +9486,7 @@ static void settings_select(void) {
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: case SET_TEXTSIZE: case SET_FONT: case SET_PWRHOLD: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: case SET_TEXTSIZE: case SET_FONT: case SET_PWRHOLD: case SET_TIPS: settings_change(1); break;
     case SET_QMROWS: qr_sel = 0; G.screen = SCR_QMROWS; break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
@@ -11027,6 +11030,7 @@ static void handle(enum Action a) {
     if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
     if (kid_on() && kid_input(a)) return;
+    if (tip_input(a)) return;              /* a first-time tip closes (tips.h) */
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
         else if (a == A_OK) chg_choose(G.chg_sel);
@@ -11538,6 +11542,7 @@ static void render(void) {
     draw_letter();
     draw_opts();
     draw_ring();
+    draw_tip();
     draw_chg();
     draw_lowbat();
     draw_toast();
