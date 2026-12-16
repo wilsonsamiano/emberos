@@ -202,12 +202,13 @@ static void prof_switch(int i) {
     if (profs[i].kid) {
         G.coll_dirty = 1;
         coll_counts();
-        if (G.coll_count[T_FAV] > 0 || ncolls > 0) {
+        kg_load();
+        if (kg_active_count() > 0 || G.coll_count[T_FAV] > 0 || ncolls > 0) {
             pref_set_int("ember/kid_mode", 1);
             build_tiles();
         } else {
             char m[160];
-            snprintf(m, sizeof m, "%s has no favorites yet, so Kid mode stays off. Add some with Y, then pick %s again", profs[i].name, profs[i].name);
+            snprintf(m, sizeof m, "No games are picked for %s yet, so Kid mode stays off. Settings > System > Kids' games, then pick %s again", profs[i].name, profs[i].name);
             toast(m);
             G.toast_until = SDL_GetTicks() + 6000;
             return;
@@ -307,7 +308,7 @@ static void prof_menu_do(void) {
     case PFM_KID:
         q->kid = !q->kid;
         prof_save_list();
-        snprintf(m, sizeof m, q->kid ? "%s is a kid: picking %s turns on Kid mode (only their Favorites and your collections)" : "%s is not a kid player any more", q->name, q->name);
+        snprintf(m, sizeof m, q->kid ? "%s is a kid: picking %s turns on Kid mode (only the games picked in Settings > System > Kids' games)" : "%s is not a kid player any more", q->name, q->name);
         toast(m);
         G.toast_until = SDL_GetTicks() + 6000;
         break;

@@ -173,7 +173,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_DAILY, T_MUSIC, T_VIDEOS, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_DAILY, T_MUSIC, T_VIDEOS, T_KIDS, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -194,7 +194,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_KIDPICK, SCR_KIDFOR };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -1317,11 +1317,17 @@ static int near_seen_count(void);
 static int shots_count(void);
 static int kid_on(void);
 static void kid_start(void);
+static void kg_load(void);               /* Kids' games (kidgames.h) */
+static int kg_active_count(void);
 static int md_available(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
-    if (kid_on()) {                        /* Kid mode: Favorites and your collections, nothing else */
+    if (kid_on()) {                        /* Kid mode: the games you picked for kids (kidgames.h) */
+        kg_load();
+        G.coll_dirty = 1;
+        if (kg_active_count() > 0) { G.tiles[G.ntiles++] = (Tile){T_KIDS, -1}; goto keep_sel; }
+        /* none picked: Favorites and your collections, as before */
         G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
         for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
         goto keep_sel;
@@ -1562,9 +1568,12 @@ static void search_norm(const char *in, char *out, size_t n) {
     out[j] = 0;
 }
 
+static int kg_build(Rom *out, int max);
 static int coll_build(enum TileKind kind, Rom *out, int max) {
     int n = 0;
-    if (kind == T_FAV) {
+    if (kind == T_KIDS) {
+        n = kg_build(out, max);
+    } else if (kind == T_FAV) {
         for (int i = 0; i < G.ngopts && n < max; i++) {
             if (strcmp(G.gopts[i].key, "fav")) continue;
             int sys = find_system(G.gopts[i].val);
@@ -1667,6 +1676,7 @@ static void coll_counts(void) {
     G.coll_count[T_MULTI] = G.home_flags[2] || G.home_flags[3] ? coll_build(T_MULTI, NULL, MAX_ROMS) : 0;
     G.coll_count[T_PARTY] = G.home_flags[3] ? coll_build(T_PARTY, NULL, MAX_ROMS) : 0;
     G.coll_count[T_MOST] = G.home_flags[10] ? coll_build(T_MOST, NULL, MAX_ROMS) : 0;
+    G.coll_count[T_KIDS] = kid_on() ? coll_build(T_KIDS, NULL, MAX_ROMS) : 0;
 }
 
 /* ---------- content checksum (matches what RetroArch's netplay lobby shows) ---------- */
@@ -3484,6 +3494,11 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Today's game";
         daily_tile_sub(sub, n);
         break;
+    case T_KIDS:
+        *title = "Games";
+        c = G.coll_count[T_KIDS];
+        snprintf(sub, n, "%d game%s", c, c == 1 ? "" : "s");
+        break;
     case T_COLL:
         *title = t->sys >= 0 && t->sys < ncolls ? coll_names[t->sys] : "Collection";
         c = t->sys >= 0 && t->sys < ncolls ? coll_n[t->sys] : 0;
@@ -3514,7 +3529,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_CLOCK: return "clock";
     case T_CALENDAR: return "calendar";
     case T_PHOTOS: case T_SHOTS: return "photos";
-    case T_COLL: return "collection";
+    case T_COLL: case T_KIDS: return "collection";
     case T_MOST: return "mostplayed";
     case T_DAILY: return "daily";
     case T_MUSIC: return "music";
@@ -5954,7 +5969,10 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_KIDGAMES, SET_COUNT };
+static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
+static void kg_ensure(void);
+static int kg_count(const char *who, const char *sys);
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
@@ -6017,7 +6035,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
@@ -6228,7 +6246,7 @@ static void draw_settings(void) {
                                     "Who's playing", "Ask who's playing", "Stick lights",
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
-                                    "Check the games card", "Reset settings", "Calibrate sticks"};
+                                    "Check the games card", "Reset settings", "Calibrate sticks", "Kids' games"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6400,7 +6418,14 @@ static void draw_settings(void) {
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
-        case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only Favorites, nothing to change"); break;
+        case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only picked games"); break;
+        case SET_KIDGAMES: {
+            kg_ensure();
+            int k = kg_count("", NULL);
+            if (k) snprintf(val, sizeof val, "%d picked", k);
+            else snprintf(val, sizeof val, "none yet  -  Kid mode shows Favorites");
+            break;
+        }
         case SET_PROFILES:
             if (prof_count() < 2) snprintf(val, sizeof val, "%s", "Add players: own saves for each");
             else snprintf(val, sizeof val, "%s  (%d players)", prof_name(), prof_count());
@@ -7784,7 +7809,9 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_KIDS };
+static void kg_gm_value(char *out, size_t n);   /* X > For kids (kidgames.h) */
+static void kg_gm_select(void);
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -7809,7 +7836,8 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    if (!DESKTOP) kg_load();
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_KIDS, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -7828,6 +7856,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
         else if (items[i] == GM_CORE && !cores) continue;
+        else if (items[i] == GM_KIDS && DESKTOP) continue;    /* (Kid mode is the handheld's) */
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
@@ -7913,6 +7942,7 @@ static void gm_value(int item, char *out, size_t n) {
         else snprintf(out, n, "< %s: %s >", tr("Default"), tr(BZ_NAMES[bezel_mode(G.gm_sys, NULL)]));
         break;
     }
+    case GM_KIDS: kg_gm_value(out, n); break;
     case GM_COLL: {
         int k = coll_count_of(G.gm_path);
         if (k) snprintf(out, n, "in %d", k);
@@ -7932,6 +7962,7 @@ static const char *gm_name(int item) {
     case GM_PLAY: return "Play";
     case GM_FAV: return is_fav(G.gm_path) ? "Remove from Favorites" : "Add to Favorites";
     case GM_COLL: return "Collections";
+    case GM_KIDS: return "For kids";
     case GM_HIDE: return is_hidden(G.gm_path) ? "Unhide game" : "Hide game";
     case GM_HOST_NET: return "Host online game";
     case GM_HOST_LAN: return DESKTOP ? "Host on this network" : "Host on this Wi-Fi";
@@ -8432,6 +8463,7 @@ static void gm_select(void) {
         else toggle_fav(G.gm_sys, path);
         break;
     case GM_COLL: colls_open(); break;
+    case GM_KIDS: kg_gm_select(); break;
     case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
     case GM_HOST_NET: case GM_HOST_LAN: {
@@ -9030,6 +9062,7 @@ static void settings_select(void) {
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
     case SET_KID: kid_start(); break;
+    case SET_KIDGAMES: kidpick_open(); break;
     case SET_PROFILES: prof_open(SCR_SETTINGS, 0); break;
     case SET_PROFASK:
         pref_set_int("ember/player_ask", !pref_int("ember/player_ask", 1));
@@ -9132,6 +9165,7 @@ static void switch_input(enum Action a) {
 
 #include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
 #include "profiles.h"            /* Who's playing: each player's own saves, favourites, play time */
+#include "kidgames.h"            /* Kids' games: what Kid mode shows, picked by hand */
 #include "lights.h"              /* Stick lights (RG40XX H/V, CubeXX) */
 #include "daily.h"               /* Today's game: a game picked each day, streaks per player */
 #include "stats.h"               /* Play stats: time per console and game, play style, a web page of it */
@@ -10446,8 +10480,9 @@ static void remote_poll(void) {
     if (have >= sizeof buf - 1) have = 0;
 }
 
-/* ---------- Kid mode (Settings > System): the home screen has only Favorites
-   and your collections, and nothing can be changed or deleted: no Settings,
+/* ---------- Kid mode (Settings > System): the home screen has only the games
+   picked for kids (kidgames.h; with none picked, Favorites and your
+   collections), and nothing can be changed or deleted: no Settings,
    no game menu (X), no favourites to undo (Y), no search, RetroArch's menu
    without its settings. Leaving it: on the home screen
    UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A. "ember/kid_mode". ---------- */
@@ -10459,7 +10494,12 @@ static void kid_start(void) {
     if (kid_on()) return;
     G.coll_dirty = 1;
     coll_counts();
-    if (G.coll_count[T_FAV] <= 0 && ncolls == 0) { toast("Add games to Favorites first (Y on a game): Kid mode shows only those"); return; }
+    kg_load();
+    if (kg_active_count() <= 0 && G.coll_count[T_FAV] <= 0 && ncolls == 0) {
+        toast("Pick the kids' games first: Settings > System > Kids' games, or X on a game > For kids");
+        G.toast_until = SDL_GetTicks() + 6000;
+        return;
+    }
     pref_set_int("ember/kid_mode", 1);
     build_tiles();
     G.home_sel = 0;
@@ -10555,7 +10595,7 @@ static void handle(enum Action a) {
             case T_SYS: open_system(t->sys); break;
             case T_NEARBY: near_open_screen(); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
-            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: open_collection(t->kind); break;
+            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: case T_KIDS: open_collection(t->kind); break;
             case T_SEARCH: search_open(-1); break;
             case T_GENRE: genres_build(); G.genre_sel = G.genre_top = 0; G.screen = SCR_GENRES; break;
             case T_CLOCK: clock_open(); break;
@@ -10762,6 +10802,8 @@ static void handle(enum Action a) {
     case SCR_PROFILES: prof_input(a); break;
     case SCR_LIGHTS: lights_input(a); break;
     case SCR_DAILY: daily_input(a); break;
+    case SCR_KIDPICK: kidpick_input(a); break;
+    case SCR_KIDFOR: kidfor_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -10862,7 +10904,7 @@ static void render(void) {
     case SCR_GAMES: {
         char t[96];
         const char *tn = G.list_kind == T_SYS ? G.systems[G.cur_sys].name
-                       : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : HOME_NAME[home_idx(G.list_kind)];
+                       : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : G.list_kind == T_KIDS ? "Games" : HOME_NAME[home_idx(G.list_kind)];
         if (G.list_kind == T_SEARCH)
             snprintf(t, sizeof t, "\"%s\"%s%s  (%d)", G.search_query, G.search_sys >= 0 ? "  \xC2\xB7  " : "",
                      G.search_sys >= 0 ? G.systems[G.search_sys].name : "", G.nroms);
@@ -10870,7 +10912,7 @@ static void render(void) {
         if (game_view() != VIEW_LIST && G.nroms) {
             draw_header(t);
             draw_games_view();
-            draw_footer("A  play     X  options & view     Y  favorite     B  back     R2  search");
+            draw_footer(kid_on() ? "A  play     B  back" : "A  play     X  options & view     Y  favorite     B  back     R2  search");
             break;
         }
         SDL_Texture *art = G.nroms ? art_for(G.systems[G.roms[G.game_sel].sys].id, G.roms[G.game_sel].path) : NULL;
@@ -10893,7 +10935,7 @@ static void render(void) {
         if (!G.nroms && G.list_kind == T_SEARCH) draw_text(G.f_small, "No games found. Press R2 to search again.", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && (G.list_kind == T_MULTI || G.list_kind == T_PARTY))
             draw_text(G.f_small, "Settings > Box art & players finds out which games are multiplayer", SCREEN_W / 2, 240, C_DIM, 1, SCREEN_W - 40);
-        draw_footer("A  play     X  options     Y  favorite     B  back     R2  search");
+        draw_footer(kid_on() ? "A  play     B  back" : "A  play     X  options     Y  favorite     B  back     R2  search");
         break;
     }
     case SCR_JOIN: draw_join(); break;
@@ -10927,6 +10969,8 @@ static void render(void) {
     case SCR_PROFILES: draw_profiles(); break;
     case SCR_LIGHTS: draw_lights(); break;
     case SCR_DAILY: draw_daily(); break;
+    case SCR_KIDPICK: draw_kidpick(); break;
+    case SCR_KIDFOR: draw_kidfor(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
