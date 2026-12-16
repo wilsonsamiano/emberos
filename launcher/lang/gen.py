@@ -1273,6 +1273,13 @@ T = {
 "Easy to read": ("Fácil de leer", "Fácil de ler", "Facile à lire", "Gut lesbar"),
 "Friendly": ("Amigable", "Amigável", "Amicale", "Freundlich"),
 "Terminal": ("Terminal", "Terminal", "Terminal", "Terminal"),
+# Internet radio (media.h)
+"Internet radio": ("Radio por internet", "Rádio pela internet", "Radio internet", "Internetradio"),
+"Station": ("Emisora", "Estação", "Station", "Sender"),
+"LIVE": ("EN VIVO", "AO VIVO", "EN DIRECT", "LIVE"),
+"A  pause   L/R  station   SELECT  library": ("A  pausa   L/R  emisora   SELECT  biblioteca", "A  pausar   L/R  estação   SELECT  biblioteca", "A  pause   L/R  station   SELECT  bibliothèque", "A  Pause   L/R  Sender   SELECT  Bibliothek"),
+"This station isn't answering. Try another one": ("Esta emisora no responde. Prueba otra", "Esta estação não responde. Tente outra", "Cette station ne répond pas. Essaie une autre", "Dieser Sender antwortet nicht. Versuch einen anderen"),
+"Internet radio needs Wi-Fi": ("La radio por internet necesita Wi-Fi", "A rádio pela internet precisa de Wi-Fi", "La radio internet a besoin du Wi-Fi", "Internetradio braucht WLAN"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

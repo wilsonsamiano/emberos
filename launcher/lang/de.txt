@@ -153,6 +153,7 @@ A  open its website     B  back	A  Website öffnen     B  zurück
 A  pair     Y  search     B  back	A  koppeln     Y  suchen     B  zurück
 A  pair a controller     Y  skip     B  back	A  Controller koppeln     Y  überspringen     B  zurück
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  Pause     X  abbrechen     Y  +1 Minute     L/R  Tabs     B  zurück (läuft weiter)
+A  pause   L/R  station   SELECT  library	A  Pause   L/R  Sender   SELECT  Bibliothek
 A  play     B  back	A  spielen     B  zurück
 A  play     UP/DOWN  shelf     B  back	A  spielen     HOCH/RUNTER  Regal     B  zurück
 A  play     X  game options     B  back	A  spielen     X  Spieloptionen     B  zurück
@@ -560,6 +561,8 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT 
 Install it, or put its AppImage in the emulators folder of your games	Installiere ihn oder lege sein AppImage in den Ordner emulators deiner Spiele
 Installed	Installiert
 Installing update...	Update wird installiert...
+Internet radio	Internetradio
+Internet radio needs Wi-Fi	Internetradio braucht WLAN
 It could not be deleted	Konnte nicht gelöscht werden
 It takes a minute. You can change all of this later in Settings.	Dauert nur eine Minute. Alles lässt sich später in den Einstellungen ändern.
 It's now	Es ist jetzt
@@ -589,6 +592,7 @@ LEFT/RIGHT  photo     START  photo frame from here     B  back	LINKS/RECHTS  Fot
 LEFT/RIGHT  tab     DOWN  back to the clock     B  back	LINKS/RECHTS  Reiter     RUNTER  zurück zur Uhr     B  zurück
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	LINKS/RECHTS  Ansicht     RUNTER  zurück zum Kalender     B  zurück
 LEFT/RIGHT picks the cloud, A signs in through your browser.	LINKS/RECHTS wählt die Cloud, A meldet dich im Browser an.
+LIVE	LIVE
 Language	Sprache
 Language, netplay name, about	Sprache, Netplay-Name, Info
 Language, time zone, kid mode, updates, about	Sprache, Zeitzone, Kindermodus, Updates, Info
@@ -970,6 +974,7 @@ Starting	Startet
 Starting the network...	Netz wird gestartet...
 Starting...	Startet...
 Starts	Beginn
+Station	Sender
 Stereo	Stereo
 Stick	Stick
 Sticks calibrated	Sticks kalibriert
@@ -1054,6 +1059,7 @@ This manual's file can't be read	Die Datei dieser Anleitung ist nicht lesbar
 This map can't be shown	Diese Karte kann nicht angezeigt werden
 This page can't be shown	Diese Seite kann nicht angezeigt werden
 This picture could not be opened	Dieses Bild konnte nicht geöffnet werden
+This station isn't answering. Try another one	Dieser Sender antwortet nicht. Versuch einen anderen
 This theme	Dieses Design
 Thu	Do
 Tick the games you want on your shelf. New ones go at the end.	Hake die Spiele für dein Regal an. Neue kommen ans Ende.

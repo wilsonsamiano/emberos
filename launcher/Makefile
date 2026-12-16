@@ -82,6 +82,8 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck ember-c
 	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
 	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/
 	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/radio
+	cp -r radio/. $(DESTDIR)$(PREFIX)/share/ember/radio/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
 	# the Ports library (ports.h, ember-ports)

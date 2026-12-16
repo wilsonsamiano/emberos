@@ -16,6 +16,15 @@
  * While music plays and nobody touches the device, the screen goes off
  * instead of the device going to sleep; any button turns it back on.
  *
+ * Internet radio (like muOS's Wasabi): a station is a small text file,
+ * <Station name>.radio, with its stream address on the first line (more lines:
+ * other addresses to try; "# ..." lines are notes, "genre: ..." is shown).
+ * Ember brings a few under "Internet radio" (/usr/share/ember/radio, game
+ * music first); your own go anywhere in music/, e.g. music/Radio/. They play
+ * like songs (L/R: the next station), in games too, need Wi-Fi, and a dropped
+ * stream reconnects by itself. A picture <Station name>.png/.jpg beside the
+ * file is its cover.
+ *
  * Videos: ROMS/videos (and videos/ on the second card), MP4/MKV/AVI/WEBM...
  * played full screen through the video preview pipe (pv, main.c) with sound.
  * Pause, seek, next; each video picks up where you stopped it
@@ -43,7 +52,26 @@ static int md_ext(const char *n, const char *const *ok) {
     for (int i = 0; ok[i]; i++) if (!strcasecmp(d, ok[i])) return 1;
     return 0;
 }
-static const char *const MU_EXT[] = {".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", ".aac", ".wma", NULL};
+static const char *const MU_EXT[] = {".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", ".aac", ".wma", ".radio", NULL};
+static int mu_is_radio(const char *path) { const char *d = strrchr(path, '.'); return d && !strcasecmp(d, ".radio"); }
+/* a station's n-th stream address (0 first); 0 when it has no more */
+static int radio_url(const char *path, int n, char *out, size_t sz, char *genre, size_t gsz) {
+    FILE *f = fopen(path, "r");
+    if (genre && gsz) genre[0] = 0;
+    if (!f) return 0;
+    char line[1024];
+    int k = 0, found = 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *l = line;
+        while (*l == ' ' || *l == '\t') l++;
+        if (!strncasecmp(l, "genre:", 6) && genre) { l += 6; while (*l == ' ') l++; snprintf(genre, gsz, "%s", l); continue; }
+        if (strncmp(l, "http://", 7) && strncmp(l, "https://", 8)) continue;
+        if (k++ == n && !found) { snprintf(out, sz, "%s", l); found = 1; }
+    }
+    fclose(f);
+    return found;
+}
 static const char *const VD_EXT[] = {".mp4", ".mkv", ".avi", ".webm", ".mov", ".m4v", ".mpg", ".mpeg", ".wmv", ".flv", ".3gp", ".ts", NULL};
 
 /* "1:05:09" or "4:07" */
@@ -127,6 +155,8 @@ static void md_scan(MdLib *L, const char *folder, const char *const *ext) {
     snprintf(L->roots[L->nroots++], PATH_LEN, "%s/%s", G.roms_dir, folder);
     for (int r = 0; r < G.nroots && L->nroots < 4; r++)
         snprintf(L->roots[L->nroots++], PATH_LEN, "%s/%s", G.roots[r], folder);
+    /* Ember's own radio stations, as a folder of the music */
+    if (ext == MU_EXT && L->nroots < 4) snprintf(L->roots[L->nroots++], PATH_LEN, "%s", env_or("EMBER_RADIO", SHARE("radio")));
     for (int r = 0; r < L->nroots; r++) md_scan_dir(L, L->roots[r], 0, ext);
     qsort(L->files, (size_t)L->n, PATH_LEN, md_cmp);
 }
@@ -180,9 +210,11 @@ static void md_list(void) {
     if (!md_ents) return;
     md_nents = 0;
     if (!md_dir[0]) {
-        if (!md_videos && L->n > 1) {
-            md_ents[md_nents++] = (MdEnt){"Shuffle all songs", "", ME_SHUFFLE, -1, L->n};
-            md_ents[md_nents++] = (MdEnt){"All songs", "", ME_ALL, -1, L->n};
+        int songs = 0;                      /* (not counting radio stations) */
+        for (int i = 0; i < L->n; i++) songs += !mu_is_radio(L->files[i]);
+        if (!md_videos && songs > 1) {
+            md_ents[md_nents++] = (MdEnt){"Shuffle all songs", "", ME_SHUFFLE, -1, songs};
+            md_ents[md_nents++] = (MdEnt){"All songs", "", ME_ALL, -1, songs};
         }
         for (int r = 0; r < L->nroots; r++) md_children(L, L->roots[r]);
     } else md_children(L, md_dir);
@@ -211,6 +243,7 @@ static int song_paused;
 static double mu_pos0, mu_dur, mu_stop_pos;
 static Uint32 mu_t0, mu_pause_t, mu_paused_ms;
 static int mu_fails, mu_quiet, mu_wait_game;
+static int mu_radio_try;                    /* a station: which of its addresses */
 static char mu_title[256], mu_artist[256], mu_album[256];
 static int mu_view;                         /* 0 Now playing, 1 Library */
 static SDL_Texture *mu_cover;
@@ -252,7 +285,15 @@ static void mu_spawn(double at) {
     snprintf(vol, sizeof vol, "volume=%s", mu_quiet ? "0.35" : "1.0");
     char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-ss", ss, "-i", mu_lib.files[song_cur], "-vn",
                     "-af", vol, "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
-    pf_pid pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
+    char url[1024];
+    /* a radio station: its stream, reconnecting by itself when it drops for a moment */
+    char *rargv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-reconnect", "1", "-reconnect_streamed", "1",
+                     "-reconnect_delay_max", "10", "-rw_timeout", "15000000", "-i", url, "-vn",
+                     "-af", vol, "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
+    int radio = mu_is_radio(mu_lib.files[song_cur]);
+    if (radio && !radio_url(mu_lib.files[song_cur], mu_radio_try, url, sizeof url, NULL, 0)) return;
+    pf_pid pid = pf_spawn(radio ? rargv : argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
+    if (radio) at = 0;
     song_pid = pid > 0 ? pid : 0;
     mu_pos0 = at > 0 ? at : 0;
     mu_t0 = SDL_GetTicks();
@@ -290,6 +331,29 @@ static void mu_cover_drop(void) {
 /* a new song: its title, artist, album, length and cover */
 static void mu_song_info(void) {
     const char *f = mu_lib.files[song_cur];
+    mu_radio_try = 0;
+    if (mu_is_radio(f)) {
+        /* a station: its name, "Internet radio", its genre; a picture beside it */
+        char url[1024];
+        mu_dur = 0;
+        md_base(f, mu_title, sizeof mu_title);
+        snprintf(mu_artist, sizeof mu_artist, "%s", tr("Internet radio"));
+        radio_url(f, 0, url, sizeof url, mu_album, sizeof mu_album);
+        mu_cover_drop();
+        mu_cover_file[0] = 0;
+        static const char *const ex[] = {".png", ".jpg", ".jpeg", NULL};
+        char base[PATH_LEN];
+        snprintf(base, sizeof base, "%s", f);
+        char *dot = strrchr(base, '.');
+        if (dot) *dot = 0;
+        for (int i = 0; ex[i]; i++) {
+            char p[PATH_LEN + 8];
+            snprintf(p, sizeof p, "%s%s", base, ex[i]);
+            if (file_exists(p)) { snprintf(mu_cover_file, sizeof mu_cover_file, "%s", p); break; }
+        }
+        if (!mu_cover_file[0]) mu_cover_beside(f, mu_cover_file, sizeof mu_cover_file);
+        return;
+    }
     mu_dur = md_probe(f, mu_title, mu_artist, mu_album, sizeof mu_title);
     if (!mu_title[0]) md_base(f, mu_title, sizeof mu_title);
     /* no tags: the folders say it (Artist/Album/song) */
@@ -348,9 +412,15 @@ static void mu_play_folder(const char *dir, int from, int shuffle) {
     if (n <= 0) return;
     if (!mu_q) mu_q = malloc(MD_MAX * sizeof *mu_q);
     if (!mu_q) return;
-    mu_nq = n;
-    for (int i = 0; i < n; i++) mu_q[i] = first + i;
-    int pos = from >= first && from < first + n ? from - first : 0;
+    mu_nq = 0;
+    int pos = 0;
+    for (int i = 0; i < n; i++) {
+        /* "All songs": not the radio stations */
+        if (!dir[0] && mu_is_radio(mu_lib.files[first + i])) continue;
+        if (first + i == from) pos = mu_nq;
+        mu_q[mu_nq++] = first + i;
+    }
+    if (mu_nq <= 0) return;
     if (shuffle) {
         mu_shuffle_queue(from >= 0 ? from : -1);
         pos = 0;
@@ -393,20 +463,20 @@ static void mu_seek(double by) {
     if (song_cur < 0) return;
     double at = mu_elapsed() + by;
     if (at < 0) at = 0;
+    if (mu_is_radio(mu_lib.files[song_cur])) return;     /* live: nothing to seek */
     if (mu_dur > 0 && at > mu_dur - 1) { mu_step(1, 0); return; }
     if (song_pid <= 0 || song_paused) { mu_kill(); mu_stop_pos = at; return; }   /* stays paused, at the new place */
     mu_spawn(at);
 }
 
+static int mu_int_cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 static void mu_set_shuffle(int on) {
     pref_set_int("ember/music_shuffle", on);
     if (mu_nq <= 1 || song_cur < 0) return;
     if (on) mu_shuffle_queue(song_cur);
     else {
-        /* back in order: the queue was a folder's songs, which are together */
-        int lo = mu_q[0];
-        for (int i = 1; i < mu_nq; i++) if (mu_q[i] < lo) lo = mu_q[i];
-        for (int i = 0; i < mu_nq; i++) mu_q[i] = lo + i;
+        /* back in order: the library is sorted, so by index */
+        qsort(mu_q, (size_t)mu_nq, sizeof *mu_q, mu_int_cmp);
     }
     for (int i = 0; i < mu_nq; i++) if (mu_q[i] == song_cur) mu_qpos = i;
 }
@@ -431,6 +501,21 @@ static void music_tick(void) {
     }
     if (song_pid <= 0 || song_paused || !pf_done(song_pid, NULL)) return;
     song_pid = 0;
+    if (song_cur >= 0 && mu_is_radio(mu_lib.files[song_cur])) {
+        /* a station stopped: played a good while, so on again; else its next
+           address, and when none answers, stop there (not on to the next) */
+        char url[1024];
+        if (SDL_GetTicks() - mu_t0 >= 20000) mu_radio_try = 0;
+        else if (radio_url(mu_lib.files[song_cur], mu_radio_try + 1, url, sizeof url, NULL, 0)) mu_radio_try++;
+        else {
+            mu_radio_try = 0;
+            mu_stop_pos = 0;
+            if (G.ren) toast(G.wip[0] ? "This station isn't answering. Try another one" : "Internet radio needs Wi-Fi");
+            return;
+        }
+        mu_spawn(0);
+        return;
+    }
     /* ends at once: a file ffmpeg can't play. Skip it, but not round and round */
     if (SDL_GetTicks() - mu_t0 < 1500) mu_fails++;
     else mu_fails = 0;
@@ -734,22 +819,24 @@ static void draw_mu_now(void) {
     if (mu_artist[0]) draw_text(G.f_small, mu_artist, tx, cy + 44, C_ACCENT2, 0, tw);
     if (mu_album[0]) draw_text(G.f_small, mu_album, tx, cy + 70, C_DIM, 0, tw);
     char st[96];
-    snprintf(st, sizeof st, "%s %d / %d", tr("Song"), mu_qpos + 1, mu_nq);
+    snprintf(st, sizeof st, "%s %d / %d", tr(mu_is_radio(mu_lib.files[song_cur]) ? "Station" : "Song"), mu_qpos + 1, mu_nq);
     draw_text(G.f_small, st, tx, cy + 110, C_DIM, 0, tw);
     static const char *rep[3] = {"Repeat: all", "Repeat: this song", "Repeat: off"};
     snprintf(st, sizeof st, "%s     %s", tr(mu_shuffle() ? "Shuffle: on" : "Shuffle: off"), tr(rep[mu_repeat()]));
-    draw_text(G.f_small, st, tx, cy + 136, C_DIM, 0, tw);
+    if (!mu_is_radio(mu_lib.files[song_cur])) draw_text(G.f_small, st, tx, cy + 136, C_DIM, 0, tw);
     const char *state = song_pid <= 0 ? "Stopped" : song_paused ? "Paused" : "Playing";
     draw_text(G.f_med, state, tx, cy + cs - 34, song_pid > 0 && !song_paused ? C_ACCENT : C_DIM, 0, tw);
 
     /* time and progress */
     int by = cy + cs + 28;
     double e = mu_elapsed();
-    md_bar(30, by, SCREEN_W - 60, 10, mu_dur > 0 ? e / mu_dur : 0);
+    int live = mu_is_radio(mu_lib.files[song_cur]);
+    md_bar(30, by, SCREEN_W - 60, 10, live ? (song_pid > 0 && !song_paused ? 1 : 0) : mu_dur > 0 ? e / mu_dur : 0);
     char a[32], b[32];
     md_time(e, a, sizeof a);
     draw_text(G.f_small, a, 30, by + 18, C_DIM, 0, 0);
     if (mu_dur > 0) { md_time(mu_dur, b, sizeof b); draw_text(G.f_small, b, SCREEN_W - 30, by + 18, C_DIM, 2, 0); }
+    if (live) draw_text(G.f_small, "LIVE", SCREEN_W - 30, by + 18, C_ACCENT, 2, 0);
     if (mu_nq > 1) {
         int nx = mu_qpos + 1 < mu_nq ? mu_qpos + 1 : 0;
         char nm[256], up[320];
@@ -757,7 +844,8 @@ static void draw_mu_now(void) {
         snprintf(up, sizeof up, "%s %s", tr("Next:"), nm);
         draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
     }
-    draw_footer("A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
+    draw_footer(live ? "A  pause   L/R  station   SELECT  library"
+                     : "A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
 }
 
 static void draw_vd_player(void) {
