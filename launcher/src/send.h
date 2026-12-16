@@ -146,6 +146,7 @@ static int sl_line(SLink *l, char *line, size_t n) {
 
 static void snd_model(char *out, size_t n) {
     out[0] = 0;
+    if (getenv("EMBER_DEVICE_MODEL")) { snprintf(out, n, "%s", getenv("EMBER_DEVICE_MODEL")); return; }   /* dev aid */
 #ifndef EMBER_DESKTOP
     read_line("/proc/device-tree/model", out, n);
 #endif
@@ -525,7 +526,9 @@ static void snd_tick_send(void) {
     }
     if (S.phase == SP_SEND) {
         Uint32 until = now + 12;                               /* a little of every frame */
-        while (SDL_GetTicks() < until) {
+        static int slow = -1;
+        if (slow < 0) slow = getenv("EMBER_SEND_SLOW") != NULL;   /* dev aid: one piece a frame, to watch it */
+        for (int pieces = 0; SDL_GetTicks() < until && !(slow && pieces); pieces++) {
             int f = sl_flush(&S.l);
             if (f < 0) { snd_fail("The connection was lost"); return; }
             if (f == 0) break;                                  /* the network is full: next frame */
