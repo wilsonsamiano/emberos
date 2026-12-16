@@ -1095,6 +1095,19 @@ T = {
 'Small update: this takes a minute or two.': ('Actualización pequeña: tarda uno o dos minutos.', 'Atualização pequena: leva um ou dois minutos.', 'Petite mise à jour : cela prend une ou deux minutes.', 'Kleines Update: dauert ein bis zwei Minuten.'),
 'Press Y to check again, or send it from your PC with make push.': ('Pulsa Y para buscar de nuevo, o envíala desde tu PC con make push.', 'Aperte Y para procurar de novo, ou envie do seu PC com make push.', 'Appuie sur Y pour rechercher à nouveau, ou envoie-la depuis ton PC avec make push.', 'Y drücken, um erneut zu suchen, oder vom PC mit make push senden.'),
 'A new Ember OS is ready: Settings > System > Update': ('Hay un Ember OS nuevo: Ajustes > Sistema > Actualizar', 'Há um Ember OS novo: Ajustes > Sistema > Atualizar', 'Un nouvel Ember OS est prêt : Réglages > Système > Mise à jour', 'Neues Ember OS bereit: Einstellungen > System > Update'),
+'A to Z': ('A a Z', 'A a Z', 'A à Z', 'A bis Z'),
+'Last played': ('Jugado recientemente', 'Jogado recentemente', 'Joué récemment', 'Zuletzt gespielt'),
+'Most played': ('Más jugados', 'Mais jogados', 'Les plus joués', 'Meistgespielt'),
+'Newest first': ('Más nuevos primero', 'Mais novos primeiro', "Plus récents d'abord", 'Neueste zuerst'),
+'Highest rated': ('Mejor valorados', 'Mais bem avaliados', 'Mieux notés', 'Am besten bewertet'),
+'Most players': ('Más jugadores', 'Mais jogadores', 'Plus de joueurs', 'Meiste Spieler'),
+'Show folders': ('Mostrar carpetas', 'Mostrar pastas', 'Afficher les dossiers', 'Ordner zeigen'),
+'All in one list': ('Todo en una lista', 'Tudo em uma lista', 'Tout dans une liste', 'Alles in einer Liste'),
+'Sort': ('Ordenar', 'Ordenar', 'Trier', 'Sortieren'),
+'Folders': ('Carpetas', 'Pastas', 'Dossiers', 'Ordner'),
+'Theme at start-up': ('Tema al iniciar', 'Tema ao iniciar', 'Thème au démarrage', 'Design beim Start'),
+'A random theme': ('Un tema al azar', 'Um tema aleatório', 'Un thème au hasard', 'Ein zufälliges Design'),
+'This theme': ('Este tema', 'Este tema', 'Ce thème', 'Dieses Design'),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

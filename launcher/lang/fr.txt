@@ -189,6 +189,8 @@ A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A e
 A message in the game and here, and the red light blinks. Again every 5% lower.	Un message dans le jeu et ici, et le voyant rouge clignote. À nouveau tous les 5 % de moins.
 A new Ember OS is ready: Settings > System > Update	Un nouvel Ember OS est prêt : Réglages > Système > Mise à jour
 A now confirms and B cancels, in menus and games	A valide et B annule désormais, dans les menus et les jeux
+A random theme	Un thème au hasard
+A to Z	A à Z
 A turns it on or off. Saves sync when Ember starts and after each game.	A l'active ou le désactive. Les sauvegardes se synchronisent au démarrage d'Ember et après chaque jeu.
 About	À propos
 About Ember	À propos d'Ember
@@ -215,6 +217,7 @@ Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
 All day	Toute la journée
+All in one list	Tout dans une liste
 All-rounder	Polyvalent
 Already have games? X downloads their box art now.	Déjà des jeux ? X télécharge leurs jaquettes maintenant.
 Another download is running	Un autre téléchargement est en cours
@@ -429,6 +432,7 @@ Fill the screen: on (turn off)	Remplir l'écran : oui (désactiver)
 Finding your games on the cards...	Recherche de vos jeux sur les cartes...
 Finding your games...	Recherche de vos jeux...
 Flat	Plat
+Folders	Dossiers
 Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachievements.org. Wi-Fi requis.
 Fri	Ven
 Full screen	Plein écran
@@ -464,6 +468,7 @@ Hardcore mode	Mode hardcore
 Have fun!	Amusez-vous bien !
 Hidden	Masqué
 Hide	Masquer
+Highest rated	Mieux notés
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Maintenez L2 en jeu pour revenir en arrière, R2 pour accélérer (consoles 8/16 bits)
 Hold R2 / L2	Maintenir R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
@@ -528,6 +533,7 @@ Language, time zone, kid mode, updates, about	Langue, fuseau horaire, mode enfan
 Language, time zone, updates, about	Langue, fuseau horaire, mises à jour, à propos
 Lap	Tour
 Last 7 days	7 derniers jours
+Last played	Joué récemment
 Lasts	Durée
 Later: Settings > Network > Bluetooth	Plus tard : Réglages > Réseau > Bluetooth
 Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
@@ -567,6 +573,8 @@ Morning	Matin
 Most of your playing is after 10 PM.	Vous jouez surtout après 22 h.
 Most of your playing is before noon.	Vous jouez surtout avant midi.
 Most of your time goes to one console.	La plupart de votre temps va à une console.
+Most played	Les plus joués
+Most players	Plus de joueurs
 Mouse	Souris
 Music	Musique
 Music, fast-forward and screensaver sound	Musique, avance rapide et son de l'écran de veille
@@ -582,6 +590,7 @@ Never checked	Jamais vérifiée
 New alarm	Nouvelle alarme
 New event	Nouvel événement
 New network name and password	Nouveau nom de réseau et mot de passe
+Newest first	Plus récents d'abord
 Next tab	Onglet suivant
 Next view (Day, Week, Month, Year, Agenda)	Vue suivante (jour, semaine, mois, année, agenda)
 Night	Nuit
@@ -816,6 +825,7 @@ Shooter	Tir
 Short sessions: a game here and there.	Sessions courtes : une partie ici et là.
 Show	Afficher
 Show controllers	Afficher les manettes
+Show folders	Afficher les dossiers
 Showing on the TV	Affichage sur la TV
 Showing on the built-in screen	Affichage sur l'écran intégré
 Shown	Affiché
@@ -832,6 +842,7 @@ Small update: %s to download (only what changed)	Petite mise à jour : %s à té
 Small update: this takes a minute or two.	Petite mise à jour : cela prend une ou deux minutes.
 Snooze	Répétition
 Something is still using the card. Restart and try again	Quelque chose utilise encore la carte. Redémarre et réessaie
+Sort	Trier
 Sound	Son
 Sound channels	Canaux audio
 Sound is back on the TV	Le son revient sur la télé
@@ -902,6 +913,7 @@ The time in other cities, alarms (they wake the device from sleep), a timer and 
 The update couldn't be used	La mise à jour est inutilisable
 The usual order: the built-in first, then the others as they connected	Ordre habituel : d'abord l'intégrée, puis les autres dans l'ordre de connexion
 Theme	Thème
+Theme at start-up	Thème au démarrage
 Theme frame	Cadre du thème
 They need the same game file and core. Press SELECT + START to stop.	Il faut le même fichier de jeu et le même cœur. SELECT + START pour arrêter.
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
@@ -918,6 +930,7 @@ This manual's file can't be read	Le fichier de ce manuel est illisible
 This map can't be shown	Cette carte ne peut pas s'afficher
 This page can't be shown	Cette page ne peut pas s'afficher
 This picture could not be opened	Impossible d'ouvrir cette image
+This theme	Ce thème
 Thu	Jeu
 Time per photo	Durée par photo
 Time zone	Fuseau horaire

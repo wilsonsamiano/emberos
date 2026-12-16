@@ -189,6 +189,8 @@ A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A �
 A message in the game and here, and the red light blinks. Again every 5% lower.	Uma mensagem no jogo e aqui, e a luz vermelha pisca. De novo a cada 5% a menos.
 A new Ember OS is ready: Settings > System > Update	Há um Ember OS novo: Ajustes > Sistema > Atualizar
 A now confirms and B cancels, in menus and games	Agora A confirma e B cancela, nos menus e jogos
+A random theme	Um tema aleatório
+A to Z	A a Z
 A turns it on or off. Saves sync when Ember starts and after each game.	A liga ou desliga. Os saves sincronizam quando o Ember inicia e após cada jogo.
 About	Sobre
 About Ember	Sobre o Ember
@@ -215,6 +217,7 @@ Alarm name	Nome do alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Os alarmes acordam o aparelho. Não tocam com ele desligado.
 All day	Dia inteiro
+All in one list	Tudo em uma lista
 All-rounder	Versátil
 Already have games? X downloads their box art now.	Já tem jogos? X baixa as capas agora.
 Another download is running	Outro download em andamento
@@ -429,6 +432,7 @@ Fill the screen: on (turn off)	Preencher a tela: ligado (desligar)
 Finding your games on the cards...	Procurando seus jogos nos cartões...
 Finding your games...	Procurando seus jogos...
 Flat	Plano
+Folders	Pastas
 Free account at retroachievements.org. Needs Wi-Fi.	Conta gratuita em retroachievements.org. Precisa de Wi-Fi.
 Fri	Sex
 Full screen	Tela cheia
@@ -464,6 +468,7 @@ Hardcore mode	Modo hardcore
 Have fun!	Divirta-se!
 Hidden	Oculto
 Hide	Ocultar
+Highest rated	Mais bem avaliados
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Segure L2 no jogo para voltar e R2 para acelerar (consoles 8/16 bits)
 Hold R2 / L2	Segure R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
@@ -528,6 +533,7 @@ Language, time zone, kid mode, updates, about	Idioma, fuso horário, modo infant
 Language, time zone, updates, about	Idioma, fuso horário, atualizações, sobre
 Lap	Volta
 Last 7 days	Últimos 7 dias
+Last played	Jogado recentemente
 Lasts	Duração
 Later: Settings > Network > Bluetooth	Depois: Ajustes > Rede > Bluetooth
 Later: Settings > Network > Wi-Fi	Depois: Ajustes > Rede > Wi-Fi
@@ -567,6 +573,8 @@ Morning	Manhã
 Most of your playing is after 10 PM.	Você joga mais depois das 22 h.
 Most of your playing is before noon.	Você joga mais antes do meio-dia.
 Most of your time goes to one console.	A maior parte do seu tempo vai para um console.
+Most played	Mais jogados
+Most players	Mais jogadores
 Mouse	Mouse
 Music	Música
 Music, fast-forward and screensaver sound	Música, avanço rápido e som do protetor de tela
@@ -582,6 +590,7 @@ Never checked	Nunca verificado
 New alarm	Novo alarme
 New event	Novo evento
 New network name and password	Novo nome de rede e senha
+Newest first	Mais novos primeiro
 Next tab	Próxima aba
 Next view (Day, Week, Month, Year, Agenda)	Próxima visualização (dia, semana, mês, ano, agenda)
 Night	Madrugada
@@ -816,6 +825,7 @@ Shooter	Tiro
 Short sessions: a game here and there.	Sessões curtas: um jogo aqui e ali.
 Show	Mostrar
 Show controllers	Mostrar controles
+Show folders	Mostrar pastas
 Showing on the TV	Mostrando na TV
 Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
@@ -832,6 +842,7 @@ Small update: %s to download (only what changed)	Atualização pequena: %s para 
 Small update: this takes a minute or two.	Atualização pequena: leva um ou dois minutos.
 Snooze	Soneca
 Something is still using the card. Restart and try again	Algo ainda está usando o cartão. Reinicie e tente de novo
+Sort	Ordenar
 Sound	Som
 Sound channels	Canais de som
 Sound is back on the TV	O som voltou para a TV
@@ -902,6 +913,7 @@ The time in other cities, alarms (they wake the device from sleep), a timer and 
 The update couldn't be used	Não foi possível usar a atualização
 The usual order: the built-in first, then the others as they connected	Ordem normal: primeiro o integrado, depois os outros na ordem em que conectaram
 Theme	Tema
+Theme at start-up	Tema ao iniciar
 Theme frame	Moldura do tema
 They need the same game file and core. Press SELECT + START to stop.	Precisam do mesmo arquivo de jogo e núcleo. Aperte SELECT + START para parar.
 They need the same game file and core. Press START + M to stop.	Precisam do mesmo arquivo do jogo e do mesmo núcleo. Aperte START + M para parar.
@@ -918,6 +930,7 @@ This manual's file can't be read	Não foi possível ler o arquivo deste manual
 This map can't be shown	Este mapa não pode ser exibido
 This page can't be shown	Esta página não pode ser exibida
 This picture could not be opened	Não foi possível abrir esta imagem
+This theme	Este tema
 Thu	Qui
 Time per photo	Tempo por foto
 Time zone	Fuso horário

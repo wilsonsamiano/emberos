@@ -157,6 +157,7 @@ typedef struct {
     short sys;                  /* index into G.systems */
     signed char fav;
     signed char players;        /* 0 = unknown */
+    short base;                 /* length of its console folder's path (library.h folders), 0 = none */
 } Rom;
 
 /* per-game settings and favourites: DATA/ember/games.txt, "path<TAB>key<TAB>value" */
@@ -557,7 +558,9 @@ static int media_dir(const char *n) {
    folder of its own, "Final Fantasy VII/... (Disc 1).cue", or a whole dropped
    folder of them, "My PS1 games/Final Fantasy VII/..."). Scripts (Ports) stay
    at the top: their folders hold the game's own files. */
+static int scan_base_len;               /* the console folder being scanned (Rom.base) */
 static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n, int max) {
+    if (!depth) scan_base_len = (int)strlen(dir);
     DIR *d = opendir(dir);
     if (!d) return n;
     struct dirent *e;
@@ -572,6 +575,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
             out[n].sys = (short)(s - G.systems);
             out[n].fav = 0;
             out[n].players = 0;
+            out[n].base = (short)scan_base_len;
             n++;
         } else if (depth < 2 && !scripts && !media_dir(e->d_name)) {
             struct stat st;
@@ -584,6 +588,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
                 out[n].sys = (short)(s - G.systems);
                 out[n].fav = 0;
                 out[n].players = 0;
+                out[n].base = (short)scan_base_len;
                 n++;
                 continue;
             }
@@ -952,6 +957,8 @@ static long play_secs(const char *path) {
 
 static void stats_log_add(const char *sys, const char *path, long secs);   /* stats.h */
 static void stats_open(void);
+static void lib_take(int keep_dir);   /* library.h */
+static void theme_random_start(void);
 static void navsnd_close(void);   /* uisound.h */
 #ifndef EMBER_DESKTOP
 static void cardcheck_value(char *out, size_t n);   /* devcare.h */
@@ -4140,7 +4147,7 @@ static void media_check(int force) {
     G.media_mtime = m;
     if (!force) {
         refresh_systems();
-        if (G.screen == SCR_GAMES && G.list_kind == T_SYS) { G.nroms = scan_system(&G.systems[G.cur_sys], G.roms, MAX_ROMS); if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0; }
+        if (G.screen == SCR_GAMES && G.list_kind == T_SYS) { G.nroms = scan_system(&G.systems[G.cur_sys], G.roms, MAX_ROMS); lib_take(1); if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0; }
     }
 }
 
@@ -6223,7 +6230,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
@@ -6274,7 +6281,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Saves", "Save sync, cloud backup", "saves",
      {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
@@ -6498,7 +6505,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6534,6 +6541,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_THEME: snprintf(val, sizeof val, "< %s >", THEMES[theme_sel].name); break;
+        case SET_THEMERAND: snprintf(val, sizeof val, "< %s >", tr(pref_int("ember/theme_random", 0) ? "A random theme" : "This theme")); break;
         case SET_TZ: { char l[64]; tz_label(l, sizeof l); snprintf(val, sizeof val, "< %s >", l); break; }
         case SET_CHARGE: {
             int lim = pref_int("charge_limit", 100);
@@ -6698,7 +6706,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -7969,11 +7977,14 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
 static void launch(int sys_idx, const char *rom) { launch_net(sys_idx, rom, NULL); }
 
 /* ---------- screen logic ---------- */
+#include "library.h"             /* sort orders, folders, random theme at start-up */
+
 static void open_system(int sys) {
     G.cur_sys = sys;
     G.list_kind = T_SYS;
     if (!G.roms) G.roms = calloc(MAX_ROMS, sizeof(Rom));
     G.nroms = scan_system(&G.systems[G.cur_sys], G.roms, MAX_ROMS);
+    lib_take(0);
     G.game_sel = G.game_top = 0;
     G.screen = SCR_GAMES;
 }
@@ -8051,13 +8062,13 @@ static void list_toggle_fav(void) {
         return;
     }
     if (G.list_kind == T_SYS) {
-        qsort(G.roms, (size_t)G.nroms, sizeof *G.roms, cmp_rom_fav);
-        for (int i = 0; i < G.nroms; i++) if (!strcmp(G.roms[i].path, path)) G.game_sel = i;
+        lib_fav(path, r->fav);
+        lib_resort();
     }
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -8108,6 +8119,10 @@ static void gmenu_open(int sys, const char *path) {
             G.gm_items[G.gm_n++] = items[i];
     if (tap_kind(sys)) G.gm_items[G.gm_n++] = GM_TAP;
     if (G.screen == SCR_GAMES) G.gm_items[G.gm_n++] = GM_VIEW;     /* how the list looks */
+    if (G.screen == SCR_GAMES && G.list_kind == T_SYS) {          /* library.h */
+        G.gm_items[G.gm_n++] = GM_SORT;
+        G.gm_items[G.gm_n++] = GM_FOLDERS;
+    }
     struct stat st;
     if (G.screen != SCR_QMENU) {           /* (from the in-game menu: the game is still going) */
         G.gm_items[G.gm_n++] = GM_HIDE;
@@ -8179,6 +8194,8 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
+    case GM_SORT: snprintf(out, n, "< %s >", tr(SORT_NAMES[sort_mode()])); break;
+    case GM_FOLDERS: snprintf(out, n, "< %s >", tr(folders_on() ? "Show folders" : "All in one list")); break;
     case GM_CORE: core_menu_value(out, n); break;
     case GM_BEZEL: {
         int m = gopt_int(G.gm_path, "bezel", -1);
@@ -8222,6 +8239,8 @@ static const char *gm_name(int item) {
     case GM_PERF: return "Performance";
     case GM_TAP: return tap_kind(G.gm_sys) == 2 ? "4-player adapter" : "Multitap";
     case GM_VIEW: return "View";
+    case GM_SORT: return "Sort";
+    case GM_FOLDERS: return "Folders";
     case GM_CORE: return "Emulator";
     case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
@@ -8276,7 +8295,7 @@ static void draw_gmenu(void) {
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
         return;
     }
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_SORT || it == GM_FOLDERS || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -8320,6 +8339,12 @@ static void gm_change(int item, int d) {
         gopt_set(G.gm_path, "pak", m > 0 ? v : NULL);
     } else if (item == GM_VIEW) {
         pref_set_int(view_key(), (game_view() + NVIEWS + d) % NVIEWS);
+    } else if (item == GM_SORT) {
+        pref_set_int("ember/sort", (sort_mode() + NSORT + d) % NSORT);
+        lib_resort();
+    } else if (item == GM_FOLDERS) {
+        pref_set_int("ember/folders", !folders_on());
+        lib_resort();
     } else if (item == GM_CORE) {
         core_menu_change(d);
     } else if (item == GM_BEZEL) {
@@ -8971,6 +8996,7 @@ static void settings_change(int d) {
     case SET_BRIGHT: if (G.bright >= 0) { brightness_set(G.bright + d); } break;
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
+    case SET_THEMERAND: pref_set_int("ember/theme_random", !pref_int("ember/theme_random", 0)); break;
     case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
     case SET_THEME:
         if (NTHEMES > 0) {
@@ -9256,7 +9282,7 @@ static void settings_select(void) {
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
@@ -10866,6 +10892,12 @@ static void handle(enum Action a) {
             if (a == A_RIGHT || a == A_PGDN) { G.game_sel += 9; if (G.game_sel > G.nroms - 1) G.game_sel = G.nroms - 1; }
         }
         if (G.game_sel < 0) G.game_sel = 0;
+        if (G.nroms > 0 && lib_is_folder(&G.roms[G.game_sel])) {     /* a folder (library.h) */
+            if (a == A_OK) lib_enter(&G.roms[G.game_sel]);
+            else if (a == A_BACK && lib_up()) {}
+            else if (a == A_BACK) { G.screen = SCR_HOME; G.coll_dirty = 1; }
+            break;
+        }
         if (a == A_OK && G.nroms > 0) {
             char path[PATH_LEN];
             snprintf(path, sizeof path, "%s", G.roms[G.game_sel].path);
@@ -10873,6 +10905,7 @@ static void handle(enum Action a) {
         }
         if (a == A_X && G.nroms > 0) gmenu_open(G.roms[G.game_sel].sys, G.roms[G.game_sel].path);
         if (a == A_Y) list_toggle_fav();
+        if (a == A_BACK && lib_up()) break;
         if (a == A_BACK) { G.screen = G.list_kind == T_GENRE ? SCR_GENRES : SCR_HOME; G.coll_dirty = 1; }
         break;
     case SCR_INTRO:
@@ -11136,7 +11169,7 @@ static void render(void) {
     case SCR_HOME: draw_home(); break;
     case SCR_GAMES: {
         char t[96];
-        const char *tn = G.list_kind == T_SYS ? G.systems[G.cur_sys].name
+        const char *tn = G.list_kind == T_SYS ? lib_title(G.systems[G.cur_sys].name)
                        : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : HOME_NAME[home_idx(G.list_kind)];
         if (G.list_kind == T_SEARCH)
             snprintf(t, sizeof t, "\"%s\"%s%s  (%d)", G.search_query, G.search_sys >= 0 ? "  \xC2\xB7  " : "",
@@ -11168,7 +11201,7 @@ static void render(void) {
         if (!G.nroms && G.list_kind == T_SEARCH) draw_text(G.f_small, "No games found. Press R2 to search again.", SCREEN_W / 2, 240, C_DIM, 1, 0);
         if (!G.nroms && (G.list_kind == T_MULTI || G.list_kind == T_PARTY))
             draw_text(G.f_small, "Settings > Box art & players finds out which games are multiplayer", SCREEN_W / 2, 240, C_DIM, 1, SCREEN_W - 40);
-        draw_footer("A  play     X  options     Y  favorite     B  back     R2  search");
+        draw_footer(G.nroms && lib_is_folder(&G.roms[G.game_sel]) ? "A  open     B  back" : "A  play     X  options     Y  favorite     B  back     R2  search");
         break;
     }
     case SCR_JOIN: draw_join(); break;
@@ -11428,6 +11461,7 @@ int main(int argc, char **argv) {
     wifi_status_async();                   /* answers arrive while the start-up animation plays */
     bt_status_async();
     theme_load_saved();
+    theme_random_start();                 /* Settings > Display > Theme at start-up */
     confirm_b = pref_int("ember/confirm_b", 0) == 1;
     {
         char lc[8];
