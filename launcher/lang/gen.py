@@ -161,6 +161,7 @@ T = {
 "Sharing box art with other systems on this card": ("Compartiendo carátulas con otros sistemas de esta tarjeta", "Compartilhando capas com outros sistemas deste cartão", "Partage des jaquettes avec les autres systèmes de la carte", "Cover werden mit anderen Systemen auf der Karte geteilt"),
 "Working...": ("Trabajando...", "Trabalhando...", "En cours...", "Arbeite..."),
 "Auto": ("Automático", "Automático", "Auto", "Automatisch"),
+"Default": ("Predeterminado", "Padrão", "Par défaut", "Standard"),
 "Auto (max when plugged in)": ("Automático (máximo al enchufar)", "Automático (máximo ao conectar)", "Auto (max. sur secteur)", "Automatisch (max. am Netzteil)"),
 "Auto: Maximum while plugged in, Balanced on battery": ("Automático: máximo enchufado, equilibrado con batería", "Automático: máximo na tomada, equilibrado na bateria", "Auto : maximum sur secteur, équilibré sur batterie", "Automatisch: maximal am Netzteil, ausgewogen im Akkubetrieb"),
 "Controls": ("Controles", "Controles", "Commandes", "Steuerung"),
@@ -1233,6 +1234,21 @@ T = {
 "A  add games     B  back": ("A  añadir juegos     B  volver", "A  adicionar jogos     B  voltar", "A  ajouter des jeux     B  retour", "A  Spiele hinzufügen     B  zurück"),
 "A  play     X  options     Y  favorite     SELECT  move     B  back": ("A  jugar     X  opciones     Y  favorito     SELECT  mover     B  volver", "A  jogar     X  opções     Y  favorito     SELECT  mover     B  voltar", "A  jouer     X  options     Y  favori     SELECT  déplacer     B  retour", "A  spielen     X  Optionen     Y  Favorit     SELECT  verschieben     B  zurück"),
 "Tick the games you want on your shelf. New ones go at the end.": ("Marca los juegos que quieres en tu estante. Los nuevos van al final.", "Marque os jogos que quer na sua estante. Os novos vão para o fim.", "Coche les jeux à mettre sur ton étagère. Les nouveaux vont à la fin.", "Hake die Spiele für dein Regal an. Neue kommen ans Ende."),
+# Tate mode (tate.h)
+"Upright arcade games": ("Juegos arcade verticales", "Jogos de arcade verticais", "Jeux d'arcade verticaux", "Hochkant-Arcadespiele"),
+"Hold it": ("Cómo sostenerla", "Como segurar", "Tenue", "Halten"),
+"Upright": ("Vertical", "Em pé", "Debout", "Aufrecht"),
+"Sideways, D-pad down": ("De lado, cruceta abajo", "De lado, direcional embaixo", "De côté, croix en bas", "Quer, Steuerkreuz unten"),
+"Sideways, D-pad up": ("De lado, cruceta arriba", "De lado, direcional em cima", "De côté, croix en haut", "Quer, Steuerkreuz oben"),
+"D-pad down": ("Cruceta abajo", "Direcional embaixo", "Croix en bas", "Steuerkreuz unten"),
+"D-pad up": ("Cruceta arriba", "Direcional em cima", "Croix en haut", "Steuerkreuz oben"),
+"a wide game": ("juego horizontal", "jogo horizontal", "jeu horizontal", "breites Spiel"),
+"Turn it sideways": ("Gírala de lado", "Vire de lado", "Tourne-la sur le côté", "Dreh es quer"),
+"Hold it with the D-pad at the bottom": ("Sostenla con la cruceta abajo", "Segure com o direcional embaixo", "Tiens-la avec la croix en bas", "Halte es mit dem Steuerkreuz unten"),
+"Hold it with the D-pad at the top": ("Sostenla con la cruceta arriba", "Segure com o direcional em cima", "Tiens-la avec la croix en haut", "Halte es mit dem Steuerkreuz oben"),
+"Change it with X on the game > Hold it": ("Cámbialo con X en el juego > Cómo sostenerla", "Mude com X no jogo > Como segurar", "Change-le avec X sur le jeu > Tenue", "Ändern mit X auf dem Spiel > Halten"),
+"Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it": ("Los arcade verticales (Galaga, 1942...) llenan la pantalla: sostenla de lado. Por juego: X > Cómo sostenerla", "Os arcades verticais (Galaga, 1942...) enchem a tela: segure de lado. Por jogo: X > Como segurar", "Les jeux d'arcade verticaux (Galaga, 1942...) remplissent l'écran : tiens-la de côté. Par jeu : X > Tenue", "Hochkant-Arcadespiele (Galaga, 1942...) füllen den Bildschirm: quer halten. Pro Spiel: X > Halten"),
+"Upright arcade games stay upright, in the middle of the screen": ("Los arcade verticales se quedan verticales, en el centro de la pantalla", "Os arcades verticais ficam em pé, no meio da tela", "Les jeux d'arcade verticaux restent debout, au milieu de l'écran", "Hochkant-Arcadespiele bleiben aufrecht, in der Bildschirmmitte"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

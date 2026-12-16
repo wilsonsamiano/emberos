@@ -6277,7 +6277,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_TATE, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6333,7 +6333,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Saves", "Save sync, cloud backup, send to another Ember", "saves",
      {SET_SYNC, SET_SENDSAVES, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_TATE, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
@@ -6357,6 +6357,8 @@ static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
 static const char *FIT_NAMES[3] = {"< Original shape >", "< Whole pixels >", "< Stretch to fill >"};
 static const char *PADS_NAMES[3] = {"< Auto >", "< Always player 1 >", "< Player 2 and up >"};
+static const char *TATE_NAMES[3] = {"Upright", "Sideways, D-pad down", "Sideways, D-pad up"};   /* tate.h */
+static const char *TATE_SHORT[3] = {"Upright", "D-pad down", "D-pad up"};   /* (the game menu) */
 #define NCHARGE 5
 
 static void slider(int x, int y, int w, int pct, int sel) {
@@ -6557,7 +6559,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "Upright arcade games"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6593,6 +6595,7 @@ static void draw_settings(void) {
             break;
         }
         case SET_THEME: snprintf(val, sizeof val, "< %s >", THEMES[theme_sel].name); break;
+        case SET_TATE: snprintf(val, sizeof val, "< %s >", tr(TATE_NAMES[pref_int("ember/tate", 0) % 3])); break;
         case SET_THEMERAND: snprintf(val, sizeof val, "< %s >", tr(pref_int("ember/theme_random", 0) ? "A random theme" : "This theme")); break;
         case SET_TZ: { char l[64]; tz_label(l, sizeof l); snprintf(val, sizeof val, "< %s >", l); break; }
         case SET_CHARGE: {
@@ -6772,7 +6775,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -7809,6 +7812,8 @@ static void splash(const char *title, const char *l1, const char *l2, Uint32 ms)
     SDL_Delay(ms);
 }
 
+#include "tate.h"                /* Tate mode: upright arcade games held sideways */
+
 /* in the data folder: the Flatpak RetroArch can't see ours in /run */
 static const char *launch_cfg_desktop(void) {
     static char p[PATH_LEN + 32];
@@ -7887,6 +7892,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     rumble_db[0] = 0;
     if (strncmp(s->core, "app:", 4) && !net) rumble_prepare(sys_idx, rom);   /* netplay: no cheats */
     if (strncmp(s->core, "app:", 4)) write_launch_cfg(sys_idx, rom, net, cfg);
+    tate_game_start(sys_idx, rom, strncmp(s->core, "app:", 4) ? cfg : NULL);   /* held sideways (tate.h) */
     /* d-pad filter and rumble switch for this game (ember-padd, built-in games) */
     const char *dpad_run = env_or("EMBER_DPAD_RUN", RP("/run/ember-dpad"));
     int dm = gopt_int(rom, "dpad", -1);
@@ -8155,7 +8161,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND, GM_MINE };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND, GM_MINE, GM_TATE };
 static void kg_gm_value(char *out, size_t n);   /* X > For kids (kidgames.h) */
 static void kg_gm_select(void);
 static void mine_gm_value(char *out, size_t n);   /* X > On my shelf (kidgames.h) */
@@ -8185,7 +8191,7 @@ static void gmenu_open(int sys, const char *path) {
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
     if (!DESKTOP) kg_load();
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_MINE, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_TATE, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_MINE, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -8205,6 +8211,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
         else if (items[i] == GM_CORE && !cores) continue;
+        else if (items[i] == GM_TATE && !tate_gm_show(sys, path)) continue;
         else if ((items[i] == GM_KIDS || items[i] == GM_MINE) && DESKTOP) continue;    /* (Kid mode is the handheld's) */
         else if (items[i] == GM_SEND && (port || G.screen == SCR_QMENU || stat(path, &sst) != 0 || !S_ISREG(sst.st_mode))) continue;   /* send.h: a game file, not while it runs */
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
@@ -8289,6 +8296,7 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
+    case GM_TATE: tate_gm_value(G.gm_sys, G.gm_path, out, n); break;
     case GM_SORT: snprintf(out, n, "< %s >", tr(SORT_NAMES[sort_mode()])); break;
     case GM_FOLDERS: snprintf(out, n, "< %s >", tr(folders_on() ? "Show folders" : "All in one list")); break;
     case GM_CORE: core_menu_value(out, n); break;
@@ -8341,6 +8349,7 @@ static const char *gm_name(int item) {
     case GM_SORT: return "Sort";
     case GM_FOLDERS: return "Folders";
     case GM_CORE: return "Emulator";
+    case GM_TATE: return "Hold it";
     case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
     case GM_STATES: return "Save states";
@@ -8395,7 +8404,7 @@ static void draw_gmenu(void) {
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
         return;
     }
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_SORT || it == GM_FOLDERS || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_SORT || it == GM_FOLDERS || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM || it == GM_TATE ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -8433,6 +8442,8 @@ static void gm_change(int item, int d) {
         if (m > max) m = -1;
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, key, m >= 0 ? v : NULL);
+    } else if (item == GM_TATE) {
+        tate_gm_change(G.gm_path, d);
     } else if (item == GM_PAK) {
         int m = (gopt_int(G.gm_path, "pak", 0) + 4 + d) % 4;
         snprintf(v, sizeof v, "%d", m);
@@ -9102,6 +9113,13 @@ static void settings_change(int d) {
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
     case SET_THEMERAND: pref_set_int("ember/theme_random", !pref_int("ember/theme_random", 0)); break;
+    case SET_TATE: {
+        int m = (pref_int("ember/tate", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/tate", m);
+        toast(tr(m ? "Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it"
+                   : "Upright arcade games stay upright, in the middle of the screen"));
+        break;
+    }
     case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
     case SET_THEME:
         if (NTHEMES > 0) {
@@ -9387,7 +9405,7 @@ static void settings_select(void) {
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;

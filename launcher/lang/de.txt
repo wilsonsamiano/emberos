@@ -325,6 +325,7 @@ Calendar	Kalender
 Calibrate sticks	Sticks kalibrieren
 Calibrated	Kalibriert
 Casino	Casino
+Change it with X on the game > Hold it	Ändern mit X auf dem Spiel > Halten
 Changes apply to this game only	Änderungen gelten nur für dieses Spiel
 Channel	Kanal
 Charge battery	Akku laden
@@ -389,13 +390,16 @@ D-PAD  day     A  that month     Y  today     L/R  view     START  display     B
 D-PAD  move it     A  put it down     B  put it down	STEUERKREUZ  bewegen     A  abstellen     B  abstellen
 D-pad + analog stick	Steuerkreuz + Analogstick
 D-pad acts as	Steuerkreuz als
+D-pad down	Steuerkreuz unten
 D-pad filter	Steuerkreuz-Filter
 D-pad filter off	Steuerkreuz-Filter aus
 D-pad only	Nur Steuerkreuz
+D-pad up	Steuerkreuz oben
 DNS	DNS
 Date	Datum
 Day	Tag
 Days	Tage
+Default	Standard
 Delete game	Spiel löschen
 Delete this alarm	Diesen Wecker löschen
 Delete this event	Diesen Termin löschen
@@ -518,6 +522,9 @@ Hold R2 / L2	R2 / L2 halten
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	SELECT + L2 im Spiel halten zum Zurückspulen (8/16-Bit)
+Hold it	Halten
+Hold it with the D-pad at the bottom	Halte es mit dem Steuerkreuz unten
+Hold it with the D-pad at the top	Halte es mit dem Steuerkreuz oben
 Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	R2 halten nutzt dieses Tempo. Im Spiel schaltet SELECT + R2 durch 2x, 3x, 4x, 6x, Maximal und aus
 Home screen	Startbildschirm
 Home screen, previews, box art, ports, achievements	Startbildschirm, Vorschauen, Cover, Ports, Erfolge
@@ -910,6 +917,8 @@ Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
 Shuffle: off (turn on)	Zufällig: aus (einschalten)
 Shuffle: on (turn off)	Zufällig: an (ausschalten)
+Sideways, D-pad down	Quer, Steuerkreuz unten
+Sideways, D-pad up	Quer, Steuerkreuz oben
 Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Melde dich einmal mit der Ember-App auf einem PC mit dieser Karte an, oder leg rclone.conf auf die Karte.
 Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Registrieren auf screenscraper.fr. Später: Einstellungen > Bibliothek > Spielinfos & Bilder
 Signal	Signal
@@ -1047,6 +1056,7 @@ Tue	Di
 Turn Bluetooth on to add a controller or headphones	Bluetooth einschalten, um einen Controller oder Kopfhörer hinzuzufügen
 Turn Night light on to see it	Schalte das Nachtlicht ein, um es zu sehen
 Turn Wi-Fi on to see networks	WLAN einschalten, um Netzwerke zu sehen
+Turn it sideways	Dreh es quer
 Turn off after sleeping	Nach Ruhezustand ausschalten
 Turn on Wi-Fi to use the companion app	WLAN einschalten, um die Begleit-App zu nutzen
 Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.	Schalte das andere Gerät im selben WLAN ein und lass es auf einem Ember-Bildschirm (nicht im Spiel), mit Einstellungen > Netzwerk > Von anderen Embers empfangen an. Es erscheint hier von selbst.
@@ -1076,6 +1086,10 @@ Update Ember OS	Ember OS aktualisieren
 Update channel	Update-Kanal
 Update ready: Settings > Update Ember OS	Update bereit: Einstellungen > Ember OS aktualisieren
 Update received - checking it...	Update empfangen, wird geprüft...
+Upright	Aufrecht
+Upright arcade games	Hochkant-Arcadespiele
+Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it	Hochkant-Arcadespiele (Galaga, 1942...) füllen den Bildschirm: quer halten. Pro Spiel: X > Halten
+Upright arcade games stay upright, in the middle of the screen	Hochkant-Arcadespiele bleiben aufrecht, in der Bildschirmmitte
 Use a 12-hour clock	12-Stunden-Uhr verwenden
 Use a 24-hour clock	24-Stunden-Uhr verwenden
 Use letters and numbers	Buchstaben und Zahlen verwenden
@@ -1139,6 +1153,7 @@ Your photos, and a photo frame for the house. Add them from the companion app's 
 Your picture	Dein Bild
 Your sessions last over an hour on average.	Deine Sitzungen dauern im Schnitt über eine Stunde.
 Your shelf is empty	Dein Regal ist leer
+a wide game	breites Spiel
 and Switch pads play as player 1, on a TV too.	und Switch-Controller sind Spieler 1, auch am Fernseher.
 as in Settings	wie in den Einstellungen
 back	zurück

@@ -325,6 +325,7 @@ Calendar	Agenda
 Calibrate sticks	Calibrar analógicos
 Calibrated	Calibrados
 Casino	Cassino
+Change it with X on the game > Hold it	Mude com X no jogo > Como segurar
 Changes apply to this game only	As mudanças valem só para este jogo
 Channel	Canal
 Charge battery	Carregar bateria
@@ -389,13 +390,16 @@ D-PAD  day     A  that month     Y  today     L/R  view     START  display     B
 D-PAD  move it     A  put it down     B  put it down	DIRECIONAL  mover     A  colocar     B  colocar
 D-pad + analog stick	Direcional + analógico
 D-pad acts as	O direcional funciona como
+D-pad down	Direcional embaixo
 D-pad filter	Filtro do direcional
 D-pad filter off	Filtro do direcional desligado
 D-pad only	Só direcional
+D-pad up	Direcional em cima
 DNS	DNS
 Date	Data
 Day	Dia
 Days	Dias
+Default	Padrão
 Delete game	Apagar jogo
 Delete this alarm	Apagar este alarme
 Delete this event	Apagar este evento
@@ -518,6 +522,9 @@ Hold R2 / L2	Segure R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Segure R2 para acelerar e L2 para voltar. START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Segure SELECT + L2 no jogo para voltar no tempo (sistemas 8/16 bits)
+Hold it	Como segurar
+Hold it with the D-pad at the bottom	Segure com o direcional embaixo
+Hold it with the D-pad at the top	Segure com o direcional em cima
 Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Segurar R2 usa esta velocidade. No jogo, SELECT + R2 passa por 2x, 3x, 4x, 6x, Máximo e desligado
 Home screen	Tela inicial
 Home screen, previews, box art, ports, achievements	Início, prévias, capas, ports, conquistas
@@ -910,6 +917,8 @@ Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
 Shuffle: off (turn on)	Aleatório: desligado (ligar)
 Shuffle: on (turn off)	Aleatório: ligado (desligar)
+Sideways, D-pad down	De lado, direcional embaixo
+Sideways, D-pad up	De lado, direcional em cima
 Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Entre uma vez com o app Ember num PC com este cartão, ou coloque rclone.conf no cartão.
 Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Cadastre-se em screenscraper.fr. Depois: Ajustes > Biblioteca > Info e arte dos jogos
 Signal	Sinal
@@ -1047,6 +1056,7 @@ Tue	Ter
 Turn Bluetooth on to add a controller or headphones	Ligue o Bluetooth para adicionar um controle ou fones
 Turn Night light on to see it	Ligue a luz noturna para ver
 Turn Wi-Fi on to see networks	Ligue o Wi-Fi para ver as redes
+Turn it sideways	Vire de lado
 Turn off after sleeping	Desligar após suspensão
 Turn on Wi-Fi to use the companion app	Ligue o Wi-Fi para usar o app complementar
 Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.	Ligue o outro aparelho no mesmo Wi-Fi e deixe-o em qualquer tela do Ember (fora de um jogo), com Configurações > Rede > Receber de outros Ember ligado. Ele aparece aqui sozinho.
@@ -1076,6 +1086,10 @@ Update Ember OS	Atualizar o Ember OS
 Update channel	Canal de atualizações
 Update ready: Settings > Update Ember OS	Atualização pronta: Ajustes > Atualizar o Ember OS
 Update received - checking it...	Atualização recebida, verificando...
+Upright	Em pé
+Upright arcade games	Jogos de arcade verticais
+Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it	Os arcades verticais (Galaga, 1942...) enchem a tela: segure de lado. Por jogo: X > Como segurar
+Upright arcade games stay upright, in the middle of the screen	Os arcades verticais ficam em pé, no meio da tela
 Use a 12-hour clock	Usar relógio de 12 horas
 Use a 24-hour clock	Usar relógio de 24 horas
 Use letters and numbers	Use letras e números
@@ -1139,6 +1153,7 @@ Your photos, and a photo frame for the house. Add them from the companion app's 
 Your picture	Sua imagem
 Your sessions last over an hour on average.	Suas sessões duram mais de uma hora em média.
 Your shelf is empty	Sua estante está vazia
+a wide game	jogo horizontal
 and Switch pads play as player 1, on a TV too.	e Switch são o jogador 1, até na TV.
 as in Settings	como em Configurações
 back	voltar

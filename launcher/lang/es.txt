@@ -325,6 +325,7 @@ Calendar	Calendario
 Calibrate sticks	Calibrar sticks
 Calibrated	Calibrados
 Casino	Casino
+Change it with X on the game > Hold it	Cámbialo con X en el juego > Cómo sostenerla
 Changes apply to this game only	Los cambios se aplican solo a este juego
 Channel	Canal
 Charge battery	Cargar batería
@@ -389,13 +390,16 @@ D-PAD  day     A  that month     Y  today     L/R  view     START  display     B
 D-PAD  move it     A  put it down     B  put it down	CRUCETA  mover     A  dejar     B  dejar
 D-pad + analog stick	Cruceta + stick analógico
 D-pad acts as	La cruceta funciona como
+D-pad down	Cruceta abajo
 D-pad filter	Filtro de cruceta
 D-pad filter off	Filtro de cruceta desactivado
 D-pad only	Solo cruceta
+D-pad up	Cruceta arriba
 DNS	DNS
 Date	Fecha
 Day	Día
 Days	Días
+Default	Predeterminado
 Delete game	Borrar juego
 Delete this alarm	Borrar esta alarma
 Delete this event	Borrar este evento
@@ -518,6 +522,9 @@ Hold R2 / L2	Mantén R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en un juego para rebobinar (sistemas de 8/16 bits)
+Hold it	Cómo sostenerla
+Hold it with the D-pad at the bottom	Sostenla con la cruceta abajo
+Hold it with the D-pad at the top	Sostenla con la cruceta arriba
 Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Al mantener R2 se va a esta velocidad. En un juego, SELECT + R2 pasa por 2x, 3x, 4x, 6x, Máximo y apagado
 Home screen	Pantalla de inicio
 Home screen, previews, box art, ports, achievements	Inicio, vistas previas, carátulas, ports, logros
@@ -910,6 +917,8 @@ Showing on the built-in screen	Mostrando en la pantalla
 Shown	Visible
 Shuffle: off (turn on)	Aleatorio: no (activar)
 Shuffle: on (turn off)	Aleatorio: sí (desactivar)
+Sideways, D-pad down	De lado, cruceta abajo
+Sideways, D-pad up	De lado, cruceta arriba
 Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Inicia sesión una vez con la app de Ember en un PC con esta tarjeta, o pon rclone.conf en la tarjeta.
 Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Regístrate en screenscraper.fr. Después: Ajustes > Biblioteca > Info y arte de juegos
 Signal	Señal
@@ -1047,6 +1056,7 @@ Tue	Mar
 Turn Bluetooth on to add a controller or headphones	Activa el Bluetooth para añadir un mando o auriculares
 Turn Night light on to see it	Activa la luz nocturna para verlo
 Turn Wi-Fi on to see networks	Activa el Wi-Fi para ver redes
+Turn it sideways	Gírala de lado
 Turn off after sleeping	Apagar tras suspender
 Turn on Wi-Fi to use the companion app	Activa el Wi-Fi para usar la app complementaria
 Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.	Enciende el otro dispositivo en la misma Wi-Fi y déjalo en cualquier pantalla de Ember (no en un juego), con Ajustes > Red > Recibir de otros Ember activado. Aparece aquí solo.
@@ -1076,6 +1086,10 @@ Update Ember OS	Actualizar Ember OS
 Update channel	Canal de actualizaciones
 Update ready: Settings > Update Ember OS	Actualización lista: Ajustes > Actualizar Ember OS
 Update received - checking it...	Actualización recibida, comprobando...
+Upright	Vertical
+Upright arcade games	Juegos arcade verticales
+Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it	Los arcade verticales (Galaga, 1942...) llenan la pantalla: sostenla de lado. Por juego: X > Cómo sostenerla
+Upright arcade games stay upright, in the middle of the screen	Los arcade verticales se quedan verticales, en el centro de la pantalla
 Use a 12-hour clock	Usar reloj de 12 horas
 Use a 24-hour clock	Usar reloj de 24 horas
 Use letters and numbers	Usa letras y números
@@ -1139,6 +1153,7 @@ Your photos, and a photo frame for the house. Add them from the companion app's 
 Your picture	Tu imagen
 Your sessions last over an hour on average.	Tus sesiones duran más de una hora de media.
 Your shelf is empty	Tu estante está vacío
+a wide game	juego horizontal
 and Switch pads play as player 1, on a TV too.	y Switch son el jugador 1, también en la tele.
 as in Settings	como en Ajustes
 back	volver
