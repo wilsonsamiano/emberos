@@ -1201,6 +1201,22 @@ T = {
 'Could not write to the card (is it full?)': ('No se pudo escribir en la tarjeta (¿está llena?)', 'Não foi possível gravar no cartão (está cheio?)', "Impossible d'écrire sur la carte (est-elle pleine ?)", 'Konnte nicht auf die Karte schreiben (ist sie voll?)'),
 'Not enough memory to send': ('No hay memoria suficiente para enviar', 'Memória insuficiente para enviar', "Pas assez de mémoire pour l'envoi", 'Nicht genug Speicher zum Senden'),
 'No network': ('Sin red', 'Sem rede', 'Pas de réseau', 'Kein Netzwerk'),
+# My shelf (kidgames.h, shelves.h)
+"My shelf": ("Mi estante", "Minha estante", "Mon étagère", "Mein Regal"),
+"On my shelf": ("En mi estante", "Na minha estante", "Sur mon étagère", "In meinem Regal"),
+"Put on My shelf": ("Puesto en Mi estante", "Colocado na Minha estante", "Mis sur Mon étagère", "In Mein Regal gestellt"),
+"Taken off My shelf": ("Quitado de Mi estante", "Retirado da Minha estante", "Retiré de Mon étagère", "Aus Mein Regal genommen"),
+"Tick the games you want out. Shelves then show only those.": ("Marca los juegos que quieres a la vista. Los estantes mostrarán solo esos.", "Marque os jogos que quer à mostra. As estantes mostram só esses.", "Coche les jeux à mettre en avant. Les étagères n'afficheront qu'eux.", "Hake die Spiele an, die du sehen willst. Die Regale zeigen dann nur diese."),
+"%d of %d picked": ("%d de %d elegidos", "%d de %d escolhidos", "%d sur %d choisis", "%d von %d gewählt"),
+"%d game you picked": ("%d juego elegido", "%d jogo escolhido", "%d jeu choisi", "%d gewähltes Spiel"),
+"%d games you picked": ("%d juegos elegidos", "%d jogos escolhidos", "%d jeux choisis", "%d gewählte Spiele"),
+"pick the games you want out": ("elige los juegos que quieres a la vista", "escolha os jogos que quer à mostra", "choisis les jeux à mettre en avant", "wähle die Spiele, die du sehen willst"),
+"Pick your own games in Settings > Library > My shelf (or X > On my shelf)": ("Elige tus juegos en Ajustes > Biblioteca > Mi estante (o X > En mi estante)", "Escolha seus jogos em Ajustes > Biblioteca > Minha estante (ou X > Na minha estante)", "Choisis tes jeux dans Réglages > Bibliothèque > Mon étagère (ou X > Sur mon étagère)", "Wähle deine Spiele unter Einstellungen > Bibliothek > Mein Regal (oder X > In meinem Regal)"),
+"Shelves: only My shelf": ("Estantes: solo Mi estante", "Estantes: só a Minha estante", "Étagères : seulement Mon étagère", "Regale: nur Mein Regal"),
+"Shelves: every game": ("Estantes: todos los juegos", "Estantes: todos os jogos", "Étagères : tous les jeux", "Regale: alle Spiele"),
+"A  play     X  options     Y  favorite     SELECT  arrange     R2  every game": ("A  jugar     X  opciones     Y  favorito     SELECT  ordenar     R2  todos", "A  jogar     X  opções     Y  favorito     SELECT  organizar     R2  todos", "A  jouer     X  options     Y  favori     SELECT  ranger     R2  tous", "A  spielen     X  Optionen     Y  Favorit     SELECT  ordnen     R2  alle"),
+"A  play     X  options     Y  favorite     SELECT  arrange     R2  My shelf": ("A  jugar     X  opciones     Y  favorito     SELECT  ordenar     R2  Mi estante", "A  jogar     X  opções     Y  favorito     SELECT  organizar     R2  Minha estante", "A  jouer     X  options     Y  favori     SELECT  ranger     R2  Mon étagère", "A  spielen     X  Optionen     Y  Favorit     SELECT  ordnen     R2  Mein Regal"),
+"%d picked": ("%d elegidos", "%d escolhidos", "%d choisis", "%d gewählt"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):
