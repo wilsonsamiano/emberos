@@ -27,6 +27,7 @@ static Near nearby[NEAR_MAX];
 static int nnear, near_sel;
 static enum Screen near_ret = SCR_HOME;
 static int near_fd = -1;
+static void snd_udp(const char *buf, const struct sockaddr_in *from);   /* send.h */
 
 static void near_open(void) {
     if (near_fd >= 0 || pf_net_init() != 0) return;
@@ -38,7 +39,8 @@ static void near_open(void) {
     struct sockaddr_in a;
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
-    a.sin_port = htons(NEAR_PORT);
+    int port = atoi(env_or("EMBER_NEAR_PORT", "0"));      /* tests: two launchers on one computer */
+    a.sin_port = htons((unsigned short)(port > 0 ? port : NEAR_PORT));
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(fd, (struct sockaddr *)&a, sizeof a) != 0) { pf_sock_close(fd); return; }
     pf_sock_nonblock(fd);
@@ -126,6 +128,7 @@ static void near_poll(void) {
         char ip[48];
         inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
         fl = sizeof from;
+        if (!strncmp(buf, "EMBER1-WHO\t", 11) || !strncmp(buf, "EMBER1-RX\t", 10)) { snd_udp(buf, &from); fl = sizeof from; continue; }   /* Send to another Ember */
         if (G.wip[0] && !strcmp(ip, G.wip)) continue;          /* our own */
         if (!strcmp(buf, "EMBER1-BYE")) {
             for (int i = 0; i < nnear; i++)
