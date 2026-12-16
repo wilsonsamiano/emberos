@@ -7731,6 +7731,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     int ffs = pref_int("ember/ff_sound", 0) % 3;
     fprintf(f, "fastforward_ratio = \"%d.000000\"\naudio_fastforward_speedup = \"%s\"\naudio_fastforward_mute = \"%s\"\n",
             ff_speed_now(), ffs == 1 ? "true" : "false", ffs == 2 ? "true" : "false");
+    /* handhelds: SELECT + R2 is ember-padd's (the speeds, said outright);
+       RetroArch's own toggle on it fired too when R2 went down a moment
+       before SELECT, and turned fast-forward off behind Ember's back */
+    if (!DESKTOP) fprintf(f, "input_toggle_fast_forward_btn = \"nul\"\n");
     SDL_Rect bz;
     char ovl[PATH_LEN];
     int fit = picture_fit(), tvw = 0, tvh = 0;
