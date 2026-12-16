@@ -5,6 +5,7 @@
 %ld of %d minutes played today	%ld von %d Minuten heute gespielt
 %s  ·  %d-day streak	%s  ·  %d Tage in Folge
 %s  ·  1-day streak	%s  ·  1 Tag in Folge
+%s to download	%s zum Herunterladen
 (ROMS/music, or upload them in the companion app)	(ROMS/music oder per Begleit-App hochladen)
 + Add a city	+ Stadt hinzufügen
 + New alarm	+ Neuer Wecker
@@ -122,6 +123,7 @@ A  connect     X  forget     Y  rescan     B  back	A  verbinden     X  vergessen
 A  connect     Y  rescan     B  back	A  verbinden     Y  suchen     B  zurück
 A  connect/disconnect     X  forget     Y  search     B  back	A  verbinden/trennen     X  vergessen     Y  suchen     B  zurück
 A  continue     X  reset     L/R  tabs     B  back	A  weiter     X  zurücksetzen     L/R  Tabs     B  zurück
+A  download     Y  check again     B  back	A  herunterladen     Y  erneut suchen     B  zurück
 A  edit     X  delete     B  back	A  bearbeiten     X  löschen     B  zurück
 A  edit     Y  on/off     X  delete     L/R  tabs     B  back	A  bearbeiten     Y  an/aus     X  löschen     L/R  Tabs     B  zurück
 A  install     B  back	A  installieren     B  zurück
@@ -185,6 +187,7 @@ A game picked for you every day. Play it 10 minutes a day to keep your streak go
 A is Cross (confirm) and B is Circle, as Western games expect.	A ist Kreuz (bestätigen) und B ist Kreis, wie westliche Spiele es erwarten.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A ist Kreuz (bestätigen), B ist Kreis. Das Steuerkreuz dient auch als Analogstick.
 A message in the game and here, and the red light blinks. Again every 5% lower.	Eine Meldung im Spiel und hier, und das rote Licht blinkt. Erneut alle 5 % weniger.
+A new Ember OS is ready: Settings > System > Update	Neues Ember OS bereit: Einstellungen > System > Update
 A now confirms and B cancels, in menus and games	A bestätigt jetzt und B bricht ab, in Menüs und Spielen
 A turns it on or off. Saves sync when Ember starts and after each game.	A schaltet es ein oder aus. Spielstände werden beim Start von Ember und nach jedem Spiel abgeglichen.
 About	Info
@@ -227,6 +230,7 @@ Auto (max when plugged in)	Automatisch (max. am Netzteil)
 Auto: Maximum while plugged in, Balanced on battery	Automatisch: maximal am Netzteil, ausgewogen im Akkubetrieb
 Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 elsewhere	Auto: nur R2 / L2, wo Spiele sie nicht nutzen (Game Boy, NES, SNES, Mega Drive...), sonst SELECT + R2 / L2
 Automatic (once online)	Automatisch (sobald online)
+Available:	Verfügbar:
 B  back	B  zurück
 B  back   (a linked calendar: change it where it comes from)	B  zurück   (verknüpfter Kalender: an der Quelle ändern)
 B  done: give the card back to Ember	B  fertig: Karte an Ember zurückgeben
@@ -263,6 +267,7 @@ Bluetooth/USB controllers always play as player 1, with the built-in controls	Bl
 Bluetooth/USB controllers are always player 2 and up	Bluetooth/USB-Controller sind immer ab Spieler 2
 Bluetooth/USB controllers play as player 1 (player 2 and up in multiplayer games on the built-in screen)	Bluetooth/USB-Controller sind Spieler 1 (in Mehrspieler-Spielen auf dem eingebauten Bildschirm ab Spieler 2)
 Board game	Brettspiel
+Boot files	Startdateien
 Boot logo	Startlogo
 Borders	Rahmen
 Box art	Cover
@@ -271,6 +276,7 @@ Box art updated	Cover aktualisiert
 Box art, descriptions and videos come from ScreenScraper.fr. It works without an account; a free one gets you more downloads a day.	Cover, Beschreibungen und Videos kommen von ScreenScraper.fr. Es geht ohne Konto; ein kostenloses bringt mehr Downloads pro Tag.
 Brightness	Helligkeit
 Brightness, theme, picture size, filters	Helligkeit, Design, Bildgröße, Filter
+Building the new system from yours...	Neues System wird aus deinem gebaut...
 Built-in	Eingebaut
 Built-in controls	Eingebaute Steuerung
 Button order can differ between arcade games.	Die Tastenbelegung kann je nach Arcade-Spiel abweichen.
@@ -284,6 +290,7 @@ Calibrate sticks	Sticks kalibrieren
 Calibrated	Kalibriert
 Casino	Casino
 Changes apply to this game only	Änderungen gelten nur für dieses Spiel
+Channel	Kanal
 Charge battery	Akku laden
 Charge limit	Ladegrenze
 Charge the battery	Akku laden
@@ -292,6 +299,7 @@ Charging	Lädt
 Charging - carrying on	Lädt: es geht weiter
 Charging the battery	Akku wird geladen
 Check the games card	Spielekarte prüfen
+Checking for updates...	Suche nach Updates...
 Chime	Glockenspiel
 Choose days	Tage wählen
 Clock	Uhr
@@ -327,6 +335,7 @@ Couch layout, picture size, controllers	Sofa-Ansicht, Bildgröße, Controller
 Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not start the emulator	Emulator konnte nicht starten
 Couldn't change the sound channels	Tonkanäle konnten nicht geändert werden
+Couldn't check for updates	Konnte nicht nach Updates suchen
 Couldn't connect - is it on and nearby?	Verbindung fehlgeschlagen: Ist es an und in der Nähe?
 Couldn't reach the PC (is Sunshine running?)	PC nicht erreichbar (läuft Sunshine?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	Online-Lobby nicht erreichbar. WLAN prüfen, dann Y drücken.
@@ -352,6 +361,7 @@ Delete this event	Diesen Termin löschen
 Deleted	Gelöscht
 Deletes the game, its saves and art. Can't be undone.   A  delete     B  cancel	Löscht Spiel, Spielstände und Cover. Nicht rückgängig zu machen.   A  löschen     B  abbrechen
 Deletes the game, saves and art for good.   A  delete   B  cancel	Löscht Spiel, Spielstände und Cover endgültig.   A  löschen   B  abbrechen
+Details	Details
 Device	Gerät
 Device forgotten	Gerät vergessen
 Device name	Gerätename
@@ -372,12 +382,14 @@ Download full game info to get them	Lade die vollen Spielinfos, um sie zu holen
 Downloading PortMaster	PortMaster wird geladen
 Downloading box art	Cover werden geladen
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Cover werden geladen. Das dauert ein paar Minuten: Ember bleibt benutzbar
+Downloading the update...	Update wird heruntergeladen...
 Early bird	Frühaufsteher
 Edit alarm	Wecker bearbeiten
 Edit event	Termin bearbeiten
 Edit this event	Diesen Termin bearbeiten
 Educational	Lernspiel
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS ist kostenlos. Wenn es dir gefällt, kannst du mir einen Kaffee spendieren.
+Ember OS is up to date	Ember OS ist aktuell
 Ember doesn't know this console's emulator	Ember kennt den Emulator dieser Konsole nicht
 Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too.	Ember pausiert, solange der Computer die Karte hat: Spiele, Spielstände und Einstellungen liegen darauf. WLAN-Freigabe und Sync pausieren auch.
 Emulator exited with an error	Emulator mit Fehler beendet
@@ -480,6 +492,7 @@ In-game menu	Menü im Spiel
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: SELECT + START halten.
 Install it, or put its AppImage in the emulators folder of your games	Installiere ihn oder lege sein AppImage in den Ordner emulators deiner Spiele
+Installed	Installiert
 Installing update...	Update wird installiert...
 It could not be deleted	Konnte nicht gelöscht werden
 It takes a minute. You can change all of this later in Settings.	Dauert nur eine Minute. Alles lässt sich später in den Einstellungen ändern.
@@ -528,6 +541,7 @@ Light	Leicht
 Light: ignores brief false diagonals	Leicht: ignoriert kurze falsche Diagonalen
 Linked calendar	Verknüpfter Kalender
 List	Liste
+Look for a new version online	Online nach neuer Version suchen
 Look through every console by name.	Auf allen Konsolen nach Namen suchen.
 Looking for people hosting this game...	Suche Hosts für dieses Spiel...
 Looking up:	Suche:
@@ -618,10 +632,12 @@ On your PC, in the rg34xx-os folder, run:	Auf dem PC im Ordner rg34xx-os ausfüh
 Once	Einmal
 One game has more than half of your play time.	Ein Spiel hat mehr als die Hälfte deiner Spielzeit.
 Only games made with rumble	Nur Spiele, die mit Vibration gemacht sind
+Only what changed	Nur die Änderungen
 Open	Öffnen
 Open a text box on the device first, then type	Öffne zuerst ein Textfeld auf dem Gerät, dann tippen
 Opening page	Öffne Seite
 Or copy them to the photos folder on the games card.	Oder kopiere sie in den Ordner photos auf der Spielekarte.
+Or from your PC:	Oder vom PC:
 Or open in a browser:	Oder im Browser öffnen:
 Orange	Orange
 Other controllers	Weitere Controller
@@ -688,6 +704,7 @@ Press A on each controller to join, the handheld too. B leaves.	Drück A auf jed
 Press X again to delete it	Nochmal X drücken zum Löschen
 Press X again to delete it (every time it repeats)	Nochmal X drücken zum Löschen (alle Wiederholungen)
 Press Y on any game to add it here	Y bei einem Spiel drücken, um es hier hinzuzufügen
+Press Y to check again, or send it from your PC with make push.	Y drücken, um erneut zu suchen, oder vom PC mit make push senden.
 Press Y to search	Y zum Suchen drücken
 Previous tab	Vorheriger Reiter
 Previous view	Vorherige Ansicht
@@ -811,6 +828,8 @@ Signed in: achievements pop up while you play.	Angemeldet: Erfolge erscheinen be
 Simulation	Simulation
 Sleep	Standby
 Sleep, restart, power off	Ruhezustand, Neustart, Ausschalten
+Small update: %s to download (only what changed)	Kleines Update: %s zum Herunterladen (nur Änderungen)
+Small update: this takes a minute or two.	Kleines Update: dauert ein bis zwei Minuten.
 Snooze	Schlummern
 Something is still using the card. Restart and try again	Etwas nutzt die Karte noch. Neu starten und erneut versuchen
 Sound	Ton
@@ -822,6 +841,8 @@ Sound plays on	Ton läuft über
 Space	Leertaste
 Specialist	Spezialist
 Sports	Sport
+Stable	Stabil
+Stable channel	Stabiler Kanal
 Start over	Neu beginnen
 Start the photo frame	Bilderrahmen starten
 Start the photo frame from this photo	Bilderrahmen ab diesem Foto starten
@@ -855,6 +876,9 @@ Takes about a minute and restarts. Don't turn the device off.	Dauert etwa eine M
 Tap A to pair	A zum Koppeln drücken
 Teal	Petrol
 Temperature	Temperatur
+Test	Test
+Test build: may have rough edges	Testversion: kann noch Macken haben
+Test channel: you get test builds before everyone else	Test-Kanal: du bekommst Testversionen vor allen anderen
 That game isn't on the card any more	Das Spiel ist nicht mehr auf der Karte
 That game needs a password	Das Spiel braucht ein Passwort
 That host can't be reached from the internet	Dieser Host ist aus dem Internet nicht erreichbar
@@ -873,6 +897,7 @@ The screensaver leans toward the kinds of games you play	Der Bildschirmschoner b
 The screensaver shows any game in your library	Der Bildschirmschoner zeigt beliebige Spiele deiner Bibliothek
 The screensaver shows games you haven't played yet	Der Bildschirmschoner zeigt Spiele, die du noch nicht gespielt hast
 The second d-pad (vertical games) is on L1, R1, L2 and R2.	Das zweite Steuerkreuz (vertikale Spiele) liegt auf L1, R1, L2 und R2.
+The system (the biggest part)	Das System (der größte Teil)
 The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.	Die Uhrzeit in anderen Städten, Wecker (sie wecken das Gerät), ein Timer und eine Stoppuhr.
 The update couldn't be used	Das Update konnte nicht verwendet werden
 The usual order: the built-in first, then the others as they connected	Übliche Reihenfolge: zuerst die eingebaute, dann die anderen nach Verbindung
@@ -937,6 +962,7 @@ Unpacking boot files	Startdateien werden entpackt
 Unpacking the system (about a minute)	System wird entpackt (etwa eine Minute)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Ohne Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
 Update Ember OS	Ember OS aktualisieren
+Update channel	Update-Kanal
 Update ready: Settings > Update Ember OS	Update bereit: Einstellungen > Ember OS aktualisieren
 Update received - checking it...	Update empfangen, wird geprüft...
 Use a 12-hour clock	12-Stunden-Uhr verwenden
@@ -979,9 +1005,12 @@ X  rename this device     B  back	X  Gerät umbenennen     B  zurück
 X  save as a web page     B  back	X  als Webseite speichern     B  zurück
 X  start again     B  cancel	X  neu anfangen     B  abbrechen
 X  turn off     B  back	X  ausschalten     B  zurück
+Y  check again     B  back	Y  erneut suchen     B  zurück
+Y  check for updates     B  back	Y  nach Updates suchen     B  zurück
 Year	Jahr
 Yellow	Gelb
 Yes	Ja
+You can keep using Ember. Keep Wi-Fi on.	Du kannst Ember weiter nutzen. WLAN anlassen.
 You don't have this game	Du hast dieses Spiel nicht
 You'll be signed in when you start your next game.	Du wirst beim nächsten Spielstart angemeldet.
 You're all set	Alles bereit

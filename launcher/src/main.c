@@ -4851,9 +4851,25 @@ static void update_run(const char *what) {
     if (pid > 0) G.update_pid = pid;
 }
 
+/* online updates: what `ember-update check` found (/tmp/ember-update.online.txt) */
+static struct { int read, newer, small, test; long long download; char version[48], name[96], err[120], notes[620], channel[12]; } uo;
+static void uo_load(void);
+static void draw_installing(void);
+static int update_online_ok(void);
+static void update_check(void);
+static int upd_channel_test(void);
+static void upd_channel_set(int test);
+static void update_auto(void);
+static int upd_autochecked;            /* this visit to the Update screen */
 static void update_poll(void) {
     if (pf_done(G.update_pid, NULL)) G.update_pid = 0;
     if (G.screen != SCR_UPDATE || SDL_GetTicks() < G.upd_poll_at) return;
+    /* online now (Wi-Fi answered after the screen opened): look once */
+    if (!upd_autochecked && G.update_pid <= 0 && (!G.upd_state[0] || !strcmp(G.upd_state, "waiting")) && update_online_ok()) {
+        upd_autochecked = 1;
+        uo_load();
+        if (!uo.read || uo.err[0]) update_check();
+    }
     G.upd_poll_at = SDL_GetTicks() + 500;
     char line[96] = "";
     FILE *f = fopen(RP("/tmp/ember-update.status"), "r");
@@ -4879,6 +4895,7 @@ static void update_open(void) {
     G.upd_state[0] = 0;
     G.upd_poll_at = 0;
     G.screen = SCR_UPDATE;
+    upd_autochecked = !strncmp(st, "ready", 5);   /* update_poll looks online once */
 }
 
 static void update_close(void) {
@@ -4887,39 +4904,153 @@ static void update_close(void) {
     G.screen = SCR_SETTINGS;
 }
 
+
+static void uo_load(void) {
+    memset(&uo, 0, sizeof uo);
+    FILE *f = fopen(RP("/tmp/ember-update.online.txt"), "r");
+    if (!f) return;
+    char l[700];
+    while (fgets(l, sizeof l, f)) {
+        l[strcspn(l, "\n")] = 0;
+        char *v = strchr(l, '=');
+        if (!v) continue;
+        *v++ = 0;
+        if (!strcmp(l, "newer")) uo.newer = !strcmp(v, "true");
+        else if (!strcmp(l, "small")) uo.small = !strcmp(v, "true");
+        else if (!strcmp(l, "test")) uo.test = !strcmp(v, "1");
+        else if (!strcmp(l, "download")) uo.download = atoll(v);
+        else if (!strcmp(l, "version")) snprintf(uo.version, sizeof uo.version, "%s", v);
+        else if (!strcmp(l, "name")) snprintf(uo.name, sizeof uo.name, "%s", v);
+        else if (!strcmp(l, "error")) snprintf(uo.err, sizeof uo.err, "%s", v);
+        else if (!strcmp(l, "notes")) snprintf(uo.notes, sizeof uo.notes, "%s", v);
+        else if (!strcmp(l, "channel")) snprintf(uo.channel, sizeof uo.channel, "%s", v);
+    }
+    fclose(f);
+    uo.read = 1;
+}
+
+static int update_online_ok(void) { return !DESKTOP && !strcmp(G.wstate, "COMPLETED") && G.wip[0]; }
+
+static void update_check(void) {
+    if (G.update_pid > 0) return;
+    unlink(RP("/tmp/ember-update.online.txt"));
+    uo.read = 0;
+    update_run("check");
+}
+
+/* Settings > System > Update channel */
+static int upd_channel_test(void) {
+    char p[PATH_LEN], v[16] = "";
+    snprintf(p, sizeof p, "%s/update_channel", G.data_dir);
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
+    return !strncmp(v, "test", 4);
+}
+
+static void upd_channel_set(int test) {
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/update_channel", G.data_dir);
+    FILE *f = fopen(p, "w");
+    if (f) { fprintf(f, "%s\n", test ? "test" : "stable"); fclose(f); }
+    unlink(RP("/tmp/ember-update.online.txt"));
+    unlink(RP("/tmp/ember-update.online"));
+    toast(test ? "Test channel: you get test builds before everyone else" : "Stable channel");
+}
+
+static void fmt_mb(long long b, char *out, size_t n) {
+    if (b >= 1000000000LL) snprintf(out, n, "%.1f GB", b / 1e9);
+    else if (b >= 10000000LL) snprintf(out, n, "%.0f MB", b / 1e6);
+    else snprintf(out, n, "%.1f MB", b / 1e6);
+}
+
+static void upd_bar(int y, int pct) {
+    int w = SCREEN_W - 84;
+    fill_round(42, y, w, 10, 5, C_BG);
+    if (pct >= 0) { if (pct > 0) fill_round(42, y, w * (pct > 100 ? 100 : pct) / 100, 10, 5, C_ACCENT); return; }
+    int p = (SDL_GetTicks() / 8) % (w + 120), bx = 42 + p - 120, bw = 120;     /* busy, no percent */
+    if (bx < 42) { bw -= 42 - bx; bx = 42; }
+    if (bx + bw > 42 + w) bw = 42 + w - bx;
+    if (bw > 0) fill_round(bx, y, bw, 10, 5, C_ACCENT);
+}
+
 static void draw_update(void) {
     draw_header("Update Ember OS");
     char ver[64];
     os_version(ver, sizeof ver);
-    char line[160];
-    snprintf(line, sizeof line, "Installed: Ember OS %s", ver);
+    char line[200];
+    snprintf(line, sizeof line, "%s: Ember OS %s", tr("Installed"), ver);
     draw_text(G.f_med, line, 30, 66, C_TEXT, 0, SCREEN_W - 60);
     fill_round(12, 108, SCREEN_W - 24, 260, 14, C_PANEL);
     const char *st = G.upd_state;
     int y = 128;
+    const char *foot = "B  back";
     if (!strcmp(st, "waiting") || !st[0]) {
-        if (strcmp(G.wstate, "COMPLETED") || !G.wip[0]) {
+        if (!uo.read && G.update_pid <= 0) uo_load();
+        if (!update_online_ok()) {
             draw_text(G.f_med, "Connect to Wi-Fi first", 30, y, C_ACCENT2, 0, 0);
             draw_text(G.f_small, "Settings > Wi-Fi, then come back here.", 30, y + 36, C_DIM, 0, 0);
+        } else if (G.update_pid > 0 && !uo.read) {
+            draw_text(G.f_med, "Checking for updates...", 30, y, C_ACCENT2, 0, 0);
+            upd_bar(y + 50, -1);
+        } else if (uo.err[0]) {
+            draw_text(G.f_med, "Couldn't check for updates", 30, y, C_ACCENT2, 0, 0);
+            draw_text(G.f_small, uo.err, 30, y + 40, C_DIM, 0, SCREEN_W - 60);
+            foot = "Y  check again     B  back";
+        } else if (uo.read && uo.newer) {
+            snprintf(line, sizeof line, "%s %s", tr("Available:"), uo.name[0] ? uo.name : uo.version);
+            draw_text(G.f_med, line, 30, y, C_ACCENT2, 0, SCREEN_W - 60);
+            char mb[32];
+            fmt_mb(uo.download, mb, sizeof mb);
+            snprintf(line, sizeof line, uo.small ? tr("Small update: %s to download (only what changed)") : tr("%s to download"), mb);
+            draw_text(G.f_small, line, 30, y + 38, C_TEXT, 0, SCREEN_W - 60);
+            if (uo.test) draw_text(G.f_small, "Test build: may have rough edges", 30, y + 64, C_DIM, 0, 0);
+            wrap_center = 0;
+            if (uo.notes[0]) draw_wrapped(G.f_small, uo.notes, 30, y + (uo.test ? 96 : 70), SCREEN_W - 60, 24, 0, uo.test ? 4 : 5, C_DIM);
+            foot = "A  download     Y  check again     B  back";
+        } else if (uo.read) {
+            draw_text(G.f_med, "Ember OS is up to date", 30, y, C_ACCENT2, 0, 0);
+            snprintf(line, sizeof line, "%s: %s", tr("Channel"), tr(upd_channel_test() ? "Test" : "Stable"));
+            draw_text(G.f_small, line, 30, y + 40, C_DIM, 0, 0);
+            foot = "Y  check again     B  back";
         } else {
-            draw_text(G.f_med, "Ready to receive an update", 30, y, C_ACCENT2, 0, 0);
-            draw_text(G.f_small, "On your PC, in the rg34xx-os folder, run:", 30, y + 40, C_DIM, 0, 0);
-            draw_text(G.f_med, "make push", 50, y + 66, C_TEXT, 0, 0);
-            snprintf(line, sizeof line, "It finds this device by itself (or: make push IP=%s)", G.wip);
-            draw_text(G.f_small, line, 30, y + 106, C_DIM, 0, SCREEN_W - 60);
-            draw_text(G.f_small, "Keep this screen open until it's done.", 30, y + 134, C_DIM, 0, 0);
+            draw_text(G.f_med, "Look for a new version online", 30, y, C_ACCENT2, 0, 0);
+            foot = "Y  check for updates     B  back";
         }
+        /* the PC way still works on this screen */
+        if (G.wip[0]) {
+            snprintf(line, sizeof line, "%s make push (IP=%s)", tr("Or from your PC:"), G.wip);
+            draw_text(G.f_small, line, 30, y + 214, C_DIM, 0, SCREEN_W - 60);
+        }
+    } else if (!strncmp(st, "download", 8)) {
+        /* "download NAME SIZE": NAME.part grows in DATA/update */
+        char name[64] = "";
+        long long size = 0;
+        sscanf(st + 8, " %63s %lld", name, &size);
+        int pct = -1;
+        if (size > 0) {
+            char pp[PATH_LEN + 80];
+            struct stat sb;
+            snprintf(pp, sizeof pp, "%s/update/%s.part", G.data_dir, name);
+            if (stat(pp, &sb) == 0) pct = (int)(sb.st_size * 100 / size);
+            else pct = 0;
+        }
+        draw_text(G.f_med, "Downloading the update...", 30, y, C_ACCENT2, 0, 0);
+        const char *what = !strcmp(name, "rootfs.delta") ? "Only what changed" : !strncmp(name, "rootfs", 6) ? "The system (the biggest part)" :
+                           !strncmp(name, "boot", 4) ? "Boot files" : "Details";
+        draw_text(G.f_small, what, 30, y + 40, C_DIM, 0, 0);
+        upd_bar(y + 80, pct);
+        if (pct >= 0) { snprintf(line, sizeof line, "%d%%", pct > 100 ? 100 : pct); draw_text(G.f_small, line, SCREEN_W - 42, y + 98, C_DIM, 2, 0); }
+        draw_text(G.f_small, "You can keep using Ember. Keep Wi-Fi on.", 30, y + 130, C_DIM, 0, 0);
+    } else if (!strncmp(st, "build", 5)) {
+        draw_text(G.f_med, "Building the new system from yours...", 30, y, C_ACCENT2, 0, SCREEN_W - 60);
+        draw_text(G.f_small, "Small update: this takes a minute or two.", 30, y + 40, C_DIM, 0, 0);
+        upd_bar(y + 80, atoi(st + 5));
     } else if (!strcmp(st, "received") || !strncmp(st, "unpack", 6) || !strcmp(st, "check")) {
         draw_text(G.f_med, "Update received - checking it...", 30, y, C_ACCENT2, 0, 0);
         const char *what = !strcmp(st, "unpack 1") ? "Unpacking boot files" : !strcmp(st, "unpack 2") ? "Unpacking the system (about a minute)" :
                            !strcmp(st, "check") ? "Verifying checksums" : "Starting";
         draw_text(G.f_small, what, 30, y + 40, C_DIM, 0, 0);
-        int w = SCREEN_W - 84, p = (SDL_GetTicks() / 8) % (w + 120);
-        fill_round(42, y + 80, w, 10, 5, C_BG);
-        int bx = 42 + p - 120, bw = 120;
-        if (bx < 42) { bw -= 42 - bx; bx = 42; }
-        if (bx + bw > 42 + w) bw = 42 + w - bx;
-        if (bw > 0) fill_round(bx, y + 80, bw, 10, 5, C_ACCENT);
+        upd_bar(y + 80, -1);
     } else if (!strncmp(st, "ready", 5)) {
         snprintf(line, sizeof line, "Ember OS %s is ready to install", st + 6);
         draw_text(G.f_med, line, 30, y, C_ACCENT2, 0, SCREEN_W - 60);
@@ -4927,12 +5058,71 @@ static void draw_update(void) {
         draw_text(G.f_small, "Takes about a minute and restarts. Don't turn the device off.", 30, y + 66, C_DIM, 0, SCREEN_W - 60);
         fill_round(30, y + 120, 260, 50, 12, C_ACCENT);
         draw_text(G.f_med, "A  Install now", 160, y + 132, C_DARK, 1, 0);
+        foot = "A  install     B  back";
     } else if (!strncmp(st, "error", 5)) {
         draw_text(G.f_med, "The update couldn't be used", 30, y, (Col){255, 110, 110, 255}, 0, 0);
         draw_text(G.f_small, st + 6, 30, y + 40, C_DIM, 0, SCREEN_W - 60);
-        draw_text(G.f_small, "Run make push again to resend it.", 30, y + 66, C_DIM, 0, 0);
+        draw_text(G.f_small, "Press Y to check again, or send it from your PC with make push.", 30, y + 66, C_DIM, 0, SCREEN_W - 60);
+        foot = "Y  check again     B  back";
     }
-    draw_footer(!strncmp(st, "ready", 5) ? "A  install     B  back" : "B  back");
+    draw_footer(foot);
+}
+
+static void update_input(enum Action a) {
+    const char *st = G.upd_state;
+    if (a == A_OK && !strncmp(st, "ready", 5)) {
+        draw_installing();
+        char *argv[] = {"ember-update", "install", NULL};
+        run_quiet(argv);                /* only returns if it could not start */
+        G.upd_poll_at = 0;
+        return;
+    }
+    int idle = !strcmp(st, "waiting") || !st[0] || !strncmp(st, "error", 5);
+    if (a == A_OK && idle && uo.read && uo.newer && G.update_pid <= 0) {
+        unlink(RP("/tmp/ember-update.status"));
+        update_run("fetch");
+        snprintf(G.upd_state, sizeof G.upd_state, "download manifest 0");
+        G.upd_poll_at = SDL_GetTicks() + 800;
+    }
+    if (a == A_Y && idle && update_online_ok()) {
+        unlink(RP("/tmp/ember-update.status"));
+        G.upd_state[0] = 0;
+        update_check();
+    }
+    if (a == A_BACK) update_close();
+}
+
+/* once a day when online: a toast when there's a new version (once per version) */
+static void update_auto(void) {
+    static Uint32 next;
+    static int waiting;
+    if (DESKTOP || SDL_GetTicks() < next || G.screen == SCR_UPDATE) return;
+    next = SDL_GetTicks() + 60000;
+    if (waiting) {
+        if (G.update_pid > 0) return;
+        waiting = 0;
+        uo_load();
+        char p[PATH_LEN], told[64] = "";
+        snprintf(p, sizeof p, "%s/ember/update_told", G.data_dir);
+        FILE *f = fopen(p, "r");
+        if (f) { if (!fgets(told, sizeof told, f)) told[0] = 0; fclose(f); }
+        told[strcspn(told, "\n")] = 0;
+        if (uo.newer && uo.version[0] && strcmp(told, uo.version)) {
+            toast("A new Ember OS is ready: Settings > System > Update");
+            G.toast_until = SDL_GetTicks() + 6000;
+            if ((f = fopen(p, "w"))) { fprintf(f, "%s\n", uo.version); fclose(f); }
+        }
+        return;
+    }
+    if (!update_online_ok() || G.update_pid > 0) return;
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/ember/update_checked", G.data_dir);
+    struct stat sb;
+    if (stat(p, &sb) == 0 && time(NULL) - sb.st_mtime < 20 * 3600) return;
+    FILE *f = fopen(p, "w");
+    if (f) fclose(f);
+    update_check();
+    waiting = 1;
 }
 
 static void draw_installing(void) {
@@ -6033,7 +6223,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
 static int tv_game_viewport(int sys, int tvw, int tvh, SDL_Rect *r);
@@ -6096,7 +6286,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
@@ -6308,7 +6498,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6475,6 +6665,7 @@ static void draw_settings(void) {
         case SET_STICKCAL: stickcal_value(val, sizeof val); break;
         case SET_HOTSPOT: snprintf(val, sizeof val, "%s", hotspot_value()); break;
         case SET_DEVNAME: devname_value(val, sizeof val); break;
+        case SET_UPDCHAN: snprintf(val, sizeof val, "< %s >", tr(upd_channel_test() ? "Test" : "Stable")); break;
 #endif
         case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
         case SET_NAVSND: snprintf(val, sizeof val, "%s", NAVSND_NAMES[(pref_int("ember/navsnd", 0) % 3 + 3) % 3]); break;
@@ -6507,7 +6698,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -8780,6 +8971,7 @@ static void settings_change(int d) {
     case SET_BRIGHT: if (G.bright >= 0) { brightness_set(G.bright + d); } break;
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
+    case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
     case SET_THEME:
         if (NTHEMES > 0) {
             /* a theme that asks for a style gets it (Style can still change it after) */
@@ -9076,6 +9268,7 @@ static void settings_select(void) {
     case SET_HOTSPOT: hotspot_open(); break;
     case SET_NETINFO: netinfo_open(); break;
     case SET_DEVNAME: devname_open(); break;
+    case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
 #endif
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
@@ -10870,15 +11063,7 @@ static void handle(enum Action a) {
         if (a == A_BACK) G.screen = ch_signin ? SCR_ACHIEVE : SCR_SETTINGS;
         if (a == A_BACK && ch_signin) { ch_signin = 0; ch_open(CH.sys, CH.path); }
         break;
-    case SCR_UPDATE:
-        if (a == A_OK && !strncmp(G.upd_state, "ready", 5)) {
-            draw_installing();
-            char *argv[] = {"ember-update", "install", NULL};
-            run_quiet(argv);                /* only returns if it could not start */
-            G.upd_poll_at = 0;
-        }
-        if (a == A_BACK) update_close();
-        break;
+    case SCR_UPDATE: update_input(a); break;
     case SCR_WIFI:
         if (a == A_UP && G.wifi_sel > 0) G.wifi_sel--;
         if (a == A_DOWN && G.wifi_on && G.wifi_sel < G.nnets) G.wifi_sel++;
@@ -11286,6 +11471,7 @@ int main(int argc, char **argv) {
     while (G.running) {
         navsnd_idle();
         tz_poll();
+        update_auto();                     /* once a day: is there a new Ember OS? */
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) G.running = 0;
