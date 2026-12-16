@@ -1249,6 +1249,19 @@ T = {
 "Change it with X on the game > Hold it": ("Cámbialo con X en el juego > Cómo sostenerla", "Mude com X no jogo > Como segurar", "Change-le avec X sur le jeu > Tenue", "Ändern mit X auf dem Spiel > Halten"),
 "Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it": ("Los arcade verticales (Galaga, 1942...) llenan la pantalla: sostenla de lado. Por juego: X > Cómo sostenerla", "Os arcades verticais (Galaga, 1942...) enchem a tela: segure de lado. Por jogo: X > Como segurar", "Les jeux d'arcade verticaux (Galaga, 1942...) remplissent l'écran : tiens-la de côté. Par jeu : X > Tenue", "Hochkant-Arcadespiele (Galaga, 1942...) füllen den Bildschirm: quer halten. Pro Spiel: X > Halten"),
 "Upright arcade games stay upright, in the middle of the screen": ("Los arcade verticales se quedan verticales, en el centro de la pantalla", "Os arcades verticais ficam em pé, no meio da tela", "Les jeux d'arcade verticaux restent debout, au milieu de l'écran", "Hochkant-Arcadespiele bleiben aufrecht, in der Bildschirmmitte"),
+# RetroAchievements without Wi-Fi (ember-raproxy)
+"Play without Wi-Fi": ("Jugar sin Wi-Fi", "Jogar sem Wi-Fi", "Jouer sans Wi-Fi", "Ohne WLAN spielen"),
+"Earned offline": ("Ganados sin conexión", "Ganhos offline", "Gagnés hors ligne", "Offline verdient"),
+"Sending...": ("Enviando...", "Enviando...", "Envoi...", "Wird gesendet..."),
+"%d to send (A: send now)": ("%d por enviar (A: enviar ya)", "%d para enviar (A: enviar já)", "%d à envoyer (A : envoyer)", "%d zu senden (A: jetzt senden)"),
+"All sent": ("Todo enviado", "Tudo enviado", "Tout est envoyé", "Alles gesendet"),
+"Play a game once with Wi-Fi; then its achievements work anywhere.": ("Juega una vez con Wi-Fi; después sus logros funcionan en cualquier lugar.", "Jogue uma vez com Wi-Fi; depois as conquistas funcionam em qualquer lugar.", "Joue une fois avec le Wi-Fi ; ensuite ses succès marchent partout.", "Spiel es einmal mit WLAN; danach gehen seine Erfolge überall."),
+"Earned offline: sent when Wi-Fi is back, as softcore.": ("Ganados sin conexión: se envían al volver el Wi-Fi, como softcore.", "Ganhos offline: enviados quando o Wi-Fi voltar, como softcore.", "Gagnés hors ligne : envoyés au retour du Wi-Fi, en softcore.", "Offline verdient: werden mit WLAN gesendet, als Softcore."),
+"Achievements work without Wi-Fi in games played once with it": ("Los logros funcionan sin Wi-Fi en juegos jugados una vez con él", "As conquistas funcionam sem Wi-Fi em jogos jogados uma vez com ele", "Les succès marchent sans Wi-Fi dans les jeux joués une fois avec", "Erfolge gehen ohne WLAN in Spielen, die einmal mit WLAN liefen"),
+"Achievements need Wi-Fi again": ("Los logros vuelven a necesitar Wi-Fi", "As conquistas precisam de Wi-Fi de novo", "Les succès ont de nouveau besoin du Wi-Fi", "Erfolge brauchen wieder WLAN"),
+"Sending what you earned offline...": ("Enviando lo ganado sin conexión...", "Enviando o que você ganhou offline...", "Envoi de ce que tu as gagné hors ligne...", "Offline Verdientes wird gesendet..."),
+"Sent to RetroAchievements": ("Enviado a RetroAchievements", "Enviado ao RetroAchievements", "Envoyé à RetroAchievements", "An RetroAchievements gesendet"),
+"Some are still waiting: is Wi-Fi on?": ("Algunos siguen esperando: ¿está el Wi-Fi encendido?", "Alguns ainda esperam: o Wi-Fi está ligado?", "Certains attendent encore : le Wi-Fi est-il activé ?", "Einige warten noch: ist WLAN an?"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

@@ -47,6 +47,21 @@ esac
 # 128 would otherwise stay for the next game on the speaker
 if [ -s /run/ember-audio-bt ]; then echo 'audio_latency = "128"' >> "$EXTRA"
 else echo 'audio_latency = "64"' >> "$EXTRA"; fi
+# RetroAchievements without Wi-Fi: RetroArch asks ember-raproxy, which goes
+# on to retroachievements.org when it can and answers from the card when it
+# can't (/run/ember-ra-offline: left by the launcher when achievements are on
+# and Settings > RetroAchievements > Play without Wi-Fi is on). It runs as
+# long as this game ($$ stays RetroArch's pid after exec). Only used once it
+# is listening; always written, as RetroArch keeps it in retroarch.cfg.
+RAP=/run/ember-raproxy.ready
+if [ -e /run/ember-ra-offline ] && [ -x /usr/bin/ember-raproxy ]; then
+	rm -f "$RAP"
+	nice -n 5 /usr/bin/ember-raproxy serve $$ > /roms/.ember/logs/raproxy.log 2>&1 &
+	i=0
+	while [ ! -e "$RAP" ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done
+fi
+if [ -e /run/ember-ra-offline ] && [ -e "$RAP" ]; then echo 'cheevos_custom_host = "http://127.0.0.1:8099"' >> "$EXTRA"
+else echo 'cheevos_custom_host = ""' >> "$EXTRA"; fi
 if [ -s "$EXTRA" ]; then
 	n=$#; found=
 	while [ "$n" -gt 0 ]; do

@@ -10,6 +10,7 @@
 %d picked	%d elegidos
 %d player joined	%d jugador conectado
 %d players joined	%d jugadores conectados
+%d to send (A: send now)	%d por enviar (A: enviar ya)
 %ld of %d minutes played today	%ld de %d minutos jugados hoy
 %s  ·  %d of %d on your shelf	%s  ·  %d de %d en tu estante
 %s  ·  %d-day streak	%s  ·  racha de %d días
@@ -222,6 +223,8 @@ About Ember	Acerca de Ember
 About this device	Acerca de este dispositivo
 About this game	Acerca de este juego
 Achievements	Logros
+Achievements need Wi-Fi again	Los logros vuelven a necesitar Wi-Fi
+Achievements work without Wi-Fi in games played once with it	Los logros funcionan sin Wi-Fi en juegos jugados una vez con él
 Action	Acción
 Add	Añadir
 Add a city	Añadir una ciudad
@@ -248,6 +251,7 @@ All %d	Los %d
 All day	Todo el día
 All in one list	Todo en una lista
 All saves	Todas las partidas
+All sent	Todo enviado
 All-rounder	Todoterreno
 Already have games? X downloads their box art now.	¿Ya tienes juegos? X descarga sus carátulas ahora.
 Another download is running	Hay otra descarga en curso
@@ -429,6 +433,8 @@ Downloading box art	Descargando carátulas
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Descargando carátulas. Tarda unos minutos: puedes seguir usando Ember
 Downloading the update...	Descargando la actualización...
 Early bird	Madrugador
+Earned offline	Ganados sin conexión
+Earned offline: sent when Wi-Fi is back, as softcore.	Ganados sin conexión: se envían al volver el Wi-Fi, como softcore.
 Edit alarm	Editar alarma
 Edit event	Editar evento
 Edit this event	Editar este evento
@@ -751,11 +757,13 @@ Play	Jugar
 Play a few games and your play style shows up here.	Juega unas partidas y tu estilo aparecerá aquí.
 Play a game and it shows up here	Juega a algo y aparecerá aquí
 Play a game for a minute or more and your stats start here.	Juega un minuto o más y tus estadísticas empiezan aquí.
+Play a game once with Wi-Fi; then its achievements work anywhere.	Juega una vez con Wi-Fi; después sus logros funcionan en cualquier lugar.
 Play it for %d minutes today	Juégalo %d minutos hoy
 Play stats	Estadísticas de juego
 Play today's game each day to build a streak.	Juega el juego del día cada día para hacer una racha.
 Play together	Jugar juntos
 Play together is on Home	Jugar juntos está en Inicio
+Play without Wi-Fi	Jugar sin Wi-Fi
 Play without a router	Jugar sin router
 Play without a router (hotspot)	Jugar sin router (punto de acceso)
 Player	Jugador
@@ -891,7 +899,10 @@ Send all saves to another Ember	Enviar todas las partidas a otro Ember
 Send to another Ember	Enviar a otro Ember
 Sending stopped	Envío detenido
 Sending to	Enviando a
+Sending what you earned offline...	Enviando lo ganado sin conexión...
+Sending...	Enviando...
 Sent	Enviado
+Sent to RetroAchievements	Enviado a RetroAchievements
 Set a time first	Pon una hora primero
 Settings	Ajustes
 Settings > Box art & players finds out each game's genre	Ajustes > Carátulas y jugadores averigua el género de cada juego
@@ -929,6 +940,7 @@ Sleep, restart, power off	Suspender, reiniciar, apagar
 Small update: %s to download (only what changed)	Actualización pequeña: %s para descargar (solo lo que cambió)
 Small update: this takes a minute or two.	Actualización pequeña: tarda uno o dos minutos.
 Snooze	Posponer
+Some are still waiting: is Wi-Fi on?	Algunos siguen esperando: ¿está el Wi-Fi encendido?
 Someone on that device presses A to take it.	Alguien en ese dispositivo pulsa A para aceptarlo.
 Something is still using the card. Restart and try again	Algo sigue usando la tarjeta. Reinicia e inténtalo de nuevo
 Sort	Ordenar

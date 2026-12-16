@@ -12,6 +12,8 @@ CONNECTED)
 	udhcpc -i "$1" -b -q -t 6 -T 2 -x hostname:"$(hostname)" >/dev/null 2>&1
 	# set the clock once we're online: see ember-clock
 	( sleep 2; /usr/bin/ember-clock sync >>/tmp/ember-clock.log 2>&1 ) &
+	# achievements earned without Wi-Fi go to RetroAchievements (ember-raproxy)
+	[ -s /roms/.ember/cheevos-offline/queue.jsonl ] && ( sleep 8; nice -n 10 /usr/bin/ember-raproxy sync >>/tmp/ember-raproxy.log 2>&1 ) &
 	;;
 DISCONNECTED)
 	# the RTL8821CS dozes off when power saving and sometimes doesn't wake up

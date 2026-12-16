@@ -316,7 +316,7 @@ static struct {
 
     /* RetroAchievements */
     char ra_user[64], ra_pass[64];
-    int ra_on, ra_hardcore, ra_sel;
+    int ra_on, ra_hardcore, ra_sel, ra_sending;
 
     /* box art download (ember-scrape, or ember-ss for ScreenScraper's full
        game info) and system update (ember-update) */
@@ -3842,9 +3842,14 @@ static void report_reap(void) {
 }
 
 static void reap_background(void) {
-    if (pf_done(G.bg_pid, NULL)) {
+    int code = -1;
+    if (pf_done(G.bg_pid, &code)) {
         G.bg_pid = 0;
         G.wifi_poll_at = 0;     /* refresh status right away */
+        if (G.ra_sending) {     /* RetroAchievements > Earned offline: sent */
+            G.ra_sending = 0;
+            toast(code == 0 ? "Sent to RetroAchievements" : "Some are still waiting: is Wi-Fi on?");
+        }
     }
 }
 
@@ -4420,11 +4425,28 @@ static int ra_logged_in(void) {
     return tok[0] != 0;
 }
 
-enum { RA_ENABLE, RA_USER, RA_PASS, RA_HARDCORE, RA_COUNT };
+enum { RA_ENABLE, RA_USER, RA_PASS, RA_HARDCORE, RA_OFFLINE, RA_SEND, RA_COUNT };
+
+/* RetroAchievements without Wi-Fi (ember-raproxy): on unless turned off */
+static int ra_offline_on(void) { return pref_int("ember/ra_offline", 1) != 0; }
+static const char *ra_offline_dir(void) { return env_or("EMBER_RA_OFFLINE_DIR", "/roms/.ember/cheevos-offline"); }
+/* achievements and scores earned offline, not sent yet (checked once a second) */
+static int ra_waiting(void) {
+    static Uint32 at;
+    static int n;
+    if (at && SDL_GetTicks() - at < 1000) return n;
+    at = SDL_GetTicks();
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/queue.jsonl", ra_offline_dir());
+    n = 0;
+    FILE *f = fopen(p, "r");
+    if (f) { int c; while ((c = fgetc(f)) != EOF) if (c == '\n') n++; fclose(f); }
+    return n;
+}
 
 static void draw_cheevos(void) {
     draw_header("RetroAchievements");
-    const char *names[RA_COUNT] = {"Achievements", "Username", "Password", "Hardcore mode"};
+    const char *names[RA_COUNT] = {"Achievements", "Username", "Password", "Hardcore mode", "Play without Wi-Fi", "Earned offline"};
     for (int i = 0; i < RA_COUNT; i++) {
         int y = 62 + i * 54, sel = i == G.ra_sel;
         fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
@@ -4435,12 +4457,24 @@ static void draw_cheevos(void) {
         if (i == RA_USER) snprintf(val, sizeof val, "%s", G.ra_user[0] ? G.ra_user : "Not set");
         if (i == RA_PASS) snprintf(val, sizeof val, "%s", G.ra_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : ra_logged_in() ? "Saved login" : "Not set");
         if (i == RA_HARDCORE) snprintf(val, sizeof val, "%s", G.ra_hardcore ? "On (no save states)" : "Off");
+        if (i == RA_OFFLINE) snprintf(val, sizeof val, "%s", ra_offline_on() ? "On" : "Off");
+        if (i == RA_SEND) {
+            int w = ra_waiting();
+            if (G.bg_pid > 0 && G.ra_sending) snprintf(val, sizeof val, "%s", tr("Sending..."));
+            else if (w) snprintf(val, sizeof val, tr("%d to send (A: send now)"), w);
+            else snprintf(val, sizeof val, "%s", tr("All sent"));
+        }
         draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 380);
     }
-    int y = 62 + RA_COUNT * 54 + 10;
-    draw_text(G.f_small, "Free account at retroachievements.org. Needs Wi-Fi.", 30, y, C_DIM, 0, SCREEN_W - 60);
-    draw_text(G.f_small, ra_logged_in() ? "Signed in: achievements pop up while you play."
-                                       : "You'll be signed in when you start your next game.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    int y = 62 + RA_COUNT * 54 + 4;
+    if (G.ra_sel == RA_OFFLINE || G.ra_sel == RA_SEND) {
+        draw_text(G.f_small, "Play a game once with Wi-Fi; then its achievements work anywhere.", 30, y, C_DIM, 0, SCREEN_W - 60);
+        draw_text(G.f_small, "Earned offline: sent when Wi-Fi is back, as softcore.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    } else {
+        draw_text(G.f_small, "Free account at retroachievements.org. Needs Wi-Fi.", 30, y, C_DIM, 0, SCREEN_W - 60);
+        draw_text(G.f_small, ra_logged_in() ? "Signed in: achievements pop up while you play."
+                                           : "You'll be signed in when you start your next game.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    }
     draw_footer("A  change     LEFT/RIGHT  on/off     B  back");
 }
 
@@ -7893,6 +7927,13 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     if (strncmp(s->core, "app:", 4) && !net) rumble_prepare(sys_idx, rom);   /* netplay: no cheats */
     if (strncmp(s->core, "app:", 4)) write_launch_cfg(sys_idx, rom, net, cfg);
     tate_game_start(sys_idx, rom, strncmp(s->core, "app:", 4) ? cfg : NULL);   /* held sideways (tate.h) */
+    if (!DESKTOP) {
+        /* achievements without Wi-Fi: ember-run starts ember-raproxy for the game */
+        char on[16] = "";
+        ra_get("cheevos_enable", on, sizeof on);
+        const char *rao_run = env_or("EMBER_RA_OFFLINE_RUN", RP("/run/ember-ra-offline"));
+        if (!strcmp(on, "true") && ra_offline_on() && !net) write_int_file(rao_run, 1); else unlink(rao_run);
+    }
     /* d-pad filter and rumble switch for this game (ember-padd, built-in games) */
     const char *dpad_run = env_or("EMBER_DPAD_RUN", RP("/run/ember-dpad"));
     int dm = gopt_int(rom, "dpad", -1);
@@ -11240,6 +11281,17 @@ static void handle(enum Action a) {
         if (G.ra_sel == RA_HARDCORE && (a == A_OK || a == A_LEFT || a == A_RIGHT)) {
             G.ra_hardcore = a == A_OK ? !G.ra_hardcore : a == A_RIGHT;
             ra_set("cheevos_hardcore_mode_enable", G.ra_hardcore ? "true" : "false");
+        }
+        if (G.ra_sel == RA_OFFLINE && (a == A_OK || a == A_LEFT || a == A_RIGHT)) {
+            int on = a == A_OK ? !ra_offline_on() : a == A_RIGHT;
+            pref_set_int("ember/ra_offline", on);
+            toast(on ? "Achievements work without Wi-Fi in games played once with it" : "Achievements need Wi-Fi again");
+        }
+        if (G.ra_sel == RA_SEND && a == A_OK && ra_waiting() > 0 && G.bg_pid <= 0) {
+            char *argv[] = {"ember-raproxy", "sync", NULL};
+            cmd_background(argv);
+            G.ra_sending = 1;
+            toast("Sending what you earned offline...");
         }
         if (a == A_OK && G.ra_sel == RA_USER) kb_open("RetroAchievements username", KB_RA_USER, G.ra_user);
         if (a == A_OK && G.ra_sel == RA_PASS) kb_open("RetroAchievements password", KB_RA_PASS, NULL);
