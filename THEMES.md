@@ -89,3 +89,40 @@ also work.
 - Pixel-art wallpapers of 400 pixels wide or less are scaled up sharp, not blurred.
 - Your own pictures for individual consoles can also go in `.ember/icons` on the
   card (`snes.png`…); those win over any theme's.
+
+## Downloading themes (and free games)
+
+**Settings › Library › Get themes & games** (also under Display) lists themes
+you can download, and free homebrew games from
+[Homebrew Hub](https://hh.gbdev.io) for Game Boy, Game Boy Color and Game Boy
+Advance. LEFT/RIGHT switches between Themes and each console, A downloads (on a
+theme you already have, A switches to it), X deletes it from the card again and
+Y fetches the newest list. A theme lands in `themes/<name>`, a game in its
+console's folder. It needs Wi-Fi on a handheld, and isn't in the Windows or
+Android app yet.
+
+The list is [content/content.cfg](content/content.cfg). Devices read the newest
+copy of it from GitHub, so a theme added there shows up on every device without
+a system update.
+
+To add a theme to it:
+
+1. Put its folder in `content/themes/<name>/` (`theme.ini` and the files it uses).
+2. Add an entry to `THEMES` in `tools/gen-content-themes.py`, or write its
+   `[theme:<name>]` section in `content/content.cfg` by hand:
+   ```ini
+   [theme:Midnight]
+   title = Midnight
+   by = Your name
+   about = One line about it
+   license = CC0
+   base = https://raw.githubusercontent.com/wilsonsamiano/emberos/main/content/themes/Midnight/
+   files = theme.ini wallpaper.jpg font.ttf
+   preview = preview.png
+   ```
+3. `tools/content-theme-previews.sh` takes the preview pictures, and
+   `tools/test-ember-get.sh` checks that every theme listed is there.
+
+Only add what its maker lets anyone share. Single free games can be listed too,
+as `[game:<console folder>:<name>]` with a `url` (and `sha256`); see the top of
+content.cfg.
