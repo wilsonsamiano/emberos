@@ -3197,17 +3197,26 @@ static void icons_clear(void) {
     }
 }
 
+#include "textstyle.h"           /* text size and font (Settings > Display) */
 static void fonts_open(const char *path) {
     static float opened = 1.0f;          /* the scale they were opened for */
     static int opened_tv;                /* ...and whether for the TV's couch layout (a little larger) */
+    static int opened_gen;               /* ...and the text size and font picked then */
     int tv = tv_big();
-    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale && opened_tv == tv) return;
+    if (path != ts_theme_font) snprintf(ts_theme_font, sizeof ts_theme_font, "%s", path);
+    char pick[PATH_LEN];
+    float fs = 1.0f;
+    if (ts_font(pick, sizeof pick, &fs)) path = pick;     /* a font picked in Settings, over the theme's */
+    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale && opened_tv == tv && opened_gen == ts_gen) return;
     opened = ui_scale;
     opened_tv = tv;
+    opened_gen = ts_gen;
     char old[PATH_LEN];
     snprintf(old, sizeof old, "%s", G.font_path);
     snprintf(G.font_path, sizeof G.font_path, "%s", path);
-    TTF_Font *b = open_font(72), *m = open_font(tv ? 24 : 22), *sm = open_font(tv ? 18 : 16);
+    int add = ts_size_add();
+    TTF_Font *b = open_font((int)lroundf(72 * fs)), *m = open_font((int)lroundf(((tv ? 24 : 22) + add) * fs)),
+             *sm = open_font((int)lroundf(((tv ? 18 : 16) + add) * fs));
     if (!b || !m || !sm) {                   /* a broken font file: keep what we had */
         if (b) TTF_CloseFont(b);
         if (m) TTF_CloseFont(m);
@@ -6311,7 +6320,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_TATE, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6350,7 +6359,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
      {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters, bezels", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
+     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_TEXTSIZE, SET_FONT, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
@@ -6367,7 +6376,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Saves", "Save sync, cloud backup, send to another Ember", "saves",
      {SET_SYNC, SET_SENDSAVES, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_TATE, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_TEXTSIZE, SET_FONT, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_TATE, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
@@ -6593,7 +6602,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "Upright arcade games"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "Upright arcade games", "Text size", "Font"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6629,6 +6638,8 @@ static void draw_settings(void) {
             break;
         }
         case SET_THEME: snprintf(val, sizeof val, "< %s >", THEMES[theme_sel].name); break;
+        case SET_TEXTSIZE: snprintf(val, sizeof val, "< %s >", tr(TS_SIZES[ts_size()])); break;
+        case SET_FONT: ts_font_value(val, sizeof val); break;
         case SET_TATE: snprintf(val, sizeof val, "< %s >", tr(TATE_NAMES[pref_int("ember/tate", 0) % 3])); break;
         case SET_THEMERAND: snprintf(val, sizeof val, "< %s >", tr(pref_int("ember/theme_random", 0) ? "A random theme" : "This theme")); break;
         case SET_TZ: { char l[64]; tz_label(l, sizeof l); snprintf(val, sizeof val, "< %s >", l); break; }
@@ -6809,7 +6820,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_TEXTSIZE || G.set_sel == SET_FONT || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -9154,6 +9165,8 @@ static void settings_change(int d) {
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
     case SET_THEMERAND: pref_set_int("ember/theme_random", !pref_int("ember/theme_random", 0)); break;
+    case SET_TEXTSIZE: ts_size_step(d); break;
+    case SET_FONT: ts_font_step(d); break;
     case SET_TATE: {
         int m = (pref_int("ember/tate", 0) % 3 + 3 + d) % 3;
         pref_set_int("ember/tate", m);
@@ -9446,7 +9459,7 @@ static void settings_select(void) {
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: case SET_TEXTSIZE: case SET_FONT: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;

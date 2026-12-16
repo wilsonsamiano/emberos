@@ -1262,6 +1262,17 @@ T = {
 "Sending what you earned offline...": ("Enviando lo ganado sin conexión...", "Enviando o que você ganhou offline...", "Envoi de ce que tu as gagné hors ligne...", "Offline Verdientes wird gesendet..."),
 "Sent to RetroAchievements": ("Enviado a RetroAchievements", "Enviado ao RetroAchievements", "Envoyé à RetroAchievements", "An RetroAchievements gesendet"),
 "Some are still waiting: is Wi-Fi on?": ("Algunos siguen esperando: ¿está el Wi-Fi encendido?", "Alguns ainda esperam: o Wi-Fi está ligado?", "Certains attendent encore : le Wi-Fi est-il activé ?", "Einige warten noch: ist WLAN an?"),
+# Text size and font (textstyle.h)
+"Text size": ("Tamaño del texto", "Tamanho do texto", "Taille du texte", "Textgröße"),
+"Font": ("Fuente", "Fonte", "Police", "Schrift"),
+"Small": ("Pequeño", "Pequeno", "Petit", "Klein"),
+"Normal": ("Normal", "Normal", "Normal", "Normal"),
+"Large": ("Grande", "Grande", "Grand", "Groß"),
+"Extra large": ("Muy grande", "Muito grande", "Très grand", "Sehr groß"),
+"Theme's font": ("Fuente del tema", "Fonte do tema", "Police du thème", "Schrift des Designs"),
+"Easy to read": ("Fácil de leer", "Fácil de ler", "Facile à lire", "Gut lesbar"),
+"Friendly": ("Amigable", "Amigável", "Amicale", "Freundlich"),
+"Terminal": ("Terminal", "Terminal", "Terminal", "Terminal"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

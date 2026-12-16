@@ -435,6 +435,7 @@ Downloading the update...	Descargando la actualización...
 Early bird	Madrugador
 Earned offline	Ganados sin conexión
 Earned offline: sent when Wi-Fi is back, as softcore.	Ganados sin conexión: se envían al volver el Wi-Fi, como softcore.
+Easy to read	Fácil de leer
 Edit alarm	Editar alarma
 Edit event	Editar evento
 Edit this event	Editar este evento
@@ -463,6 +464,7 @@ Every year	Cada año
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
 Excellent	Excelente
 Explorer	Explorador
+Extra large	Muy grande
 Failed	Error
 Fair	Regular
 Family	Familia
@@ -483,8 +485,10 @@ Finding your games on the cards...	Buscando tus juegos en las tarjetas...
 Finding your games...	Buscando tus juegos...
 Flat	Plano
 Folders	Carpetas
+Font	Fuente
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Fri	Vie
+Friendly	Amigable
 From another Ember	Desde otro Ember
 Full screen	Pantalla completa
 Full screen on/off	Pantalla completa sí/no
@@ -590,6 +594,7 @@ Language, netplay name, about	Idioma, nombre en red, acerca de
 Language, time zone, kid mode, updates, about	Idioma, zona horaria, modo infantil, actualizaciones, acerca de
 Language, time zone, updates, about	Idioma, zona horaria, actualizaciones, información
 Lap	Vuelta
+Large	Grande
 Last 7 days	Últimos 7 días
 Last played	Jugado recientemente
 Lasts	Dura
@@ -683,6 +688,7 @@ No rumble in games	Sin vibración en los juegos
 No screenshots yet	Aún no hay capturas
 No screenshots yet: SELECT + X in a game takes one	Aún no hay capturas: SELECT + X en un juego hace una
 No shelves yet	Aún no hay estantes
+Normal	Normal
 Not available	No disponible
 Not charging	Sin cargar
 Not connected	Sin conexión
@@ -937,6 +943,7 @@ Signed in: achievements pop up while you play.	Sesión iniciada: los logros apar
 Simulation	Simulación
 Sleep	Suspender
 Sleep, restart, power off	Suspender, reiniciar, apagar
+Small	Pequeño
 Small update: %s to download (only what changed)	Actualización pequeña: %s para descargar (solo lo que cambió)
 Small update: this takes a minute or two.	Actualización pequeña: tarda uno o dos minutos.
 Snooze	Posponer
@@ -990,9 +997,11 @@ Takes about a minute and restarts. Don't turn the device off.	Tarda un minuto y 
 Tap A to pair	Pulsa A para vincular
 Teal	Verde azulado
 Temperature	Temperatura
+Terminal	Terminal
 Test	Pruebas
 Test build: may have rough edges	Versión de prueba: puede tener fallos
 Test channel: you get test builds before everyone else	Canal de pruebas: recibes versiones de prueba antes que nadie
+Text size	Tamaño del texto
 That device can't play this console	Ese dispositivo no puede jugar esta consola
 That device could not save it (is its card full or read-only?)	Ese dispositivo no pudo guardarlo (¿tarjeta llena o de solo lectura?)
 That device doesn't take files from other Embers (Settings > Network)	Ese dispositivo no acepta archivos de otros Ember (Ajustes > Red)
@@ -1026,6 +1035,7 @@ The usual order: the built-in first, then the others as they connected	Orden hab
 Theme	Tema
 Theme at start-up	Tema al iniciar
 Theme frame	Marco del tema
+Theme's font	Fuente del tema
 There are no saves to send yet	Aún no hay partidas que enviar
 There isn't enough room on that device's card	No hay espacio suficiente en la tarjeta de ese dispositivo
 They need the same game file and core. Press SELECT + START to stop.	Necesitan el mismo archivo de juego y núcleo. Pulsa SELECT + START para parar.
