@@ -27,10 +27,16 @@ The emulators, RetroArch and Steam are the computer's, not Ember's: when Ember
 runs in a Flatpak (it sees `/.flatpak-info`) it looks for them and starts
 them with `flatpak-spawn --host` (`launcher/src/desktop.h`). Emulators that
 are Flatpaks themselves get `--filesystem` for the game's folder, the BIOS
-folder and, for RetroArch, Ember's settings. This Flatpak brings no RetroArch
-or cores of its own: the RetroArch Flatpak (`org.libretro.RetroArch`) or the
-system's is used, and Settings > Library > Emulators installs the other
-emulators' Flatpaks from Flathub for this user.
+folder and, for RetroArch, Ember's settings. Settings > Library > Emulators
+installs the other emulators' Flatpaks from Flathub for this user.
+
+RetroArch is Ember's own (the `retroarch` module: the handhelds' version with
+Ember's patches, so SELECT + R2 steps through fast-forward speeds), in
+`/app/lib/ember`, and runs inside Ember's sandbox with SDL for controllers.
+It brings no cores yet: it uses those of the RetroArch Flatpak
+(`~/.var/app/org.libretro.RetroArch/config/retroarch/cores`), of
+`~/.config/retroarch/cores`, or the system's (`/usr/lib/libretro`, through
+`/run/host`). Its in-game menu is RGUI, as Ozone's icons aren't included.
 
 ## Permissions, and why (Flathub's reviewers ask)
 

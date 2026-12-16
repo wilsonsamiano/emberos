@@ -11,9 +11,11 @@ Ember makes the folders the first time it starts. To use another folder,
 start it once with:   ember.exe --roms D:\Games
 
 Emulators
-- Older consoles play through RetroArch. Install it from retroarch.com,
-  or unzip it into lib\ember beside this file (lib\ember\retroarch.exe,
-  cores in lib\ember\cores).
+- Older consoles play through RetroArch, which comes with Ember in
+  lib\ember (Ember's own build, with its cores in lib\ember\cores). With
+  it, SELECT + R2 steps through fast-forward speeds during a game. Delete
+  lib\ember\retroarch.exe to use a RetroArch installed from retroarch.com
+  instead (fast-forward is then on/off only).
 - Newer consoles use their own emulator (Dolphin, PCSX2, xemu, Azahar,
   Cemu, Xenia, Vita3K, RPCS3, shadPS4). Ember finds them in Program Files,
   in %LOCALAPPDATA%\Programs, or in the "emulators" folder of your games

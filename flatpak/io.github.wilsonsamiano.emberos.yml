@@ -24,7 +24,8 @@ finish-args:
   - --filesystem=home
   - --filesystem=/run/media
   - --filesystem=/media
-  # RetroArch cores installed with the system (/usr/lib/libretro)
+  # RetroArch cores installed with the system (/usr/lib/libretro), which
+  # Ember's RetroArch loads from /run/host
   - --filesystem=host-os:ro
   # the emulators, RetroArch and Steam are started on the computer, outside
   # Ember's sandbox (flatpak-spawn --host)
@@ -80,6 +81,60 @@ modules:
       - type: archive
         url: https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
         sha256: 0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd
+
+  # Ember's own RetroArch (as tools/desktop-emulators.sh builds it for the
+  # Linux tarball): the handhelds' version with Ember's patches
+  # (external/package/retroarch; 0002 lets SELECT + R2 step through
+  # fast-forward speeds). It runs inside Ember's sandbox, from /app/lib/ember.
+  # Keep the tag and commit in step with retroarch.mk's RETROARCH_VERSION.
+  - name: retroarch
+    buildsystem: simple
+    build-commands:
+      # (Wayland, X11, EGL, PulseAudio, ALSA, udev and FreeType as the SDK has them)
+      - ./configure --prefix=/app --enable-opengl --enable-opengl_core --enable-sdl2 --enable-threads --enable-rgui --enable-ozone
+        --disable-materialui --disable-xmb --disable-qt --disable-ffmpeg --disable-discord --disable-v4l2 --disable-vulkan --disable-kms
+        --disable-sdl --disable-jack --disable-oss --disable-roar --disable-al --disable-ssa --disable-sixel --disable-caca
+        --disable-pipewire --disable-systemd --disable-libusb --disable-hid --disable-cdrom --disable-bluetooth
+        --disable-update_cores --disable-update_core_info --disable-online_updater --disable-update_assets --disable-steam
+        --disable-microphone --disable-translate --disable-vg --disable-cg --disable-imageviewer --disable-videoprocessor
+        --disable-rpiled --disable-tinyalsa --disable-audioio --disable-rsound --disable-networkgamepad --disable-libdecor
+      - make -j"$FLATPAK_BUILDER_N_JOBS"
+      - install -Dm755 retroarch /app/lib/ember/retroarch
+      - install -Dm644 COPYING /app/lib/ember/licenses/retroarch-COPYING
+      # tells Ember this is its own RetroArch (desktop.h dk_ff_steps_ok)
+      - |
+        printf "Ember's RetroArch: RetroArch 1.22.2 with the patches in external/package/retroarch\nof https://github.com/wilsonsamiano/emberos (GPL-3.0, licenses/retroarch-COPYING).\n" > /app/lib/ember/retroarch-ember.txt
+    sources:
+      - type: git
+        url: https://github.com/libretro/RetroArch.git
+        tag: v1.22.2
+        commit: 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576
+      - type: patch
+        paths:
+          - ../external/package/retroarch/0001-show-msg-replaces-the-current-message.patch
+          - ../external/package/retroarch/0002-set-fastforward-ratio-command.patch
+          - ../external/package/retroarch/0003-stdin-commands-on-windows.patch
+
+  # its controller setups (SDL's: in the sandbox udev's device list isn't
+  # there) and the screen filters behind Settings > Screen filter, the same
+  # versions as the handhelds'. (Not the Ozone menu's icons: that repository
+  # is about 1 GB, so in the Flatpak the in-game menu is RGUI.)
+  - name: retroarch-data
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/ember/autoconfig /app/lib/ember/shaders
+      - cp -r autoconfig/sdl2 /app/lib/ember/autoconfig/
+      - install -Dm644 autoconfig/COPYING /app/lib/ember/licenses/autoconfig-COPYING
+      - for d in crt handheld interpolation scanlines; do cp -r shaders/$d /app/lib/ember/shaders/; done
+    sources:
+      - type: git
+        url: https://github.com/libretro/retroarch-joypad-autoconfig.git
+        commit: 0a675f2e98bd43d2eff088a2dd580797d3a8e89f
+        dest: autoconfig
+      - type: git
+        url: https://github.com/libretro/glsl-shaders.git
+        commit: a35069864b4bf30f8c8e740d57206543fb7e745e
+        dest: shaders
 
   - name: ember
     buildsystem: simple

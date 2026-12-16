@@ -43,6 +43,8 @@ ember-scrape.exe: src/scrape.c
 
 # a folder to unzip anywhere and run (Ember/bin/ember.exe), and its zip:
 #   make windows-zip   ->  Ember-windows-x64.zip   (UNTESTED ON WINDOWS)
+# WIN_RETROARCH=1 puts Ember's own RetroArch and cores in lib/ember
+# (tools/retroarch-bundle.sh; the first build takes a few minutes)
 WIN_OUT ?= dist-windows/Ember
 windows-dir: ember.exe ember-players.exe ember-scrape.exe
 	rm -rf $(WIN_OUT)
@@ -61,6 +63,7 @@ windows-dir: ember.exe ember-players.exe ember-scrape.exe
 	install -m644 emulators.cfg $(WIN_OUT)/share/ember/
 	install -m644 ember.exe ember-players.exe ember-scrape.exe $(WIN_SDL)/bin/SDL2.dll $(WIN_SDL)/bin/SDL2_ttf.dll $(WIN_SDL)/bin/SDL2_image.dll $(WIN_OUT)/bin/
 	install -m644 windows/README.txt $(WIN_OUT)/
+	$(if $(WIN_RETROARCH),../tools/retroarch-bundle.sh windows $(WIN_OUT)/lib/ember)
 windows-zip: windows-dir
 	rm -f Ember-windows-x64.zip
 	cd $(dir $(WIN_OUT)) && zip -qr $(CURDIR)/Ember-windows-x64.zip $(notdir $(WIN_OUT))

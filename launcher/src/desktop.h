@@ -65,6 +65,8 @@ static const char *dk_detect_card(void) {
     char path[PATH_LEN];
 
 #ifdef __APPLE__
+    /* a card's games partition, named ROMS, mounts here */
+    (void)found; (void)user; (void)path;
     if (file_exists("/Volumes/ROMS")) return "/Volumes/ROMS";
 #elif defined(_WIN32)
     (void)user;
@@ -116,6 +118,8 @@ static void dk_init(int argc, char **argv) {
         snprintf(l, sizeof l, "%s", env_or("EMBER_LIB", ""));
         if (!l[0]) {
             snprintf(l, sizeof l, "%s../Frameworks/ember", base ? base : "./");
+            /* Ember.app: Contents/Resources/lib/ember (tools/macos-package.sh) */
+            if (!file_exists(l)) snprintf(l, sizeof l, "%s../Resources/lib/ember", base ? base : "./");
             if (!file_exists(l)) snprintf(l, sizeof l, "%s../lib/ember", base ? base : "./");
         }
         if (!pf_realpath(l, dk_lib_dir, sizeof dk_lib_dir)) snprintf(dk_lib_dir, sizeof dk_lib_dir, "/usr/lib/ember");
@@ -137,6 +141,7 @@ static void dk_init(int argc, char **argv) {
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/.ember", home);
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
 #elif defined(__APPLE__)
+    (void)x;
     if (getenv("EMBER_DATA")) snprintf(dk_data_dir, sizeof dk_data_dir, "%s", getenv("EMBER_DATA"));
     else snprintf(dk_data_dir, sizeof dk_data_dir, "%s/Library/Application Support/Ember", home);
     snprintf(dk_run_dir, sizeof dk_run_dir, "%s/run", dk_data_dir);
@@ -371,11 +376,22 @@ found:
     }
     return 1;
 #endif
+#ifdef __APPLE__
+    snprintf(out, n, "%s/RetroArch.app/Contents/MacOS/RetroArch", dk_lib_dir);   /* tools/retroarch-bundle.sh */
+    if (access(out, X_OK) == 0) return dk_bundled = 1;
+#endif
     snprintf(out, n, "%s/retroarch", dk_lib_dir);
     if (access(out, X_OK) == 0) return dk_bundled = 1;
 #ifdef __APPLE__
-    snprintf(out, n, "/Applications/RetroArch.app/Contents/MacOS/RetroArch");
-    if (access(out, X_OK) == 0) return 1;
+    {
+        char app[PATH_LEN];
+        const char *where[] = {"/Applications", env_or("HOME", ""), dk_roms_dir};
+        const char *sub[] = {"", "/Applications", "/emulators"};
+        for (int i = 0; i < 3; i++) {
+            snprintf(app, sizeof app, "%s%s/RetroArch.app", where[i], sub[i]);
+            if (pf_app_program(app, out, n)) return 1;
+        }
+    }
 #endif
     if (dk_host_which("retroarch", out, n)) return 1;
     if (dk_flatpak_has("org.libretro.RetroArch") && dk_host_which("flatpak", out, n)) { dk_flatpak = 1; return 1; }
@@ -395,11 +411,14 @@ static int dk_core_path(const char *core, char *out, size_t n) {
     if (dk_ra_cores[0]) snprintf(dirs[nd++], PATH_LEN, "%s", dk_ra_cores);
     if (getenv("APPDATA")) snprintf(dirs[nd++], PATH_LEN, "%s/RetroArch/cores", getenv("APPDATA"));
 #endif
-    if (dk_flatpak) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
+    /* the RetroArch Flatpak's, also for Ember's own RetroArch in Ember's
+       Flatpak (GUESS: cores built for the RetroArch Flatpak load in ours) */
+    if (dk_flatpak || (dk_bundled && dk_sandboxed())) snprintf(dirs[nd++], PATH_LEN, "%s/.var/app/org.libretro.RetroArch/config/retroarch/cores", home);
     snprintf(dirs[nd++], PATH_LEN, "%s/retroarch/cores", env_or("XDG_CONFIG_HOME", dk_intern(home, ".config")));
     static const char *sysd[] = {"/usr/lib/libretro", "/usr/lib64/libretro", "/usr/lib/x86_64-linux-gnu/libretro",
                                  "/usr/lib/aarch64-linux-gnu/libretro", "/usr/local/lib/libretro"};
-    for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s%s", dk_sandboxed() && !dk_bundled ? "/run/host" : "", sysd[i]);
+    /* in Ember's Flatpak, the computer's (in the sandbox, /usr is the runtime's) */
+    for (int i = 0; i < 5; i++) snprintf(dirs[nd++], PATH_LEN, "%s%s", dk_sandboxed() ? "/run/host" : "", sysd[i]);
     for (int i = 0; i < nd; i++) {
         snprintf(out, n, "%s/%s_libretro" CORE_EXT, dirs[i], core);
         if (file_exists(out)) return 1;
@@ -510,6 +529,10 @@ static int dk_shader(const char *rel, char *out, size_t n) {
     if (file_exists(out)) return 1;
     snprintf(u, sizeof u, "%s/retroarch/shaders/shaders_glsl/%s", env_or("XDG_CONFIG_HOME", dk_intern(env_or("HOME", ""), ".config")), rel);
     if (file_exists(u)) { snprintf(out, n, "%s", u); return 1; }
+#ifdef __APPLE__
+    snprintf(u, sizeof u, "%s/Library/Application Support/RetroArch/shaders/shaders_glsl/%s", env_or("HOME", ""), rel);
+    if (file_exists(u)) { snprintf(out, n, "%s", u); return 1; }
+#endif
     for (int i = 0; DK_SHADERS[i]; i++) { snprintf(out, n, "%s/%s", DK_SHADERS[i], rel); if (file_exists(out)) return 1; }
     out[0] = 0;
     return 0;
@@ -684,9 +707,12 @@ static int dk_dir_held(int a) {
    Settings > Controls > Fast-forward & rewind picks between the last two, as on
    the console. With Ember's own RetroArch (patch 0002: SET_FASTFORWARD_RATIO),
    SELECT + R2 steps through the speeds on every console instead, as on the
-   handhelds: 2x, 3x, 4x, 6x, 8x, 10x, Max, then off. Another RetroArch (the
-   one installed on Windows, macOS, or beside the Flatpak) can't change the
-   speed during a game, so there it stays on/off at Settings' speed. */
+   handhelds: 2x, 3x, 4x, 6x, 8x, 10x, Max, then off. Ember's own RetroArch
+   comes with the Linux tarball/AppImage, the Windows zip, the Mac app and the
+   Flatpak (dk_ff_steps_ok). Another RetroArch (one installed separately)
+   can't change the speed during a game, so there it stays on/off at
+   Settings' speed; retroarch.com's Windows build reads no commands at all
+   (Ember's patch 0003 turns them on). */
 static int dk_cmd_fd = -1;               /* RetroArch's stdin, while a game runs */
 static unsigned dk_gb_was;               /* GB_ buttons held at the last look */
 static int dk_home_used, dk_ff_held;
@@ -719,7 +745,17 @@ static int dk_cmd_open(int fds[2]) {
     }
     return 1;
 #else
+#ifdef SOCK_CLOEXEC
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return 0;
+#else
+    /* macOS: no SOCK_CLOEXEC or MSG_NOSIGNAL; SO_NOSIGPIPE does the latter */
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return 0;
+    for (int i = 0; i < 2; i++) fcntl(fds[i], F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+    int one = 1;
+    setsockopt(fds[1], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+#endif
     shutdown(fds[0], SHUT_WR);
     fcntl(fds[1], F_SETFL, O_NONBLOCK);  /* never wait on a busy RetroArch */
     return 1;
@@ -743,6 +779,9 @@ static void dk_cmd(const char *c) {
 #ifdef _WIN32
     if (_write(dk_cmd_fd, line, (unsigned int)n) < 0) { /* full or closed: skip it */ }
 #else
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0                  /* macOS: SO_NOSIGPIPE, set in dk_cmd_open */
+#endif
     if (send(dk_cmd_fd, line, (size_t)n, MSG_NOSIGNAL) < 0) { /* full or closed: skip it */ }
 #endif
 }
@@ -793,12 +832,21 @@ static void dk_ff_cycle(void) {
     else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
     dk_cmd(m);
 }
+/* Ember's own RetroArch (patch 0002) is running: the one built with Ember
+   (tools/desktop-emulators.sh, tools/retroarch-bundle.sh, the Flatpak), which
+   leaves retroarch-ember.txt beside it. Only "bundled" isn't enough: on
+   Windows people may unzip retroarch.com's into lib\ember. */
 static int dk_ff_steps_ok(void) {
-#ifdef _WIN32
-    return 0;            /* a "bundled" retroarch.exe there is one people unzip from retroarch.com */
-#else
-    return dk_bundled;
-#endif
+    static char known[PATH_LEN];
+    static int ours;
+    if (!dk_bundled) return 0;
+    if (strcmp(known, dk_lib_dir)) {
+        char m[PATH_LEN + 24];
+        snprintf(known, sizeof known, "%s", dk_lib_dir);
+        snprintf(m, sizeof m, "%s/retroarch-ember.txt", dk_lib_dir);
+        ours = file_exists(m);
+    }
+    return ours;
 }
 
 /* called every few ms while a RetroArch game runs. plain: R2/L2 alone
