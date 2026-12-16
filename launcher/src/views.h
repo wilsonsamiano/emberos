@@ -23,6 +23,11 @@ static void va_frame(void) {
     }
 }
 
+/* a new media index (ember-media): games that had no picture may have one now */
+static void va_forget_none(void) {
+    for (int i = 0; i < VA_N; i++) if (va[i].path[0] && !va[i].t) memset(&va[i], 0, sizeof va[i]);
+}
+
 /* the ROM's cover (kind 0) or a picture of its cartridge or disc (kind 1),
    NULL while it loads or when it has none (*none says which) */
 static SDL_Texture *view_pic_of(const char *path, int sys, int kind, int *none) {
