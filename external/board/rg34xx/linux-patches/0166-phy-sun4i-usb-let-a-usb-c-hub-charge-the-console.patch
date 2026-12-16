@@ -245,15 +245,15 @@ index 5e826a3..09b9d0f 100644
  	cancel_delayed_work_sync(&data->detect);
  }
  
-@@ -774,6 +917,8 @@ static int sun4i_usb_phy_probe(struct platform_device *pdev)
- 
- 	spin_lock_init(&data->reg_lock);
+@@ -776,6 +919,8 @@ static int sun4i_usb_phy_probe(struct platform_device *pdev)
  	INIT_DELAYED_WORK(&data->detect, sun4i_usb_phy0_id_vbus_det_scan);
-+	if (data->cfg->phy0_dual_route)
-+		host_vbus_data = data;
  	dev_set_drvdata(dev, data);
  	data->cfg = of_device_get_match_data(dev);
  	if (!data->cfg)
+ 		return -EINVAL;
++	if (data->cfg->phy0_dual_route)
++		host_vbus_data = data;
+ 
 -- 
 2.43.0
 
