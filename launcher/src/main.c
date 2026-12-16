@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 #include <math.h>
 #include <time.h>
+#include <stdarg.h>
 #include <unistd.h>
 #ifndef _WIN32                  /* Windows: platform-win32.h has what main.c needs of these */
 #include <sys/socket.h>
@@ -38,6 +39,7 @@
 #include <sys/resource.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
+#include <utime.h>
 #endif
 #ifdef __linux__
 #include <sys/prctl.h>
@@ -194,7 +196,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_SEND, SCR_RECV };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -5950,10 +5952,14 @@ static void draw_bathist(void) {
 #include "check.h"      /* BIOS & game check (bios.h, ember-romcheck) */
 #include "cheevos.h"    /* a game's RetroAchievements page (ember-cheevos) */
 
+static void snd_open_game(int sys, const char *rom);   /* send.h */
+static void snd_open_all(void);
+static void rcv_toggle(void);
+static int snd_receive_on(void);
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS,
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
        SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_COUNT };
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
 static int tv_set_change(int item, int d);
@@ -5983,7 +5989,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Library", "Games folder, emulators, home screen", "library",
      {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_SAVER, SET_SAVERPICK, SET_CHECK, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
-     {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
+     {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_SENDSAVES, SET_RECEIVE, -1}},
     {"System", "Language, about", "system",
      {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
@@ -5996,14 +6002,14 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Library", "Emulators, home screen, box art, achievements", "library",
      {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET_ROW SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
-     {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
+     {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_SENDSAVES, SET_RECEIVE, -1}},
     {"System", "Language, netplay name, about", "system",
      {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #else
     {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
-     {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_STREAM, SET_NICK, -1}},
+     {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_RECEIVE, SET_STREAM, SET_NICK, -1}},
     {"Saves", "Save sync, cloud backup", "saves",
-     {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
+     {SET_SYNC, SET_SENDSAVES, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
      {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
@@ -6225,7 +6231,7 @@ static void draw_settings(void) {
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
                                     "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share", "Get themes & games", "Download bezels", "Setup wizard",
                                     "M in a game", "On start-up", "BIOS & game check", "Low battery warning", "Save and turn off at", "Kid mode",
-                                    "Who's playing", "Ask who's playing", "Stick lights",
+                                    "Who's playing", "Ask who's playing", "Stick lights", "Receive from other Embers", "Send all saves to another Ember",
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks"};
@@ -6397,6 +6403,7 @@ static void draw_settings(void) {
         case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
         case SET_NAVSND: snprintf(val, sizeof val, "%s", NAVSND_NAMES[(pref_int("ember/navsnd", 0) % 3 + 3) % 3]); break;
         case SET_SYNC: snprintf(val, sizeof val, "%s", pref_int("save_sync", 0) ? "On  (see About)" : "Off"); break;
+        case SET_RECEIVE: snprintf(val, sizeof val, "%s", snd_receive_on() ? "On, ask first" : "Off"); break;
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
@@ -6432,6 +6439,7 @@ static void draw_settings(void) {
              G.set_sel == SET_COLOR || G.set_sel == SET_BATOSD || G.set_sel == SET_CHANNELS || G.set_sel == SET_NAVSND || G.set_sel == SET_MUSIC) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
+    else if (G.set_sel == SET_RECEIVE) hint = "A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
     if ((G.set_sel == SET_ART || G.set_sel == SET_BZGET) && G.scrape_pid > 0) {
@@ -7784,7 +7792,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SEND };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -7809,7 +7817,7 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -7819,6 +7827,7 @@ static void gmenu_open(int sys, const char *path) {
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
+    struct stat sst;
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
         else if (items[i] == GM_CHEEVOS && (port || !ch_console(sys, path))) continue;
@@ -7828,6 +7837,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
         else if (items[i] == GM_CORE && !cores) continue;
+        else if (items[i] == GM_SEND && (port || G.screen == SCR_QMENU || stat(path, &sst) != 0 || !S_ISREG(sst.st_mode))) continue;   /* send.h: a game file, not while it runs */
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
         else
@@ -7953,6 +7963,7 @@ static const char *gm_name(int item) {
     case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
     case GM_STATES: return "Save states";
+    case GM_SEND: return "Send to another Ember";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
     return "";
@@ -8434,6 +8445,7 @@ static void gm_select(void) {
     case GM_COLL: colls_open(); break;
     case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
+    case GM_SEND: snd_open_game(G.gm_sys, path); break;
     case GM_HOST_NET: case GM_HOST_LAN: {
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
         Net net = {it == GM_HOST_NET ? NET_HOST_INTERNET : NET_HOST_LAN, "", 0, ""};
@@ -9016,6 +9028,8 @@ static void settings_select(void) {
         toast(on ? "Save sync on: pair it from your computer (address in About)" : "Save sync off");
         break;
     }
+    case SET_RECEIVE: rcv_toggle(); break;
+    case SET_SENDSAVES: snd_open_all(); break;
     case SET_CLOUD: cloud_toggle(); break;
     case SET_CLOUDNOW: cloud_now(CLOUD_SYNC); break;
     case SET_CLOUDBAK: cloud_now(CLOUD_BACKUP); break;
@@ -10386,6 +10400,7 @@ static void draw_chg(void) {
 #include "pads.h"
 #include "tv.h"             /* TV mode: couch layout, picture size, controllers when the TV connects */
 #include "netnear.h"
+#include "send.h"            /* Send to another Ember: games and saves between devices */
 
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
    or "ember/auto_sleep_ac" with a charger connected (default 0 = never), the
@@ -10641,6 +10656,8 @@ static void handle(enum Action a) {
         break;
     case SCR_PADS: pads_input(a); break;
     case SCR_NEARBY: nearby_input(a); break;
+    case SCR_SEND: send_input(a); break;
+    case SCR_RECV: recv_input(a); break;
     case SCR_SHARE: share_input(a); break;
     case SCR_WEBQR:
         if (a == A_X) {                     /* turn the companion app off */
@@ -10907,6 +10924,8 @@ static void render(void) {
     case SCR_SHARE: draw_share(); break;
     case SCR_PADS: draw_pads(); break;
     case SCR_NEARBY: draw_nearby(); break;
+    case SCR_SEND: draw_send(); break;
+    case SCR_RECV: draw_recv(); break;
     case SCR_STREAM: draw_stream(); break;
     case SCR_MUSIC: draw_music(); break;
     case SCR_CLOCK: draw_clock(); break;
@@ -11296,6 +11315,7 @@ int main(int argc, char **argv) {
         if (G.screen == SCR_PHOTOS) ph_frame_tick();
         pads_tick();
         near_poll();
+        snd_tick();
         if (qm_boot_due) { qm_boot_due = 0; if (G.screen == SCR_HOME) qm_boot_resume(); }   /* Settings > On start-up */
         if (G.running && G.ren) { render(); detail_check(); }
         if (*env_or("EMBER_FPS", "")) {                  /* dev aid: frames drawn per second */
