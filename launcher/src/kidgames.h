@@ -15,14 +15,26 @@
  *
  * Picking: Settings > System > Kids' games (console by console, ticks), or
  * X on any game > For kids.
+ *
+ * My shelf uses the same lists and picker for your own hand-picked games
+ * (who "@me"): <player's data folder>/my-games.txt, so each player (Who's
+ * playing) has their own. It is a Home tile, and the Shelves show only those
+ * games (R2 there: every game). Picking: Settings > Library > My shelf, or X
+ * on any game > On my shelf.
  */
+#define KG_ME "@me"
+static int sh_stale;                   /* (shelves.h) the bookcase is built again */
 
 typedef struct { char who[24], sys[32]; char *path; } KgEnt;
 static KgEnt *kg;
 static int nkg, kg_cap, kg_batch, kg_ok;          /* kg_batch: kg_set doesn't save (Y: a whole console) */
 
 static void kg_file(const char *who, char *p, size_t n) {
-    if (who[0]) snprintf(p, n, "%s/ember/profiles/%s/kid-games.txt", G.data_dir, who);
+    if (!strcmp(who, KG_ME)) {
+        char d[PATH_LEN];
+        prof_data_dir(d, sizeof d);
+        snprintf(p, n, "%s/my-games.txt", d);
+    } else if (who[0]) snprintf(p, n, "%s/ember/profiles/%s/kid-games.txt", G.data_dir, who);
     else snprintf(p, n, "%s/ember/kid-games.txt", G.data_dir);
 }
 
@@ -58,6 +70,7 @@ static void kg_load(void) {
     nkg = 0;
     kg_ok = 1;
     kg_read("");
+    kg_read(KG_ME);
     for (int i = 1; i < nprof; i++)
         if (profs[i].kid && profs[i].dir[0]) kg_read(profs[i].dir);
 }
@@ -118,15 +131,15 @@ static int kg_owners(int *idx) {
     for (int i = 1; i < nprof; i++) if (profs[i].kid && profs[i].dir[0]) idx[n++] = i;
     return n;
 }
-static const char *kg_owner_dir(int pi) { return pi < 0 ? "" : profs[pi].dir; }
+static const char *kg_owner_dir(int pi) { return pi == -2 ? KG_ME : pi < 0 ? "" : profs[pi].dir; }
 static void kg_owner_name(int pi, int many, char *b, size_t n) {
-    if (pi < 0) snprintf(b, n, "%s", tr(many ? "All kids" : "Kid mode"));
+    if (pi == -2) snprintf(b, n, "%s", tr("My shelf"));
+    else if (pi < 0) snprintf(b, n, "%s", tr(many ? "All kids" : "Kid mode"));
     else snprintf(b, n, "%s %s", tr("Only"), profs[pi].name);
 }
 
-/* Kid mode's "Games" list (coll_build T_KIDS) */
-static int kg_build(Rom *out, int max) {
-    const char *who = kg_active();
+/* Kid mode's "Games" list (coll_build T_KIDS), or My shelf (T_MINE) */
+static int kg_build_who(const char *who, Rom *out, int max) {
     int n = 0;
     for (int i = 0; i < nkg && n < max; i++) {
         if (strcmp(kg[i].who, who)) continue;
@@ -144,6 +157,17 @@ static int kg_build(Rom *out, int max) {
         n++;
     }
     return n;
+}
+static int kg_build(Rom *out, int max) { return kg_build_who(kg_active(), out, max); }
+static int mine_count(void) { kg_ensure(); return kg_count(KG_ME, NULL); }
+
+/* X on a game > On my shelf */
+static void mine_gm_value(char *out, size_t n) { snprintf(out, n, "%s", tr(kg_has(KG_ME, G.gm_path) ? "Yes" : "No")); }
+static void mine_gm_select(void) {
+    int on = kg_set(KG_ME, G.systems[G.gm_sys].id, G.gm_path, -1);
+    toast(on ? "Put on My shelf" : "Taken off My shelf");
+    sh_stale = 1;
+    build_tiles();
 }
 
 /* ---------- X on a game > For kids ---------- */
@@ -198,7 +222,7 @@ static void kidfor_input(enum Action a) {
    level 0: "Picked so far", then each console with how many are picked;
    level 1: that console's games (or the picked ones) with ticks. LEFT/RIGHT
    on level 0 changes whose list it is. */
-static struct { int own[PROF_MAX + 1], nown, o, level, sel0, top0, sel, top, sys, n; Rom *roms; } kp;
+static struct { int own[PROF_MAX + 1], nown, o, level, sel0, top0, sel, top, sys, n, mine; Rom *roms; } kp;
 
 static const char *kp_who(void) { return kg_owner_dir(kp.own[kp.o]); }
 
@@ -223,8 +247,22 @@ static void kp_fill(void) {
 
 static void kidpick_open(void) {
     kg_load();
+    if (kp.mine) kp.o = 0;
+    kp.mine = 0;
     kp.nown = kg_owners(kp.own);
     if (kp.o >= kp.nown) kp.o = 0;
+    kp.level = 0;
+    kp.sel0 = kp.top0 = 0;
+    G.screen = SCR_KIDPICK;
+}
+
+/* Settings > Library > My shelf: the same picker, for your own list */
+static void minepick_open(void) {
+    kg_load();
+    kp.mine = 1;
+    kp.own[0] = -2;
+    kp.nown = 1;
+    kp.o = 0;
     kp.level = 0;
     kp.sel0 = kp.top0 = 0;
     G.screen = SCR_KIDPICK;
@@ -253,21 +291,26 @@ static const char *kp_label1(int i, char *b, size_t n) {
 static void draw_kidpick(void) {
     char nm[64], t[200];
     kg_owner_name(kp.own[kp.o], kp.nown > 1, nm, sizeof nm);
+    const char *title = kp.mine ? tr("My shelf") : tr("Kids' games");
     if (kp.level == 0) {
-        if (kp.nown > 1) snprintf(t, sizeof t, "%s  \xC2\xB7  < %s >", tr("Kids' games"), nm);
+        if (kp.mine) snprintf(t, sizeof t, "%s", title);
+        else if (kp.nown > 1) snprintf(t, sizeof t, "%s  \xC2\xB7  < %s >", tr("Kids' games"), nm);
         else snprintf(t, sizeof t, "%s", tr("Kids' games"));
         draw_list(t, G.nvis + 1, kp.sel0, &kp.top0, kp_label0);
+        if (kp.mine && kp.sel0 == 0) draw_text(G.f_small, "Tick the games you want out. Shelves then show only those.", SCREEN_W / 2, SCREEN_H - 34 - 30, C_DIM, 1, SCREEN_W - 40);
         draw_footer(kp.nown > 1 ? "A  open     LEFT/RIGHT  whose list     B  back" : "A  open     B  back");
         return;
     }
-    snprintf(t, sizeof t, "%s  \xC2\xB7  %s", kp.sys >= 0 ? G.systems[kp.sys].name : tr("Picked so far"), nm);
+    if (kp.mine) snprintf(t, sizeof t, "%s  \xC2\xB7  %s", nm, kp.sys >= 0 ? G.systems[kp.sys].name : tr("Picked so far"));
+    else snprintf(t, sizeof t, "%s  \xC2\xB7  %s", kp.sys >= 0 ? G.systems[kp.sys].name : tr("Picked so far"), nm);
     draw_list(t, kp.n, kp.sel, &kp.top, kp_label1);
     if (!kp.n && kp.sys < 0) draw_text(G.f_small, "Open a console below and tick games with A", SCREEN_W / 2, 240, C_DIM, 1, SCREEN_W - 40);
     draw_footer(kp.sys >= 0 ? "A  tick / untick     Y  tick all / none     L/R  page     B  back" : "A  tick / untick     L/R  page     B  back");
 }
 
 static void kp_changed(void) {
-    if (kid_on()) build_tiles();
+    if (kid_on() || kp.mine) build_tiles();
+    if (kp.mine) sh_stale = 1;
 }
 
 static void kidpick_input(enum Action a) {

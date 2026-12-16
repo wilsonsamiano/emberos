@@ -176,7 +176,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_DAILY, T_MUSIC, T_VIDEOS, T_KIDS, T_SHELVES, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_PLAYER, T_DAILY, T_MUSIC, T_VIDEOS, T_KIDS, T_SHELVES, T_MINE, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -1335,6 +1335,7 @@ static int kid_on(void);
 static void kid_start(void);
 static void kg_load(void);               /* Kids' games (kidgames.h) */
 static int kg_active_count(void);
+static int mine_count(void);             /* My shelf: your hand-picked games (kidgames.h) */
 static int md_available(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
@@ -1350,6 +1351,7 @@ static void build_tiles(void) {
         goto keep_sel;
     }
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
+    if (!DESKTOP) { kg_load(); if (mine_count() > 0) G.tiles[G.ntiles++] = (Tile){T_MINE, -1}; }   /* My shelf, first */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
     if (G.home_flags[13] && G.nvis) G.tiles[G.ntiles++] = (Tile){T_SHELVES, -1};   /* the library as a bookcase (shelves.h) */
@@ -1587,10 +1589,14 @@ static void search_norm(const char *in, char *out, size_t n) {
 }
 
 static int kg_build(Rom *out, int max);
+static int kg_build_who(const char *who, Rom *out, int max);
 static int coll_build(enum TileKind kind, Rom *out, int max) {
     int n = 0;
     if (kind == T_KIDS) {
         n = kg_build(out, max);
+    } else if (kind == T_MINE) {
+        n = kg_build_who("@me", out, max);
+        if (out) for (int i = 0; i < n; i++) out[i].fav = (signed char)is_fav(out[i].path);
     } else if (kind == T_FAV) {
         for (int i = 0; i < G.ngopts && n < max; i++) {
             if (strcmp(G.gopts[i].key, "fav")) continue;
@@ -3574,6 +3580,11 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Today's game";
         daily_tile_sub(sub, n);
         break;
+    case T_MINE:
+        *title = "My shelf";
+        c = mine_count();
+        snprintf(sub, n, tr(c == 1 ? "%d game you picked" : "%d games you picked"), c);
+        break;
     case T_KIDS:
         *title = "Games";
         c = G.coll_count[T_KIDS];
@@ -3614,6 +3625,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_CALENDAR: return "calendar";
     case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: case T_KIDS: return "collection";
+    case T_MINE: return "shelves";
     case T_MOST: return "mostplayed";
     case T_DAILY: return "daily";
     case T_SHELVES: return "shelves";
@@ -6258,8 +6270,9 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
+static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void kg_ensure(void);
 static int kg_count(const char *who, const char *sys);
 static int tv_set_value(int item, char *val, size_t n);   /* Settings > TV (tv.h) */
@@ -6277,7 +6290,7 @@ static int qm_mode(void);             /* M in a game (quickmenu.h) */
 #else
 #define SET_GET_ROW SET_GET,
 #endif
-static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS[] = {
+static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS[] = {
 #ifdef __ANDROID__
     /* the picture filters and in-game menu settings go to RetroArch through
        its command line, which Android's RetroArch doesn't take from us */
@@ -6318,7 +6331,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
      {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_MYGAMES, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
@@ -6330,7 +6343,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
-static int cat_count(int c) { int n = 0; while (n < 15 && SET_CATS[c].items[n] >= 0) n++; return n; }
+static int cat_count(int c) { int n = 0; while (n < 19 && SET_CATS[c].items[n] >= 0) n++; return n; }
 
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
@@ -6536,7 +6549,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6714,6 +6727,12 @@ static void draw_settings(void) {
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
         case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only picked games"); break;
+        case SET_MYGAMES: {
+            int k = mine_count();
+            if (k) snprintf(val, sizeof val, tr("%d picked"), k);
+            else snprintf(val, sizeof val, "%s", tr("pick the games you want out"));
+            break;
+        }
         case SET_KIDGAMES: {
             kg_ensure();
             int k = kg_count("", NULL);
@@ -8118,9 +8137,11 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND, GM_MINE };
 static void kg_gm_value(char *out, size_t n);   /* X > For kids (kidgames.h) */
 static void kg_gm_select(void);
+static void mine_gm_value(char *out, size_t n);   /* X > On my shelf (kidgames.h) */
+static void mine_gm_select(void);
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -8146,7 +8167,7 @@ static void gmenu_open(int sys, const char *path) {
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
     if (!DESKTOP) kg_load();
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_MINE, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -8166,7 +8187,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
         else if (items[i] == GM_CORE && !cores) continue;
-        else if (items[i] == GM_KIDS && DESKTOP) continue;    /* (Kid mode is the handheld's) */
+        else if ((items[i] == GM_KIDS || items[i] == GM_MINE) && DESKTOP) continue;    /* (Kid mode is the handheld's) */
         else if (items[i] == GM_SEND && (port || G.screen == SCR_QMENU || stat(path, &sst) != 0 || !S_ISREG(sst.st_mode))) continue;   /* send.h: a game file, not while it runs */
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
         else if (items[i] == GM_DPADMODE && (ctl < 0 || !CTRL[ctl].dpad)) continue;   /* only consoles with sticks */
@@ -8260,6 +8281,7 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_KIDS: kg_gm_value(out, n); break;
+    case GM_MINE: mine_gm_value(out, n); break;
     case GM_COLL: {
         int k = coll_count_of(G.gm_path);
         if (k) snprintf(out, n, "in %d", k);
@@ -8280,6 +8302,7 @@ static const char *gm_name(int item) {
     case GM_FAV: return is_fav(G.gm_path) ? "Remove from Favorites" : "Add to Favorites";
     case GM_COLL: return "Collections";
     case GM_KIDS: return "For kids";
+    case GM_MINE: return "On my shelf";
     case GM_HIDE: return is_hidden(G.gm_path) ? "Unhide game" : "Hide game";
     case GM_HOST_NET: return "Host online game";
     case GM_HOST_LAN: return DESKTOP ? "Host on this network" : "Host on this Wi-Fi";
@@ -8790,6 +8813,7 @@ static void gm_select(void) {
         break;
     case GM_COLL: colls_open(); break;
     case GM_KIDS: kg_gm_select(); break;
+    case GM_MINE: mine_gm_select(); break;
     case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
     case GM_SEND: snd_open_game(G.gm_sys, path); break;
@@ -9401,6 +9425,7 @@ static void settings_select(void) {
     case SET_REPORT: report_start(); break;
     case SET_KID: kid_start(); break;
     case SET_KIDGAMES: kidpick_open(); break;
+    case SET_MYGAMES: minepick_open(); break;
     case SET_PROFILES: prof_open(SCR_SETTINGS, 0); break;
     case SET_PROFASK:
         pref_set_int("ember/player_ask", !pref_int("ember/player_ask", 1));
@@ -10937,7 +10962,7 @@ static void handle(enum Action a) {
             case T_SYS: open_system(t->sys); break;
             case T_NEARBY: near_open_screen(); break;
             case T_RECENT: load_recent(); G.recent_sel = 0; G.screen = SCR_RECENT; break;
-            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: case T_KIDS: open_collection(t->kind); break;
+            case T_FAV: case T_MULTI: case T_PARTY: case T_DISCOVER: case T_MOST: case T_KIDS: case T_MINE: open_collection(t->kind); break;
             case T_SEARCH: search_open(-1); break;
             case T_GENRE: genres_build(); G.genre_sel = G.genre_top = 0; G.screen = SCR_GENRES; break;
             case T_CLOCK: clock_open(); break;
@@ -11256,7 +11281,7 @@ static void render(void) {
     case SCR_GAMES: {
         char t[96];
         const char *tn = G.list_kind == T_SYS ? lib_title(G.systems[G.cur_sys].name)
-                       : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : G.list_kind == T_KIDS ? "Games" : HOME_NAME[home_idx(G.list_kind)];
+                       : G.list_kind == T_GENRE ? G.cur_genre : G.list_kind == T_COLL ? G.cur_coll : G.list_kind == T_KIDS ? "Games" : G.list_kind == T_MINE ? "My shelf" : HOME_NAME[home_idx(G.list_kind)];
         if (G.list_kind == T_SEARCH)
             snprintf(t, sizeof t, "\"%s\"%s%s  (%d)", G.search_query, G.search_sys >= 0 ? "  \xC2\xB7  " : "",
                      G.search_sys >= 0 ? G.systems[G.search_sys].name : "", G.nroms);
