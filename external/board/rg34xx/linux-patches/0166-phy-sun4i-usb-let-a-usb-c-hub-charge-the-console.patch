@@ -1,4 +1,4 @@
-From f0893cb9df842534b2614b4cfecf99f1848bc110 Mon Sep 17 00:00:00 2001
+From 6fdadf5b49eaf9bd91f238d0b654f1754730dcd3 Mon Sep 17 00:00:00 2001
 From: EmberOS <emberos@localhost>
 Date: Wed, 16 Dec 2026 08:21:18 +0000
 Subject: [PATCH] phy: sun4i-usb: let a USB-C hub's charger charge the console
@@ -21,7 +21,7 @@ charger does, 3 nothing does).
  1 file changed, 158 insertions(+), 13 deletions(-)
 
 diff --git a/drivers/phy/allwinner/phy-sun4i-usb.c b/drivers/phy/allwinner/phy-sun4i-usb.c
-index 5e826a3..09b9d0f 100644
+index 5e826a3..95c3c8c 100644
 --- a/drivers/phy/allwinner/phy-sun4i-usb.c
 +++ b/drivers/phy/allwinner/phy-sun4i-usb.c
 @@ -30,6 +30,7 @@
@@ -245,15 +245,15 @@ index 5e826a3..09b9d0f 100644
  	cancel_delayed_work_sync(&data->detect);
  }
  
-@@ -776,6 +919,8 @@ static int sun4i_usb_phy_probe(struct platform_device *pdev)
- 	INIT_DELAYED_WORK(&data->detect, sun4i_usb_phy0_id_vbus_det_scan);
- 	dev_set_drvdata(dev, data);
+@@ -778,6 +921,8 @@ static int sun4i_usb_phy_probe(struct platform_device *pdev)
  	data->cfg = of_device_get_match_data(dev);
  	if (!data->cfg)
  		return -EINVAL;
 +	if (data->cfg->phy0_dual_route)
 +		host_vbus_data = data;
  
+ 	data->base = devm_platform_ioremap_resource_byname(pdev, "phy_ctrl");
+ 	if (IS_ERR(data->base))
 -- 
 2.43.0
 
