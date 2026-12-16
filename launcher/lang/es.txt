@@ -140,6 +140,7 @@ A  edit     Y  on/off     X  delete     L/R  tabs     B  back	A  editar     Y  a
 A  install     B  back	A  instalar     B  volver
 A  join	A  unirse
 A  join     Y  refresh     B  back	A  unirse     Y  actualizar     B  volver
+A  look for a charger in the hub     LEFT/RIGHT  change     B  back	A  buscar un cargador en el hub     IZQ/DER  cambiar     B  volver
 A  new alarm     L/R  tabs     B  back	A  nueva alarma     L/R  pestañas     B  volver
 A  next     B  back	A  siguiente     B  volver
 A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B  back	A  sí/no: otros Ember en esta Wi-Fi pueden ofrecerte juegos y partidas     B  volver
@@ -263,6 +264,7 @@ Auto (R2 alone on older consoles)	Auto (solo R2 en consolas antiguas)
 Auto (max when plugged in)	Automático (máximo al enchufar)
 Auto: Maximum while plugged in, Balanced on battery	Automático: máximo enchufado, equilibrado con batería
 Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 elsewhere	Auto: solo R2 / L2 donde los juegos no los usan (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 en los demás
+Auto: powers a hub, or charges from a charger in it     LEFT/RIGHT  change     B  back	Auto: alimenta el hub, o carga con su cargador     IZQ/DER  cambiar     B  volver
 Automatic (once online)	Automática (al conectarse)
 Available:	Disponible:
 B  back	B  volver
@@ -333,6 +335,7 @@ Charge the battery	Cargar la batería
 Charger connected	Cargador conectado
 Charging	Cargando
 Charging - carrying on	Cargando: seguimos
+Charging from the hub's charger     LEFT/RIGHT  change     B  back	Cargando con el cargador del hub     IZQ/DER  cambiar     B  volver
 Charging the battery	Cargando la batería
 Check the games card	Revisar la tarjeta de juegos
 Checking for updates...	Buscando actualizaciones...
@@ -530,6 +533,7 @@ Hosting on this network	Anfitrión en esta red
 Hosting online	Partida en línea
 Hosts need the same game file and emulator core as you.	Los anfitriones necesitan el mismo archivo de juego y núcleo.
 Hour	Hora
+Hub has a charger	El hub tiene cargador
 IP address	Dirección IP
 Idle sleep on battery	Suspender en reposo con batería
 Idle sleep plugged in	Suspender en reposo enchufado
@@ -597,6 +601,7 @@ Look for a new version online	Buscar una versión nueva en línea
 Look through every console by name.	Busca por nombre en todas las consolas.
 Looking for Ember devices on this Wi-Fi...	Buscando dispositivos Ember en esta Wi-Fi...
 Looking for Ember devices on this network...	Buscando dispositivos Ember en esta red...
+Looking for a charger in the hub (its controllers pause for a moment)	Buscando un cargador en el hub (sus mandos se pausan un momento)
 Looking for people hosting this game...	Buscando partidas de este juego...
 Looking up:	Buscando:
 Low battery warning	Aviso de batería baja
@@ -683,6 +688,7 @@ Notes	Notas
 Nothing here yet	Aún no hay nada
 Nothing in the next 60 days	Nada en los próximos 60 días
 Nothing played yet	Aún no has jugado
+Nothing powers the hub: plug a charger into it     LEFT/RIGHT  change     B  back	Nada alimenta el hub: conéctale un cargador     IZQ/DER  cambiar     B  volver
 Nothing to send	Nada que enviar
 Now this game's picture in the lists	Ahora es la imagen del juego en las listas
 Now turn each stick slowly round its edge, two or three times.	Ahora gira cada stick despacio por el borde, dos o tres veces.
@@ -1069,6 +1075,9 @@ UP/DOWN  scroll     B  back	ARRIBA/ABAJO  desplazar     B  volver
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	ARRIBA/ABAJO  ajustar     IZQ/DER  campo     A  iniciar     Y  rápido     L/R  pestañas     B  volver
 UP/DOWN carries it up or down the bookcase	ARRIBA/ABAJO lo sube o baja en el mueble
 USB adapter	Adaptador USB
+USB-C hub power	Alimentación del hub USB-C
+USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C: la consola no lo alimenta, carga con el cargador del hub
+USB-C hub: powered by the console, unless a charger is plugged into it	Hub USB-C: lo alimenta la consola, salvo si tiene un cargador
 Unpacking boot files	Descomprimiendo archivos de arranque
 Unpacking the system (about a minute)	Descomprimiendo el sistema (un minuto aprox.)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Desenchufado y sin usar, se suspende tras este tiempo. Las alarmas siguen sonando.

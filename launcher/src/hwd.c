@@ -19,6 +19,8 @@
  *    with the red LED blinking; at DATA/low_battery_off (default 4) it counts
  *    down 30 s, then saves the game's resume point and powers off cleanly,
  *    before the battery cuts out mid-write. Plugging in cancels it.
+ *  - USB-C hub power (DATA/usb_hub_power): whether the console powers a hub
+ *    in its USB-C port or charges from a charger plugged into the hub.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -1045,6 +1047,22 @@ static void perf_check(void) {
     fprintf(stderr, "hwd: performance mode %d\n", m);
 }
 
+/* ---- USB-C hub ("dongle") power: DATA/usb_hub_power 0 auto (default): the
+   console powers the hub unless a charger is plugged into it, then it charges
+   from the hub instead; 1 the hub always has a charger: never power it. The
+   kernel does the switching (linux patch 0166, phy-sun4i-usb host_vbus) ---- */
+#define HOST_VBUS "/sys/module/phy_sun4i_usb/parameters/host_vbus"
+static void usbhub_check(void) {
+    static int applied = -1;
+    char p[256];
+    snprintf(p, sizeof p, "%s/usb_hub_power", DATA);
+    int want = read_int(p, 0) == 1 ? 0 : 1;
+    if (want == applied || access(HOST_VBUS, W_OK) != 0) return;
+    write_str(HOST_VBUS, want ? "1" : "0");
+    if (applied >= 0 || !want) fprintf(stderr, "hwd: USB-C hub power: %s\n", want ? "auto" : "the hub has a charger");
+    applied = want;
+}
+
 /* ---- TV out: when an HDMI cable is connected (and DATA/tv_out isn't 0)
    the built-in screen is switched off so programs draw on the TV; the launcher
    restarts its picture when /run/ember-hdmi changes ---- */
@@ -1096,7 +1114,7 @@ int main(int argc, char **argv) {
            and lose the game, so save and power off instead */
         if (want_sleep) { want_sleep = 0; if (lowbat_off_pending) power_off_saving("battery empty, sleep asked"); else go_to_sleep(); }
         double t = now();
-        if (t >= next_charge) { charge_check(); history_log(); lowbat_check(); perf_check(); hdmi_check(); next_charge = t + 3; }
+        if (t >= next_charge) { charge_check(); history_log(); lowbat_check(); perf_check(); hdmi_check(); usbhub_check(); next_charge = t + 3; }
         if (t >= next_rescan && ndevs == 0) { open_devices(); next_rescan = t + 10; }
 
         fd_set rf;

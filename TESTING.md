@@ -59,6 +59,15 @@ Sections are in priority order. Before a release, do at least sections 1–4.
 - [ ] Charge limit (e.g. 80%) holds, also after a reboot.
 - [ ] Plugging in asks "charge or run from the charger"; no answer means it charges.
 - [ ] Running from the charger below 50% charges back to the limit first.
+- [ ] USB-C hub with a charger port (Settings › Battery & charging › USB-C hub power: Auto):
+      - charger into the hub first, then the hub into the console: it charges, and a USB
+        controller in the hub works (`dmesg | grep usb0` says "charging from the hub");
+      - hub without a charger: the controller lights up within about 2 s;
+      - charger into the hub after the hub is in: A on the USB-C hub power row finds it and
+        charging starts; pulling the charger out again keeps the controller powered;
+      - "Hub has a charger": the console never powers the hub.
+      `cat /sys/module/phy_sun4i_usb/parameters/host_power`: 1 console powers the hub,
+      2 charging from the hub, 3 nothing powers it.
 - [ ] Performance modes (saver, balanced, maximum, per game) change the clock speed and
       a heavy game (N64, PSP, Dreamcast) stays playable on balanced.
 - [ ] Brightness never ends at 0 (M + DOWN to the bottom, reboot).

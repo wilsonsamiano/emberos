@@ -1862,6 +1862,14 @@ static int battery_plugged(void) {
    1 = B (the bottom button) confirms and A cancels, everywhere */
 static int confirm_b;
 static const char *PLUGGED_NAMES[3] = {"Ask each time", "Run from charger", "Charge battery"};
+/* A USB-C hub ("dongle") in the handheld's port (linux patch 0166): 0 none,
+   1 the console powers it, 2 a charger in the hub charges the console,
+   3 nothing powers it. EMBER_USB_HOST_POWER overrides the file for tests. */
+#define USB_HOST_VBUS "/sys/module/phy_sun4i_usb/parameters/host_vbus"
+#define USB_HOST_CHECK "/sys/module/phy_sun4i_usb/parameters/host_vbus_check"
+static int usbhub_state(void) {
+    return read_int_file(env_or("EMBER_USB_HOST_POWER", "/sys/module/phy_sun4i_usb/parameters/host_power"), 0);
+}
 
 /* Brightness: the user-facing 1-100% is mapped on a curve (pct^2) from the
    dimmest level that can be seen up to full. The kernel bends the levels once
@@ -6277,7 +6285,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6343,7 +6351,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
-     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_USBPOWER, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
      {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
@@ -6557,7 +6565,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6603,6 +6611,9 @@ static void draw_settings(void) {
         }
         case SET_PLUGGED:
             snprintf(val, sizeof val, "< %s >", PLUGGED_NAMES[pref_int("charge_bypass", 0) % 3]);
+            break;
+        case SET_USBPOWER:
+            snprintf(val, sizeof val, "< %s >", tr(pref_int("usb_hub_power", 0) == 1 ? "Hub has a charger" : "Auto"));
             break;
         case SET_RA: snprintf(val, sizeof val, "%s", !G.ra_on ? "Off" : G.ra_user[0] ? G.ra_user : "On"); break;
         case SET_HOME: {
@@ -6779,6 +6790,13 @@ static void draw_settings(void) {
              G.set_sel == SET_COLOR || G.set_sel == SET_BATOSD || G.set_sel == SET_CHANNELS || G.set_sel == SET_NAVSND || G.set_sel == SET_MUSIC) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
+    else if (G.set_sel == SET_USBPOWER) {
+        int hp = usbhub_state();
+        hint = hp == 1 ? "A  look for a charger in the hub     LEFT/RIGHT  change     B  back"
+             : hp == 2 ? "Charging from the hub's charger     LEFT/RIGHT  change     B  back"
+             : hp == 3 ? "Nothing powers the hub: plug a charger into it     LEFT/RIGHT  change     B  back"
+             : "Auto: powers a hub, or charges from a charger in it     LEFT/RIGHT  change     B  back";
+    }
     else if (G.set_sel == SET_RECEIVE) hint = "A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -9358,6 +9376,14 @@ static void settings_change(int d) {
         toast(what[m]);
         break;
     }
+    case SET_USBPOWER: {
+        int m = !pref_int("usb_hub_power", 0);
+        pref_set_int("usb_hub_power", m);
+        write_int_file(USB_HOST_VBUS, m ? 0 : 1);    /* ember-hwd does it too, within 3 s */
+        toast(m ? "USB-C hub: never powered by the console, it charges from the hub's charger"
+                : "USB-C hub: powered by the console, unless a charger is plugged into it");
+        break;
+    }
     case SET_PLUGGED: {
         int m = (pref_int("charge_bypass", 0) % 3 + 3 + d) % 3;
         pref_set_int("charge_bypass", m);
@@ -9385,6 +9411,12 @@ static void settings_select(void) {
         break;
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
+    case SET_USBPOWER:
+        if (usbhub_state() == 1) {
+            write_int_file(USB_HOST_CHECK, 1);
+            toast("Looking for a charger in the hub (its controllers pause for a moment)");
+        } else settings_change(1);
+        break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
     case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: settings_change(1); break;
