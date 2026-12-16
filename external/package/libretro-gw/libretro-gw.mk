@@ -1,12 +1,15 @@
 ################################################################################
 #
 # libretro-gw: Game & Watch (.mgw files)
-# Version: the branch until tools/pin-cores.sh pins it to a commit on the build machine.
+# Version: pinned by hand (git with submodules, which GitHub tarballs leave out;
+# tools/pin-cores.sh only pins $(call github,...) packages).
 #
 ################################################################################
 
-LIBRETRO_GW_VERSION = master
-LIBRETRO_GW_SITE = $(call github,libretro,gw-libretro,$(LIBRETRO_GW_VERSION))
+LIBRETRO_GW_VERSION = 864cffd1
+LIBRETRO_GW_SITE = https://github.com/libretro/gw-libretro.git
+LIBRETRO_GW_SITE_METHOD = git
+LIBRETRO_GW_GIT_SUBMODULES = YES
 LIBRETRO_GW_LICENSE = Zlib
 
 # Some cores keep their libretro build in Makefile.libretro, others in Makefile

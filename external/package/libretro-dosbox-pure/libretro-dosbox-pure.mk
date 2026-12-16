@@ -1,19 +1,21 @@
 ################################################################################
 #
 # libretro-dosbox-pure: DOSBox Pure: DOS games (zip files work as they are)
-# Version: the branch until tools/pin-cores.sh pins it to a commit on the build machine.
+# Version: main on Codeberg (the GitHub repo is now an empty stub). tools/pin-cores.sh
+# only pins github packages, so pin this one by hand.
 #
 ################################################################################
 
 LIBRETRO_DOSBOX_PURE_VERSION = main
-LIBRETRO_DOSBOX_PURE_SITE = $(call github,schellingb,dosbox-pure,$(LIBRETRO_DOSBOX_PURE_VERSION))
+LIBRETRO_DOSBOX_PURE_SITE = https://codeberg.org/schelling/dosbox-pure/archive
+LIBRETRO_DOSBOX_PURE_SOURCE = $(LIBRETRO_DOSBOX_PURE_VERSION).tar.gz
 LIBRETRO_DOSBOX_PURE_LICENSE = GPL-2.0
 
 # Some cores keep their libretro build in Makefile.libretro, others in Makefile
 define LIBRETRO_DOSBOX_PURE_BUILD_CMDS
 	cd $(@D) && mf=Makefile; [ -f Makefile.libretro ] && mf=Makefile.libretro; \
 	$(TARGET_MAKE_ENV) $(MAKE) -f $$mf platform=unix \
-		CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AR="$(TARGET_AR)" LD="$(TARGET_CXX)"
+		CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AR="$(TARGET_AR)" LD="$(TARGET_CXX)" STRIP="$(TARGET_STRIP)"
 endef
 
 define LIBRETRO_DOSBOX_PURE_INSTALL_TARGET_CMDS

@@ -1,12 +1,15 @@
 ################################################################################
 #
 # libretro-fake08: FAKE-08: PICO-8 games (.p8, .p8.png)
-# Version: the branch until tools/pin-cores.sh pins it to a commit on the build machine.
+# Version: pinned by hand (git with submodules, which GitHub tarballs leave out;
+# tools/pin-cores.sh only pins $(call github,...) packages).
 #
 ################################################################################
 
-LIBRETRO_FAKE08_VERSION = master
-LIBRETRO_FAKE08_SITE = $(call github,jtothebell,fake-08,$(LIBRETRO_FAKE08_VERSION))
+LIBRETRO_FAKE08_VERSION = 814991a2
+LIBRETRO_FAKE08_SITE = https://github.com/jtothebell/fake-08.git
+LIBRETRO_FAKE08_SITE_METHOD = git
+LIBRETRO_FAKE08_GIT_SUBMODULES = YES
 LIBRETRO_FAKE08_LICENSE = MIT
 
 # Some cores keep their libretro build in Makefile.libretro, others in Makefile

@@ -1,12 +1,15 @@
 ################################################################################
 #
 # libretro-freechaf: FreeChaF: Fairchild Channel F (needs sl31253.bin, sl31254.bin)
-# Version: the branch until tools/pin-cores.sh pins it to a commit on the build machine.
+# Version: pinned by hand (git with submodules, which GitHub tarballs leave out;
+# tools/pin-cores.sh only pins $(call github,...) packages).
 #
 ################################################################################
 
-LIBRETRO_FREECHAF_VERSION = master
-LIBRETRO_FREECHAF_SITE = $(call github,libretro,FreeChaF,$(LIBRETRO_FREECHAF_VERSION))
+LIBRETRO_FREECHAF_VERSION = 76c7a84f
+LIBRETRO_FREECHAF_SITE = https://github.com/libretro/FreeChaF.git
+LIBRETRO_FREECHAF_SITE_METHOD = git
+LIBRETRO_FREECHAF_GIT_SUBMODULES = YES
 LIBRETRO_FREECHAF_LICENSE = GPL-3.0
 
 # Some cores keep their libretro build in Makefile.libretro, others in Makefile
