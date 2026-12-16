@@ -8,6 +8,11 @@
  *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
  *    clamshell models closing the lid sleeps and opening it wakes.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
+ *  - power button held DATA/power_hold seconds (default 3, 0 = off; Settings >
+ *    Sleep > Hold power to turn off): the game saves its resume point and the
+ *    device powers off cleanly, before the power chip's own hard cut-off
+ *    (several seconds more) can cut a save short. Like spruceOS's quick
+ *    power-off hold time.
  *  - charge limit: stops charging at DATA/charge_limit percent (60-100) and
  *    resumes 5% below it, by toggling the AXP717 charger via sysfs.
  *  - run from charger (DATA/charge_bypass = 1, or chosen in the plug-in popup):
@@ -1106,6 +1111,7 @@ int main(int argc, char **argv) {
     open_devices();
     fprintf(stderr, "hwd: watching %d input device(s)\n", ndevs);
     double next_charge = 0, next_rescan = now() + 10, power_down_at = -1;
+    int power_hold = 0;                      /* seconds, read when the button goes down */
     resumed_at = -10;
 
     for (;;) {
@@ -1128,7 +1134,12 @@ int main(int argc, char **argv) {
             vol_msg_at = -1;
             vol_msg_last = now();
         }
-        struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 ? 50000 : 500000};
+        if (power_down_at > 0 && power_hold > 0 && now() - power_down_at >= power_hold) {
+            power_down_at = -1;
+            ra_msg("Saving and turning off...");
+            power_off_saving("power button held");
+        }
+        struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 || power_down_at > 0 ? 50000 : 500000};
         int n = select(mx + 1, &rf, NULL, NULL, &tv);
         if (n <= 0) continue;
         for (int i = 0; i < ndevs; i++) {
@@ -1143,7 +1154,13 @@ int main(int argc, char **argv) {
                     if (!m_held()) volume_step(ev.code == KEY_VOLUMEUP ? +1 : -1);   /* M + rocker: brightness, in ember-padd */
                 }
                 else if (ev.code == KEY_POWER) {
-                    if (ev.value == 1) power_down_at = now();
+                    if (ev.value == 1) {
+                        power_down_at = now();
+                        char p[256];
+                        snprintf(p, sizeof p, "%s/power_hold", DATA);
+                        power_hold = read_int(p, 3);
+                        if (power_hold < 0 || power_hold > 30) power_hold = 0;
+                    }
                     else if (ev.value == 0 && power_down_at > 0) {
                         double held = now() - power_down_at;
                         power_down_at = -1;

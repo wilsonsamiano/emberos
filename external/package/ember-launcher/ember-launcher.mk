@@ -29,6 +29,12 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/themes
 	mkdir -p $(TARGET_DIR)/usr/share/ember/themes
 	cp -r $(@D)/themes/. $(TARGET_DIR)/usr/share/ember/themes/
+	rm -rf $(TARGET_DIR)/usr/share/ember/radio
+	mkdir -p $(TARGET_DIR)/usr/share/ember/radio
+	cp -r $(@D)/radio/. $(TARGET_DIR)/usr/share/ember/radio/
+	rm -rf $(TARGET_DIR)/usr/share/ember/fonts
+	mkdir -p $(TARGET_DIR)/usr/share/ember/fonts
+	for f in $(@D)/fonts/*; do case "$$f" in *DejaVu*) ;; *) $(INSTALL) -m 0644 "$$f" $(TARGET_DIR)/usr/share/ember/fonts/ ;; esac; done
 	rm -rf $(TARGET_DIR)/usr/share/ember/sounds
 	mkdir -p $(TARGET_DIR)/usr/share/ember/sounds
 	$(INSTALL) -m 0644 $(@D)/sounds/*.wav $(TARGET_DIR)/usr/share/ember/sounds/

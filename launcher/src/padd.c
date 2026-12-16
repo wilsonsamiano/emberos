@@ -35,6 +35,12 @@
  * a moment before SELECT, or a pad that reports R2 twice) counted as one, so
  * Ember's idea of the speed drifted from the game's.
  *
+ * Tate mode (/run/ember-tate, set by the launcher for an upright arcade game
+ * played with the device held sideways, see tate.h): 1 = D-pad at the
+ * bottom, 2 = at the top. The built-in D-pad turns with the picture, so up is
+ * up in the game; other controllers are left as they are. Only while a game
+ * runs and Ember's in-game menu isn't open.
+ *
  * In-game menu: M tapped in a game opens Ember's own menu (see quick_menu)
  * where the launcher allows it, else RetroArch's. M held for a second on its
  * own opens the game's manual instead, when it has one (/run/ember-manual).
@@ -206,10 +212,25 @@ static void emit(int type, int code, int value) {
     if (write(out_fd, &ev, sizeof ev) < 0) { /* nothing useful to do */ }
 }
 
+/* Tate mode: the direction the game gets for a built-in d-pad direction.
+   D-pad at the bottom (device turned left): its right points up; at the top
+   (turned right): its left points up */
+static int tate_rot, tate_file;
+static const int TATE_TURN[3][NDIR] = {
+    {UP, DOWN, LEFT, RIGHT},
+    {LEFT, RIGHT, DOWN, UP},          /* up, down, left, right pressed -> */
+    {RIGHT, LEFT, UP, DOWN},
+};
+static int turn_dir(int d) { return TATE_TURN[tate_rot][d]; }
+static int turn_src(int o) {
+    for (int d = 0; d < NDIR; d++) if (TATE_TURN[tate_rot][d] == o) return d;
+    return o;
+}
+
 /* a direction as the virtual pad reports it: the (filtered) built-in d-pad
-   or any external pad */
+   or any external pad. d: the direction the game sees */
 static void dir_flush(int d) {
-    int v = out[d] || extdir[d];
+    int v = out[turn_src(d)] || extdir[d];
     if (v == sent_dir[d]) return;
     sent_dir[d] = v;
     emit(EV_KEY, DIR_CODE[d], v);
@@ -218,7 +239,19 @@ static void dir_flush(int d) {
 static void set_out(int d, int v) {
     if (out[d] == v) return;
     out[d] = v;
-    dir_flush(d);
+    dir_flush(turn_dir(d));
+}
+
+/* turning on or off (a game started or ended, Ember's menu opened over it):
+   let go of the built-in d-pad first, so no direction stays down */
+static void tate_sync(void) {
+    int want = tate_file && access("/run/ember-qmenu-open", F_OK) != 0 ? tate_file : 0;
+    if (want == tate_rot) return;
+    for (int d = 0; d < NDIR; d++) { pend[d] = 0; phys[d] = 0; set_out(d, 0); }
+    active = -1;
+    tate_rot = want;
+    emit(EV_SYN, SYN_REPORT, 0);
+    fprintf(stderr, "padd: tate %d\n", tate_rot);
 }
 
 static int has(const unsigned long *bits, int k) {
@@ -726,7 +759,7 @@ static void key_in(int bit, int code, int v) {
         return;
     }
     if (d >= 0) {
-        if (bit == 1) dpad(d, v);
+        if (bit == 1) { tate_sync(); dpad(d, v); }
         else {
             if (v) extdir[d] |= bit; else extdir[d] &= ~bit;
             dir_flush(d);
@@ -1695,6 +1728,9 @@ int main(int argc, char **argv) {
         if ((scan_at && now() >= scan_at) || now() >= next_scan) { ext_scan(); rocker_open(); scan_at = 0; next_scan = now() + 10; }
         if (now() >= next_touch_check) {
             touch_mode = access("/run/ember-touch", F_OK) == 0;
+            tate_file = in_game() ? read_file_int("/run/ember-tate", 0) : 0;
+            if (tate_file < 0 || tate_file > 2) tate_file = 0;
+            tate_sync();
             int f = access("/run/ember-ffrw", F_OK) == 0;
             if (!f && ffrw_mode) { if (ff_on) ff_set(-1); ff_on = 0; rw_held = 0; }
             int fs = read_file_int("/run/ember-ffspeed", -1);

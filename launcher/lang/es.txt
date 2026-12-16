@@ -6,10 +6,12 @@
 %d games	%d juegos
 %d games you picked	%d juegos elegidos
 %d games, your way	%d juegos, a tu manera
+%d hidden	%d ocultas
 %d of %d picked	%d de %d elegidos
 %d picked	%d elegidos
 %d player joined	%d jugador conectado
 %d players joined	%d jugadores conectados
+%d to send (A: send now)	%d por enviar (A: enviar ya)
 %ld of %d minutes played today	%ld de %d minutos jugados hoy
 %s  ·  %d of %d on your shelf	%s  ·  %d de %d en tu estante
 %s  ·  %d-day streak	%s  ·  racha de %d días
@@ -33,6 +35,7 @@
 8 hours	8 horas
 8-63 characters	8-63 caracteres
 90 days	90 días
+< %d seconds >	< %d segundos >
 < 4-way >	< 4 direcciones >
 < 8 PM to 7 AM >	< De 20:00 a 7:00 >
 < A confirms, B cancels >	< A confirma, B cancela >
@@ -153,6 +156,7 @@ A  open its website     B  back	A  abrir su web     B  volver
 A  pair     Y  search     B  back	A  vincular     Y  buscar     B  volver
 A  pair a controller     Y  skip     B  back	A  emparejar un mando     Y  omitir     B  volver
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pausa     X  cancelar     Y  +1 minuto     L/R  pestañas     B  volver (sigue)
+A  pause   L/R  station   SELECT  library	A  pausa   L/R  emisora   SELECT  biblioteca
 A  play     B  back	A  jugar     B  volver
 A  play     UP/DOWN  shelf     B  back	A  jugar     ARRIBA/ABAJO  estante     B  volver
 A  play     X  game options     B  back	A  jugar     X  opciones del juego     B  volver
@@ -180,6 +184,7 @@ A  send     B  back	A  enviar     B  volver
 A  send     LEFT/RIGHT  game or saves only     B  back	A  enviar     IZQ/DER  juego o solo partidas     B  volver
 A  set up Wi-Fi     Y  skip     B  back	A  configurar Wi-Fi     Y  omitir     B  volver
 A  show/hide     B  back	A  mostrar/ocultar     B  volver
+A  show/hide     B  back     (Resume and Quit are always there)	A  mostrar/ocultar     B  volver     (Continuar y Salir siempre están)
 A  start     B  back	A  empezar     B  atrás
 A  start     B  skip	A  empezar     B  omitir
 A  start     L/R  tabs     B  back	A  iniciar     L/R  pestañas     B  volver
@@ -215,6 +220,7 @@ A message in the game and here, and the red light blinks. Again every 5% lower.	
 A new Ember OS is ready: Settings > System > Update	Hay un Ember OS nuevo: Ajustes > Sistema > Actualizar
 A now confirms and B cancels, in menus and games	Ahora A confirma y B cancela, en menús y juegos
 A opens the full list	A abre la lista completa
+A plays.  X: this game's options.  Y: favorite.	A juega.  X: opciones del juego.  Y: favorito.
 A random theme	Un tema al azar
 A to Z	A a Z
 A turns it on or off. Saves sync when Ember starts and after each game.	A lo activa o desactiva. Las partidas se sincronizan al iniciar Ember y tras cada juego.
@@ -223,6 +229,8 @@ About Ember	Acerca de Ember
 About this device	Acerca de este dispositivo
 About this game	Acerca de este juego
 Achievements	Logros
+Achievements need Wi-Fi again	Los logros vuelven a necesitar Wi-Fi
+Achievements work without Wi-Fi in games played once with it	Los logros funcionan sin Wi-Fi en juegos jugados una vez con él
 Action	Acción
 Add	Añadir
 Add a city	Añadir una ciudad
@@ -249,6 +257,8 @@ All %d	Los %d
 All day	Todo el día
 All in one list	Todo en una lista
 All saves	Todas las partidas
+All sent	Todo enviado
+All shown	Todas visibles
 All-rounder	Todoterreno
 Already have games? X downloads their box art now.	¿Ya tienes juegos? X descarga sus carátulas ahora.
 Another download is running	Hay otra descarga en curso
@@ -327,7 +337,9 @@ Calendar	Calendario
 Calibrate sticks	Calibrar sticks
 Calibrated	Calibrados
 Casino	Casino
+Change it with X on the game > Hold it	Cámbialo con X en el juego > Cómo sostenerla
 Changes apply to this game only	Los cambios se aplican solo a este juego
+Changes here are for this game only.	Los cambios aquí son solo para este juego.
 Channel	Canal
 Charge battery	Cargar batería
 Charge limit	Límite de carga
@@ -337,6 +349,7 @@ Charging	Cargando
 Charging - carrying on	Cargando: seguimos
 Charging from the hub's charger     LEFT/RIGHT  change     B  back	Cargando con el cargador del hub     IZQ/DER  cambiar     B  volver
 Charging the battery	Cargando la batería
+Cheats	Trucos
 Check the games card	Revisar la tarjeta de juegos
 Checking for updates...	Buscando actualizaciones...
 Chime	Campanilla
@@ -392,13 +405,16 @@ D-PAD  day     A  that month     Y  today     L/R  view     START  display     B
 D-PAD  move it     A  put it down     B  put it down	CRUCETA  mover     A  dejar     B  dejar
 D-pad + analog stick	Cruceta + stick analógico
 D-pad acts as	La cruceta funciona como
+D-pad down	Cruceta abajo
 D-pad filter	Filtro de cruceta
 D-pad filter off	Filtro de cruceta desactivado
 D-pad only	Solo cruceta
+D-pad up	Cruceta arriba
 DNS	DNS
 Date	Fecha
 Day	Día
 Days	Días
+Default	Predeterminado
 Delete game	Borrar juego
 Delete this alarm	Borrar esta alarma
 Delete this event	Borrar este evento
@@ -427,7 +443,11 @@ Downloading PortMaster	Descargando PortMaster
 Downloading box art	Descargando carátulas
 Downloading box art. It takes a few minutes: you can keep using Ember meanwhile	Descargando carátulas. Tarda unos minutos: puedes seguir usando Ember
 Downloading the update...	Descargando la actualización...
+Each screen's tip shows once more	El consejo de cada pantalla se verá otra vez
 Early bird	Madrugador
+Earned offline	Ganados sin conexión
+Earned offline: sent when Wi-Fi is back, as softcore.	Ganados sin conexión: se envían al volver el Wi-Fi, como softcore.
+Easy to read	Fácil de leer
 Edit alarm	Editar alarma
 Edit event	Editar evento
 Edit this event	Editar este evento
@@ -456,6 +476,7 @@ Every year	Cada año
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
 Excellent	Excelente
 Explorer	Explorador
+Extra large	Muy grande
 Failed	Error
 Fair	Regular
 Family	Familia
@@ -474,10 +495,13 @@ Fill the screen: off (turn on)	Llenar la pantalla: no (activar)
 Fill the screen: on (turn off)	Llenar la pantalla: sí (desactivar)
 Finding your games on the cards...	Buscando tus juegos en las tarjetas...
 Finding your games...	Buscando tus juegos...
+First-time tips	Consejos de inicio
 Flat	Plano
 Folders	Carpetas
+Font	Fuente
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Fri	Vie
+Friendly	Amigable
 From another Ember	Desde otro Ember
 Full screen	Pantalla completa
 Full screen on/off	Pantalla completa sí/no
@@ -486,6 +510,7 @@ Game Boy green	Verde Game Boy
 Game and saves	Juego y partidas
 Game info & art	Info y arte de juegos
 Game list view	Vista de la lista de juegos
+Game options	Opciones del juego
 Game streaming	Streaming de juegos
 Games	Juegos
 Games are scaled by whole pixels: sharpest, with a border	Los juegos se escalan por píxeles enteros: más nítidos, con borde
@@ -493,6 +518,7 @@ Games card (ROMS)	Tarjeta de juegos (ROMS)
 Games fill the whole screen (slightly stretched)	Los juegos llenan toda la pantalla (un poco estirados)
 Games folder	Carpeta de juegos
 Games keep their own shape, as large as the screen allows	Los juegos mantienen su forma, tan grandes como permite la pantalla
+Games pick up where you left off.	Los juegos siguen donde los dejaste.
 Games rescanned	Juegos actualizados
 Games that have rumble, and some that don't (Final Fantasy VII...)	Juegos con vibración, y algunos sin ella (Final Fantasy VII...)
 Games you marked with Y.	Los juegos que marcaste con Y.
@@ -521,7 +547,13 @@ Hold R2 / L2	Mantén R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold SELECT + L2 in a game to rewind (8/16-bit systems)	Mantén SELECT + L2 en un juego para rebobinar (sistemas de 8/16 bits)
+Hold it	Cómo sostenerla
+Hold it with the D-pad at the bottom	Sostenla con la cruceta abajo
+Hold it with the D-pad at the top	Sostenla con la cruceta arriba
+Hold power to turn off	Mantener encendido para apagar
+Hold the power button this long: your game saves and the device turns off. A short press still sleeps	Mantén el botón así de tiempo: el juego se guarda y se apaga. Una pulsación corta sigue suspendiendo
 Holding R2 goes at this speed. In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off	Al mantener R2 se va a esta velocidad. En un juego, SELECT + R2 pasa por 2x, 3x, 4x, 6x, Máximo y apagado
+Holding the power button does nothing (the power chip still cuts off after a long hold)	Mantener el botón no hace nada (el chip de energía igual corta tras mucho tiempo)
 Home screen	Pantalla de inicio
 Home screen, previews, box art, ports, achievements	Inicio, vistas previas, carátulas, ports, logros
 Host on this Wi-Fi	Crear partida en este Wi-Fi
@@ -537,16 +569,21 @@ Hub has a charger	El hub tiene cargador
 IP address	Dirección IP
 Idle sleep on battery	Suspender en reposo con batería
 Idle sleep plugged in	Suspender en reposo enchufado
+In a game, M opens the in-game menu; M + START quits.	En un juego, M abre el menú; M + START sale.
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	En un juego, SELECT + X hace una. Se guardan en la carpeta screenshots de la tarjeta de juegos.
 In games, from the next one started. Ember's own screens keep their theme.	En los juegos, desde el próximo. Las pantallas de Ember mantienen su tema.
 In games: the battery and the time at the start, then each 10% drop	En los juegos: la batería y la hora al empezar, luego cada 10% menos
 In games: the battery level each time it drops 10%	En los juegos: el nivel de batería cada vez que baja un 10%
 In-game menu	Menú en el juego
+In-game menu rows	Opciones del menú en juego
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: mantén SELECT + START.
 Install it, or put its AppImage in the emulators folder of your games	Instálalo o pon su AppImage en la carpeta emulators de tus juegos
 Installed	Instalado
 Installing update...	Instalando actualización...
+Internet radio	Radio por internet
+Internet radio is here too (needs Wi-Fi).	La radio por internet también está aquí (necesita Wi-Fi).
+Internet radio needs Wi-Fi	La radio por internet necesita Wi-Fi
 It could not be deleted	No se pudo borrar
 It takes a minute. You can change all of this later in Settings.	Solo lleva un minuto. Puedes cambiarlo todo luego en Ajustes.
 It's now	Ahora son las
@@ -559,6 +596,7 @@ Keeps games, saves and play time	Conserva juegos, partidas y tiempo de juego
 Kid mode	Modo infantil
 Kid mode off	Modo infantil desactivado
 Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A	Modo infantil activado. Para salir, en la pantalla de inicio pulsa ARRIBA ARRIBA ABAJO ABAJO IZQUIERDA DERECHA IZQUIERDA DERECHA B A
+L/R jumps a page, R2 searches.	L/R salta una página, R2 busca.
 LCD grid	Rejilla LCD
 LEFT/RIGHT  15 minutes (hold: faster)     B  cancel	IZQ/DER  15 minutos (mantén: más rápido)     B  cancelar
 LEFT/RIGHT  adjust (hold to go faster)     B  back	IZQ/DER  ajustar (mantén para ir más rápido)     B  volver
@@ -575,12 +613,17 @@ LEFT/RIGHT  game or saves only     B  back	IZQ/DER  juego o solo partidas     B 
 LEFT/RIGHT  photo     START  photo frame from here     B  back	IZQ/DER  foto     START  marco de fotos desde aquí     B  volver
 LEFT/RIGHT  tab     DOWN  back to the clock     B  back	IZQ/DER  pestaña     ABAJO  volver al reloj     B  volver
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	IZQ/DER  vista     ABAJO  volver al calendario     B  volver
+LEFT/RIGHT changes a row, B closes.	IZQ/DER cambia una fila, B cierra.
+LEFT/RIGHT changes a value; the bottom line explains it.	IZQ/DER cambia un valor; la línea de abajo explica qué hace.
+LEFT/RIGHT goes through your lists and consoles, A opens one.	IZQ/DER recorre tus listas y consolas, A abre una.
 LEFT/RIGHT picks the cloud, A signs in through your browser.	IZQUIERDA/DERECHA elige la nube, A inicia sesión en tu navegador.
+LIVE	EN VIVO
 Language	Idioma
 Language, netplay name, about	Idioma, nombre en red, acerca de
 Language, time zone, kid mode, updates, about	Idioma, zona horaria, modo infantil, actualizaciones, acerca de
 Language, time zone, updates, about	Idioma, zona horaria, actualizaciones, información
 Lap	Vuelta
+Large	Grande
 Last 7 days	Últimos 7 días
 Last played	Jugado recientemente
 Lasts	Dura
@@ -632,6 +675,7 @@ Mouse	Ratón
 Move it with the d-pad, A puts it down here	Muévelo con la cruceta, A lo deja aquí
 Moving: %s	Moviendo: %s
 Music	Música
+Music keeps playing while you browse, and in games if you like.	La música sigue mientras navegas, y en juegos si quieres.
 Music, fast-forward and screensaver sound	Música, avance rápido y sonido del salvapantallas
 Muted	Silenciado
 My shelf	Mi estante
@@ -663,6 +707,7 @@ No games found. Press R2 to search again.	No se encontraron juegos. Pulsa R2 par
 No games yet	Aún no hay juegos
 No history yet: the battery is noted every 5 minutes while the device is on.	Aún no hay historial: la batería se anota cada 5 minutos con el dispositivo encendido.
 No manual or map for this game	Este juego no tiene manual ni mapa
+No more tips	Sin más consejos
 No network	Sin red
 No one answered on that device	Nadie respondió en ese dispositivo
 No one is hosting on this Wi-Fi right now	Nadie está alojando en esta Wi-Fi ahora
@@ -675,6 +720,7 @@ No rumble in games	Sin vibración en los juegos
 No screenshots yet	Aún no hay capturas
 No screenshots yet: SELECT + X in a game takes one	Aún no hay capturas: SELECT + X en un juego hace una
 No shelves yet	Aún no hay estantes
+Normal	Normal
 Not available	No disponible
 Not charging	Sin cargar
 Not connected	Sin conexión
@@ -740,6 +786,7 @@ Performance	Rendimiento
 Performance, charge limit, low battery	Rendimiento, límite de carga, batería baja
 Photos	Fotos
 Pick any games, from any console. They stay in the order you put them.	Elige cualquier juego de cualquier consola. Se quedan en el orden que los pongas.
+Pick which rows show: Settings > Controls > In-game menu rows.	Elige qué filas se ven: Ajustes > Controles > Opciones del menú en juego.
 Pick your own games in Settings > Library > My shelf (or X > On my shelf)	Elige tus juegos en Ajustes > Biblioteca > Mi estante (o X > En mi estante)
 Picture size	Tamaño de imagen
 Picture size on the TV	Tamaño de imagen en la TV
@@ -750,11 +797,13 @@ Play	Jugar
 Play a few games and your play style shows up here.	Juega unas partidas y tu estilo aparecerá aquí.
 Play a game and it shows up here	Juega a algo y aparecerá aquí
 Play a game for a minute or more and your stats start here.	Juega un minuto o más y tus estadísticas empiezan aquí.
+Play a game once with Wi-Fi; then its achievements work anywhere.	Juega una vez con Wi-Fi; después sus logros funcionan en cualquier lugar.
 Play it for %d minutes today	Juégalo %d minutos hoy
 Play stats	Estadísticas de juego
 Play today's game each day to build a streak.	Juega el juego del día cada día para hacer una racha.
 Play together	Jugar juntos
 Play together is on Home	Jugar juntos está en Inicio
+Play without Wi-Fi	Jugar sin Wi-Fi
 Play without a router	Jugar sin router
 Play without a router (hotspot)	Jugar sin router (punto de acceso)
 Player	Jugador
@@ -785,6 +834,7 @@ Press X again to delete it (every time it repeats)	Pulsa X otra vez para borrarl
 Press Y on any game to add it here	Pulsa Y en cualquier juego para añadirlo aquí
 Press Y to check again, or send it from your PC with make push.	Pulsa Y para buscar de nuevo, o envíala desde tu PC con make push.
 Press Y to search	Pulsa Y para buscar
+Press any button	Pulsa cualquier botón
 Previous tab	Pestaña anterior
 Previous view	Vista anterior
 Problem report	Informe de problemas
@@ -797,11 +847,13 @@ Put games in ROMS/<console>/ on the card,	Pon los juegos en ROMS/<consola>/ en l
 Put games in the console folders in	Pon los juegos en las carpetas de consola de
 Put on My shelf	Puesto en Mi estante
 Put your controller or headphones in pairing mode	Pon el mando o los auriculares en modo de vinculación
+Put your songs in the music folder on the card.	Pon tus canciones en la carpeta music de la tarjeta.
 Puzzle	Puzle
 Quick player	Partidas rápidas
 Quick times (1, 3, 5, 10 min...)	Tiempos rápidos (1, 3, 5, 10 min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Rápido:  Y  pasa por 1, 3, 5, 10, 15, 30 minutos y 1 hora
 Quit Ember	Salir de Ember
+Quit keeps your place: the game picks up here next time.	Salir guarda tu lugar: el juego sigue aquí la próxima vez.
 Quiz	Preguntas
 R2 / L2 alone	Solo R2 / L2
 R2 / L2 alone on every console: hold R2 to fast-forward, L2 to rewind. Games lose L2 and R2 (PlayStation, N64...)	Solo R2 / L2 en todas las consolas: mantén R2 para avanzar rápido, L2 para rebobinar. Los juegos pierden L2 y R2 (PlayStation, N64...)
@@ -822,9 +874,11 @@ Repeats	Se repite
 Rescan games	Volver a buscar juegos
 Reset	Reiniciar
 Reset settings	Restablecer ajustes
+Restart	Reiniciar
 Resume	Continuar
 RetroAchievements password	Contraseña de RetroAchievements
 RetroAchievements username	Usuario de RetroAchievements
+RetroArch menu	Menú de RetroArch
 Rewind	Rebobinar
 Rewind off: fast-forward still works	Rebobinar desactivado: el avance rápido sigue funcionando
 Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag	Rebobinar activado: mantén L2 (o SELECT + L2). No en GBA, PlayStation y otras consolas exigentes, donde ralentiza los juegos
@@ -844,9 +898,12 @@ SELECT + R2 / L2 on every console: R2 and L2 stay game buttons everywhere	SELECT
 START  done     Y  pair a controller     X  usual order     B  back	START  listo     Y  emparejar un mando     X  orden habitual     B  volver
 START  play     Y  pair a controller     X  usual order     B  back	START  jugar     Y  emparejar un mando     X  orden habitual     B  volver
 START + M leaves the game	START + M sale del juego
+START: the menu (Settings, sleep, turn off).	START: el menú (Ajustes, suspender, apagar).
 Sat	Sáb
 Save	Guardar
+Save & load states	Guardar y cargar estados
 Save and turn off at	Guardar y apagar al
+Save states, the manual, restart and more.	Guardados rápidos, el manual, reiniciar y más.
 Save sync	Sincronizar partidas
 Save sync device ID	ID de sincronización
 Save sync login	Acceso de sincronización
@@ -890,14 +947,19 @@ Send all saves to another Ember	Enviar todas las partidas a otro Ember
 Send to another Ember	Enviar a otro Ember
 Sending stopped	Envío detenido
 Sending to	Enviando a
+Sending what you earned offline...	Enviando lo ganado sin conexión...
+Sending...	Enviando...
 Sent	Enviado
+Sent to RetroAchievements	Enviado a RetroAchievements
 Set a time first	Pon una hora primero
 Settings	Ajustes
 Settings > Box art & players finds out each game's genre	Ajustes > Carátulas y jugadores averigua el género de cada juego
 Settings > Box art & players finds out which games are multiplayer	Ajustes > Carátulas y jugadores averigua qué juegos son multijugador
 Settings > Network > Wi-Fi. Then come back here for the code to scan.	Ajustes > Red > Wi-Fi. Luego vuelve aquí para escanear el código.
 Settings > Wi-Fi, then come back here.	Ajustes > Wi-Fi y luego vuelve aquí.
+Settings are grouped: Display, Sound, Controls...	Los ajustes están en grupos: Pantalla, Sonido, Controles...
 Setup wizard	Asistente de configuración
+Shaders	Shaders
 Share art with other systems	Compartir carátulas con otros sistemas
 Sharing box art with other systems on this card	Compartiendo carátulas con otros sistemas de esta tarjeta
 Sharp pixels	Píxeles nítidos
@@ -916,6 +978,8 @@ Showing on the built-in screen	Mostrando en la pantalla
 Shown	Visible
 Shuffle: off (turn on)	Aleatorio: no (activar)
 Shuffle: on (turn off)	Aleatorio: sí (desactivar)
+Sideways, D-pad down	De lado, cruceta abajo
+Sideways, D-pad up	De lado, cruceta arriba
 Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Inicia sesión una vez con la app de Ember en un PC con esta tarjeta, o pon rclone.conf en la tarjeta.
 Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Regístrate en screenscraper.fr. Después: Ajustes > Biblioteca > Info y arte de juegos
 Signal	Señal
@@ -923,9 +987,11 @@ Signed in: achievements pop up while you play.	Sesión iniciada: los logros apar
 Simulation	Simulación
 Sleep	Suspender
 Sleep, restart, power off	Suspender, reiniciar, apagar
+Small	Pequeño
 Small update: %s to download (only what changed)	Actualización pequeña: %s para descargar (solo lo que cambió)
 Small update: this takes a minute or two.	Actualización pequeña: tarda uno o dos minutos.
 Snooze	Posponer
+Some are still waiting: is Wi-Fi on?	Algunos siguen esperando: ¿está el Wi-Fi encendido?
 Someone on that device presses A to take it.	Alguien en ese dispositivo pulsa A para aceptarlo.
 Something is still using the card. Restart and try again	Algo sigue usando la tarjeta. Reinicia e inténtalo de nuevo
 Sort	Ordenar
@@ -948,6 +1014,7 @@ Starting	Iniciando
 Starting the network...	Iniciando la red...
 Starting...	Iniciando...
 Starts	Empieza
+Station	Emisora
 Stereo	Estéreo
 Stick	Stick
 Sticks calibrated	Sticks calibrados
@@ -970,14 +1037,17 @@ Switch to a recent game	Cambiar a un juego reciente
 System	Sistema
 System partition	Partición del sistema
 TV	TV
+Take screenshot	Captura de pantalla
 Taken off My shelf	Quitado de Mi estante
 Takes about a minute and restarts. Don't turn the device off.	Tarda un minuto y se reinicia. No apagues el dispositivo.
 Tap A to pair	Pulsa A para vincular
 Teal	Verde azulado
 Temperature	Temperatura
+Terminal	Terminal
 Test	Pruebas
 Test build: may have rough edges	Versión de prueba: puede tener fallos
 Test channel: you get test builds before everyone else	Canal de pruebas: recibes versiones de prueba antes que nadie
+Text size	Tamaño del texto
 That device can't play this console	Ese dispositivo no puede jugar esta consola
 That device could not save it (is its card full or read-only?)	Ese dispositivo no pudo guardarlo (¿tarjeta llena o de solo lectura?)
 That device doesn't take files from other Embers (Settings > Network)	Ese dispositivo no acepta archivos de otros Ember (Ajustes > Red)
@@ -1011,6 +1081,7 @@ The usual order: the built-in first, then the others as they connected	Orden hab
 Theme	Tema
 Theme at start-up	Tema al iniciar
 Theme frame	Marco del tema
+Theme's font	Fuente del tema
 There are no saves to send yet	Aún no hay partidas que enviar
 There isn't enough room on that device's card	No hay espacio suficiente en la tarjeta de ese dispositivo
 They need the same game file and core. Press SELECT + START to stop.	Necesitan el mismo archivo de juego y núcleo. Pulsa SELECT + START para parar.
@@ -1029,6 +1100,7 @@ This manual's file can't be read	No se puede leer el archivo de este manual
 This map can't be shown	Este mapa no se puede mostrar
 This page can't be shown	Esta página no se puede mostrar
 This picture could not be opened	No se pudo abrir esta imagen
+This station isn't answering. Try another one	Esta emisora no responde. Prueba otra
 This theme	Este tema
 Thu	Jue
 Tick the games you want on your shelf. New ones go at the end.	Marca los juegos que quieres en tu estante. Los nuevos van al final.
@@ -1053,9 +1125,11 @@ Tue	Mar
 Turn Bluetooth on to add a controller or headphones	Activa el Bluetooth para añadir un mando o auriculares
 Turn Night light on to see it	Activa la luz nocturna para verlo
 Turn Wi-Fi on to see networks	Activa el Wi-Fi para ver redes
+Turn it sideways	Gírala de lado
 Turn off after sleeping	Apagar tras suspender
 Turn on Wi-Fi to use the companion app	Activa el Wi-Fi para usar la app complementaria
 Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.	Enciende el otro dispositivo en la misma Wi-Fi y déjalo en cualquier pantalla de Ember (no en un juego), con Ajustes > Red > Recibir de otros Ember activado. Aparece aquí solo.
+Turn these tips off in Settings > System.	Desactiva estos consejos en Ajustes > Sistema.
 Turn this alarm on or off	Activar o desactivar esta alarma
 Turning Wi-Fi on	Encendiendo el Wi-Fi
 Turning off...	Apagando...
@@ -1085,6 +1159,10 @@ Update Ember OS	Actualizar Ember OS
 Update channel	Canal de actualizaciones
 Update ready: Settings > Update Ember OS	Actualización lista: Ajustes > Actualizar Ember OS
 Update received - checking it...	Actualización recibida, comprobando...
+Upright	Vertical
+Upright arcade games	Juegos arcade verticales
+Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it	Los arcade verticales (Galaga, 1942...) llenan la pantalla: sostenla de lado. Por juego: X > Cómo sostenerla
+Upright arcade games stay upright, in the middle of the screen	Los arcade verticales se quedan verticales, en el centro de la pantalla
 Use a 12-hour clock	Usar reloj de 12 horas
 Use a 24-hour clock	Usar reloj de 24 horas
 Use letters and numbers	Usa letras y números
@@ -1106,6 +1184,7 @@ Weekdays	Entre semana
 Weekends	Fines de semana
 Weeks start on Monday	Las semanas empiezan el lunes
 Weeks start on Sunday	Las semanas empiezan el domingo
+Welcome to Ember	Bienvenido a Ember
 Welcome! Let's get you set up.	¡Bienvenido! Vamos a configurarlo.
 Well-rated games you haven't played, like the ones you play most.	Juegos bien valorados que no has jugado, como los que más juegas.
 What it replaced is in received-backups	Lo que reemplazó está en received-backups
@@ -1141,6 +1220,7 @@ You're all set	Todo listo
 You're connected.	Estás conectado.
 You've played lots of games, none of them most of the time.	Has jugado muchos juegos, ninguno la mayor parte del tiempo.
 Your PC's address, e.g. 192.168.1.20	Dirección de tu PC, p. ej. 192.168.1.20
+Your games	Tus juegos
 Your games as shelves of boxes: Favorites, collections, each console.	Tus juegos en estantes de cajas: Favoritos, colecciones, cada consola.
 Your games card is on the computer	Tu tarjeta de juegos está en el ordenador
 Your name in netplay	Tu nombre en línea
@@ -1148,6 +1228,7 @@ Your photos, and a photo frame for the house. Add them from the companion app's 
 Your picture	Tu imagen
 Your sessions last over an hour on average.	Tus sesiones duran más de una hora de media.
 Your shelf is empty	Tu estante está vacío
+a wide game	juego horizontal
 and Switch pads play as player 1, on a TV too.	y Switch son el jugador 1, también en la tele.
 as in Settings	como en Ajustes
 back	volver

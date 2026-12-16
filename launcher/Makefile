@@ -12,7 +12,7 @@ endif
 
 all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
 
-ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/kidgames.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/media.h src/views.h src/shelves.h src/myshelf.h src/platform.h src/platform-posix.h src/send.h
+ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/kidgames.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/media.h src/views.h src/shelves.h src/myshelf.h src/tate.h src/textstyle.h src/qmrows.h src/tips.h src/platform.h src/platform-posix.h src/send.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
@@ -82,6 +82,8 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck ember-c
 	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
 	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/
 	cp -r rumble/. $(DESTDIR)$(PREFIX)/share/ember/rumble/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/radio
+	cp -r radio/. $(DESTDIR)$(PREFIX)/share/ember/radio/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
 	# the Ports library (ports.h, ember-ports)

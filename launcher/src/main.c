@@ -197,7 +197,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -316,7 +316,7 @@ static struct {
 
     /* RetroAchievements */
     char ra_user[64], ra_pass[64];
-    int ra_on, ra_hardcore, ra_sel;
+    int ra_on, ra_hardcore, ra_sel, ra_sending;
 
     /* box art download (ember-scrape, or ember-ss for ScreenScraper's full
        game info) and system update (ember-update) */
@@ -3244,17 +3244,26 @@ static void icons_clear(void) {
     }
 }
 
+#include "textstyle.h"           /* text size and font (Settings > Display) */
 static void fonts_open(const char *path) {
     static float opened = 1.0f;          /* the scale they were opened for */
     static int opened_tv;                /* ...and whether for the TV's couch layout (a little larger) */
+    static int opened_gen;               /* ...and the text size and font picked then */
     int tv = tv_big();
-    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale && opened_tv == tv) return;
+    if (path != ts_theme_font) snprintf(ts_theme_font, sizeof ts_theme_font, "%s", path);
+    char pick[PATH_LEN];
+    float fs = 1.0f;
+    if (ts_font(pick, sizeof pick, &fs)) path = pick;     /* a font picked in Settings, over the theme's */
+    if (G.f_big && !strcmp(path, G.font_path) && opened == ui_scale && opened_tv == tv && opened_gen == ts_gen) return;
     opened = ui_scale;
     opened_tv = tv;
+    opened_gen = ts_gen;
     char old[PATH_LEN];
     snprintf(old, sizeof old, "%s", G.font_path);
     snprintf(G.font_path, sizeof G.font_path, "%s", path);
-    TTF_Font *b = open_font(72), *m = open_font(tv ? 24 : 22), *sm = open_font(tv ? 18 : 16);
+    int add = ts_size_add();
+    TTF_Font *b = open_font((int)lroundf(72 * fs)), *m = open_font((int)lroundf(((tv ? 24 : 22) + add) * fs)),
+             *sm = open_font((int)lroundf(((tv ? 18 : 16) + add) * fs));
     if (!b || !m || !sm) {                   /* a broken font file: keep what we had */
         if (b) TTF_CloseFont(b);
         if (m) TTF_CloseFont(m);
@@ -3889,9 +3898,14 @@ static void report_reap(void) {
 }
 
 static void reap_background(void) {
-    if (pf_done(G.bg_pid, NULL)) {
+    int code = -1;
+    if (pf_done(G.bg_pid, &code)) {
         G.bg_pid = 0;
         G.wifi_poll_at = 0;     /* refresh status right away */
+        if (G.ra_sending) {     /* RetroAchievements > Earned offline: sent */
+            G.ra_sending = 0;
+            toast(code == 0 ? "Sent to RetroAchievements" : "Some are still waiting: is Wi-Fi on?");
+        }
     }
 }
 
@@ -4467,11 +4481,28 @@ static int ra_logged_in(void) {
     return tok[0] != 0;
 }
 
-enum { RA_ENABLE, RA_USER, RA_PASS, RA_HARDCORE, RA_COUNT };
+enum { RA_ENABLE, RA_USER, RA_PASS, RA_HARDCORE, RA_OFFLINE, RA_SEND, RA_COUNT };
+
+/* RetroAchievements without Wi-Fi (ember-raproxy): on unless turned off */
+static int ra_offline_on(void) { return pref_int("ember/ra_offline", 1) != 0; }
+static const char *ra_offline_dir(void) { return env_or("EMBER_RA_OFFLINE_DIR", "/roms/.ember/cheevos-offline"); }
+/* achievements and scores earned offline, not sent yet (checked once a second) */
+static int ra_waiting(void) {
+    static Uint32 at;
+    static int n;
+    if (at && SDL_GetTicks() - at < 1000) return n;
+    at = SDL_GetTicks();
+    char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/queue.jsonl", ra_offline_dir());
+    n = 0;
+    FILE *f = fopen(p, "r");
+    if (f) { int c; while ((c = fgetc(f)) != EOF) if (c == '\n') n++; fclose(f); }
+    return n;
+}
 
 static void draw_cheevos(void) {
     draw_header("RetroAchievements");
-    const char *names[RA_COUNT] = {"Achievements", "Username", "Password", "Hardcore mode"};
+    const char *names[RA_COUNT] = {"Achievements", "Username", "Password", "Hardcore mode", "Play without Wi-Fi", "Earned offline"};
     for (int i = 0; i < RA_COUNT; i++) {
         int y = 62 + i * 54, sel = i == G.ra_sel;
         fill_round(12, y, SCREEN_W - 24, 46, 12, sel ? C_ACCENT : C_PANEL);
@@ -4482,12 +4513,24 @@ static void draw_cheevos(void) {
         if (i == RA_USER) snprintf(val, sizeof val, "%s", G.ra_user[0] ? G.ra_user : "Not set");
         if (i == RA_PASS) snprintf(val, sizeof val, "%s", G.ra_pass[0] ? "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" : ra_logged_in() ? "Saved login" : "Not set");
         if (i == RA_HARDCORE) snprintf(val, sizeof val, "%s", G.ra_hardcore ? "On (no save states)" : "Off");
+        if (i == RA_OFFLINE) snprintf(val, sizeof val, "%s", ra_offline_on() ? "On" : "Off");
+        if (i == RA_SEND) {
+            int w = ra_waiting();
+            if (G.bg_pid > 0 && G.ra_sending) snprintf(val, sizeof val, "%s", tr("Sending..."));
+            else if (w) snprintf(val, sizeof val, tr("%d to send (A: send now)"), w);
+            else snprintf(val, sizeof val, "%s", tr("All sent"));
+        }
         draw_text_fit(val, SCREEN_W - 30, y + 9, sel ? C_DARK : C_DIM, 2, 380);
     }
-    int y = 62 + RA_COUNT * 54 + 10;
-    draw_text(G.f_small, "Free account at retroachievements.org. Needs Wi-Fi.", 30, y, C_DIM, 0, SCREEN_W - 60);
-    draw_text(G.f_small, ra_logged_in() ? "Signed in: achievements pop up while you play."
-                                       : "You'll be signed in when you start your next game.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    int y = 62 + RA_COUNT * 54 + 4;
+    if (G.ra_sel == RA_OFFLINE || G.ra_sel == RA_SEND) {
+        draw_text(G.f_small, "Play a game once with Wi-Fi; then its achievements work anywhere.", 30, y, C_DIM, 0, SCREEN_W - 60);
+        draw_text(G.f_small, "Earned offline: sent when Wi-Fi is back, as softcore.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    } else {
+        draw_text(G.f_small, "Free account at retroachievements.org. Needs Wi-Fi.", 30, y, C_DIM, 0, SCREEN_W - 60);
+        draw_text(G.f_small, ra_logged_in() ? "Signed in: achievements pop up while you play."
+                                           : "You'll be signed in when you start your next game.", 30, y + 24, C_DIM, 0, SCREEN_W - 60);
+    }
     draw_footer("A  change     LEFT/RIGHT  on/off     B  back");
 }
 
@@ -6320,11 +6363,13 @@ static void snd_open_game(int sys, const char *rom);   /* send.h */
 static void snd_open_all(void);
 static void rcv_toggle(void);
 static int snd_receive_on(void);
+#include "qmrows.h"              /* Settings > Controls > In-game menu rows */
+#include "tips.h"                /* first-time tips on each screen */
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6363,7 +6408,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
      {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters, bezels", "display",
-     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
+     {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_TEXTSIZE, SET_FONT, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
     {"Sound", "Music, fast-forward and screensaver sound", "sound",
      {SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
@@ -6380,19 +6425,19 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Saves", "Save sync, cloud backup, send to another Ember", "saves",
      {SET_SYNC, SET_SENDSAVES, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
-     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
+     {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_THEMERAND, SET_GET, SET_STYLE, SET_TEXTSIZE, SET_FONT, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_TATE, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_QMROWS, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_MYGAMES, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
-     {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
+     {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, SET_PWRHOLD, -1}},
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_USBPOWER, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_TIPS, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
@@ -6404,6 +6449,8 @@ static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
 static const char *FIT_NAMES[3] = {"< Original shape >", "< Whole pixels >", "< Stretch to fill >"};
 static const char *PADS_NAMES[3] = {"< Auto >", "< Always player 1 >", "< Player 2 and up >"};
+static const char *TATE_NAMES[3] = {"Upright", "Sideways, D-pad down", "Sideways, D-pad up"};   /* tate.h */
+static const char *TATE_SHORT[3] = {"Upright", "D-pad down", "D-pad up"};   /* (the game menu) */
 #define NCHARGE 5
 
 static void slider(int x, int y, int w, int pct, int sel) {
@@ -6604,7 +6651,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -6640,6 +6687,22 @@ static void draw_settings(void) {
             break;
         }
         case SET_THEME: snprintf(val, sizeof val, "< %s >", THEMES[theme_sel].name); break;
+        case SET_TIPS: tips_value(val, sizeof val); break;
+        case SET_QMROWS: {
+            int h = 0;
+            for (int i = 0; i < QR_N; i++) h += qr_hidden(i);
+            if (h) snprintf(val, sizeof val, tr("%d hidden"), h); else snprintf(val, sizeof val, "%s", tr("All shown"));
+            break;
+        }
+        case SET_PWRHOLD: {
+            int s2 = pref_int("power_hold", 3);
+            if (s2 <= 0) snprintf(val, sizeof val, "< %s >", tr("Off"));
+            else snprintf(val, sizeof val, tr("< %d seconds >"), s2);
+            break;
+        }
+        case SET_TEXTSIZE: snprintf(val, sizeof val, "< %s >", tr(TS_SIZES[ts_size()])); break;
+        case SET_FONT: ts_font_value(val, sizeof val); break;
+        case SET_TATE: snprintf(val, sizeof val, "< %s >", tr(TATE_NAMES[pref_int("ember/tate", 0) % 3])); break;
         case SET_THEMERAND: snprintf(val, sizeof val, "< %s >", tr(pref_int("ember/theme_random", 0) ? "A random theme" : "This theme")); break;
         case SET_TZ: { char l[64]; tz_label(l, sizeof l); snprintf(val, sizeof val, "< %s >", l); break; }
         case SET_CHARGE: {
@@ -6822,7 +6885,7 @@ static void draw_settings(void) {
 
     const char *hint = "A  select     B  back";
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
-    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
+    else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_UPDCHAN || G.set_sel == SET_THEMERAND || G.set_sel == SET_TATE || G.set_sel == SET_TEXTSIZE || G.set_sel == SET_FONT || G.set_sel == SET_PWRHOLD || G.set_sel == SET_TIPS || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME ||
              G.set_sel == SET_TVLAYOUT || G.set_sel == SET_TVSIZE || G.set_sel == SET_TVPAIR ||
@@ -7295,6 +7358,7 @@ static void write_menu_cfg(FILE *f) {
                "quick_menu_show_information = \"false\"\nquick_menu_show_recording = \"false\"\n"
                "quick_menu_show_streaming = \"false\"\nquick_menu_show_save_core_overrides = \"false\"\n"
                "quick_menu_show_save_game_overrides = \"false\"\nquick_menu_show_save_content_dir_overrides = \"false\"\n");
+    qr_write_ra(f);                      /* and the rows turned off in Settings */
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
                "rgui_internal_upscale_level = \"0\"\n"
@@ -7866,6 +7930,8 @@ static void splash(const char *title, const char *l1, const char *l2, Uint32 ms)
     SDL_Delay(ms);
 }
 
+#include "tate.h"                /* Tate mode: upright arcade games held sideways */
+
 /* in the data folder: the Flatpak RetroArch can't see ours in /run */
 static const char *launch_cfg_desktop(void) {
     static char p[PATH_LEN + 32];
@@ -7944,6 +8010,14 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     rumble_db[0] = 0;
     if (strncmp(s->core, "app:", 4) && !net) rumble_prepare(sys_idx, rom);   /* netplay: no cheats */
     if (strncmp(s->core, "app:", 4)) write_launch_cfg(sys_idx, rom, net, cfg);
+    tate_game_start(sys_idx, rom, strncmp(s->core, "app:", 4) ? cfg : NULL);   /* held sideways (tate.h) */
+    if (!DESKTOP) {
+        /* achievements without Wi-Fi: ember-run starts ember-raproxy for the game */
+        char on[16] = "";
+        ra_get("cheevos_enable", on, sizeof on);
+        const char *rao_run = env_or("EMBER_RA_OFFLINE_RUN", RP("/run/ember-ra-offline"));
+        if (!strcmp(on, "true") && ra_offline_on() && !net) write_int_file(rao_run, 1); else unlink(rao_run);
+    }
     /* d-pad filter and rumble switch for this game (ember-padd, built-in games) */
     const char *dpad_run = env_or("EMBER_DPAD_RUN", RP("/run/ember-dpad"));
     int dm = gopt_int(rom, "dpad", -1);
@@ -8212,7 +8286,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND, GM_MINE };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_BEZEL, GM_STATES, GM_CHEEVOS, GM_SORT, GM_FOLDERS, GM_KIDS, GM_SEND, GM_MINE, GM_TATE };
 static void kg_gm_value(char *out, size_t n);   /* X > For kids (kidgames.h) */
 static void kg_gm_select(void);
 static void mine_gm_value(char *out, size_t n);   /* X > On my shelf (kidgames.h) */
@@ -8242,7 +8316,7 @@ static void gmenu_open(int sys, const char *path) {
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
     if (!DESKTOP) kg_load();
-    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_MINE, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CHEEVOS, GM_CONTROLS, GM_TATE, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_MINE, GM_COLL, GM_KIDS, GM_SEND, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_BEZEL, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -8262,6 +8336,7 @@ static void gmenu_open(int sys, const char *path) {
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
         else if (items[i] == GM_CORE && !cores) continue;
+        else if (items[i] == GM_TATE && !tate_gm_show(sys, path)) continue;
         else if ((items[i] == GM_KIDS || items[i] == GM_MINE) && DESKTOP) continue;    /* (Kid mode is the handheld's) */
         else if (items[i] == GM_SEND && (port || G.screen == SCR_QMENU || stat(path, &sst) != 0 || !S_ISREG(sst.st_mode))) continue;   /* send.h: a game file, not while it runs */
         else if (DESKTOP && (items[i] == GM_DPADMODE || items[i] == GM_DPAD || items[i] == GM_PERF)) continue;
@@ -8346,6 +8421,7 @@ static void gm_value(int item, char *out, size_t n) {
         break;
     }
     case GM_VIEW: snprintf(out, n, "< %s >", VIEW_NAMES[game_view()]); break;
+    case GM_TATE: tate_gm_value(G.gm_sys, G.gm_path, out, n); break;
     case GM_SORT: snprintf(out, n, "< %s >", tr(SORT_NAMES[sort_mode()])); break;
     case GM_FOLDERS: snprintf(out, n, "< %s >", tr(folders_on() ? "Show folders" : "All in one list")); break;
     case GM_CORE: core_menu_value(out, n); break;
@@ -8398,6 +8474,7 @@ static const char *gm_name(int item) {
     case GM_SORT: return "Sort";
     case GM_FOLDERS: return "Folders";
     case GM_CORE: return "Emulator";
+    case GM_TATE: return "Hold it";
     case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
     case GM_STATES: return "Save states";
@@ -8452,7 +8529,7 @@ static void draw_gmenu(void) {
                             : "Deletes the game, saves and art for good.   A  delete   B  cancel");
         return;
     }
-    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_SORT || it == GM_FOLDERS || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM ? "LEFT/RIGHT  change     B  close"
+    draw_footer(it == GM_PLAYERS || it == GM_DPAD || it == GM_RUMBLE || it == GM_PAK || it == GM_TAP || it == GM_VIEW || it == GM_SORT || it == GM_FOLDERS || it == GM_FILTER || it == GM_PERF || it == GM_DPADMODE || it == GM_CONFIRM || it == GM_TATE ? "LEFT/RIGHT  change     B  close"
                                                                  : "A  select     B  close");
 }
 
@@ -8490,6 +8567,8 @@ static void gm_change(int item, int d) {
         if (m > max) m = -1;
         snprintf(v, sizeof v, "%d", m);
         gopt_set(G.gm_path, key, m >= 0 ? v : NULL);
+    } else if (item == GM_TATE) {
+        tate_gm_change(G.gm_path, d);
     } else if (item == GM_PAK) {
         int m = (gopt_int(G.gm_path, "pak", 0) + 4 + d) % 4;
         snprintf(v, sizeof v, "%d", m);
@@ -9202,6 +9281,26 @@ static void settings_change(int d) {
     case SET_VOL: volume_set(G.volume + d); break;
     case SET_TZ: tz_step(d); break;
     case SET_THEMERAND: pref_set_int("ember/theme_random", !pref_int("ember/theme_random", 0)); break;
+    case SET_TEXTSIZE: ts_size_step(d); break;
+    case SET_TIPS: tips_change(); break;
+    case SET_PWRHOLD: {
+        static const int HOLD_S[5] = {0, 2, 3, 4, 6};
+        int cur = pref_int("power_hold", 3), k = 2;
+        for (int i = 0; i < 5; i++) if (HOLD_S[i] == cur) k = i;
+        k = (k + 5 + d) % 5;
+        pref_set_int("power_hold", HOLD_S[k]);
+        toast(HOLD_S[k] ? "Hold the power button this long: your game saves and the device turns off. A short press still sleeps"
+                        : "Holding the power button does nothing (the power chip still cuts off after a long hold)");
+        break;
+    }
+    case SET_FONT: ts_font_step(d); break;
+    case SET_TATE: {
+        int m = (pref_int("ember/tate", 0) % 3 + 3 + d) % 3;
+        pref_set_int("ember/tate", m);
+        toast(tr(m ? "Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per game: X > Hold it"
+                   : "Upright arcade games stay upright, in the middle of the screen"));
+        break;
+    }
     case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
     case SET_THEME:
         if (NTHEMES > 0) {
@@ -9501,7 +9600,8 @@ static void settings_select(void) {
         break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
     case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE:
-    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: settings_change(1); break;
+    case SET_TVLAYOUT: case SET_TVSIZE: case SET_TVPAIR: case SET_COLOR: case SET_BATOSD: case SET_CHANNELS: case SET_NAVSND: case SET_MUSIC: case SET_THEMERAND: case SET_TATE: case SET_TEXTSIZE: case SET_FONT: case SET_PWRHOLD: case SET_TIPS: settings_change(1); break;
+    case SET_QMROWS: qr_sel = 0; G.screen = SCR_QMROWS; break;
     case SET_HOME: G.homeset_sel = 0; homeset_top = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_STATS: stats_open(); break;
@@ -11044,6 +11144,7 @@ static void handle(enum Action a) {
     if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
     if (kid_on() && kid_input(a)) return;
+    if (tip_input(a)) return;              /* a first-time tip closes (tips.h) */
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
         else if (a == A_OK) chg_choose(G.chg_sel);
@@ -11327,6 +11428,7 @@ static void handle(enum Action a) {
     case SCR_KIDFOR: kidfor_input(a); break;
     case SCR_SHELVES: shelves_input(a); break;
     case SCR_MYSHELF: myshelf_input(a); break;
+    case SCR_QMROWS: qmrows_input(a); break;
     case SCR_GET: get_input(a); break;
     case SCR_CHECK: check_input(a); break;
     case SCR_CHEEVOS:
@@ -11339,6 +11441,17 @@ static void handle(enum Action a) {
         if (G.ra_sel == RA_HARDCORE && (a == A_OK || a == A_LEFT || a == A_RIGHT)) {
             G.ra_hardcore = a == A_OK ? !G.ra_hardcore : a == A_RIGHT;
             ra_set("cheevos_hardcore_mode_enable", G.ra_hardcore ? "true" : "false");
+        }
+        if (G.ra_sel == RA_OFFLINE && (a == A_OK || a == A_LEFT || a == A_RIGHT)) {
+            int on = a == A_OK ? !ra_offline_on() : a == A_RIGHT;
+            pref_set_int("ember/ra_offline", on);
+            toast(on ? "Achievements work without Wi-Fi in games played once with it" : "Achievements need Wi-Fi again");
+        }
+        if (G.ra_sel == RA_SEND && a == A_OK && ra_waiting() > 0 && G.bg_pid <= 0) {
+            char *argv[] = {"ember-raproxy", "sync", NULL};
+            cmd_background(argv);
+            G.ra_sending = 1;
+            toast("Sending what you earned offline...");
         }
         if (a == A_OK && G.ra_sel == RA_USER) kb_open("RetroAchievements username", KB_RA_USER, G.ra_user);
         if (a == A_OK && G.ra_sel == RA_PASS) kb_open("RetroAchievements password", KB_RA_PASS, NULL);
@@ -11493,6 +11606,7 @@ static void render(void) {
     case SCR_KIDFOR: draw_kidfor(); break;
     case SCR_SHELVES: draw_shelves(); break;
     case SCR_MYSHELF: draw_myshelf(); break;
+    case SCR_QMROWS: draw_qmrows(); break;
     case SCR_GET: draw_get(); break;
     case SCR_CHECK: draw_check(); break;
     case SCR_UPDATE: draw_update(); break;
@@ -11545,6 +11659,7 @@ static void render(void) {
     draw_letter();
     draw_opts();
     draw_ring();
+    draw_tip();
     draw_chg();
     draw_lowbat();
     draw_toast();

@@ -235,12 +235,13 @@ static SDL_Texture *qm_thumb(QmState *s) {
 static void qm_build_items(void) {
     qm.n = 0;
     qm.items[qm.n++] = QM_RESUME;
-    qm.items[qm.n++] = QM_SAVE;
-    if (qm_has_states(qm.path)) qm.items[qm.n++] = QM_LOAD;
-    if (mn_available(qm.sys, qm.path)) qm.items[qm.n++] = QM_MANUAL;
-    qm.items[qm.n++] = QM_RESTART;
-    qm.items[qm.n++] = QM_OPTIONS;
-    qm.items[qm.n++] = QM_RAMENU;
+    /* rows can be hidden in Settings > Controls > In-game menu rows (qmrows.h) */
+    if (!qr_hidden(QR_STATES)) qm.items[qm.n++] = QM_SAVE;
+    if (!qr_hidden(QR_STATES) && qm_has_states(qm.path)) qm.items[qm.n++] = QM_LOAD;
+    if (!qr_hidden(QR_MANUAL) && mn_available(qm.sys, qm.path)) qm.items[qm.n++] = QM_MANUAL;
+    if (!qr_hidden(QR_RESTART)) qm.items[qm.n++] = QM_RESTART;
+    if (!qr_hidden(QR_OPTIONS)) qm.items[qm.n++] = QM_OPTIONS;
+    if (!qr_hidden(QR_RAMENU)) qm.items[qm.n++] = QM_RAMENU;
     qm.items[qm.n++] = QM_QUIT;
 }
 
