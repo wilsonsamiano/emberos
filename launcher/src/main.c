@@ -1340,16 +1340,14 @@ static void home_sys_load(void) {
     fclose(f);
 }
 static void home_sys_save(void) {
-    char p[PATH_LEN + 64], tmp[PATH_LEN + 72];
+    char p[PATH_LEN + 64];
     snprintf(p, sizeof p, "%s/ember", G.data_dir);
-    mkdir(p, 0755);
+    pf_mkdirs(p);
     snprintf(p, sizeof p, "%s/ember/home-consoles-off.txt", G.data_dir);
-    snprintf(tmp, sizeof tmp, "%s.tmp", p);
-    FILE *f = fopen(tmp, "w");
+    FILE *f = fopen(p, "w");                     /* small: written in place (rename can't replace on Windows) */
     if (!f) return;
     for (int i = 0; i < G.nsys; i++) if (home_sys_off[i]) fprintf(f, "%s\n", G.systems[i].id);
     fclose(f);
-    rename(tmp, p);
 }
 
 static void home_flags_load(void) {
