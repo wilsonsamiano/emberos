@@ -33,7 +33,8 @@ setpass() {
 	mkdir -p "$S"
 	{
 		printf '[global]\n'
-		printf '\tnetbios name = EMBEROS\n\tserver string = Ember OS\n\tworkgroup = WORKGROUP\n'
+		printf '\tnetbios name = %s\n' "$(hostname | tr a-z A-Z | cut -c1-15)"
+		printf '\tserver string = Ember OS\n\tworkgroup = WORKGROUP\n'
 		printf '\tmap to guest = never\n\tserver min protocol = SMB2_10\n'
 		for share in "Games /roms" "SD2 /sd2"; do
 			set -- $share
