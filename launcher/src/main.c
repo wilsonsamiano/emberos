@@ -6008,7 +6008,7 @@ static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS
 #else
     {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
      {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_RECEIVE, SET_STREAM, SET_NICK, -1}},
-    {"Saves", "Save sync, cloud backup", "saves",
+    {"Saves", "Save sync, cloud backup, send to another Ember", "saves",
      {SET_SYNC, SET_SENDSAVES, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters, bezels", "display",
      {SET_BRIGHT, SET_NIGHT, SET_WARMTH, SET_THEME, SET_GET, SET_STYLE, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, SET_BOOTLOGO, -1}},

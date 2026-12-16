@@ -502,7 +502,7 @@ static void snd_tick_send(void) {
         while ((r = sl_line(&S.l, line, sizeof line)) > 0) {
             if (!strcmp(line, "no\tsystem") && S.sys >= 0) {
                 char m[200];
-                snprintf(m, sizeof m, "%s %s %s", tr("That device can't play"), G.systems[S.sys].name, tr("games"));
+                snprintf(m, sizeof m, "%s: %s", tr("That device can't play this console"), G.systems[S.sys].name);
                 snd_fail(m);
                 return;
             }
@@ -1034,7 +1034,7 @@ static void draw_send(void) {
         if (!nsnd_peers) {
             draw_text(G.f_med, DESKTOP ? "Looking for Ember devices on this network..." : "Looking for Ember devices on this Wi-Fi...", SCREEN_W / 2, y + 40, C_TEXT, 1, SCREEN_W - 40);
             wrap_center = 1;
-            draw_wrapped(G.f_small, "Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game). It shows up here by itself.",
+            draw_wrapped(G.f_small, "Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.",
                          40, y + 84, SCREEN_W - 80, 26, 0, 4, C_DIM);
             wrap_center = 0;
             draw_footer(S.mode != SM_ALL && S.can_saves ? "LEFT/RIGHT  game or saves only     B  back" : "B  back");
@@ -1130,11 +1130,16 @@ static void draw_recv(void) {
         else snprintf(line, sizeof line, "%s", sum);
         draw_text(G.f_small, line, SCREEN_W / 2, y, C_TEXT, 1, SCREEN_W - 40);
         y += 34;
-        int all_same = 1;
-        for (int i = 0; i < R.nf; i++) all_same &= R.f[i].skip;
+        int same = 0;
+        for (int i = 0; i < R.nf; i++) same += R.f[i].skip;
         wrap_center = 1;
-        if (all_same) draw_wrapped(G.f_small, "You already have all of it.", 40, y, SCREEN_W - 80, 24, 0, 2, C_DIM);
-        else if (R.had_saves) draw_wrapped(G.f_small, "Saves you already have for it are kept as a backup (received-backups), not lost.", 40, y, SCREEN_W - 80, 24, 0, 3, C_DIM);
+        if (same == R.nf) { draw_wrapped(G.f_small, "You already have all of it.", 40, y, SCREEN_W - 80, 24, 0, 2, C_DIM); y += 30; }
+        else if (same) {
+            snprintf(line, sizeof line, "%s %d %s", tr("Left out:"), same, tr(same == 1 ? "file you already have" : "files you already have"));
+            draw_text(G.f_small, line, SCREEN_W / 2, y, C_DIM, 1, SCREEN_W - 40);
+            y += 30;
+        }
+        if (same < R.nf && R.had_saves) draw_wrapped(G.f_small, "Saves you have that differ are kept as a backup (received-backups), not lost.", 40, y, SCREEN_W - 80, 24, 0, 3, C_DIM);
         wrap_center = 0;
         draw_footer("A  take it     B  no thanks");
         return;

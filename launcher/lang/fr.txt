@@ -120,6 +120,7 @@ A  connect     X  forget     Y  rescan     B  back	A  connecter     X  oublier  
 A  connect     Y  rescan     B  back	A  connecter     Y  rechercher     B  retour
 A  connect/disconnect     X  forget     Y  search     B  back	A  connecter/déconnecter     X  oublier     Y  rechercher     B  retour
 A  continue     X  reset     L/R  tabs     B  back	A  reprendre     X  remettre à zéro     L/R  onglets     B  retour
+A  done	A  terminé
 A  edit     X  delete     B  back	A  modifier     X  supprimer     B  retour
 A  edit     Y  on/off     X  delete     L/R  tabs     B  back	A  modifier     Y  activer/désactiver     X  supprimer     L/R  onglets     B  retour
 A  install     B  back	A  installer     B  retour
@@ -127,6 +128,7 @@ A  join	A  rejoindre
 A  join     Y  refresh     B  back	A  rejoindre     Y  actualiser     B  retour
 A  new alarm     L/R  tabs     B  back	A  nouvelle alarme     L/R  onglets     B  retour
 A  next     B  back	A  suivant     B  retour
+A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B  back	A  oui/non : d'autres Ember sur ce Wi-Fi peuvent vous proposer jeux et sauvegardes     B  retour
 A  open     B  back	A  ouvrir     B  retour
 A  open     L/R  page     B  back	A  ouvrir     L/R  page     B  retour
 A  open     L/R  page     START  menu	A  ouvrir     L/R  page     START  menu
@@ -153,6 +155,9 @@ A  save     X  start again     B  cancel	A  enregistrer     X  recommencer     B
 A  select     B  back	A  choisir     B  retour
 A  select     B  close	A  choisir     B  fermer
 A  select     Y  next     B  back	A  choisir     Y  suivant     B  retour
+A  send	A  envoyer
+A  send     B  back	A  envoyer     B  retour
+A  send     LEFT/RIGHT  game or saves only     B  back	A  envoyer     GAUCHE/DROITE  jeu ou sauvegardes seules     B  retour
 A  set up Wi-Fi     Y  skip     B  back	A  configurer le Wi-Fi     Y  passer     B  retour
 A  show/hide     B  back	A  afficher/masquer     B  retour
 A  start     B  skip	A  commencer     B  passer
@@ -161,6 +166,8 @@ A  start playing     B  back	A  jouer     B  retour
 A  start playing     X  get box art     B  back	A  jouer     X  télécharger les jaquettes     B  retour
 A  stop	A  arrêter
 A  stop     X  lap     L/R  tabs     B  back (keeps going)	A  arrêter     X  tour     L/R  onglets     B  retour (continue)
+A  take it     B  no thanks	A  accepter     B  non merci
+A  try again     B  back	A  réessayer     B  retour
 A  turn on/off     B  back	A  activer/désactiver     B  retour
 A  turn on/off     Y  rescan     B  back	A  activer/désactiver     Y  rechercher     B  retour
 A  turn on/off     Y  search     B  back	A  activer/désactiver     Y  rechercher     B  retour
@@ -176,6 +183,8 @@ A button is	Le bouton A est
 A confirms and B cancels (Cross or Circle, per game). The d-pad also works as the analog stick.	A valide et B annule (Croix ou Rond selon le jeu). La croix sert aussi de stick analogique.
 A confirms and B cancels: A is Cross, or Circle for Square and Japanese games (X on a game > A button is).	A valide et B annule : A est Croix, ou Rond pour les jeux Square et japonais (X sur un jeu > Le bouton A est).
 A family calendar for the house: day, week, month and year, events from the companion app or Google/Apple links.	Un calendrier familial pour la maison : jour, semaine, mois et année, avec les événements de l'appli compagnon ou de liens Google/Apple.
+A file changed while it was being sent	Un fichier a changé pendant l'envoi
+A file could not be read	Un fichier n'a pas pu être lu
 A game picked for you every day. Play it 10 minutes a day to keep your streak going.	Un jeu choisi pour vous chaque jour. Jouez-y 10 minutes par jour pour garder votre série.
 A is Cross (confirm) and B is Circle, as Western games expect.	A est Croix (valider) et B est Rond, comme le veulent les jeux occidentaux.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A est Croix (valider), B est Rond. La croix sert aussi de stick analogique.
@@ -206,6 +215,7 @@ Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
 All day	Toute la journée
+All saves	Toutes les sauvegardes
 All-rounder	Polyvalent
 Already have games? X downloads their box art now.	Déjà des jeux ? X télécharge leurs jaquettes maintenant.
 Another download is running	Un autre téléchargement est en cours
@@ -222,6 +232,8 @@ Auto: Maximum while plugged in, Balanced on battery	Auto : maximum sur secteur, 
 Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 elsewhere	Auto : R2 / L2 seuls là où les jeux ne s'en servent pas (Game Boy, NES, SNES, Mega Drive...), SELECT + R2 / L2 ailleurs
 B  back	B  retour
 B  back   (a linked calendar: change it where it comes from)	B  retour   (calendrier lié : modifiez-le à sa source)
+B  cancel	B  annuler
+B  stop	B  arrêter
 B now confirms and A cancels, in menus and games	B valide et A annule désormais, dans les menus et les jeux
 Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off.	Sauvegardez vos parties sur Google Drive, Dropbox, OneDrive et plus, et reprenez un jeu sur un autre appareil là où vous l'avez laissé.
 Balanced	Équilibré
@@ -314,7 +326,10 @@ Controls	Commandes
 Couch layout	Affichage canapé
 Couch layout, picture size, controllers	Affichage canapé, taille de l'image, manettes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
+Could not reach that device	Impossible de joindre cet appareil
 Could not start the emulator	Impossible de lancer l'émulateur
+Could not write to the card	Impossible d'écrire sur la carte
+Could not write to the card (is it full?)	Impossible d'écrire sur la carte (est-elle pleine ?)
 Couldn't change the sound channels	Impossible de changer les canaux
 Couldn't connect - is it on and nearby?	Connexion impossible : est-il allumé et à proximité ?
 Couldn't reach the PC (is Sunshine running?)	PC injoignable (Sunshine est-il lancé ?)
@@ -402,10 +417,12 @@ Finding your games...	Recherche de vos jeux...
 Flat	Plat
 Free account at retroachievements.org. Needs Wi-Fi.	Compte gratuit sur retroachievements.org. Wi-Fi requis.
 Fri	Ven
+From another Ember	D'un autre Ember
 Full screen	Plein écran
 Full screen on/off	Plein écran oui/non
 Full-charge voltage	Tension de charge complète
 Game Boy green	Vert Game Boy
+Game and saves	Jeu et sauvegardes
 Game info & art	Infos et images des jeux
 Game list view	Affichage de la liste de jeux
 Game streaming	Streaming de jeux
@@ -421,6 +438,7 @@ Games you marked with Y.	Les jeux marqués avec Y.
 Games, saves, settings and Wi-Fi/Bluetooth pairings are kept.	Jeux, sauvegardes, réglages et appairages sont conservés.
 Genres	Genres
 Get it	Installer
+Getting	Réception de
 Give it a title first	Donnez-lui d'abord un titre
 Glass	Verre
 Gloss	Brillant
@@ -486,6 +504,7 @@ LEFT/RIGHT  change (hold: faster)     B  save	GAUCHE/DROITE  changer (maintenir 
 LEFT/RIGHT  city     X  remove city     Y  12 / 24 hours     L/R  tabs     B  back	GAUCHE/DROITE  ville     X  retirer la ville     Y  12 / 24 heures     L/R  onglets     B  retour
 LEFT/RIGHT  day     A  on/off     UP/DOWN  move     B  save	GAUCHE/DROITE  jour     A  oui/non     HAUT/BAS  déplacer     B  enregistrer
 LEFT/RIGHT  day     UP/DOWN  hours     X  new     Y  today     L/R  view     START  display     B  back	GAUCHE/DROITE  jour     HAUT/BAS  heures     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour
+LEFT/RIGHT  game or saves only     B  back	GAUCHE/DROITE  jeu ou sauvegardes seules     B  retour
 LEFT/RIGHT  photo     START  photo frame from here     B  back	GAUCHE/DROITE  photo     START  cadre photo à partir d'ici     B  retour
 LEFT/RIGHT  tab     DOWN  back to the clock     B  back	GAUCHE/DROITE  onglet     BAS  retour à l'horloge     B  retour
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	GAUCHE/DROITE  vue     BAS  retour au calendrier     B  retour
@@ -502,6 +521,7 @@ Later: Settings > Network > Wi-Fi	Plus tard : Réglages > Réseau > Wi-Fi
 Later: Settings > Saves > Cloud saves	Plus tard : Réglages > Sauvegardes > Sauvegardes dans le cloud
 Later: Settings > System > Time zone	Plus tard : Réglages > Système > Fuseau horaire
 Left and right swapped	Gauche et droite inversées
+Left out:	Ignorés :
 Left stick	Stick gauche
 Let go of both sticks and leave them in the middle...	Lâchez les deux sticks et laissez-les au centre...
 Library	Bibliothèque
@@ -510,6 +530,8 @@ Light: ignores brief false diagonals	Léger : ignore les fausses diagonales brè
 Linked calendar	Calendrier lié
 List	Liste
 Look through every console by name.	Cherchez par nom dans toutes les consoles.
+Looking for Ember devices on this Wi-Fi...	Recherche des appareils Ember sur ce Wi-Fi...
+Looking for Ember devices on this network...	Recherche des appareils Ember sur ce réseau...
 Looking for people hosting this game...	Recherche de parties de ce jeu...
 Looking up:	Recherche :
 Low battery warning	Alerte batterie faible
@@ -561,6 +583,8 @@ No games found. Press R2 to search again.	Aucun jeu trouvé. Appuyez sur R2 pour
 No games yet	Pas encore de jeux
 No history yet: the battery is noted every 5 minutes while the device is on.	Pas encore d'historique : la batterie est notée toutes les 5 minutes quand l'appareil est allumé.
 No manual or map for this game	Pas de manuel ni de carte pour ce jeu
+No network	Pas de réseau
+No one answered on that device	Personne n'a répondu sur cet appareil
 No one is hosting on this Wi-Fi right now	Personne n'héberge sur ce Wi-Fi pour l'instant
 No one is hosting this game online right now. Press Y to look again.	Personne n'héberge ce jeu pour le moment. Appuyez sur Y pour réessayer.
 No other controllers yet: Y pairs a Bluetooth one, or plug one in	Pas d'autre manette : Y en appaire une en Bluetooth, ou branchez-en une
@@ -573,14 +597,17 @@ No screenshots yet: SELECT + X in a game takes one	Pas encore de captures : SELE
 Not available	Indisponible
 Not charging	Pas en charge
 Not connected	Non connecté
+Not enough memory to send	Pas assez de mémoire pour l'envoi
 Not from where you left off. In-game saves stay.   A  start   B  close	Pas là où vous vous êtes arrêté. Les sauvegardes restent.   A  lancer   B  fermer
 Not installed	Non installé
+Not sent	Pas envoyé
 Not set	Non défini
 Not yet	Pas encore
 Notes	Notes
 Nothing here yet	Rien pour l'instant
 Nothing in the next 60 days	Rien dans les 60 prochains jours
 Nothing played yet	Rien joué pour l'instant
+Nothing to send	Rien à envoyer
 Now this game's picture in the lists	C'est maintenant l'image du jeu dans les listes
 Now turn each stick slowly round its edge, two or three times.	Tournez maintenant chaque stick lentement le long du bord, deux ou trois fois.
 Off	Non
@@ -593,6 +620,7 @@ On (no save states)	Oui (sans sauvegardes instantanées)
 On battery, sleep after	Sur batterie, veille après
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	Sur l'autre appareil : ouvrez le menu d'un jeu (X), puis Héberger sur ce Wi-Fi. Il apparaît ici tout seul.
 On your PC, in the rg34xx-os folder, run:	Sur votre PC, dans le dossier rg34xx-os, lancez :
+On, ask first	Oui, demander d'abord
 Once	Une fois
 One game has more than half of your play time.	Un jeu a plus de la moitié de votre temps.
 Only games made with rumble	Seulement les jeux conçus avec vibration
@@ -602,6 +630,8 @@ Opening page	Ouverture de la page
 Or copy them to the photos folder on the games card.	Ou copiez-les dans le dossier photos de la carte de jeux.
 Or open in a browser:	Ou ouvrez dans un navigateur :
 Orange	Orange
+Other Ember devices can send you games and saves. You're asked each time	D'autres appareils Ember peuvent vous envoyer jeux et sauvegardes. On vous demande à chaque fois
+Other Ember devices can't send you anything now	Les autres appareils Ember ne peuvent plus rien vous envoyer
 Other controllers	Autres manettes
 Ozone dark	Ozone sombre
 Ozone light	Ozone clair
@@ -687,6 +717,7 @@ Ready	Prêt
 Ready to receive an update	Prêt à recevoir une mise à jour
 Ready, may be slow here	Prêt, peut être lent ici
 Reboot	Redémarrer
+Receive from other Embers	Recevoir d'autres Ember
 Recent	Récents
 Red	Rouge
 Remove from Favorites	Retirer des favoris
@@ -728,6 +759,7 @@ Save sync login	Identifiants de synchro
 Save sync off	Synchro désactivée
 Save sync on: pair it from your computer (address in About)	Synchro activée : associez-la depuis l'ordinateur (adresse dans À propos)
 Save sync page	Page de synchro
+Save sync, cloud backup, send to another Ember	Synchro des sauvegardes, sauvegarde en ligne, envoi à un autre Ember
 Save to the card	Enregistrer sur la carte
 Saved	Enregistré
 Saved as play-stats.html on the card	Enregistré sous play-stats.html sur la carte
@@ -735,6 +767,9 @@ Saved in problem-reports on the card	Enregistré dans problem-reports sur la car
 Saved login	Identifiants enregistrés
 Saved, but this game's downloaded box art still shows first. Delete that art from the game's menu to see this one.	Enregistrée, mais la jaquette téléchargée s'affiche encore en premier. Supprimez-la depuis le menu du jeu pour voir celle-ci.
 Saved. The sticks now use these settings, in games too.	Enregistré. Les sticks utilisent ces réglages, en jeu aussi.
+Saves from	Sauvegardes de
+Saves only	Sauvegardes seules
+Saves you have that differ are kept as a backup (received-backups), not lost.	Vos sauvegardes différentes sont gardées en copie (received-backups), rien n'est perdu.
 Saving the problem report...	Enregistrement du rapport...
 Saving your game and turning off in %d s	Sauvegarde de la partie et extinction dans %d s
 Saving...	Enregistrement...
@@ -756,6 +791,11 @@ Searching...	Recherche...
 Searching: put a controller in pairing mode now	Recherche : mettez une manette en mode d'appairage
 Second SD card	Deuxième carte SD
 Secured	Sécurisé
+Send all saves to another Ember	Envoyer toutes les sauvegardes à un autre Ember
+Send to another Ember	Envoyer à un autre Ember
+Sending stopped	Envoi arrêté
+Sending to	Envoi à
+Sent	Envoyé
 Set a time first	Réglez d'abord une durée
 Settings	Réglages
 Settings > Box art & players finds out each game's genre	Réglages > Jaquettes et joueurs trouve le genre de chaque jeu
@@ -783,6 +823,7 @@ Simulation	Simulation
 Sleep	Veille
 Sleep, restart, power off	Veille, redémarrer, éteindre
 Snooze	Répétition
+Someone on that device presses A to take it.	Quelqu'un sur cet appareil appuie sur A pour l'accepter.
 Sound	Son
 Sound channels	Canaux audio
 Sound is back on the TV	Le son revient sur la télé
@@ -803,6 +844,7 @@ Stereo	Stéréo
 Stick	Stick
 Sticks calibrated	Sticks calibrés
 Stop the timer	Arrêter le minuteur
+Stopped. Nothing half-copied was kept	Arrêté. Rien de copié à moitié n'a été gardé
 Stopwatch	Chronomètre
 Strategy	Stratégie
 Streak: %d days in a row	Série : %d jours d'affilée
@@ -824,15 +866,23 @@ Takes about a minute and restarts. Don't turn the device off.	Prend environ une 
 Tap A to pair	Appuyez sur A pour associer
 Teal	Bleu canard
 Temperature	Température
+That device can't play this console	Cet appareil ne peut pas jouer à cette console
+That device could not save it (is its card full or read-only?)	Cet appareil n'a pas pu l'enregistrer (carte pleine ou en lecture seule ?)
+That device doesn't take files from other Embers (Settings > Network)	Cet appareil n'accepte pas les fichiers d'autres Ember (Réglages > Réseau)
+That device is busy with another send. Try again in a moment	Cet appareil est occupé par un autre envoi. Réessayez dans un instant
+That device is in Kid mode	Cet appareil est en mode enfant
+That device turned it down	Cet appareil l'a refusé
 That game isn't on the card any more	Ce jeu n'est plus sur la carte
 That game needs a password	Cette partie demande un mot de passe
 That host can't be reached from the internet	Cet hôte est injoignable depuis Internet
 The calendar could not be saved	Le calendrier n'a pas pu être enregistré
 The clock isn't set: connect to Wi-Fi and the history comes back.	L'horloge n'est pas réglée : connectez-vous au Wi-Fi et l'historique revient.
 The clock sets itself once Wi-Fi is on.	L'horloge se règle toute seule une fois le Wi-Fi connecté.
+The connection was lost	La connexion a été perdue
 The d-pad also works as the analog stick.	La croix sert aussi de stick analogique.
 The first time takes a moment	La première fois prend un moment
 The games you played last.	Les derniers jeux joués.
+The other device stopped sending	L'autre appareil a arrêté l'envoi
 The other device uses a different emulator for this console: it may not connect	L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer
 The picture could not be saved	L'image n'a pas pu être enregistrée
 The report could not be saved	Le rapport n'a pas pu être enregistré
@@ -846,10 +896,13 @@ The update couldn't be used	La mise à jour est inutilisable
 The usual order: the built-in first, then the others as they connected	Ordre habituel : d'abord l'intégrée, puis les autres dans l'ordre de connexion
 Theme	Thème
 Theme frame	Cadre du thème
+There are no saves to send yet	Il n'y a pas encore de sauvegardes à envoyer
+There isn't enough room on that device's card	Il n'y a pas assez de place sur la carte de cet appareil
 They need the same game file and core. Press SELECT + START to stop.	Il faut le même fichier de jeu et le même cœur. SELECT + START pour arrêter.
 They need the same game file and core. Press START + M to stop.	Il leur faut le même fichier de jeu et le même core. START + M pour arrêter.
 They need the same game file. Press SELECT + START to stop.	Il faut le même fichier de jeu. SELECT + START pour arrêter.
 They need the same game file. Press START + M to stop.	Il leur faut le même fichier de jeu. START + M pour arrêter.
+They said no thanks	Ils ont dit non merci
 This build has no rclone: cloud saves aren't available.	Cette version n'a pas rclone : pas de sauvegardes dans le cloud.
 This copy of Ember has no emulators, and RetroArch isn't installed	Cette copie d'Ember n'a pas d'émulateurs, et RetroArch n'est pas installé
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Cela supprime le jeu, ses sauvegardes, sa jaquette et sa vidéo de la carte. C'est irréversible.
@@ -883,6 +936,7 @@ Turn Night light on to see it	Activez l'éclairage nocturne pour le voir
 Turn Wi-Fi on to see networks	Activez le Wi-Fi pour voir les réseaux
 Turn off after sleeping	Éteindre après la veille
 Turn on Wi-Fi to use the companion app	Activez le Wi-Fi pour utiliser l'appli compagnon
+Turn the other device on, on the same Wi-Fi, and leave it on any Ember screen (not in a game), with Settings > Network > Receive from other Embers on. It shows up here by itself.	Allumez l'autre appareil sur le même Wi-Fi et laissez-le sur un écran d'Ember (pas en jeu), avec Réglages > Réseau > Recevoir d'autres Ember activé. Il apparaît ici tout seul.
 Turn this alarm on or off	Activer ou désactiver cette alarme
 Turning Wi-Fi on	Activation du Wi-Fi
 Turning off...	Arrêt...
@@ -915,6 +969,7 @@ Video previews	Aperçus vidéo
 View	Affichage
 Volume	Volume
 Volume, music, fast-forward and screensaver sound	Volume, musique, son de l'avance rapide et de l'économiseur
+Waiting for a yes on	En attente d'un oui sur
 Wants a stronger graphics card than this computer seems to have	Demande une carte graphique plus puissante que celle de cet ordinateur
 Wed	Mer
 Week	Semaine
@@ -924,6 +979,7 @@ Weeks start on Monday	Les semaines commencent le lundi
 Weeks start on Sunday	Les semaines commencent le dimanche
 Welcome! Let's get you set up.	Bienvenue ! Configurons tout ça.
 Well-rated games you haven't played, like the ones you play most.	Des jeux bien notés jamais joués, proches de ceux que vous préférez.
+What it replaced is in received-backups	Ce qui a été remplacé est dans received-backups
 When plugged in	Une fois branché
 When the TV connects	Quand la télé est branchée
 When the screen goes off, and when it turns off	Quand l'écran s'éteint, et quand l'appareil s'éteint
@@ -943,7 +999,9 @@ X  turn off     B  back	X  désactiver     B  retour
 Year	Année
 Yellow	Jaune
 Yes	Oui
+You already have all of it.	Vous avez déjà tout.
 You don't have this game	Vous n'avez pas ce jeu
+You stopped it	Vous l'avez arrêté
 You'll be signed in when you start your next game.	Vous serez connecté au prochain lancement d'un jeu.
 You're all set	Tout est prêt
 You're connected.	Vous êtes connecté.
@@ -956,9 +1014,11 @@ Your sessions last over an hour on average.	Vos sessions durent plus d'une heure
 and Switch pads play as player 1, on a TV too.	et Switch sont le joueur 1, même sur la télé.
 as in Settings	comme dans Réglages
 back	retour
+box art	jaquette
 brightness, volume, power	luminosité, volume, alimentation
 brightness; M alone in a game: RetroArch menu	luminosité ; M seul en jeu : menu RetroArch
 built in	intégré
+came from	est arrivé de
 check the address	vérifiez l'adresse
 controller not playing: press A on it to join	manette ne joue pas : appuyez sur A dessus
 controllers not playing: press A on them to join	manettes ne jouent pas : appuyez sur A dessus
@@ -966,6 +1026,8 @@ done  ·  %d days in a row	fait  ·  %d jours d'affilée
 done today	fait aujourd'hui
 every console	toutes les consoles
 favorite	favori
+file you already have	fichier que vous avez déjà
+files you already have	fichiers que vous avez déjà
 game on this Wi-Fi	jeu sur ce Wi-Fi
 game options: controls, delete...	options du jeu : commandes, supprimer...
 games have none online	jeux n'en ont aucune en ligne
@@ -977,6 +1039,7 @@ in a game: RetroArch menu	en jeu : menu RetroArch
 in a game: back to Ember OS	en jeu : retour à Ember OS
 in a game: fast-forward / rewind	en jeu : avance rapide / retour arrière
 is hosting	héberge
+is on	est sur
 menu: sleep, power off	menu : veille, éteindre
 new	nouvelles
 new pictures	nouvelles images
@@ -997,13 +1060,19 @@ pictures and photo frame	images et cadre photo
 platform, RPG, racing...	plateforme, RPG, course...
 plugged in	branché
 press Y on a game	appuyez sur Y sur un jeu
+save file	fichier de sauvegarde
+save files	fichiers de sauvegarde
+saves	sauvegardes
 search	rechercher
 snoozing	en répétition
 someone on your Wi-Fi	quelqu'un sur votre Wi-Fi
 starting...	démarrage...
 switch between recent games	passer d'un jeu récent à l'autre
 the companion app and online play.	l'appli compagnon et le jeu en ligne.
+the game	le jeu
+the game (several files)	le jeu (plusieurs fichiers)
 this computer's address	l'adresse de cet ordinateur
 this device's address	l'adresse de cet appareil
 to join	pour rejoindre
 via relay	via relais
+wants to send you	veut vous envoyer

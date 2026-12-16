@@ -281,6 +281,16 @@ to the launcher.
       `sftp://<address>`: same. `ssh ember@<address>` is refused a shell. Y makes a new
       password (the old one stops working); turn it off and both stop; it comes back on
       after a reboot if it was left on. Developer builds: key login as root still works.
+- [ ] Send to another Ember (two devices on the same Wi-Fi): X on a game > Send to another
+      Ember lists the other device by name and model within a couple of seconds. Send:
+      the other device asks; B there says no thanks on both. A: progress on both, then the
+      game is in its console's list with its box art, and its saves work there (a
+      .cue/.m3u game keeps its folder and all its discs). A save the receiver already had
+      that differs is in .ember/ember/received-backups/<time>/; one that was the same is
+      left out. Saves only (LEFT/RIGHT) sends no game. Settings > Saves > Send all saves.
+      A PS2/GameCube game to an H700 is turned down with why. Receive from other Embers
+      off (Settings > Network): the device doesn't show up. B mid-send on either side:
+      no .part file left behind. Note MB/s on Wi-Fi.
 - [ ] Problem report (`ember-diag share`): no network names, addresses, controller names,
       accounts or game names in it.
 
