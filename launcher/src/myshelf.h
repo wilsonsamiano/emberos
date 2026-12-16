@@ -18,15 +18,15 @@
  */
 
 #define MS_TOP 52
-#define MS_RH 150                /* one plank of boxes */
-#define MS_BH 104
+#define MS_RH 194                /* one plank of boxes (about one and a half on a 640x480 screen) */
+#define MS_BH 150
 
 static SGame *ms_g;
 static int ms_n, ms_sel, ms_carry, ms_stale = 1;
 static float ms_vpos = -1;
 static Uint32 ms_vlast;
 
-static int ms_cols(void) { return SCREEN_W >= 700 ? 6 : 5; }
+static int ms_cols(void) { return SDL_max(3, (SCREEN_W - 32) / 190); }    /* 3 on 640 and 720 wide: big covers */
 
 static void ms_build(void) {
     ms_stale = 0;
@@ -75,8 +75,8 @@ static void draw_myshelf(void) {
     int cols = ms_cols(), slots = ms_n + (ms_carry ? 0 : 1);
     int rows = (slots + cols - 1) / cols, row = ms_sel / cols;
     int cap_y = SCREEN_H - 34 - 66, bottom = cap_y - 6;
-    float top = (float)row;
-    if (rows >= 2 && top > rows - 2) top = (float)(rows - 2);
+    float top = (float)row, last = rows - (float)(bottom - MS_TOP) / MS_RH;    /* the last plank ends at the bottom */
+    if (top > last) top = last;
     if (top < 0) top = 0;
     if (ms_vpos < 0 || fabsf(ms_vpos - top) > 4) { ms_vpos = top; ms_vlast = 0; }
     ms_vpos = glide(ms_vpos, top, &ms_vlast);
@@ -94,9 +94,9 @@ static void draw_myshelf(void) {
             int i = r * cols + c;
             if (i >= slots) break;
             int cur = i == ms_sel;
-            int bw = sw - 14, bh = MS_BH, bx = 16 + c * sw + 7, by = base - bh;
+            int bw = sw - 12, bh = MS_BH, bx = 16 + c * sw + 6, by = base - bh;
             if (cur) {                        /* a little bigger; lifted off the plank while carried */
-                int gw = bw * 108 / 100, gh = bh * 108 / 100;
+                int gw = bw * 104 / 100, gh = bh * 104 / 100;
                 bx -= (gw - bw) / 2;
                 bw = gw; bh = gh;
                 by = base - bh - (ms_carry ? 12 : 0);
@@ -104,7 +104,7 @@ static void draw_myshelf(void) {
             hot_add(bx, by, bw, bh, i, ms_sel, A_RIGHT, A_LEFT, 0);
             if (i >= ms_n) {                  /* the end: add more */
                 fill_round(bx, by, bw, bh, 10, cur ? C_ACCENT : C_PANEL);
-                draw_text(G.f_big, "+", bx + bw / 2, by + bh / 2 - 52, cur ? C_DARK : C_DIM, 1, bw);
+                draw_text(G.f_big, "+", bx + bw / 2, by + bh / 2 - 74, cur ? C_DARK : C_DIM, 1, bw);
                 draw_text(G.f_small, "Add", bx + bw / 2, by + bh / 2 + 4, cur ? C_DARK : C_TEXT, 1, bw - 6);
                 draw_text(G.f_small, "games", bx + bw / 2, by + bh / 2 + 24, cur ? C_DARK : C_TEXT, 1, bw - 6);
                 continue;
@@ -129,7 +129,7 @@ static void draw_myshelf(void) {
         sh_plank(base);
     }
     SDL_RenderSetClipRect(G.ren, NULL);
-    if (rows > 2) {
+    if (rows > 1) {
         int track = bottom - MS_TOP - 8, bar = SDL_max(16, track * 2 / rows);
         int by = MS_TOP + (track - bar) * row / SDL_max(1, rows - 1);
         fill_round(SCREEN_W - 6, MS_TOP, 3, track, 1, C_PANEL);

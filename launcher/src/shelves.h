@@ -35,8 +35,9 @@
 #define SH_SYS_CAP 40           /* games on a console's shelf, then "All N games" */
 #define SH_LIST_CAP 300         /* games on any other shelf */
 #define SH_TOP 52               /* where the bookcase starts */
-#define SH_RH 152               /* one shelf: name, boxes, plank */
-#define SH_BH 96                /* a box's height */
+#define SH_RH 210               /* one shelf: name, boxes, plank (about one and a half on a 640x480 screen) */
+#define SH_BH 150               /* a box's height: big enough to tell the covers apart */
+#define SH_BOX_Y 36             /* from the shelf's top to its boxes, under the name */
 #define SH_GAP 12               /* between boxes */
 
 enum { SK_RECENT, SK_FAV, SK_MOST, SK_COLL, SK_SYS };
@@ -288,7 +289,7 @@ static void sh_plank(int y) {
 static void sh_row(int idx, int y, int sel) {
     Shelf *s = &shv[idx];
     sh_load(s);
-    int base = y + 34 + SH_BH;                    /* the plank's top: the boxes stand on it */
+    int base = y + SH_BOX_Y + SH_BH;                    /* the plank's top: the boxes stand on it */
     float dim = s->hidden ? 0.35f : sel ? 1.0f : 0.72f;
 
     /* the back of the shelf, a little darker than the wall */
@@ -334,8 +335,8 @@ static void sh_row(int idx, int y, int sel) {
         x += w + SH_GAP;
         if (bx > SCREEN_W || bx + w < 0) continue;
         int bh = SH_BH, by = base - bh;
-        if (cur) {                                /* the chosen box: a little bigger */
-            int gw = w * 108 / 100, gh = bh * 108 / 100;
+        if (cur) {                                /* the chosen box: a little bigger (not up into the name) */
+            int gw = w * 104 / 100, gh = bh * 104 / 100;
             bx -= (gw - w) / 2;
             w = gw; bh = gh;
             by = base - bh;
@@ -417,9 +418,10 @@ static void draw_shelves(void) {
         return;
     }
     int cap_y = SCREEN_H - 34 - 66, bottom = cap_y - 6;
-    /* the bookcase slides so the chosen shelf is on top (the last two stay on screen together) */
-    float top = (float)ci;
-    if (nv >= 2 && top > nv - 2) top = (float)(nv - 2);
+    /* the bookcase slides so the chosen shelf is on top, with the next one peeking in below */
+    float top = (float)ci, last = nv - (float)(bottom - SH_TOP) / SH_RH;    /* the last shelf ends at the bottom */
+    if (top > last) top = last;
+    if (top < 0) top = 0;
     if (sh_vpos < 0 || fabsf(sh_vpos - top) > 4) { sh_vpos = top; sh_vlast = 0; }
     sh_vpos = glide(sh_vpos, top, &sh_vlast);
     SDL_Rect clip = {0, SH_TOP - 4, SCREEN_W, bottom - SH_TOP + 4};
@@ -431,7 +433,7 @@ static void draw_shelves(void) {
     }
     SDL_RenderSetClipRect(G.ren, NULL);
     /* there's more below (or above) */
-    if (nv > 2) {
+    if (nv > 1) {
         int track = bottom - SH_TOP - 8, bar = SDL_max(16, track * 2 / nv);
         int by = SH_TOP + (track - bar) * ci / SDL_max(1, nv - 1);
         fill_round(SCREEN_W - 6, SH_TOP, 3, track, 1, C_PANEL);
