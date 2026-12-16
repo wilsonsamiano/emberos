@@ -22,10 +22,8 @@
  * line ("recent", "fav", "most", "coll:<name>", "sys:<id>"), "-" in front of
  * a hidden one. Shelves not in the file go where they are by default.
  *
- * My shelf (kidgames.h, KG_ME): once you have hand-picked games, each
- * console's shelf holds only those (consoles with none picked are left out),
- * so a big card isn't thousands of boxes. R2 switches between your picks and
- * every game (pref ember/shelves_all).
+ * My shelf (myshelf.h) is the other way round: one shelf that is only yours,
+ * the games you put on it, in the order you put them.
  *
  * Kid mode: only Favorites and the collections (the games picked for kids),
  * and no arranging (SELECT, X and Y are blocked there).
@@ -59,9 +57,6 @@ static int nshv, sh_cur, sh_arrange, sh_stale = 1;
 static int sh_games_ret;        /* a console's full list was opened from a shelf: B comes back */
 static float sh_vpos = -1;      /* the shelf at the top, gliding */
 static Uint32 sh_vlast;
-
-/* the consoles' shelves hold only My shelf's games */
-static int sh_mine(void) { return !kid_on() && mine_count() > 0 && !pref_int("ember/shelves_all", 0); }
 
 static void sh_order_path(char *b, size_t n) { snprintf(b, n, "%s/ember/shelves.txt", G.data_dir); }
 
@@ -138,15 +133,8 @@ static void sh_load(Shelf *s) {
         break;
     }
     default:
-        if (sh_mine()) {                          /* only the ones you picked */
-            int all = kg_build_who(KG_ME, G.scratch, MAX_ROMS);
-            for (int i = 0; i < all; i++) if (G.scratch[i].sys == s->sys) G.scratch[got++] = G.scratch[i];
-            for (int i = 0; i < got; i++) G.scratch[i].fav = (signed char)is_fav(G.scratch[i].path);
-            qsort(G.scratch, (size_t)got, sizeof *G.scratch, cmp_rom);
-        } else {
-            got = scan_system(&G.systems[s->sys], G.scratch, MAX_ROMS);
-            cap = SH_SYS_CAP;
-        }
+        got = scan_system(&G.systems[s->sys], G.scratch, MAX_ROMS);
+        cap = SH_SYS_CAP;
     }
     for (int i = 0; i < got; i++) sh_add(s, cap, G.scratch[i].path, G.scratch[i].label, G.scratch[i].sys, G.scratch[i].fav);
     s->total = got;
@@ -158,7 +146,7 @@ static int sh_slots(const Shelf *s) { return s->n + sh_has_more(s); }
 /* a shelf seen now: not hidden (all of them while arranging), not empty */
 static int sh_shown(int i) {
     if (shv[i].hidden && !sh_arrange) return 0;
-    if (shv[i].kind == SK_SYS) return !sh_mine() || kg_count(KG_ME, G.systems[shv[i].sys].id) > 0;
+    if (shv[i].kind == SK_SYS) return 1;
     sh_load(&shv[i]);
     return shv[i].n > 0;
 }
@@ -315,8 +303,7 @@ static void sh_row(int idx, int y, int sel) {
     /* its name */
     char cnt[64];
     int tot = s->kind == SK_SYS ? G.systems[s->sys].rom_count : s->total;
-    if (s->kind == SK_SYS && sh_mine()) snprintf(cnt, sizeof cnt, tr("%d of %d picked"), s->n, tot);
-    else snprintf(cnt, sizeof cnt, tr(tot == 1 ? "%d game" : "%d games"), tot);
+    snprintf(cnt, sizeof cnt, tr(tot == 1 ? "%d game" : "%d games"), tot);
     if (s->hidden) snprintf(cnt + strlen(cnt), sizeof cnt - strlen(cnt), "  \xC2\xB7  %s", tr("hidden"));
     int nw = draw_text(G.f_small, sh_name(s), 20, y + 2, sel ? C_ACCENT : shade(C_TEXT, s->hidden ? 0.5f : 1.0f), 0, SCREEN_W / 2);
     draw_text(G.f_small, cnt, 20 + nw + 12, y + 2, C_DIM, 0, SCREEN_W / 2 - 20);
@@ -418,9 +405,7 @@ static void sh_caption(int y) {
 static void draw_shelves(void) {
     if (sh_stale) shelves_build();
     va_frame();
-    char head[96];
-    snprintf(head, sizeof head, "%s%s%s", tr(sh_arrange ? "Arrange shelves" : "Shelves"), sh_mine() ? "  \xC2\xB7  " : "", sh_mine() ? tr("My shelf") : "");
-    draw_header(head);
+    draw_header(sh_arrange ? "Arrange shelves" : "Shelves");
     int vis[SH_MAX], nv = 0, ci = 0;
     for (int i = 0; i < nshv; i++)
         if (sh_shown(i)) { if (i == sh_cur) ci = nv; vis[nv++] = i; }
@@ -455,7 +440,6 @@ static void draw_shelves(void) {
     sh_caption(cap_y);
     if (sh_arrange) draw_footer("UP/DOWN  move shelf     A  hide/show     B  done");
     else if (kid_on()) draw_footer("A  play     UP/DOWN  shelf     B  back");
-    else if (mine_count() > 0) draw_footer(sh_mine() ? "A  play     X  options     Y  favorite     SELECT  arrange     R2  every game" : "A  play     X  options     Y  favorite     SELECT  arrange     R2  My shelf");
     else draw_footer("A  play     X  options     Y  favorite     SELECT  arrange     B  back");
 }
 
@@ -498,12 +482,6 @@ static void shelves_input(enum Action a) {
     case A_PGDN: s->sel = s->sel + 6 < slots ? s->sel + 6 : SDL_max(0, slots - 1); break;
     case A_CANCEL:
         sh_arrange = 1;
-        break;
-    case A_SEARCH:                                /* R2: My shelf's games or every game */
-        if (mine_count() <= 0) { toast("Pick your own games in Settings > Library > My shelf (or X > On my shelf)"); break; }
-        pref_set_int("ember/shelves_all", !pref_int("ember/shelves_all", 0));
-        toast(sh_mine() ? "Shelves: only My shelf" : "Shelves: every game");
-        sh_stale = 1;
         break;
     case A_OK:
         if (s->sel >= s->n) {
