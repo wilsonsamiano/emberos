@@ -48,6 +48,11 @@
 #ifdef _WIN32
 #include <direct.h>
 #define mkdir(p, m) _mkdir(p)
+#else
+#include <sys/resource.h>
+#endif
+#ifdef __linux__
+#include <sys/syscall.h>
 #endif
 #include "hashes.h"
 
@@ -694,12 +699,21 @@ int main(int argc, char **argv) {
     }
     snprintf(status_path, sizeof status_path, "%s", argv[2]);
     const char *results = argv[3], *datdir = argv[4];
+    /* the menus and games come first: this runs only on what's left of the
+       CPU and the card (6,000 games read in full take a while) */
+#ifndef _WIN32
+    if (setpriority(PRIO_PROCESS, 0, 19) != 0) { /* still works, just not as gently */ }
+#endif
+#if defined(__linux__) && defined(SYS_ioprio_set)
+    syscall(SYS_ioprio_set, 1 /* IOPRIO_WHO_PROCESS */, 0, 3 << 13 /* IOPRIO_CLASS_IDLE */);
+#endif
     status("starting");
     read_list(argv[1]);
     read_old(results);
     mkdir(datdir, 0755);
     char tmp[PATH_LEN + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", results);
+    read_old(tmp);                   /* a run that was stopped part way: carry on where it was */
     FILE *out = fopen(tmp, "w");
     if (!out) { status("error write"); return 1; }
 
@@ -731,7 +745,7 @@ int main(int argc, char **argv) {
             if (games[g].sys != i) continue;
             const char *path = games[g].path;
             const char *b = strrchr(path, '/');
-            status("running %d/%d %s", done, total, b ? b + 1 : path);
+            if (done % 10 == 0) status("running %d/%d %s", done, total, b ? b + 1 : path);   /* (a file write per game adds up) */
             done++;
             struct stat st;
             char state[16] = "", detail[600] = "";
@@ -768,6 +782,7 @@ int main(int argc, char **argv) {
             unknown += !strcmp(state, "unknown");
             bad += !strcmp(state, "bad");
             fprintf(out, "%s\t%s\t%s\t%s\t%lld\t%lld\n", sys[i].id, path, state, detail, size, mt);
+            if (done % 50 == 0) fflush(out);     /* stopped now, the next run starts from here */
         }
         if (loaded) dat_free();
     }

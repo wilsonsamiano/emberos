@@ -7948,6 +7948,9 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     setenv("EG_WINDOWED", G.windowed ? "1" : "", 1);       /* (our own games read it) */
     if (!getenv("EMBER_RUN")) dk_game_cmd(s, rom, ra, corep, argv + 4, &dkc, &game);    /* after core, rom and system */
 #endif
+#ifndef _WIN32
+    if (chk_pid > 0) kill(chk_pid, SIGSTOP);  /* the game check waits while you play (check.h) */
+#endif
     pf_pid pid = pf_spawn_game(&game);
     int code = -1;
 #ifdef EMBER_DESKTOP
@@ -7985,6 +7988,9 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* the time it was open goes on the game's play time (not when it couldn't start) */
     if (pid > 0 && code != 127)
         play_add(s->id, rom, (long)((SDL_GetTicks() - play_t0) / 1000));
+#ifndef _WIN32
+    if (chk_pid > 0) kill(chk_pid, SIGCONT);
+#endif
     unlink(dpad_run);
     unlink(rmb_run);
     unlink(perf_run);
