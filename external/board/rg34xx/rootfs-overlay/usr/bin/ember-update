@@ -7,8 +7,16 @@
 #   ember-update install    write it to the card and reboot (ROMS is untouched)
 #
 #   ember-update status     state as JSON (for the companion app)
-#   ember-update check      ask GitHub for the newest release (JSON)
+#   ember-update check      ask GitHub for the newest release (JSON; also
+#                           key=value lines in /tmp/ember-update.online.txt)
 #   ember-update fetch      download that release, then prepare it
+#   ember-update channel [stable|test]
+#                           Stable: releases only; Test: pre-releases too
+#
+# Small updates: a release's manifest may list delta=<installed version>|
+# <file>|<size>|<sha256>; then fetch downloads only that (MBs, not the whole
+# system) and ember-delta rebuilds the new system from the one on the card.
+# If the card's system was changed, it falls back to the full image.
 #
 # Received files: $DIR/{manifest,boot.vfat.gz,rootfs.ext4.gz}
 # Online updates come from GitHub releases of $UPDATE_REPO (/etc/ember/update.conf),
@@ -18,15 +26,25 @@
 DIR=${EMBER_UPDATE_DIR:-/roms/.ember/update}
 STATUS=${EMBER_UPDATE_STATUS:-/tmp/ember-update.status}
 DISK=/dev/mmcblk0
+SYSPART=${EMBER_UPDATE_SYSPART:-${DISK}p2}   # the system partition (overridable for tests)
+VERFILE=${EMBER_VERSION_FILE:-/etc/emberos-version}
 
 status() { echo "$*" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
-UPDATE_REPO=""
+UPDATE_REPO=${EMBER_UPDATE_REPO:-}
 DEVICE=$(ember-device 2>/dev/null || cat /etc/ember/device 2>/dev/null || echo rg34xx)
 [ -f /etc/ember/update.conf ] && . /etc/ember/update.conf
 ONLINE=/tmp/ember-update.online
 js() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037')"; }
 fail() { status "error $*"; exit 1; }
 mval() { sed -n "s/^$1=//p" "$DIR/manifest" | head -1; }
+CHANNEL_FILE=${EMBER_UPDATE_CHANNEL:-/roms/.ember/update_channel}
+channel() { c=$(cat "$CHANNEL_FILE" 2>/dev/null); [ "$c" = test ] && echo test || echo stable; }
+mine_short() { v=$(cat "$VERFILE" 2>/dev/null); echo "${v%% *}"; }
+# download with progress for the launcher: status "download NAME SIZE"
+get() {   # url file label size
+	status "download $3 ${4:-0}"
+	curl -fsL --connect-timeout 10 --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"
+}
 
 case "$1" in
 listen)
@@ -46,17 +64,21 @@ unlisten)
 	fi ;;
 prepare)
 	[ -f "$DIR/manifest" ] || fail "no update received"
-	for f in boot.vfat.gz rootfs.ext4.gz; do [ -f "$DIR/$f" ] || fail "missing $f"; done
+	[ -f "$DIR/boot.vfat.gz" ] || fail "missing boot.vfat.gz"
+	[ -f "$DIR/rootfs.ext4.gz" ] || [ -f "$DIR/rootfs.ext4" ] || fail "missing rootfs.ext4.gz"
 	# each handheld has its own boot files: never install another one's
 	for_dev=$(mval device)
 	[ -z "$for_dev" ] || [ "$for_dev" = "$DEVICE" ] || fail "this update is for the $for_dev, not this $DEVICE"
 	need=$(( ($(mval boot_size) + $(mval rootfs_size)) / 1024 + 10240 ))
+	[ -f "$DIR/rootfs.ext4" ] && need=$(( $(mval boot_size) / 1024 + 10240 ))
 	have=$(df -k "$DIR" | awk 'NR==2 {print $4}')
 	[ "$have" -ge "$need" ] || fail "not enough space on ROMS (need $((need / 1024)) MB free)"
 	status "unpack 1"
 	gunzip -c "$DIR/boot.vfat.gz" > "$DIR/boot.vfat" || fail "update file is damaged"
-	status "unpack 2"
-	gunzip -c "$DIR/rootfs.ext4.gz" > "$DIR/rootfs.ext4" || fail "update file is damaged"
+	if [ -f "$DIR/rootfs.ext4.gz" ]; then
+		status "unpack 2"
+		gunzip -c "$DIR/rootfs.ext4.gz" > "$DIR/rootfs.ext4" || fail "update file is damaged"
+	fi
 	rm -f "$DIR/boot.vfat.gz" "$DIR/rootfs.ext4.gz"
 	status "check"
 	[ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] || fail "boot image checksum mismatch"
@@ -81,38 +103,104 @@ status)
 	if [ -f $ONLINE ]; then printf '"online":%s}\n' "$(cat $ONLINE)"; else printf '"online":null}\n'; fi ;;
 check)
 	[ -n "$UPDATE_REPO" ] || { echo '{"error":"Online updates are not set up in this build"}'; exit 0; }
-	J=$(curl -fsL --connect-timeout 8 --max-time 20 -H 'Accept: application/vnd.github+json' \
-		"https://api.github.com/repos/$UPDATE_REPO/releases?per_page=1") || { echo '{"error":"Could not reach GitHub - is Wi-Fi connected?"}'; exit 0; }
-	# the newest release, alpha/beta pre-releases included (releases/latest skips those)
-	tag=$(echo "$J" | sed -n 's/^ *"tag_name": "\(.*\)",$/\1/p' | head -1)
-	name=$(echo "$J" | sed -n 's/^    "name": "\(.*\)",$/\1/p' | head -1)
-	murl=$(echo "$J" | grep -o "\"browser_download_url\": \"[^\"]*/$DEVICE.manifest\"" | sed 's/.*: "//; s/"$//')
-	[ -n "$murl" ] || { echo '{"error":"The latest release has no build for this device"}'; exit 0; }
-	ver=$(curl -fsL --connect-timeout 8 --max-time 20 "$murl" | sed -n 's/^version=//p' | head -1)
-	mine=$(cat /etc/emberos-version 2>/dev/null)
+	rm -f $ONLINE.txt
+	J=$(curl -fsL --connect-timeout 8 --max-time 25 -H 'Accept: application/vnd.github+json' \
+		"https://api.github.com/repos/$UPDATE_REPO/releases?per_page=20") || {
+		printf 'error=Could not reach GitHub - is Wi-Fi connected?\n' > $ONLINE.txt
+		echo '{"error":"Could not reach GitHub - is Wi-Fi connected?"}'; exit 0; }
+	# the newest release with a build for this device: Stable skips
+	# pre-releases, Test takes them too (a desktop-only release is skipped)
+	R=$(printf '%s\n' "$J" | CH=$(channel) DEV="$DEVICE" python3 -c '
+import json, os, sys
+try:
+    rel = json.load(sys.stdin)
+except Exception:
+    rel = []
+for r in rel:
+    if r.get("draft") or (r.get("prerelease") and os.environ["CH"] != "test"):
+        continue
+    a = {x["name"]: x for x in r.get("assets", [])}
+    m = a.get(os.environ["DEV"] + ".manifest")
+    if not m:
+        continue
+    size = lambda n: a[n]["size"] if n in a else 0
+    print("tag=" + r.get("tag_name", ""))
+    print("name=" + (r.get("name") or "").replace("\n", " "))
+    print("pre=" + ("1" if r.get("prerelease") else "0"))
+    print("base=" + m["browser_download_url"].rsplit("/", 1)[0])
+    print("boot_gz=%d" % size(os.environ["DEV"] + ".boot.vfat.gz"))
+    for n, x in a.items():
+        print("asset=%s|%d" % (n, x["size"]))
+    print("notes=" + " ".join((r.get("body") or "").split())[:600])
+    break
+')
+	kv() { printf "%s\n" "$R" | sed -n "s/^$1=//p" | head -1; }
+	base=$(kv base)
+	[ -n "$base" ] || {
+		printf 'error=No update for this device yet\n' > $ONLINE.txt
+		echo '{"error":"The latest release has no build for this device"}'; exit 0; }
+	curl -fsL --connect-timeout 8 --max-time 20 "$base/$DEVICE.manifest" > /tmp/ember-update.manifest || {
+		printf 'error=Could not download the update details\n' > $ONLINE.txt
+		echo '{"error":"Could not download the update details"}'; exit 0; }
+	ver=$(sed -n 's/^version=//p' /tmp/ember-update.manifest | head -1)
+	mine=$(mine_short)
 	# versions are dates (2026.11.28-1821): only a later one is newer
 	newer=false
-	[ -n "$ver" ] && [ "${ver%% *}" != "${mine%% *}" ] && \
-		[ "$(printf '%s\n%s\n' "${ver%% *}" "${mine%% *}" | sort | tail -1)" = "${ver%% *}" ] && newer=true
-	O=$(printf '{"tag":%s,"name":%s,"version":%s,"newer":%s,"base":%s}' "$(js "$tag")" "$(js "$name")" "$(js "$ver")" "$newer" "$(js "${murl%/*}")")
+	[ -n "$ver" ] && [ "${ver%% *}" != "$mine" ] && \
+		[ "$(printf '%s\n%s\n' "${ver%% *}" "$mine" | sort | tail -1)" = "${ver%% *}" ] && newer=true
+	# what it takes: a small update from this version, or the whole system
+	delta=$(sed -n "s/^delta=$mine|//p" /tmp/ember-update.manifest | head -1)
+	rf=$(sed -n 's/^rootfs_file=//p' /tmp/ember-update.manifest | head -1); [ -n "$rf" ] || rf="$DEVICE.rootfs.ext4.gz"
+	if [ -n "$delta" ]; then dl=$(( $(kv boot_gz) + $(echo "$delta" | cut -d'|' -f2) )); small=true
+	else dl=$(( $(kv boot_gz) + $(printf "%s\n" "$R" | sed -n "s/^asset=$rf|//p" | head -1 | grep . || echo 0) )); small=false; fi
+	{
+		echo "newer=$newer"; echo "version=$ver"; echo "tag=$(kv tag)"; printf "name=%s\n" "$(kv name)"
+		echo "test=$(kv pre)"; echo "download=$dl"; echo "small=$small"; echo "channel=$(channel)"
+		echo "boot_gz=$(kv boot_gz)"; echo "rootfs_gz=$(printf "%s\n" "$R" | sed -n "s/^asset=$rf|//p" | head -1)"
+		printf "notes=%s\n" "$(kv notes)"
+	} > $ONLINE.txt
+	O=$(printf '{"tag":%s,"name":%s,"version":%s,"newer":%s,"base":%s,"download":%s,"small":%s,"channel":%s}' \
+		"$(js "$(kv tag)")" "$(js "$(kv name)")" "$(js "$ver")" "$newer" "$(js "$base")" "${dl:-0}" "$small" "$(js "$(channel)")")
 	echo "$O" > $ONLINE
 	echo "$O" ;;
+channel)
+	case "$2" in
+	stable|test) mkdir -p "${CHANNEL_FILE%/*}"; echo "$2" > "$CHANNEL_FILE"; rm -f $ONLINE $ONLINE.txt ;;
+	'') channel ;;
+	*) exit 2 ;;
+	esac ;;
 fetch)
 	[ -f $ONLINE ] || fail "check for updates first"
 	base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' $ONLINE)
 	[ -n "$base" ] || fail "no update found"
 	mkdir -p "$DIR"
-	rm -f /tmp/ember-update.received
-	status "download manifest"
-	curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/manifest.part" "$base/$DEVICE.manifest" || fail "download of manifest failed"
-	mv "$DIR/manifest.part" "$DIR/manifest"
+	rm -f /tmp/ember-update.received "$DIR/rootfs.ext4" "$DIR/boot.vfat"
+	get "$base/$DEVICE.manifest" "$DIR/manifest" manifest || fail "download of manifest failed"
 	rf=$(mval rootfs_file); [ -n "$rf" ] || rf="$DEVICE.rootfs.ext4.gz"
-	for f in boot.vfat.gz rootfs.ext4.gz; do
-		status "download $f"
-		src="$DEVICE.$f"; [ "$f" = rootfs.ext4.gz ] && src="$rf"
-		curl -fsL --connect-timeout 10 --retry 3 -o "$DIR/$f.part" "$base/$src" || fail "download of $f failed"
-		mv "$DIR/$f.part" "$DIR/$f"
-	done
+	get "$base/$DEVICE.boot.vfat.gz" "$DIR/boot.vfat.gz" boot.vfat.gz "$(sed -n 's/^boot_gz=//p' $ONLINE.txt 2>/dev/null)" ||
+		fail "download of boot.vfat.gz failed"
+	# a small update when there's one from this version
+	delta=$(sed -n "s/^delta=$(mine_short)|//p" "$DIR/manifest" | head -1)
+	# room for the rebuilt system image (~the system partition) and the boot files
+	have=$(df -k "$DIR" | awk 'NR==2 {print $4}')
+	[ "$have" -ge $(( ($(mval boot_size) + $(mval rootfs_size)) / 1024 + 10240 )) ] || \
+		fail "not enough space on ROMS (need $(( ($(mval boot_size) + $(mval rootfs_size)) / 1048576 + 10 )) MB free)"
+	if [ -n "$delta" ]; then
+		dfile=$(echo "$delta" | cut -d"|" -f1); dsize=$(echo "$delta" | cut -d'|' -f2); dsha=$(echo "$delta" | cut -d'|' -f3)
+		if get "$base/$dfile" "$DIR/rootfs.delta" rootfs.delta "$dsize" && \
+		   [ "$(sha256sum "$DIR/rootfs.delta" | cut -d' ' -f1)" = "$dsha" ]; then
+			status "build 0"
+			if EMBER_UPDATE_STATUS="$STATUS" ember-delta apply "$SYSPART" "$DIR/rootfs.delta" "$DIR/rootfs.ext4"; then
+				rm -f "$DIR/rootfs.delta" "$DIR/rootfs.ext4.gz"
+				: > /tmp/ember-update.received
+				exec "$0" prepare
+			fi
+			echo "ember-update: small update didn't fit this card's system, getting the full one" >&2
+		fi
+		rm -f "$DIR/rootfs.delta" "$DIR/rootfs.ext4"
+	fi
+	get "$base/$rf" "$DIR/rootfs.ext4.gz" rootfs.ext4.gz "$(sed -n 's/^rootfs_gz=//p' $ONLINE.txt 2>/dev/null)" ||
+		fail "download of rootfs.ext4.gz failed"
 	: > /tmp/ember-update.received
 	exec "$0" prepare ;;
 cleanup)
@@ -125,7 +213,7 @@ cleanup)
 	   [ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ]; then
 		status "ready $staged"
 	else
-		rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/.upload-* 2>/dev/null
+		rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/*.part "$DIR/rootfs.delta" "$DIR"/.upload-* 2>/dev/null
 	fi ;;
-*) echo "usage: ember-update listen|unlisten|prepare|install|status|check|fetch|cleanup" >&2; exit 2 ;;
+*) echo "usage: ember-update listen|unlisten|prepare|install|status|check|fetch|channel [stable|test]|cleanup" >&2; exit 2 ;;
 esac

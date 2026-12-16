@@ -12,12 +12,12 @@ endif
 
 all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
 
-ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/media.h src/platform.h src/platform-posix.h src/send.h
+ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/media.h src/platform.h src/platform-posix.h src/send.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher as an app for this Linux computer (the top folder's
 # "make launcher" builds and runs it)
-ember-desktop: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/media.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h src/send.h
+ember-desktop: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/media.h src/desktop.h src/emus.h src/heroic.h src/platform.h src/platform-posix.h src/send.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"' $(LDFLAGS) -o $@ src/main.c $(EMBER_LIBS) $(LDLIBS)
 
 # the launcher for Windows, cross-built with MinGW-w64 on Linux (or MSYS2):
@@ -30,7 +30,7 @@ WIN_SDL     ?= windows/sdl
 WIN_CFLAGS  = $(WARN) -O2 -D_WIN32_WINNT=0x0A00 -I$(WIN_SDL)/include/SDL2 -I$(WIN_SDL)/include -DEMBER_DESKTOP -DEMBER_VERSION='"$(or $(VERSION),development)"'
 WIN_LIBS    = -L$(WIN_SDL)/lib -lmingw32 -lSDL2main -lSDL2_ttf -lSDL2_image -lSDL2 -mwindows -lws2_32 -lshell32 \
               -static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lm
-ember.exe: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/desktop.h src/emus.h src/platform.h src/platform-win32.h src/send.h windows/ember.rc windows/ember.manifest
+ember.exe: src/main.c src/bezels.h src/check.h src/bios.h src/hashes.h src/profiles.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/desktop.h src/emus.h src/platform.h src/platform-win32.h src/send.h windows/ember.rc windows/ember.manifest
 	cd windows && $(WIN_WINDRES) ember.rc -O coff -o ../ember-res.o
 	$(WIN_CC) $(WIN_CFLAGS) -o $@ src/main.c ember-res.o $(WIN_LIBS)
 	rm -f ember-res.o

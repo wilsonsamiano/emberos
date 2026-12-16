@@ -181,12 +181,19 @@ static int snd_rel_ok(const char *r) {
     return 1;
 }
 
-/* what the other devices call this one: the netplay name, else the model */
+/* what the other devices call this one: the netplay name, else the device
+   name the person gave it, else the model */
 static void snd_name(char *out, size_t n) {
     char nick[64];
     pref_str("ember/netplay_name", nick, sizeof nick);
     if (!nick[0] && G.ra_user[0]) snprintf(nick, sizeof nick, "%s", G.ra_user);
+    char host[72] = "";
+#ifndef _WIN32
+    if (!DESKTOP && gethostname(host, sizeof host) == 0) host[sizeof host - 1] = 0;
+    else host[0] = 0;
+#endif
     if (nick[0]) snprintf(out, n, "%s", nick);
+    else if (host[0] && strcasecmp(host, "emberos")) snprintf(out, n, "%s", host);   /* Settings > Network > Device name */
     else snd_model(out, n);
     for (char *c = out; *c; c++) if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
 }
