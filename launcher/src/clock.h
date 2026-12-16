@@ -802,7 +802,7 @@ static void clock_input(enum Action a) {
         if (a == A_LEFT || a == A_UP) clk_sel = (clk_sel + n - 1) % n;
         if (a == A_RIGHT || a == A_DOWN) clk_sel = (clk_sel + 1) % n;
         if (a == A_Y) { pref_set_int("ember/clock_24h", !clk_24h()); toast(clk_24h() ? "24-hour clock" : "12-hour clock"); }
-        if (a == A_OK && clk_sel == nworld && nworld < MAX_WORLD) { world_pick = tz_sel; clk_top = 0; }
+        if (a == A_OK && clk_sel == nworld && nworld < MAX_WORLD) { world_pick = tz_sel < 0 ? 0 : tz_sel; clk_top = 0; }
         if (a == A_X && clk_sel < nworld) {
             memmove(&world[clk_sel], &world[clk_sel + 1], (size_t)(nworld - clk_sel - 1) * sizeof(int));
             nworld--;

@@ -38,6 +38,11 @@ start)
 	if [ -f /tmp/card-check.log ]; then
 		mkdir -p /roms/.ember/logs && mv /tmp/card-check.log /roms/.ember/logs/card-check.log
 	fi
+	# the device name chosen in Settings > Network (shown on routers, PCs, Play together)
+	if [ -s /roms/.ember/hostname ]; then
+		N=$(tr -cd 'A-Za-z0-9-' < /roms/.ember/hostname | head -c 32)
+		[ -n "$N" ] && hostname "$N"
+	fi
 	# a folder for each console: one mkdir for all of them (a program start
 	# for each folder was a noticeable part of the boot on this chip)
 	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \

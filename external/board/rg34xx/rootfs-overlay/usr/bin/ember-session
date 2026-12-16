@@ -10,4 +10,10 @@ export SDL_AUDIODRIVER=alsa
 # no echo, and a clean, cursorless screen to start from.
 stty -echo -icanon 2>/dev/null
 printf '\033[2J\033[H\033[?25l' 2>/dev/null
+# Settings > Network > Use the card on a computer: the launcher has quit so
+# that nothing has the card open; it comes back on the USB drive screen
+if [ -f /run/ember-usbdrive-want ]; then
+	rm -f /run/ember-usbdrive-want
+	/usr/bin/ember-usbdrive start >> /tmp/ember.log 2>&1
+fi
 exec /usr/bin/ember >> /tmp/ember.log 2>&1

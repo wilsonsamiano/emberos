@@ -10,11 +10,31 @@
 #   ember-clock sync      once online: the time from the network, retried until
 #                         it works, then written to the RTC (which also clears
 #                         its low-voltage flag, so the next boot has it)
+#                         and, while the time zone is Automatic, the zone of
+#                         where you are (from your internet address)
+#   ember-clock zone      just that look-up
 
 DATA=/roms/.ember
 SET_AFTER=1700000000        # anything earlier is "not set"
 
 now() { date +%s; }
+
+# Automatic time zone: Settings > System > Time zone left on Automatic (the
+# default) -> DATA/ember/timezone-auto, which the launcher picks up
+zone() {
+	z=$(cat "$DATA/ember/timezone" 2>/dev/null)
+	[ -z "$z" ] || [ "$z" = auto ] || return 0
+	for url in https://ipapi.co/timezone http://ip-api.com/line/?fields=timezone; do
+		t=$(curl -fsL --connect-timeout 8 --max-time 15 "$url" 2>/dev/null | head -n 1 | tr -d '\r')
+		case "$t" in ''|*..*|/*|*[!A-Za-z0-9/_+-]*) continue ;; esac
+		[ -f "/usr/share/zoneinfo/$t" ] || continue
+		mkdir -p "$DATA/ember"
+		[ "$(cat "$DATA/ember/timezone-auto" 2>/dev/null)" = "$t" ] || echo "$t" > "$DATA/ember/timezone-auto"
+		echo "ember-clock: time zone $t"
+		return 0
+	done
+	echo "ember-clock: time zone not found"
+}
 
 case "$1" in
 restore)
@@ -33,6 +53,7 @@ sync)
 		if timeout 20 ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && [ "$(now)" -ge $SET_AFTER ]; then
 			hwclock -w -u 2>/dev/null
 			echo "ember-clock: set from the network"
+			zone
 			exit 0
 		fi
 		i=$((i + 1))
@@ -41,8 +62,9 @@ sync)
 	echo "ember-clock: no time from the network"
 	exit 1
 	;;
+zone) zone ;;
 *)
-	echo "usage: ember-clock restore|sync" >&2
+	echo "usage: ember-clock restore|sync|zone" >&2
 	exit 2
 	;;
 esac
