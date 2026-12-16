@@ -1,0 +1,50 @@
+# Ember: parts of ROCKNIX's general H700 config that no Anbernic H700 handheld
+# Ember supports has (RG28XX, RG34XX/-SP, RG35XX Plus/H/SP/2024, RG40XX H/V,
+# CubeXX). One kernel boots on all of them, so only what none of them have is
+# left out: a smaller kernel that loads and starts a little faster, and no
+# NUMA page scanning in the background. Everything a device's device tree
+# uses (screen, sound, buttons, Wi-Fi/BT, both card slots, USB, HDMI/CEC,
+# battery, lights) stays as it was, and so does what plugs in over USB.
+
+# no PCIe on the H700
+# CONFIG_PCI is not set
+# one cluster of 4 cores, one memory: no NUMA (it also scans pages to move them)
+# CONFIG_NUMA is not set
+# no virtual machines
+# CONFIG_VIRTUALIZATION is not set
+# no hibernation (no swap partition); sleep (suspend to RAM) is unaffected
+# CONFIG_HIBERNATION is not set
+# no NAND or SPI flash chips: the system boots from the SD card
+# CONFIG_MTD is not set
+# no RAID or device-mapper volumes
+# CONFIG_MD is not set
+# file systems Ember never mounts (cards are exFAT/FAT/ext4/NTFS, the system ext4)
+# CONFIG_BTRFS_FS is not set
+# CONFIG_NFS_FS is not set
+# CONFIG_NFSD is not set
+# no SAS disks (USB drives still work: plain SCSI disk support stays)
+# CONFIG_SCSI_SAS_ATTRS is not set
+# CONFIG_SCSI_LOWLEVEL is not set
+# no camera, TV tuner, radio or video capture hardware. HDMI-CEC (the TV
+# remote) is its own menu and stays on.
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_STAGING_MEDIA is not set
+# no wired network port (USB network adapters are under USB and stay)
+# CONFIG_ETHERNET is not set
+# Wi-Fi: built in is Realtek (RTL8821CS); USB dongles Ember supports are
+# Realtek, MediaTek (MT7601U) and Ralink (RT2800). The rest go.
+# CONFIG_WLAN_VENDOR_ATH is not set
+# CONFIG_WLAN_VENDOR_ATMEL is not set
+# CONFIG_WLAN_VENDOR_BROADCOM is not set
+# CONFIG_WLAN_VENDOR_INTEL is not set
+# CONFIG_WLAN_VENDOR_INTERSIL is not set
+# CONFIG_WLAN_VENDOR_MARVELL is not set
+# CONFIG_WLAN_VENDOR_MICROCHIP is not set
+# CONFIG_WLAN_VENDOR_PURELIFI is not set
+# CONFIG_WLAN_VENDOR_RSI is not set
+# CONFIG_WLAN_VENDOR_SILABS is not set
+# CONFIG_WLAN_VENDOR_ST is not set
+# CONFIG_WLAN_VENDOR_TI is not set
+# CONFIG_WLAN_VENDOR_QUANTENNA is not set
+# crash logs (pstore) name functions; data symbols aren't needed for that
+# CONFIG_KALLSYMS_ALL is not set
