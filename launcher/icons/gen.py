@@ -226,6 +226,12 @@ I["mostplayed"] = icon(rect(4, 58, 30, 38, 4) + rect(35, 38, 30, 58, 4) + rect(6
 I["daily"] = icon('<path d="M50,4c4,14 20,24 26,40c8,20 0,48-26,52c-26-4-34-32-26-52c4-10 10-14 12-24c6,6 8,14 6,22c8-10 10-24 8-38z"/>',
     '<path d="M42,52l20,13l-20,13z"/>')
 
+# Shelves: a bookcase, two shelves of game boxes standing on them
+I["shelves"] = icon(rect(6, 4, 88, 92, 8),
+    rect(14, 12, 72, 34, 3) + rect(14, 54, 72, 34, 3) + '</g><g fill="#fff">'
+    + rect(18, 20, 14, 26, 2) + rect(35, 16, 14, 30, 2) + rect(52, 22, 12, 24, 2) + '<path d="M68,46l7-26l9,2.5l-7,26z"/>'
+    + rect(18, 60, 18, 28, 2) + rect(39, 58, 13, 30, 2) + rect(55, 62, 15, 26, 2) + '</g><g fill="#000">')
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 for k, v in I.items():
