@@ -477,7 +477,7 @@ static void dk_ra_setup(void) {
     fprintf(f, "rgui_config_directory = \"%s/retroarch/config\"\ninput_remapping_directory = \"%s/retroarch/config/remaps\"\n", dk_data_dir, dk_data_dir);
     fputs("sort_savefiles_enable = \"false\"\nsort_savestates_enable = \"false\"\n"
           "sort_savefiles_by_content_enable = \"true\"\nsort_savestates_by_content_enable = \"true\"\n"
-          "savestate_auto_index = \"true\"\nsavestate_auto_save = \"true\"\nsavestate_auto_load = \"true\"\n"
+          "savestate_auto_index = \"true\"\nsavestate_max_keep = \"0\"\nsavestate_auto_save = \"true\"\nsavestate_auto_load = \"true\"\n"
           "savestate_thumbnail_enable = \"true\"\nconfig_save_on_exit = \"true\"\npause_nonactive = \"true\"\n"
           "video_window_custom_size_enable = \"true\"\nvideo_windowed_position_width = \"1280\"\nvideo_windowed_position_height = \"720\"\n"
           "video_vsync = \"true\"\nvideo_smooth = \"false\"\naudio_latency = \"64\"\n"

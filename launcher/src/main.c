@@ -7952,12 +7952,12 @@ static void players_refresh(int online);
 static void launch_net_run(int sys_idx, const char *rom, const Net *net);
 /* Ember's in-game menu (quickmenu.h) */
 static void qm_leaving(void);
-static void qm_game_start(const System *s, const Net *net);
+static void qm_game_start(const System *s, const Net *net, const char *rom);
 static void qm_game_tick(Uint32 ms);
 static int qm_game_end(void);
 static void qm_open(int sys, const char *rom, enum Screen ret);
 static void qm_open_states(int sys, const char *rom);
-static int qm_has_states(const char *rom);
+static int qm_has_states(const char *rom, int with_auto);
 static void mn_game_start(int sys, const char *rom, const System *s, const Net *net);
 static int mn_available(int sys, const char *rom);
 static void qm_open_manual(int sys, const char *rom);
@@ -8035,7 +8035,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", RP("/run/ember-ffrw"));
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
-    qm_game_start(s, net);                /* M: Ember's in-game menu or RetroArch's */
+    qm_game_start(s, net, rom);           /* M: Ember's in-game menu or RetroArch's */
     mn_game_start(sys_idx, rom, s, net);  /* M held: the game's manual (manual.h) */
     /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
        stepped through the others (ember-padd) */
@@ -8331,7 +8331,7 @@ static void gmenu_open(int sys, const char *path) {
         if (items[i] == GM_INFO && !has_info) continue;
         else if (items[i] == GM_CHEEVOS && (port || !ch_console(sys, path))) continue;
         else if (items[i] == GM_FRESH && !has_resume) continue;
-        else if (items[i] == GM_STATES && (port || G.screen == SCR_QMENU || !qm_has_states(path))) continue;
+        else if (items[i] == GM_STATES && (port || G.screen == SCR_QMENU || !qm_has_states(path, 1))) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
