@@ -188,6 +188,11 @@ photo of Settings › System › About.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
+- [ ] Music quality, Music in games Off, headphones in the jack: a 24-bit/96 kHz FLAC says
+      "played at 96 kHz, 24-bit" and `cat /proc/asound/card0/pcm0p/sub0/hw_params` (over
+      `make ssh`) shows rate 96000 and S32_LE; a 44.1 kHz MP3 shows 44100. Volume up/down still
+      works on both, with no click or full-volume burst at the start of a song. Music in games
+      On: "at 48 kHz, mixed for games", and a game still has its sound. Bluetooth: "over Bluetooth".
 - [ ] Videos (Home): 480p and 720p MP4 play smoothly with sound; LEFT/RIGHT, UP/DOWN seek; A pause; B and open again picks up there; Y from the start.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
 - [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the

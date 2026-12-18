@@ -1332,6 +1332,10 @@ T = {
 "A  play   L/R  station   SELECT  library": ("A  reproducir   L/R  emisora   SELECT  biblioteca", "A  tocar   L/R  estação   SELECT  biblioteca", "A  lire   L/R  station   SELECT  bibliothèque", "A  abspielen   L/R  Sender   SELECT  Bibliothek"),
 "A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library": ("A  pausa   L/R  canción   IZQ/DER  -/+10s   X  aleatorio   Y  repetir   SELECT  biblioteca", "A  pausar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca", "A  pause   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque", "A  Pause   L/R  Lied   LINKS/RECHTS  -/+10s   X  Zufall   Y  Wiederholen   SELECT  Bibliothek"),
 "A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library": ("A  reproducir   L/R  canción   IZQ/DER  -/+10s   X  aleatorio   Y  repetir   SELECT  biblioteca", "A  tocar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca", "A  lire   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque", "A  abspielen   L/R  Lied   LINKS/RECHTS  -/+10s   X  Zufall   Y  Wiederholen   SELECT  Bibliothek"),
+"played at %s, %d-bit": ("reproducido a %s, %d bits", "tocado a %s, %d bits", "lu à %s, %d bits", "gespielt mit %s, %d Bit"),
+"over Bluetooth": ("por Bluetooth", "pelo Bluetooth", "en Bluetooth", "über Bluetooth"),
+"on the TV at 48 kHz": ("en la TV a 48 kHz", "na TV a 48 kHz", "sur la TV à 48 kHz", "am Fernseher mit 48 kHz"),
+"at 48 kHz, mixed for games": ("a 48 kHz, mezclado para juegos", "a 48 kHz, mixado para jogos", "à 48 kHz, mixé pour les jeux", "mit 48 kHz, für Spiele gemischt"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

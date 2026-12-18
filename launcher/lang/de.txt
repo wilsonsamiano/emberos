@@ -1234,6 +1234,7 @@ Your shelf is empty	Dein Regal ist leer
 a wide game	breites Spiel
 and Switch pads play as player 1, on a TV too.	und Switch-Controller sind Spieler 1, auch am Fernseher.
 as in Settings	wie in den Einstellungen
+at 48 kHz, mixed for games	mit 48 kHz, für Spiele gemischt
 back	zurück
 box art	Cover
 brightness, volume, power	Helligkeit, Lautstärke, Energie
@@ -1276,15 +1277,18 @@ not found	nicht gefunden
 not set	nicht gesetzt
 nothing new	nichts Neues
 on battery	im Akkubetrieb
+on the TV at 48 kHz	am Fernseher mit 48 kHz
 on your Wi-Fi	in deinem WLAN
 open, play	öffnen, spielen
 or use your Knulli, Batocera or muOS card in slot 2.	oder nutze deine Knulli-, Batocera- oder muOS-Karte in Steckplatz 2.
 other controller	anderer Controller
 other controllers	andere Controller
+over Bluetooth	über Bluetooth
 pick the games you want out	wähle die Spiele, die du sehen willst
 picked for you today	heute für dich ausgewählt
 pictures and photo frame	Bilder und Bilderrahmen
 platform, RPG, racing...	Jump'n'Run, RPG, Rennen...
+played at %s, %d-bit	gespielt mit %s, %d Bit
 plugged in	angesteckt
 press Y on a game	drücke Y bei einem Spiel
 put your games here	stell deine Spiele hier hin

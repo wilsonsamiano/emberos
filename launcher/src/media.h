@@ -15,6 +15,10 @@
  * never lose its sound to the music. Off: the music waits and goes on after.
  * While music plays and nobody touches the device, the screen goes off
  * instead of the device going to sleep; any button turns it back on.
+ * Sound quality: with Music in games off, on the speaker and headphone jack,
+ * a song goes out at its own rate (24-bit files as 32-bit samples) instead
+ * of 48 kHz 16-bit (mu_direct_why); Now playing says what the file is and
+ * what is really done with it ("FLAC 24-bit/96 kHz - played at 96 kHz").
  *
  * Internet radio (like muOS's Wasabi): a station is a small text file,
  * <Station name>.radio, with its stream address on the first line (more lines:
@@ -89,13 +93,20 @@ static void md_base(const char *path, char *out, size_t n) {
     if (dot && dot != out) *dot = 0;
 }
 
+/* what a song is made of: its sound's codec, rate and bits (lossless files),
+   and the bit rate (lossy ones); 0/"" when not known */
+typedef struct { char codec[24]; int rate, bits, kbps; } MdFmt;
+static MdFmt md_fmt;                        /* filled by the last md_probe */
+
 /* ffprobe: length in seconds, and the title/artist/album tags (any may stay
-   empty). 0 when ffprobe isn't there or knows nothing. */
+   empty), and md_fmt. 0 when ffprobe isn't there or knows nothing. */
 static double md_probe(const char *path, char *title, char *artist, char *album, size_t n) {
     if (title) title[0] = 0;
     if (artist) artist[0] = 0;
     if (album) album[0] = 0;
-    char *argv[] = {"ffprobe", "-v", "quiet", "-show_entries", "format=duration:format_tags=title,artist,album",
+    memset(&md_fmt, 0, sizeof md_fmt);
+    char *argv[] = {"ffprobe", "-v", "quiet", "-select_streams", "a:0", "-show_entries",
+                    "format=duration,bit_rate:format_tags=title,artist,album:stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample",
                     "-of", "default=nw=1", (char *)path, NULL};
     int fd;
     pf_pid pid = pf_spawn_reader(argv, PF_NO_INPUT | PF_WITH_PARENT, &fd, 0, 0);
@@ -110,6 +121,11 @@ static double md_probe(const char *path, char *title, char *artist, char *album,
     double dur = 0;
     for (char *line = strtok(buf, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         if (!strncmp(line, "duration=", 9)) dur = atof(line + 9);
+        else if (!strncmp(line, "codec_name=", 11)) snprintf(md_fmt.codec, sizeof md_fmt.codec, "%s", line + 11);
+        else if (!strncmp(line, "sample_rate=", 12)) md_fmt.rate = atoi(line + 12);
+        else if (!strncmp(line, "bits_per_raw_sample=", 20) && atoi(line + 20) > 0) md_fmt.bits = atoi(line + 20);
+        else if (!strncmp(line, "bits_per_sample=", 16) && atoi(line + 16) > 0 && !md_fmt.bits) md_fmt.bits = atoi(line + 16);
+        else if (!strncmp(line, "bit_rate=", 9)) md_fmt.kbps = atoi(line + 9) / 1000;
         else if (title && !strncasecmp(line, "TAG:title=", 10)) snprintf(title, n, "%s", line + 10);
         else if (artist && !strncasecmp(line, "TAG:artist=", 11)) snprintf(artist, n, "%s", line + 11);
         else if (album && !strncasecmp(line, "TAG:album=", 10)) snprintf(album, n, "%s", line + 10);
@@ -252,6 +268,10 @@ static char mu_cover_file[PATH_LEN];        /* picture to load, "" none */
 static pf_pid mu_cover_pid;
 static int mu_screen_off;                   /* the backlight is off for the music */
 static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
+static MdFmt mu_fmt;                        /* the song's sound (md_probe) */
+static int mu_out_rate, mu_out_bits;        /* what goes to the sound card: direct (rate, bits) or 0 (48 kHz, 16-bit) */
+enum { MU_DIRECT, MU_VIA_BT, MU_VIA_TV, MU_VIA_MIX, MU_VIA_APP };
+static int mu_out_why;                      /* direct, or why not */
 static double mu_saved_at = -100;           /* the place last written to music-resume */
 
 static int mu_shuffle(void) { return pref_int("ember/music_shuffle", 0); }
@@ -296,16 +316,50 @@ static void mu_kill(void) {
     song_paused = 0;
 }
 
+static int mu_can_mix(void);
+/* Direct output: on the built-in speaker and headphone jack, with nothing to
+   mix with (Music in games off), the song goes to the sound card at its own
+   rate, and 24-bit files as 32-bit samples, instead of 48 kHz 16-bit. It still
+   goes through ALSA's "default", which holds the volume control. The H700's
+   codec takes 44.1, 48, 96 and 192 kHz; 88.2 and 176.4 kHz go to 96 and 192.
+   Bluetooth, the TV and music in games keep 48 kHz 16-bit. */
+static int mu_direct_why(void) {
+#ifdef EMBER_DESKTOP
+    return MU_VIA_APP;                      /* the computer's own sound system */
+#else
+    if (file_exists("/run/ember-audio-bt")) return MU_VIA_BT;
+    char r[16] = "";
+    FILE *f = fopen("/run/ember-audio-out", "r");
+    if (f) { if (!fgets(r, sizeof r, f)) r[0] = 0; fclose(f); }
+    if (!strncmp(r, "tv", 2)) return MU_VIA_TV;
+    return mu_can_mix() ? MU_VIA_MIX : MU_DIRECT;
+#endif
+}
+static int mu_direct_rate(int r) {
+    if (r == 44100 || r == 48000 || r == 96000 || r == 192000) return r;
+    return r > 96000 ? 192000 : r > 48000 ? 96000 : 48000;
+}
+
 /* the sound for the song from 'at' seconds */
 static void mu_spawn(double at) {
     navsnd_close();                       /* ffmpeg needs the sound card (uisound.h) */
     mu_kill();
     if (song_cur < 0 || song_cur >= mu_lib.n) return;
-    char ss[32], vol[32];
+    char ss[32], vol[32], rate[16] = "48000";
     snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vol, sizeof vol, "volume=%s", mu_quiet ? "0.35" : "1.0");
+    mu_out_rate = mu_out_bits = 0;
+    mu_out_why = mu_direct_why();
+    if (mu_quiet && mu_out_why == MU_DIRECT) mu_out_why = MU_VIA_MIX;
+    if (mu_out_why == MU_DIRECT && mu_fmt.rate > 0 && !mu_is_radio(mu_lib.files[song_cur])) {
+        mu_out_rate = mu_direct_rate(mu_fmt.rate);
+        mu_out_bits = mu_fmt.bits > 16 ? 32 : 16;
+        snprintf(rate, sizeof rate, "%d", mu_out_rate);
+    }
+    int b32 = mu_out_bits == 32;
     char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-ss", ss, "-i", mu_lib.files[song_cur], "-vn",
-                    "-af", vol, "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
+                    "-af", vol, "-ar", rate, "-ac", "2", "-sample_fmt", b32 ? "s32" : "s16",
+                    "-c:a", b32 ? "pcm_s32le" : "pcm_s16le", "-f", (char *)FF_AUDIO, "default", NULL};
     char url[1024];
     /* a radio station: its stream, reconnecting by itself when it drops for a moment */
     char *rargv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-reconnect", "1", "-reconnect_streamed", "1",
@@ -353,6 +407,7 @@ static void mu_cover_drop(void) {
 static void mu_song_info(void) {
     const char *f = mu_lib.files[song_cur];
     mu_radio_try = 0;
+    memset(&mu_fmt, 0, sizeof mu_fmt);
     if (mu_is_radio(f)) {
         /* a station: its name, "Internet radio", its genre; a picture beside it */
         char url[1024];
@@ -376,6 +431,7 @@ static void mu_song_info(void) {
         return;
     }
     mu_dur = md_probe(f, mu_title, mu_artist, mu_album, sizeof mu_title);
+    mu_fmt = md_fmt;
     if (!mu_title[0]) md_base(f, mu_title, sizeof mu_title);
     /* no tags: the folders say it (Artist/Album/song) */
     char dir[PATH_LEN];
@@ -845,6 +901,45 @@ static void draw_mu_library(void) {
                               : "A  play     X  play shuffled     B  back");
 }
 
+/* "FLAC 24-bit/96 kHz" or "MP3 320 kbps/44.1 kHz" ("" when not known) */
+static void mu_fmt_text(const MdFmt *f, char *out, size_t n) {
+    out[0] = 0;
+    if (!f->codec[0] || f->rate <= 0) return;
+    static const char *lossless[] = {"flac", "alac", "wavpack", "ape", "tta", "pcm_", "dsd", NULL};
+    int ll = 0;
+    for (int i = 0; lossless[i]; i++) if (!strncmp(f->codec, lossless[i], strlen(lossless[i]))) ll = 1;
+    char name[24], q[32] = "", r[24];
+    if (!strncmp(f->codec, "pcm_", 4)) snprintf(name, sizeof name, "WAV");
+    else if (!strcmp(f->codec, "vorbis")) snprintf(name, sizeof name, "OGG");
+    else { snprintf(name, sizeof name, "%s", f->codec); for (char *c = name; *c; c++) *c = (char)toupper((unsigned char)*c); }
+    if (ll && f->bits > 0) snprintf(q, sizeof q, "%d-bit/", f->bits);
+    else if (!ll && f->kbps > 0) snprintf(q, sizeof q, "%d kbps/", f->kbps);
+    if (f->rate % 1000) snprintf(r, sizeof r, "%.1f kHz", f->rate / 1000.0);
+    else snprintf(r, sizeof r, "%d kHz", f->rate / 1000);
+    snprintf(out, n, "%s %s%s", name, q, r);
+}
+
+/* the song's quality and what is really done with it, for Now playing */
+static void mu_quality_line(char *out, size_t n) {
+    char src[80], how[96] = "";
+    mu_fmt_text(&mu_fmt, src, sizeof src);
+    if (!src[0]) { out[0] = 0; return; }
+    if (song_pid > 0 || song_cur >= 0) {
+        if (mu_out_why == MU_DIRECT && mu_out_rate > 0) {
+            char r[24];
+            if (mu_out_rate % 1000) snprintf(r, sizeof r, "%.1f kHz", mu_out_rate / 1000.0);
+            else snprintf(r, sizeof r, "%d kHz", mu_out_rate / 1000);
+            int bits = mu_out_bits == 32 ? (mu_fmt.bits > 24 ? 32 : 24) : 16;
+            snprintf(how, sizeof how, tr("played at %s, %d-bit"), r, bits);
+        }
+        else if (mu_out_why == MU_VIA_BT) snprintf(how, sizeof how, "%s", tr("over Bluetooth"));
+        else if (mu_out_why == MU_VIA_TV) snprintf(how, sizeof how, "%s", tr("on the TV at 48 kHz"));
+        else if (mu_out_why == MU_VIA_MIX) snprintf(how, sizeof how, "%s", tr("at 48 kHz, mixed for games"));
+    }
+    if (how[0]) snprintf(out, n, "%s  -  %s", src, how);
+    else snprintf(out, n, "%s", src);
+}
+
 /* a bar with a filled part */
 static void md_bar(int x, int y, int w, int h, double frac) {
     if (frac < 0) frac = 0;
@@ -897,6 +992,11 @@ static void draw_mu_now(void) {
     draw_text(G.f_small, a, 30, by + 18, C_DIM, 0, 0);
     if (mu_dur > 0) { md_time(mu_dur, b, sizeof b); draw_text(G.f_small, b, SCREEN_W - 30, by + 18, C_DIM, 2, 0); }
     if (live) draw_text(G.f_small, "LIVE", SCREEN_W - 30, by + 18, C_ACCENT, 2, 0);
+    else {
+        char q[200];
+        mu_quality_line(q, sizeof q);
+        if (q[0]) draw_text(G.f_small, q, SCREEN_W / 2, by + 18, C_DIM, 1, SCREEN_W - 220);
+    }
     if (mu_nq > 1) {
         int nx = mu_qpos + 1 < mu_nq ? mu_qpos + 1 : 0;
         char nm[256], up[320];
