@@ -191,6 +191,11 @@ photo of Settings › System › About.
       an album lists the songs in track order; A plays that album, "All songs" all of the
       artist's. Genres and Composers show only when the tags have them. Opening Music again
       later is quick (only new songs are read). B goes back one list at a time.
+- [ ] Playlists: copy an .m3u from a computer or another handheld (music/Playlists/). It shows
+      under Playlists with its songs in order, songs it can't find left out. Y on songs,
+      albums or artists adds them to the Quick list; in the Quick list Y takes one off,
+      "Save as a playlist" writes music/Playlists/List <date>.m3u8 (check it plays on a
+      computer too), "Clear the quick list" empties it. The Quick list survives a restart.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.

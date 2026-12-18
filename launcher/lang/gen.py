@@ -1352,6 +1352,22 @@ T = {
 "Unknown album": ("Álbum desconocido", "Álbum desconhecido", "Album inconnu", "Unbekanntes Album"),
 "Unknown genre": ("Género desconocido", "Gênero desconhecido", "Genre inconnu", "Unbekanntes Genre"),
 "Unknown": ("Desconocido", "Desconhecido", "Inconnu", "Unbekannt"),
+"Playlists": ("Listas", "Playlists", "Listes de lecture", "Playlists"),
+"Quick list": ("Lista rápida", "Lista rápida", "Liste rapide", "Schnellliste"),
+"Save as a playlist": ("Guardar como lista", "Salvar como playlist", "Enregistrer comme liste", "Als Playlist speichern"),
+"Clear the quick list": ("Vaciar la lista rápida", "Limpar a lista rápida", "Vider la liste rapide", "Schnellliste leeren"),
+"Taken off the quick list": ("Quitada de la lista rápida", "Removida da lista rápida", "Retiré de la liste rapide", "Aus der Schnellliste entfernt"),
+"Added to the quick list": ("Añadida a la lista rápida", "Adicionada à lista rápida", "Ajouté à la liste rapide", "Zur Schnellliste hinzugefügt"),
+"%d songs added to the quick list": ("%d canciones añadidas a la lista rápida", "%d músicas adicionadas à lista rápida", "%d morceaux ajoutés à la liste rapide", "%d Titel zur Schnellliste hinzugefügt"),
+"Saved as": ("Guardada como", "Salva como", "Enregistrée sous", "Gespeichert als"),
+"Could not write the quick list": ("No se pudo escribir la lista rápida", "Não foi possível gravar a lista rápida", "Impossible d'écrire la liste rapide", "Schnellliste konnte nicht geschrieben werden"),
+"Could not save the playlist": ("No se pudo guardar la lista", "Não foi possível salvar a playlist", "Impossible d'enregistrer la liste", "Playlist konnte nicht gespeichert werden"),
+"The quick list is empty": ("La lista rápida está vacía", "A lista rápida está vazia", "La liste rapide est vide", "Die Schnellliste ist leer"),
+"A  play     X  shuffle     Y  take off     SELECT  now playing     B  back": ("A  reproducir     X  aleatorio     Y  quitar     SELECT  sonando     B  volver", "A  tocar     X  aleatório     Y  remover     SELECT  tocando agora     B  voltar", "A  lire     X  aléatoire     Y  retirer     SELECT  en cours     B  retour", "A  abspielen     X  Zufall     Y  entfernen     SELECT  läuft gerade     B  zurück"),
+"A  play     X  play shuffled     Y  take off     B  back": ("A  reproducir     X  en aleatorio     Y  quitar     B  volver", "A  tocar     X  tocar aleatório     Y  remover     B  voltar", "A  lire     X  lire en aléatoire     Y  retirer     B  retour", "A  abspielen     X  zufällig abspielen     Y  entfernen     B  zurück"),
+"A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back": ("A  reproducir    X  aleatorio    Y  a la lista    L/R  letra    SELECT  sonando    B  volver", "A  tocar    X  aleatório    Y  à lista    L/R  letra    SELECT  tocando    B  voltar", "A  lire    X  aléatoire    Y  à la liste    L/R  lettre    SELECT  en cours    B  retour", "A  abspielen    X  Zufall    Y  zur Liste    L/R  Buchstabe    SELECT  läuft    B  zurück"),
+"A  play     X  play shuffled     Y  add to list     L/R  letter     B  back": ("A  reproducir     X  en aleatorio     Y  a la lista     L/R  letra     B  volver", "A  tocar     X  tocar aleatório     Y  à lista     L/R  letra     B  voltar", "A  lire     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour", "A  abspielen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück"),
+"A  open     SELECT  now playing     B  back": ("A  abrir     SELECT  sonando     B  volver", "A  abrir     SELECT  tocando agora     B  voltar", "A  ouvrir     SELECT  en cours     B  retour", "A  öffnen     SELECT  läuft gerade     B  zurück"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

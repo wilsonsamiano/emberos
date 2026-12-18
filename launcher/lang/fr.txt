@@ -11,6 +11,7 @@
 %d picked	%d choisis
 %d player joined	%d joueur connecté
 %d players joined	%d joueurs connectés
+%d songs added to the quick list	%d morceaux ajoutés à la liste rapide
 %d to send (A: send now)	%d à envoyer (A : envoyer)
 %ld of %d minutes played today	%ld min sur %d joués aujourd'hui
 %s  ·  %d of %d on your shelf	%s  ·  %d sur %d sur ton étagère
@@ -150,6 +151,7 @@ A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B
 A  open     B  back	A  ouvrir     B  retour
 A  open     L/R  page     B  back	A  ouvrir     L/R  page     B  retour
 A  open     L/R  page     START  menu	A  ouvrir     L/R  page     START  menu
+A  open     SELECT  now playing     B  back	A  ouvrir     SELECT  en cours     B  retour
 A  open (QR code to scan)     B  back	A  ouvrir (code QR)     B  retour
 A  open it to set it up     B  back	A  l'ouvrir pour le configurer     B  retour
 A  open its website     B  back	A  ouvrir son site     B  retour
@@ -171,8 +173,12 @@ A  play     X  options     Y  favorite     SELECT  move     B  back	A  jouer    
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  lire     X  pause     Y  arrêter     L/R  précédent/suivant     B  retour (continue)
 A  play     X  play shuffled     L/R  letter     B  back	A  lire     X  lire en aléatoire     L/R  lettre     B  retour
+A  play     X  play shuffled     Y  add to list     L/R  letter     B  back	A  lire     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour
+A  play     X  play shuffled     Y  take off     B  back	A  lire     X  lire en aléatoire     Y  retirer     B  retour
 A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back	A  lire     X  aléatoire     L/R  lettre     SELECT  en cours     B  retour
+A  play     X  shuffle     Y  take off     SELECT  now playing     B  back	A  lire     X  aléatoire     Y  retirer     SELECT  en cours     B  retour
 A  play     Y  game's picture     X  delete     B  back	A  jouer     Y  image du jeu     X  supprimer     B  retour
+A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back	A  lire    X  aléatoire    Y  à la liste    L/R  lettre    SELECT  en cours    B  retour
 A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  lire   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque
 A  play   L/R  station   SELECT  library	A  lire   L/R  station   SELECT  bibliothèque
 A  play together     B  back	A  jouer ensemble     B  retour
@@ -250,6 +256,7 @@ Add to Favorites	Ajouter aux favoris
 Add to the calendar	Ajouter au calendrier
 Added	Ajouté
 Added to Favorites	Ajouté aux favoris
+Added to the quick list	Ajouté à la liste rapide
 Address	Adresse
 Adventure	Aventure
 Agenda	Agenda
@@ -362,6 +369,7 @@ Check the games card	Vérifier la carte de jeux
 Checking for updates...	Recherche de mises à jour...
 Chime	Carillon
 Choose days	Choisir les jours
+Clear the quick list	Vider la liste rapide
 Clock	Horloge
 Clock on or off	Horloge oui ou non
 Cloud saves	Sauvegardes dans le cloud
@@ -396,7 +404,9 @@ Couch layout	Affichage canapé
 Couch layout, picture size, controllers	Affichage canapé, taille de l'image, manettes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not reach that device	Impossible de joindre cet appareil
+Could not save the playlist	Impossible d'enregistrer la liste
 Could not start the emulator	Impossible de lancer l'émulateur
+Could not write the quick list	Impossible d'écrire la liste rapide
 Could not write to the card	Impossible d'écrire sur la carte
 Could not write to the card (is it full?)	Impossible d'écrire sur la carte (est-elle pleine ?)
 Couldn't change the sound channels	Impossible de changer les canaux
@@ -822,6 +832,7 @@ Players	Joueurs
 Playing on the TV	On joue sur la télé
 Playing without a router	Jeu sans box
 Playing:	Lecture :
+Playlists	Listes de lecture
 Plug in the charger to keep playing	Branchez le chargeur pour continuer à jouer
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Branché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.
 Plugged in, sleep after	Branché, veille après
@@ -859,6 +870,7 @@ Put on My shelf	Mis sur Mon étagère
 Put your controller or headphones in pairing mode	Mettez la manette ou le casque en mode association
 Put your songs in the music folder on the card.	Mets tes chansons dans le dossier music de la carte.
 Puzzle	Réflexion
+Quick list	Liste rapide
 Quick player	Joueur rapide
 Quick times (1, 3, 5, 10 min...)	Durées rapides (1, 3, 5, 10 min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Rapide :  Y  passe par 1, 3, 5, 10, 15, 30 minutes et 1 heure
@@ -913,6 +925,7 @@ Sat	Sam
 Save	Enregistrer
 Save & load states	Sauver et charger
 Save and turn off at	Sauvegarder et éteindre à
+Save as a playlist	Enregistrer comme liste
 Save states, the manual, restart and more.	Sauvegardes d'état, manuel, redémarrer et plus.
 Save sync	Synchro des sauvegardes
 Save sync device ID	ID de synchro
@@ -923,6 +936,7 @@ Save sync page	Page de synchro
 Save sync, cloud backup, send to another Ember	Synchro des sauvegardes, sauvegarde en ligne, envoi à un autre Ember
 Save to the card	Enregistrer sur la carte
 Saved	Enregistré
+Saved as	Enregistrée sous
 Saved as play-stats.html on the card	Enregistré sous play-stats.html sur la carte
 Saved in problem-reports on the card	Enregistré dans problem-reports sur la carte
 Saved login	Identifiants enregistrés
@@ -1051,6 +1065,7 @@ System partition	Partition système
 TV	Télé
 Take screenshot	Capture d'écran
 Taken off My shelf	Retiré de Mon étagère
+Taken off the quick list	Retiré de la liste rapide
 Takes about a minute and restarts. Don't turn the device off.	Prend environ une minute puis redémarre. N'éteignez pas l'appareil.
 Tap A to pair	Appuyez sur A pour associer
 Teal	Bleu canard
@@ -1080,6 +1095,7 @@ The games you played last.	Les derniers jeux joués.
 The other device stopped sending	L'autre appareil a arrêté l'envoi
 The other device uses a different emulator for this console: it may not connect	L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer
 The picture could not be saved	L'image n'a pas pu être enregistrée
+The quick list is empty	La liste rapide est vide
 The report could not be saved	Le rapport n'a pas pu être enregistré
 The right d-pad is on L2, R2 and the stick buttons.	La croix droite est sur L2, R2 et les boutons des sticks.
 The screensaver leans toward the kinds of games you play	L'économiseur privilégie les genres de jeux que vous jouez

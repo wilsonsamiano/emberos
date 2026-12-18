@@ -6,7 +6,8 @@
  * (Artist/Album/01 Song.mp3). The top is a menu: Artists, Albums, Songs,
  * Genres, Composers (by the songs' tags, below), Shuffle songs, Folders and
  * Internet radio. A on a song plays its list from there (an album, an
- * artist's songs, a folder), X plays it shuffled. Now playing shows the
+ * artist's songs, a folder, a playlist), X plays it shuffled, Y adds it to
+ * the quick list (playlists, below). Now playing shows the
  * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
  * the song's title, artist and album (ffprobe, else the folder names), time
  * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
@@ -184,7 +185,7 @@ static void md_scan(MdLib *L, const char *folder, const char *const *ext) {
 }
 
 /* one line of the library: a folder, a file, or (at the top) a shortcut */
-enum { ME_FILE, ME_DIR, ME_SHUFFLE, ME_ALL };
+enum { ME_FILE, ME_DIR, ME_SHUFFLE, ME_ALL, ME_SAVE, ME_CLEAR };   /* ME_SAVE, ME_CLEAR: under the quick list */
 typedef struct { char name[256]; char path[PATH_LEN]; int kind, idx, count; } MdEnt;
 static MdEnt *md_ents;
 static int md_nents, md_sel, md_top;
@@ -410,7 +411,7 @@ static const char *mu_kind_fields(char k) {
     return k == 'A' || k == 'L' ? "al" : k == 'G' ? "gal" : k == 'C' ? "c" : "";
 }
 static const char *mu_kind_name(char k) {
-    return k == 'A' ? "Artists" : k == 'L' ? "Albums" : k == 'S' ? "Songs" : k == 'G' ? "Genres" : k == 'C' ? "Composers" : "Folders";
+    return k == 'A' ? "Artists" : k == 'L' ? "Albums" : k == 'S' ? "Songs" : k == 'G' ? "Genres" : k == 'C' ? "Composers" : k == 'P' ? "Playlists" : "Folders";
 }
 static const char *mu_unknown(char k) {
     return k == 'a' ? "Unknown artist" : k == 'l' ? "Unknown album" : k == 'g' ? "Unknown genre" : "Unknown";
@@ -428,6 +429,124 @@ static int mu_vparse(const char *dir, const char *comp[4], int len[4]) {
     return n;
 }
 
+/* ---------- playlists: .m3u and .m3u8 files in the music folders, and the quick list ----------
+ * Any .m3u/.m3u8 under music/ (Playlists/ is the usual place) is a playlist:
+ * one song per line, relative to the playlist or absolute ("#" lines are
+ * notes). A song another handheld wrote as /mnt/SDCARD/Music/... is found
+ * by the part after "music/". The quick list (DATA/quick-list.m3u8) is the
+ * songs added with Y in the lists, kept until cleared; "Save as a playlist"
+ * writes it to music/Playlists/. */
+#define MU_PL_MAX 300
+static char (*mu_pls)[PATH_LEN];
+static int mu_npls;
+static const char *const PL_EXT[] = {".m3u", ".m3u8", NULL};
+
+static const char *mu_quick_file(void) {
+    static char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/quick-list.m3u8", G.data_dir);
+    return p;
+}
+
+/* the list shown is the quick list */
+static int mu_in_quick(void) {
+    const char *sep = md_dir[0] == MD_V && md_dir[1] == 'P' ? strchr(md_dir, MD_SEP) : NULL;
+    return sep && !strcmp(sep + 1, mu_quick_file());
+}
+
+static void mu_pls_scan_dir(const char *dir, int depth) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) && mu_npls < MU_PL_MAX) {
+        if (e->d_name[0] == '.') continue;
+        char p[PATH_LEN];
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (stat(p, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode) && depth < 5) mu_pls_scan_dir(p, depth + 1);
+        else if (S_ISREG(st.st_mode) && md_ext(e->d_name, PL_EXT)) snprintf(mu_pls[mu_npls++], PATH_LEN, "%s", p);
+    }
+    closedir(d);
+}
+static int mu_pl_cmp(const void *a, const void *b) {
+    const char *x = strrchr((const char *)a, '/'), *y = strrchr((const char *)b, '/');
+    return strcasecmp(x ? x + 1 : a, y ? y + 1 : b);
+}
+static void mu_pls_scan(void) {
+    if (!mu_pls) mu_pls = calloc(MU_PL_MAX, PATH_LEN);
+    if (!mu_pls) return;
+    mu_npls = 0;
+    for (int r = 0; r < mu_lib.nroots; r++)
+        if (strcmp(mu_lib.roots[r], mu_radio_root())) mu_pls_scan_dir(mu_lib.roots[r], 0);
+    qsort(mu_pls, (size_t)mu_npls, PATH_LEN, mu_pl_cmp);
+}
+
+/* "a/b/../c/./d" -> "a/c/d", in place */
+static void mu_path_tidy(char *p) {
+    char out[PATH_LEN] = "";
+    char *save = NULL, *tok, tmp[PATH_LEN];
+    snprintf(tmp, sizeof tmp, "%s", p);
+    int abs = p[0] == '/';
+    for (tok = strtok_r(tmp, "/", &save); tok; tok = strtok_r(NULL, "/", &save)) {
+        if (!strcmp(tok, ".")) continue;
+        if (!strcmp(tok, "..")) { char *sl = strrchr(out, '/'); if (sl) *sl = 0; else out[0] = 0; continue; }
+        size_t l = strlen(out);
+        snprintf(out + l, sizeof out - l, "%s%s", l || abs ? "/" : "", tok);
+    }
+    snprintf(p, PATH_LEN, "%s", out[0] ? out : "/");
+}
+
+static int mu_find_ci(const char *p) {
+    int lo = 0, hi = mu_lib.n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcasecmp(mu_lib.files[mid], p);
+        if (!c) return mid;
+        if (c < 0) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+}
+
+/* a playlist line's song in mu_lib, -1 not there (letter case doesn't
+   matter: the cards are FAT/exFAT) */
+static int mu_pl_song(const char *m3u, const char *line) {
+    char p[PATH_LEN], q[PATH_LEN];
+    snprintf(q, sizeof q, "%s", line);
+    for (char *c = q; *c; c++) if (*c == '\\') *c = '/';
+    if (q[0] == '/') snprintf(p, sizeof p, "%s", q);
+    else {
+        const char *sl = strrchr(m3u, '/');
+        snprintf(p, sizeof p, "%.*s/%s", sl ? (int)(sl - m3u) : 0, m3u, q);
+    }
+    mu_path_tidy(p);
+    int i = mu_find_ci(p);
+    /* another device's path: the part after "music/", in each music folder */
+    for (const char *m = p; i < 0 && (m = strcasestr(m, "/music/")); m++)
+        for (int r = 0; r < mu_lib.nroots && i < 0; r++) {
+            char t[PATH_LEN];
+            snprintf(t, sizeof t, "%s/%s", mu_lib.roots[r], m + 7);
+            i = mu_find_ci(t);
+        }
+    return i;
+}
+
+static int mu_pl_songs(const char *m3u, int *out, int max) {
+    FILE *f = fopen(m3u, "r");
+    if (!f) return 0;
+    char line[PATH_LEN];
+    int n = 0;
+    while (n < max && fgets(line, sizeof line, f)) {
+        char *l = line;
+        if (!strncmp(l, "\xEF\xBB\xBF", 3)) l += 3;      /* (a BOM) */
+        l[strcspn(l, "\r\n")] = 0;
+        while (*l == ' ' || *l == '\t') l++;
+        if (!*l || *l == '#') continue;
+        int i = mu_pl_song(m3u, l);
+        if (i >= 0 && !mu_is_radio(mu_lib.files[i])) out[n++] = i;
+    }
+    fclose(f);
+    return n;
+}
+
 /* the songs a list plays, in its order (mu_lib indexes); their number.
    dir: "" all songs, a folder, or a list by tag */
 static int md_songs(const char *dir, int *out, int max) {
@@ -440,6 +559,10 @@ static int md_songs(const char *dir, int *out, int max) {
         return n;
     }
     char k = dir[1];
+    if (k == 'P') {
+        const char *sep = strchr(dir, MD_SEP);
+        return sep ? mu_pl_songs(sep + 1, out, max) : 0;
+    }
     const char *comp[4], *fields = mu_kind_fields(k);
     int len[4], nc = mu_vparse(dir, comp, len);
     for (int i = 0; i < mu_lib.n && n < max; i++) {
@@ -483,8 +606,12 @@ static int mu_tag_list(const char *dir) {
     char p[PATH_LEN];
     if (!dir[0]) {
         /* the top: the menu */
-        int songs = md_songs("", ids, MD_MAX), radio = 0;
+        int songs = 0, radio = 0;
+        for (int i = 0; i < mu_lib.n; i++) songs += !mu_is_radio(mu_lib.files[i]);
         for (int i = 0; i < mu_lib.n; i++) radio += mu_is_radio(mu_lib.files[i]) && !strncmp(mu_lib.files[i], mu_radio_root(), strlen(mu_radio_root()));
+        int quick = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
+        snprintf(p, sizeof p, "%c%c", MD_V, 'P');
+        md_add("Playlists", p, ME_DIR, -1, mu_npls + (quick > 0));
         static const char kinds[] = "ALSGC";
         for (int j = 0; kinds[j]; j++) {
             char k = kinds[j];
@@ -520,6 +647,27 @@ static int mu_tag_list(const char *dir) {
         return 1;
     }
     char k = dir[1];
+    if (k == 'P' && !strchr(dir, MD_SEP)) { /* the quick list, then the playlists */
+        int q = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
+        snprintf(p, sizeof p, "%c%c%c%s", MD_V, 'P', MD_SEP, mu_quick_file());
+        md_add("Quick list", p, ME_DIR, -1, q);
+        for (int i = 0; i < mu_npls; i++) {
+            char nm[256];
+            md_base(mu_pls[i], nm, sizeof nm);
+            snprintf(p, sizeof p, "%c%c%c%s", MD_V, 'P', MD_SEP, mu_pls[i]);
+            md_add(nm, p, ME_DIR, -1, mu_pl_songs(mu_pls[i], ids, MD_MAX));
+        }
+        return 1;
+    }
+    if (k == 'P') {                         /* a playlist's songs, as listed */
+        int n = md_songs(dir, ids, MD_MAX);
+        for (int i = 0; i < n; i++) md_add(mu_tags[ids[i]].title, mu_lib.files[ids[i]], ME_FILE, ids[i], 1);
+        if (!strcmp(strchr(dir, MD_SEP) + 1, mu_quick_file()) && n > 0) {
+            md_add("Save as a playlist", "", ME_SAVE, -1, n);
+            md_add("Clear the quick list", "", ME_CLEAR, -1, n);
+        }
+        return 1;
+    }
     if (k == 'F') {                         /* the folders of the music cards */
         for (int r = 0; r < mu_lib.nroots; r++)
             if (strcmp(mu_lib.roots[r], mu_radio_root())) md_children(&mu_lib, mu_lib.roots[r]);
@@ -1167,7 +1315,7 @@ static void vd_seek(double by) {
 
 static void md_scan_now(void) {
     if (md_videos) md_scan(&vd_lib, "videos", VD_EXT);
-    else { md_scan(&mu_lib, "music", MU_EXT); mu_tags_load(); mu_tags_scan(); }
+    else { md_scan(&mu_lib, "music", MU_EXT); mu_tags_load(); mu_tags_scan(); mu_pls_scan(); }
 }
 
 static void music_open_from(enum Screen ret) {
@@ -1223,7 +1371,12 @@ static void draw_md_title(const char *what) {
     char t[PATH_LEN + 64];
     if (md_dir[0] == MD_V) {
         const char *b = strrchr(md_dir, MD_SEP);
-        if (md_dir[1] == 'L' && b) {                /* an album: its name */
+        if (md_dir[1] == 'P' && b) {                /* a playlist: its name */
+            char nm[256];
+            if (mu_in_quick()) snprintf(nm, sizeof nm, "%s", tr("Quick list"));
+            else md_base(b + 1, nm, sizeof nm);
+            snprintf(t, sizeof t, "%s / %s", tr(mu_kind_name('P')), nm);
+        } else if (md_dir[1] == 'L' && b) {         /* an album: its name */
             snprintf(t, sizeof t, "%s / %s", tr(mu_kind_name('L')), b + 1);
         } else if (b) {
             const char *comp[4];
@@ -1256,8 +1409,13 @@ static void draw_mu_library(void) {
         snprintf(now, sizeof now, "%s %s%s%s", tr(music_playing() ? "Playing:" : "Paused:"), mu_title, mu_artist[0] ? "  -  " : "", mu_artist);
         draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 26, C_ACCENT2, 1, SCREEN_W - 40);
     }
-    draw_footer(song_cur >= 0 ? "A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back"
-                              : "A  play     X  play shuffled     L/R  letter     B  back");
+    if (mu_in_quick())
+        draw_footer(song_cur >= 0 ? "A  play     X  shuffle     Y  take off     SELECT  now playing     B  back"
+                                  : "A  play     X  play shuffled     Y  take off     B  back");
+    else if (md_dir[0])
+        draw_footer(song_cur >= 0 ? "A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back"
+                                  : "A  play     X  play shuffled     Y  add to list     L/R  letter     B  back");
+    else draw_footer(song_cur >= 0 ? "A  open     SELECT  now playing     B  back" : "A  open     B  back");
 }
 
 /* "FLAC 24-bit/96 kHz" or "MP3 320 kbps/44.1 kHz" ("" when not known) */
@@ -1426,6 +1584,76 @@ static void draw_music(void) {
     else draw_mu_library();
 }
 
+/* Y in the lists: the line's songs onto the quick list (in the quick list:
+   that song off it) */
+static void mu_quick_y(void) {
+    if (md_sel < 0 || md_sel >= md_nents) return;
+    MdEnt *e = &md_ents[md_sel];
+    static int ids[MD_MAX];
+    if (mu_in_quick()) {
+        if (e->kind != ME_FILE) return;
+        int n = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
+        FILE *f = fopen(mu_quick_file(), "w");
+        if (!f) return;
+        fprintf(f, "#EXTM3U\n");
+        for (int i = 0; i < n; i++) if (i != md_sel) fprintf(f, "%s\n", mu_lib.files[ids[i]]);
+        fclose(f);
+        toast("Taken off the quick list");
+        int sel = md_sel;
+        md_list();
+        md_sel = sel < md_nents ? sel : md_nents - 1;
+        return;
+    }
+    int n = 0;
+    if (e->kind == ME_FILE) ids[n++] = e->idx;
+    else if (e->kind == ME_DIR || e->kind == ME_ALL || e->kind == ME_SHUFFLE) {
+        if (e->path[0] == MD_V && e->path[1] == 'F') return;
+        n = md_songs(e->path, ids, MD_MAX);
+    }
+    if (n <= 0) return;
+    int have = file_exists(mu_quick_file());
+    FILE *f = fopen(mu_quick_file(), "a");
+    if (!f) { toast("Could not write the quick list"); return; }
+    if (!have) fprintf(f, "#EXTM3U\n");
+    for (int i = 0; i < n; i++) if (!mu_is_radio(mu_lib.files[ids[i]])) fprintf(f, "%s\n", mu_lib.files[ids[i]]);
+    fclose(f);
+    char m[160];
+    if (n == 1) snprintf(m, sizeof m, "%s", tr("Added to the quick list"));
+    else snprintf(m, sizeof m, tr("%d songs added to the quick list"), n);
+    toast(m);
+}
+
+/* the quick list as music/Playlists/List <date>.m3u8, the songs relative to it
+   (so another device, or a computer, finds them) */
+static void mu_quick_save(void) {
+    static int ids[MD_MAX];
+    int n = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
+    if (n <= 0 || !mu_lib.nroots) return;
+    const char *root = mu_lib.roots[0];
+    char dir[PATH_LEN], path[PATH_LEN], stamp[32];
+    snprintf(dir, sizeof dir, "%s/Playlists", root);
+    mkdir(dir, 0755);
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M", &tm);
+    snprintf(path, sizeof path, "%s/List %s.m3u8", dir, stamp);
+    FILE *f = fopen(path, "w");
+    if (!f) { toast("Could not save the playlist"); return; }
+    fprintf(f, "#EXTM3U\n");
+    size_t rl = strlen(root);
+    for (int i = 0; i < n; i++) {
+        const char *s = mu_lib.files[ids[i]];
+        if (!strncmp(s, root, rl) && s[rl] == '/') fprintf(f, "../%s\n", s + rl + 1);
+        else fprintf(f, "%s\n", s);
+    }
+    fclose(f);
+    mu_pls_scan();
+    char m[PATH_LEN + 64];
+    snprintf(m, sizeof m, "%s Playlists/List %s", tr("Saved as"), stamp);
+    toast(m);
+}
+
 /* A or X on a library line */
 static void md_choose(int shuffle, int from_start) {
     if (md_sel < 0 || md_sel >= md_nents) return;
@@ -1437,6 +1665,13 @@ static void md_choose(int shuffle, int from_start) {
     }
     if (md_videos) {
         if (e->kind == ME_FILE) vd_play(e->idx, !from_start);
+        return;
+    }
+    if (e->kind == ME_SAVE) { mu_quick_save(); return; }
+    if (e->kind == ME_CLEAR) {
+        unlink(mu_quick_file());
+        toast("The quick list is empty");
+        md_list();
         return;
     }
     if (e->kind == ME_SHUFFLE || e->kind == ME_ALL) {
@@ -1529,6 +1764,7 @@ static void md_list_input(enum Action a) {
     if (a == A_OK) md_choose(0, 0);
     if (a == A_X) md_choose(1, 0);
     if (a == A_Y && md_videos) md_choose(0, 1);
+    if (a == A_Y && !md_videos && md_dir[0]) mu_quick_y();
 }
 
 static void music_input(enum Action a) {
