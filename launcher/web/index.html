@@ -52,8 +52,8 @@
     <div class="files">
       <aside>
         <label class="field">Card <select id="st"></select></label>
+        <h4>BIOS, saves &amp; more</h4><div id="nav-other" class="nav"></div>
         <h4>Games</h4><div id="nav-sys" class="nav"></div>
-        <h4>Other</h4><div id="nav-other" class="nav"></div>
       </aside>
       <div class="panel">
         <div class="row between">
@@ -245,7 +245,7 @@
             <button id="tm-del" class="btn" type="button" hidden>Delete this theme</button>
           </div>
           <div id="tm-queue"></div>
-          <p class="dim small">Saved in <i>Games &amp; files › Other › Themes</i>, in a folder of its own: copy that folder to share the theme.</p>
+          <p class="dim small">Saved in <i>Games &amp; files › Themes</i>, in a folder of its own: copy that folder to share the theme.</p>
         </div>
       </div>
     </div>
@@ -257,7 +257,7 @@
       <article class="card">
         <h3>Look</h3>
         <div id="themes" role="radiogroup" aria-label="Theme"></div>
-        <p class="dim small">Make your own in the <a href="#themes" data-go="themes">Themes</a> tab. RetroArch RGUI themes (.cfg) dropped in <i>Other › Themes</i> work as they are.</p>
+        <p class="dim small">Make your own in the <a href="#themes" data-go="themes">Themes</a> tab. RetroArch RGUI themes (.cfg) dropped in <i>Games &amp; files › Themes</i> work as they are.</p>
         <label class="field">In-game menu <select id="s-gmenu">
           <option value="0">Matches theme (classic RetroArch menu)</option>
           <option value="1">Ozone dark</option><option value="2">Ozone light</option><option value="3">Nord</option>
@@ -355,10 +355,10 @@
         <h3>Where things go</h3>
         <ul class="tips">
           <li><b>Games</b> go in their system's folder. Zip files work for cartridge systems; PlayStation needs <code>.cue</code>/<code>.chd</code>/<code>.pbp</code>.</li>
-          <li><b>BIOS files</b> go in <i>Other › BIOS files</i>. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
+          <li><b>BIOS files:</b> open <i>Games &amp; files</i>, keep <i>Card</i> on the main card and pick <i>BIOS files</i> at the top of the list. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
           <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
           <li><b>In a game:</b> START + M quits, M opens the RetroArch menu, SELECT + R1/L1 save/load a state. M + the volume rocker sets the brightness anywhere.</li>
-          <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Other › Themes</i> with a <code>theme.ini</code> you can also edit by hand:
+          <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Games &amp; files › Themes</i> with a <code>theme.ini</code> you can also edit by hand:
             <pre>name = Midnight
 background = #101018
 panel = #1c1c2a
