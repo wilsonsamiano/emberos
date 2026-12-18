@@ -185,8 +185,14 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake, Honey Ace and Emberling: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace and Emberling: start, play, and
       quit cleanly (START + M and their own quit).
+- [ ] Snake (Ports): the d-pad steers and quick double turns (up then left) both happen; the
+      snake can't reverse into itself; eating grows it, adds to the score and it speeds up;
+      a star treat shows after every 5th treat and blinks out after a few seconds; with
+      Walls on, a wall or your own body ends the game, with Walls off it comes back on the
+      other side; START pauses and resumes; the best score per Walls setting is still there
+      after quitting and starting again (kept in /roms/.ember/.config/ember-games/snake.sav).
 - [ ] Emberling: the backgrounds scroll smoothly with no stutter in all four worlds (play 1-1, 2-1,
       3-1 and 4-1). B or A jumps, holding it jumps higher, Y or X runs, DOWN + jump drops through a
       thin ledge, the snowy levels feel slippery. Stomping a puddle, drip or cloud bounces you; the

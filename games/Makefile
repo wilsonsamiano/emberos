@@ -7,7 +7,7 @@ CFLAGS  ?= -O2
 WARN     = -std=gnu11 -Wall -Wextra -Wno-format-truncation
 SDLFLAGS = $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 SDLLIBS  = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
-GAMES    = tictactoe solitaire aetherwake honeyace emberling
+GAMES    = tictactoe solitaire aetherwake honeyace snake emberling
 
 all: $(addprefix ember-,$(GAMES))
 
@@ -20,6 +20,7 @@ TITLE_solitaire = Felt Solitaire
 TITLE_aetherwake = Aetherwake
 TITLE_honeyace = Honey Ace
 TITLE_emberling = Emberling
+TITLE_snake = Snake
 
 install: all
 	install -d $(DESTDIR)/usr/bin $(DESTDIR)/usr/share/ember/ports/images
