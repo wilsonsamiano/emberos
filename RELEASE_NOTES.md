@@ -1,4 +1,4 @@
-**Ember OS 0.2.2 beta**: multiplayer with your own controllers, Play together on Wi-Fi, your TV's remote, Clock, Calendar & Photos, new views and styles, and five games built in. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.4 beta**: cloud saves, play time and your own collections, faster fast-forward, the emulator you want for each game, and whole folders from the companion app. Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -9,8 +9,35 @@
 | Anbernic RG35XX H | `emberos-rg35xx-h-*.img.xz` | Experimental |
 | Anbernic RG35XX SP | `emberos-rg35xx-sp-*.img.xz` | Experimental |
 | Anbernic RG35XX 2024 | `emberos-rg35xx-2024-*.img.xz` | Experimental |
+| Anbernic RG40XX H | `emberos-rg40xx-h-*.img.xz` (newer screen: `emberos-rg40xx-h-v2-panel-*.img.xz`) | Experimental |
+| Anbernic RG40XX V | `emberos-rg40xx-v-*.img.xz` (newer screen: `emberos-rg40xx-v-v2-panel-*.img.xz`) | Experimental |
+| Anbernic RG CubeXX | `emberos-rgcubexx-*.img.xz` | Experimental |
+| Anbernic RG28XX | `emberos-rg28xx-*.img.xz` | Experimental |
 
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
+
+### New in 0.2.4
+- **Cloud saves**: a new Settings › Saves keeps your saves in Google Drive, Dropbox, OneDrive, pCloud or Box, synced when Ember starts and after each game. If the same save changed on two devices, the newer one wins and the other is kept beside it. Back up saves keeps dated copies, and Restore last backup brings them back (anything it replaces is kept too). Sign in once from Ember on your PC with the card as its games folder, or copy an `rclone.conf` to the card with the companion app. Save sync (Syncthing) moves to the same page. How it works: [CLOUD-SAVES.md](CLOUD-SAVES.md).
+- **Play time and Most played**: Ember times every game it starts (sleep doesn't count). About this game shows the time, how often and when you last played, and a new Most played row on Home ranks your games. Play time another frontend recorded is added in.
+- **Your own collections**: X › Collections on any game puts it in one of your collections or starts a new one. Each collection gets its own tile on Home. Rename with Y, delete with X twice.
+- **Hide games**: X › Hide game takes a game out of every list, search and count. Settings › Library › Hidden games shows them again.
+- **Faster fast-forward**: pick its speed in Settings › Controls › Fast-forward speed (2x, 3x, 4x, 6x or Max; 2x stays the default). In a game, SELECT + R2 steps through 2x, 3x, 4x, 6x, Max and off on every console, with the speed shown on screen.
+- **Choose the emulator**: X › Emulator on a game picks which emulator (core) plays it; A makes it the default for the whole console. Only emulators this device can run are offered. Cores you put in the card's `cores` folder are used too.
+- **Whole folders from the companion app**: drop or choose a folder (an album, a multi-disc game) and it arrives with its folders kept. Games in folders up to two levels down now show up, and the music player keeps an album's tracks in order.
+- **Game info & art**: the rows now read "Download full game info" and "Free box art instead", and say which ScreenScraper account is used.
+- The game options menu scrolls when it has more items than fit.
+
+### New in 0.2.3
+- **Four more handhelds** (experimental, above): the RG40XX H, RG40XX V, RG CubeXX and RG28XX. On the CubeXX's square screen Ember is drawn larger; on the RG28XX it's turned to fit the sideways screen (if it comes out upside down, put `90` in `ROMS/.ember/lcd_rotate`).
+- **Screen fix for the experimental images**: the RG34XX-SP and RG35XX cards now carry their screen's settings. With 0.2.2 they most likely stayed black.
+- **Decomp ports in Ports**: Ship of Harkinian, 2 Ship 2 Harkinian, Starship, Ghostship, Super Mario 64 Co-op DX, SpaghettiKart, Lighthouse and Perfect Dark are listed before they're installed. Press A and Ember installs the port from PortMaster and uses your own N64 game from the `n64` folder (never downloaded).
+- **Rumble**: the built-in motor, or the Bluetooth or USB controller you're playing with, rumbles in games made with it (PlayStation DualShock, the N64 Rumble Pak with Memory Pak games spotted automatically, Dreamcast, GBA and Game Boy Color rumble carts, arcade, ports, Moonlight and the built-in games). Over 4,100 classic games get rumble added by watching the game's memory: nothing in the game changes, and RetroAchievements hardcore stays allowed. Choose On, added to more games / Only games with it / Off in Settings › Controls, the companion app, or per game (X › Rumble).
+- **Full game info from ScreenScraper**: descriptions, screenshots, logos, fan art and videos for every game, matched by the game's checksum. Sign in with your free ScreenScraper account in Settings › Library › Game info & art, and pick small, full or no videos. Games another frontend already scraped are skipped, and the free box art download is still there.
+- **Brightness on M + the volume rocker** (was M + up/down), so games keep the d-pad, L2 and R2.
+- **Sleep that saves the battery**: the spare CPU cores switch off while asleep, and on battery Ember now turns off after 2 minutes asleep, saving your game's resume point (it starts up fast). Settings › Sleep › Turn off after sleeping gains 2 and 5 minutes; if you already picked a time, it's kept. While an alarm or timer waits on battery, Ember checks every half hour that the battery will last until it, and saves and turns off if it won't.
+- **Wake with a Bluetooth controller**: with a controller paired, press its Home button and the device wakes up.
+- **Battery history** from 8 hours to 90 days, on the device and in the companion app.
+- **Fixes**: B on the on-screen keyboard closes it once the text is empty (handy on a TV remote); unplugging the charger no longer puts the device straight to sleep; players joining with their own controllers before a game is more reliable.
 
 ### New in 0.2.2
 - **Who's playing?** Before a game for two or more, each connected Bluetooth or USB controller joins as its own player, up to four, on the built-in screen or a TV.

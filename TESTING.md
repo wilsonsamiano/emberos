@@ -259,8 +259,26 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake and Honey Ace: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace and Emberling: start, play, and
       quit cleanly (START + M and their own quit).
+- [ ] Snake (Ports): the d-pad steers and quick double turns (up then left) both happen; the
+      snake can't reverse into itself; eating grows it, adds to the score and it speeds up;
+      a star treat shows after every 5th treat and blinks out after a few seconds; with
+      Walls on, a wall or your own body ends the game, with Walls off it comes back on the
+      other side; START pauses and resumes; the best score per Walls setting is still there
+      after quitting and starting again (kept in /roms/.ember/.config/ember-games/snake.sav).
+- [ ] Emberling: the backgrounds scroll smoothly with no stutter in all four worlds (play 1-1, 2-1,
+      3-1 and 4-1). B or A jumps, holding it jumps higher, Y or X runs, DOWN + jump drops through a
+      thin ledge, the snowy levels feel slippery. Stomping a puddle, drip or cloud bounces you; the
+      icicle crawler and spikes hurt. A lantern saves your place and refills hearts. START pauses.
+      Clearing a level unlocks the next one, and its time, sparks and shards still show on the level
+      screen after a restart of the console.
+- [ ] Emberling story and powers: New story plays the opening scenes (A next, START skips). Clearing
+      1-3, 2-3 and 3-3 plays Old Wick's scene and gives a new power: a second jump, a dash on L or R,
+      and a glide while holding jump. Each of the first nine levels has one shard you can only reach
+      with the next power. Sparks you collect go to The Hearth, where upgrades (more hearts, magnet,
+      shield, speed) stay bought after a restart. Memories shows a story note for every shard found.
+      In 4-3 the grey fog chases you, and finishing it plays the ending (all 36 shards: the full one).
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
