@@ -3,9 +3,9 @@
  * Included into main.c. Both screens use SCR_MUSIC (md_videos says which).
  *
  * Music: ROMS/music (and music/ on the second card), in any folders
- * (Artist/Album/01 Song.mp3). The top is a menu: Artists, Albums, Songs,
- * Genres, Composers (by the songs' tags, below), Shuffle songs, Folders and
- * Internet radio. A on a song plays its list from there (an album, an
+ * (Artist/Album/01 Song.mp3). The top is a menu: Playlists, Artists, Albums,
+ * Album covers (a grid), Songs, Genres, Composers (by the songs' tags, below),
+ * Shuffle songs, Folders and Internet radio. A on a song plays its list from there (an album, an
  * artist's songs, a folder, a playlist), X plays it shuffled, Y adds it to
  * the quick list (playlists, below). START on Now playing: sleep timer,
  * rating (0-5), shuffle (off, songs, albums) and repeat; Playlists also has
@@ -418,7 +418,7 @@ static const char *mu_kind_fields(char k) {
     return k == 'A' || k == 'L' ? "al" : k == 'G' ? "gal" : k == 'C' ? "c" : "";
 }
 static const char *mu_kind_name(char k) {
-    return k == 'A' ? "Artists" : k == 'L' ? "Albums" : k == 'S' ? "Songs" : k == 'G' ? "Genres" : k == 'C' ? "Composers" : k == 'P' ? "Playlists" : "Folders";
+    return k == 'A' ? "Artists" : k == 'L' ? "Albums" : k == 'S' ? "Songs" : k == 'G' ? "Genres" : k == 'C' ? "Composers" : k == 'P' ? "Playlists" : k == 'V' ? "Album covers" : "Folders";
 }
 static const char *mu_unknown(char k) {
     return k == 'a' ? "Unknown artist" : k == 'l' ? "Unknown album" : k == 'g' ? "Unknown genre" : "Unknown";
@@ -714,6 +714,10 @@ static int mu_tag_list(const char *dir) {
             if (c <= 0 && (k == 'G' || k == 'C')) continue;   /* no genres or composers in the tags */
             snprintf(p, sizeof p, "%c%c", MD_V, k);
             md_add(mu_kind_name(k), p, ME_DIR, -1, c);
+            if (k == 'L' && c > 0) {            /* the albums again, as their covers */
+                snprintf(p, sizeof p, "%c%c", MD_V, 'V');
+                md_add("Album covers", p, ME_DIR, -1, c);
+            }
         }
         if (songs > 1) md_add("Shuffle songs", "", ME_SHUFFLE, -1, songs);
         snprintf(p, sizeof p, "%c%c", MD_V, 'F');
@@ -737,6 +741,7 @@ static int mu_tag_list(const char *dir) {
         return 1;
     }
     char k = dir[1];
+    if (k == 'V') return mu_tag_list((char[]){MD_V, 'L', 0});   /* Album covers: the albums */
     if (k == 'P' && !strchr(dir, MD_SEP)) { /* the quick list, then the playlists */
         int q = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
         snprintf(p, sizeof p, "%c%c%c%s", MD_V, 'P', MD_SEP, mu_quick_file());
@@ -796,7 +801,7 @@ static int mu_tag_list(const char *dir) {
             snprintf(p, sizeof p, "%s%c%s", dir, MD_SEP, v);
             snprintf(name, sizeof name, "%s", v[0] ? v : tr(mu_unknown(f)));
         }
-        md_add(name, p, ME_DIR, -1, 1);
+        md_add(name, p, ME_DIR, ids[i], 1);     /* idx: its first song (its cover) */
     }
     return 1;
 }
@@ -1664,6 +1669,114 @@ static void draw_md_title(const char *what) {
     draw_header(t);
 }
 
+/* ---------- Album covers: the albums as a grid of their covers ----------
+ * Each album's cover is the picture beside its songs (cover.jpg ...), else
+ * the one inside its first song, taken out in the background one album at a
+ * time into DATA/cache/covers. Small copies (load_art_cached) keep it quick. */
+#define MU_GRID_COLS 4
+#define MU_GRID_ROWS 2
+static int mu_from_covers;                  /* an album opened from Album covers: B goes back there */
+static int mu_grid_top;                     /* first row shown */
+typedef struct { int song; SDL_Texture *t; unsigned gen; Uint32 used; int none; } MuCov;
+static MuCov mu_covs[24];
+static pf_pid mu_cov_pid;
+static int mu_cov_song = -1;                /* the song whose cover mu_cov_pid takes out */
+
+static int mu_in_covers(void) { return !md_videos && md_dir[0] == MD_V && md_dir[1] == 'V'; }
+
+static void mu_cov_cache_path(int song, char *out, size_t n) {
+    unsigned long h = 2166136261u;
+    for (const char *c = mu_lib.files[song]; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    snprintf(out, n, "%s/cache/covers/%08lx.img", G.data_dir, h & 0xffffffffu);
+}
+
+/* the cover of the album that song starts; NULL not (yet) there. At most
+   *budget pictures are loaded per frame, so moving stays smooth. */
+static SDL_Texture *mu_cov_get(int song, int *budget) {
+    MuCov *c = NULL, *old = &mu_covs[0];
+    for (int i = 0; i < 24; i++) {
+        if (mu_covs[i].song == song + 1) { c = &mu_covs[i]; break; }
+        if (mu_covs[i].used < old->used) old = &mu_covs[i];
+    }
+    if (c && (c->t || c->none) && c->gen == ren_gen) { c->used = SDL_GetTicks(); return c->t; }
+    if (*budget <= 0) return NULL;
+    char path[PATH_LEN] = "";
+    if (!mu_cover_beside(mu_lib.files[song], path, sizeof path)) {
+        mu_cov_cache_path(song, path, sizeof path);
+        if (!file_exists(path)) {
+            /* not taken out yet: one at a time, in the background */
+            if (mu_cov_pid > 0) return NULL;
+            if (mu_cov_song == song) {          /* tried: the song has no picture */
+                if (!c) { c = old; if (c->t) SDL_DestroyTexture(c->t); }
+                *c = (MuCov){song + 1, NULL, ren_gen, SDL_GetTicks(), 1};
+                return NULL;
+            }
+            char dir[PATH_LEN];
+            snprintf(dir, sizeof dir, "%s/cache", G.data_dir);
+            pf_mkdir(dir);
+            snprintf(dir, sizeof dir, "%s/cache/covers", G.data_dir);
+            pf_mkdir(dir);
+            char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-i", mu_lib.files[song], "-an", "-map", "0:v:0?",
+                            "-c:v", "copy", "-frames:v", "1", "-f", "image2", path, NULL};
+            mu_cov_pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT);
+            mu_cov_song = song;
+            return NULL;
+        }
+    }
+    (*budget)--;
+    if (!c) { c = old; if (c->t) SDL_DestroyTexture(c->t); }
+    *c = (MuCov){song + 1, NULL, ren_gen, SDL_GetTicks(), 1};
+    SDL_Surface *sf = load_art_cached(path);
+    if (sf) { c->t = SDL_CreateTextureFromSurface(G.ren, sf); SDL_FreeSurface(sf); }
+    c->none = !c->t;
+    return c->t;
+}
+
+static void draw_mu_covers(void) {
+    if (mu_cov_pid > 0 && pf_done(mu_cov_pid, NULL)) mu_cov_pid = 0;
+    int cw = 150, gap = (SCREEN_W - MU_GRID_COLS * cw) / (MU_GRID_COLS + 1), ch = cw + 34, y0 = 58;
+    int row = md_sel / MU_GRID_COLS;
+    if (row < mu_grid_top) mu_grid_top = row;
+    if (row >= mu_grid_top + MU_GRID_ROWS) mu_grid_top = row - MU_GRID_ROWS + 1;
+    int budget = 2;
+    for (int r = 0; r < MU_GRID_ROWS; r++)
+        for (int k = 0; k < MU_GRID_COLS; k++) {
+            int i = (mu_grid_top + r) * MU_GRID_COLS + k;
+            if (i >= md_nents) break;
+            MdEnt *e = &md_ents[i];
+            int x = gap + k * (cw + gap), y = y0 + r * ch, sel = i == md_sel;
+            fill_round(x - 5, y - 5, cw + 10, cw + 10, 12, sel ? C_ACCENT : C_PANEL);
+            SDL_Texture *t = e->idx >= 0 ? mu_cov_get(e->idx, &budget) : NULL;
+            if (t) draw_art(t, x, y, cw, cw);
+            else {
+                int custom = 0;
+                SDL_Texture *ic = tile_icon(MAX_SYSTEMS + T_MUSIC, "music", &custom);
+                if (ic) {
+                    Col m = sel ? C_DARK : C_DIM;
+                    if (!custom) SDL_SetTextureColorMod(ic, m.r, m.g, m.b);
+                    draw_art(ic, x + cw / 4, y + cw / 4, cw / 2, cw / 2);
+                    SDL_SetTextureColorMod(ic, 255, 255, 255);
+                }
+            }
+            const char *nm = e->idx >= 0 && mu_tags ? mu_tags[e->idx].album : e->name;
+            draw_text(G.f_small, nm[0] ? nm : tr(mu_unknown('l')), x + cw / 2, y + cw + 8, sel ? C_ACCENT2 : C_TEXT, 1, cw + 2 * gap - 8);
+        }
+    /* the album chosen, in full */
+    if (md_sel >= 0 && md_sel < md_nents && md_ents[md_sel].idx >= 0 && mu_tags) {
+        MuTag *t = &mu_tags[md_ents[md_sel].idx];
+        char line[300];
+        snprintf(line, sizeof line, "%s  \xC2\xB7  %d %s", t->aartist[0] ? t->aartist : tr(mu_unknown('a')),
+                 md_ents[md_sel].count, tr(md_ents[md_sel].count == 1 ? "song" : "songs"));
+        draw_text(G.f_small, line, SCREEN_W / 2, y0 + MU_GRID_ROWS * ch + 2, C_DIM, 1, SCREEN_W - 40);
+    }
+    if (md_nents > MU_GRID_COLS * MU_GRID_ROWS) {   /* where in the albums */
+        char pg[32];
+        snprintf(pg, sizeof pg, "%d / %d", md_sel + 1, md_nents);
+        draw_text(G.f_small, pg, SCREEN_W - 20, 16, C_DIM, 2, 0);
+    }
+    draw_footer("A  open     X  play shuffled     Y  add to list     L/R  letter     B  back");
+}
+
 static void draw_mu_library(void) {
     draw_md_title("Music");
     if (!mu_lib.n) {
@@ -1675,6 +1788,7 @@ static void draw_mu_library(void) {
         draw_footer("B  back");
         return;
     }
+    if (mu_in_covers()) { draw_mu_covers(); return; }
     int rows = (SCREEN_H - 34 - 56 - (song_cur >= 0 ? 30 : 0)) / 40;
     draw_md_list(56, rows);
     if (song_cur >= 0) {
@@ -2132,6 +2246,14 @@ static int md_letter_step(enum Action a) {
 }
 
 static void md_list_input(enum Action a) {
+    if (mu_in_covers() && md_nents) {        /* the grid: LEFT/RIGHT one, UP/DOWN a row */
+        if (a == A_LEFT && md_sel > 0) md_sel--;
+        if (a == A_RIGHT && md_sel < md_nents - 1) md_sel++;
+        if (a == A_UP) md_sel = md_sel >= MU_GRID_COLS ? md_sel - MU_GRID_COLS : md_sel;
+        if (a == A_DOWN) md_sel = md_sel + MU_GRID_COLS < md_nents ? md_sel + MU_GRID_COLS : (md_sel / MU_GRID_COLS < (md_nents - 1) / MU_GRID_COLS ? md_nents - 1 : md_sel);
+        if (a == A_UP || a == A_DOWN || a == A_LEFT || a == A_RIGHT) return;
+        if (a == A_OK) mu_from_covers = 1;
+    }
     if (a == A_UP && md_nents) md_sel = (md_sel + md_nents - 1) % md_nents;
     if (a == A_DOWN && md_nents) md_sel = (md_sel + 1) % md_nents;
     if ((a == A_PGUP || a == A_PGDN) && md_nents && !md_letter_step(a))
@@ -2149,7 +2271,9 @@ static void md_list_input(enum Action a) {
             else {
                 *sl = 0;
                 if (md_dir[1] == 'L' && (sl = strrchr(md_dir, MD_SEP))) *sl = 0;
+                if (md_dir[1] == 'L' && mu_from_covers) md_dir[1] = 'V';   /* back to Album covers */
             }
+            if (!md_dir[0] || md_dir[1] != 'L') mu_from_covers = 0;
         } else if (root) md_dir[0] = 0;
         else {
             char *sl = strrchr(md_dir, '/');

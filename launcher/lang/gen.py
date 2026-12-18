@@ -1389,6 +1389,10 @@ T = {
 "Bluetooth codec": ("Códec Bluetooth", "Codec Bluetooth", "Codec Bluetooth", "Bluetooth-Codec"),
 "The headphones didn't take that codec": ("Los auriculares no aceptaron ese códec", "Os fones não aceitaram esse codec", "Le casque n'a pas accepté ce codec", "Der Kopfhörer hat diesen Codec nicht angenommen"),
 "played at %s, %d-bit on USB audio": ("reproducido a %s, %d bits por USB", "tocado a %s, %d bits por USB", "lu à %s, %d bits en USB", "gespielt mit %s, %d Bit über USB"),
+"Album covers": ("Portadas", "Capas", "Pochettes", "Cover"),
+"song": ("canción", "música", "morceau", "Titel"),
+"songs": ("canciones", "músicas", "morceaux", "Titel"),
+"A  open     X  play shuffled     Y  add to list     L/R  letter     B  back": ("A  abrir     X  en aleatorio     Y  a la lista     L/R  letra     B  volver", "A  abrir     X  tocar aleatório     Y  à lista     L/R  letra     B  voltar", "A  ouvrir     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour", "A  öffnen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

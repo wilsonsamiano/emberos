@@ -152,6 +152,7 @@ A  open     B  back	A  ouvrir     B  retour
 A  open     L/R  page     B  back	A  ouvrir     L/R  page     B  retour
 A  open     L/R  page     START  menu	A  ouvrir     L/R  page     START  menu
 A  open     SELECT  now playing     B  back	A  ouvrir     SELECT  en cours     B  retour
+A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  ouvrir     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour
 A  open (QR code to scan)     B  back	A  ouvrir (code QR)     B  retour
 A  open it to set it up     B  back	A  l'ouvrir pour le configurer     B  retour
 A  open its website     B  back	A  ouvrir son site     B  retour
@@ -270,6 +271,7 @@ Alarm deleted	Alarme supprimée
 Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
+Album covers	Pochettes
 Albums	Albums
 All	Tout
 All %d	Les %d
@@ -1348,6 +1350,8 @@ saves	sauvegardes
 search	rechercher
 snoozing	en répétition
 someone on your Wi-Fi	quelqu'un sur votre Wi-Fi
+song	morceau
+songs	morceaux
 starting...	démarrage...
 switch between recent games	passer d'un jeu récent à l'autre
 the companion app and online play.	l'appli compagnon et le jeu en ligne.

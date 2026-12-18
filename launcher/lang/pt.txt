@@ -152,6 +152,7 @@ A  open     B  back	A  abrir     B  voltar
 A  open     L/R  page     B  back	A  abrir     L/R  página     B  voltar
 A  open     L/R  page     START  menu	A  abrir     L/R  página     START  menu
 A  open     SELECT  now playing     B  back	A  abrir     SELECT  tocando agora     B  voltar
+A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  abrir     X  tocar aleatório     Y  à lista     L/R  letra     B  voltar
 A  open (QR code to scan)     B  back	A  abrir (código QR)     B  voltar
 A  open it to set it up     B  back	A  abrir para configurar     B  voltar
 A  open its website     B  back	A  abrir o site     B  voltar
@@ -270,6 +271,7 @@ Alarm deleted	Alarme apagado
 Alarm name	Nome do alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Os alarmes acordam o aparelho. Não tocam com ele desligado.
+Album covers	Capas
 Albums	Álbuns
 All	Tudo
 All %d	Todos %d
@@ -1348,6 +1350,8 @@ saves	saves
 search	buscar
 snoozing	soneca
 someone on your Wi-Fi	alguém no seu Wi-Fi
+song	música
+songs	músicas
 starting...	iniciando...
 switch between recent games	alternar entre jogos recentes
 the companion app and online play.	o app complementar e o jogo online.

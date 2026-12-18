@@ -152,6 +152,7 @@ A  open     B  back	A  öffnen     B  zurück
 A  open     L/R  page     B  back	A  öffnen     L/R  Seite     B  zurück
 A  open     L/R  page     START  menu	A  öffnen     L/R  Seite     START  Menü
 A  open     SELECT  now playing     B  back	A  öffnen     SELECT  läuft gerade     B  zurück
+A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  öffnen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück
 A  open (QR code to scan)     B  back	A  öffnen (QR-Code)     B  zurück
 A  open it to set it up     B  back	A  zum Einrichten öffnen     B  zurück
 A  open its website     B  back	A  Website öffnen     B  zurück
@@ -270,6 +271,7 @@ Alarm deleted	Wecker gelöscht
 Alarm name	Name des Weckers
 Alarms	Wecker
 Alarms wake the device from sleep. They can't ring while it's switched off.	Wecker wecken das Gerät. Ausgeschaltet kann es nicht klingeln.
+Album covers	Cover
 Albums	Alben
 All	Alle
 All %d	Alle %d
@@ -1348,6 +1350,8 @@ saves	Spielstände
 search	suchen
 snoozing	schlummert
 someone on your Wi-Fi	jemand in deinem WLAN
+song	Titel
+songs	Titel
 starting...	startet...
 switch between recent games	zwischen letzten Spielen wechseln
 the companion app and online play.	die Begleit-App und Online-Spiele.
