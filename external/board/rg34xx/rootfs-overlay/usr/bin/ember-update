@@ -40,6 +40,14 @@ mval() { sed -n "s/^$1=//p" "$DIR/manifest" | head -1; }
 CHANNEL_FILE=${EMBER_UPDATE_CHANNEL:-/roms/.ember/update_channel}
 channel() { c=$(cat "$CHANNEL_FILE" 2>/dev/null); [ "$c" = test ] && echo test || echo stable; }
 mine_short() { v=$(cat "$VERFILE" 2>/dev/null); echo "${v%% *}"; }
+# versions are dates (2026.11.28-1821): true when $1 is later than the
+# installed one (or nothing is installed to compare with)
+is_newer() {
+	n="${1%% *}"; m=$(mine_short)
+	[ -n "$n" ] || return 1
+	[ -n "$m" ] || return 0
+	[ "$n" != "$m" ] && [ "$(printf '%s\n%s\n' "$n" "$m" | sort | tail -1)" = "$n" ]
+}
 # download with progress for the launcher: status "download NAME SIZE"
 get() {   # url file label size
 	status "download $3 ${4:-0}"
@@ -146,8 +154,7 @@ for r in rel:
 	mine=$(mine_short)
 	# versions are dates (2026.11.28-1821): only a later one is newer
 	newer=false
-	[ -n "$ver" ] && [ "${ver%% *}" != "$mine" ] && \
-		[ "$(printf '%s\n%s\n' "${ver%% *}" "$mine" | sort | tail -1)" = "${ver%% *}" ] && newer=true
+	[ -n "$ver" ] && is_newer "$ver" && newer=true
 	# what it takes: a small update from this version, or the whole system
 	delta=$(sed -n "s/^delta=$mine|//p" /tmp/ember-update.manifest | head -1)
 	rf=$(sed -n 's/^rootfs_file=//p' /tmp/ember-update.manifest | head -1); [ -n "$rf" ] || rf="$DEVICE.rootfs.ext4.gz"
@@ -205,9 +212,12 @@ fetch)
 	exec "$0" prepare ;;
 cleanup)
 	# at boot: drop the images of the update that is now installed; an update
-	# that arrived but wasn't installed yet is checked again and stays ready
+	# that arrived but wasn't installed yet is checked again and stays ready.
+	# Only while it is newer than the installed system: when a later build
+	# went on another way (card reader, Ember Flasher), a leftover older one
+	# must not be offered again (it put a build that didn't boot back on).
 	staged=$(mval version 2>/dev/null)
-	if [ -n "$staged" ] && [ "$staged" != "$(cat /etc/emberos-version 2>/dev/null)" ] && \
+	if [ -n "$staged" ] && is_newer "$staged" && \
 	   [ -f "$DIR/boot.vfat" ] && [ -f "$DIR/rootfs.ext4" ] && \
 	   [ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] && \
 	   [ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ]; then
