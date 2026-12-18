@@ -185,8 +185,14 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake and Honey Ace: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake and Honey Ace: start, play, and
       quit cleanly (START + M and their own quit).
+- [ ] Snake (Ports): the d-pad steers and quick double turns (up then left) both happen; the
+      snake can't reverse into itself; eating grows it, adds to the score and it speeds up;
+      a star treat shows after every 5th treat and blinks out after a few seconds; with
+      Walls on, a wall or your own body ends the game, with Walls off it comes back on the
+      other side; START pauses and resumes; the best score per Walls setting is still there
+      after quitting and starting again (kept in /roms/.ember/.config/ember-games/snake.sav).
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
