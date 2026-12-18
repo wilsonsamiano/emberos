@@ -11748,6 +11748,13 @@ static void find_font(void) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     memset(&G, 0, sizeof G);
+#ifndef EMBER_DESKTOP
+    /* the power button while music plays (ember-hwd), first of all: a signal
+       with no handler would end the launcher. A flag left by an earlier run
+       goes now. */
+    signal(SIGUSR2, mu_on_usr2);
+    unlink(env_or("EMBER_MUSIC_FLAG", "/run/ember-music-on"));
+#endif
 #ifdef EMBER_DESKTOP
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "--version")) {
@@ -11962,6 +11969,7 @@ int main(int argc, char **argv) {
         pm_reap();
         eport_reap();
         eauto_tick();
+        music_power_poll();
         eupd_tick();
         get_reap();
         players_reap();

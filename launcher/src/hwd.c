@@ -6,7 +6,10 @@
  *    never sometimes several). Works in games too. With M held it is the
  *    brightness instead: ember-padd does that, the volume stays as it is.
  *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
- *    clamshell models closing the lid sleeps and opening it wakes.
+ *    clamshell models closing the lid sleeps and opening it wakes. While
+ *    music plays in the launcher (/run/ember-music-on holds its pid), the
+ *    press goes to the launcher instead (SIGUSR2): it turns the screen off
+ *    and holds the buttons, like a music player's hold switch.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
  *  - power button held DATA/power_hold seconds (default 3, 0 = off; Settings >
  *    Sleep > Hold power to turn off): the game saves its resume point and the
@@ -1003,6 +1006,21 @@ static void lowbat_check(void) {
     }
 }
 
+/* the launcher playing music (not in a game): its pid from /run/ember-music-on,
+   if that process is still the launcher; else 0 */
+static pid_t music_launcher(void) {
+    int pid = read_int("/run/ember-music-on", 0);
+    if (pid <= 1) return 0;
+    char p[64], comm[32] = "";
+    snprintf(p, sizeof p, "/proc/%d/comm", pid);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    if (!fgets(comm, sizeof comm, f)) comm[0] = 0;
+    fclose(f);
+    comm[strcspn(comm, "\n")] = 0;
+    return strcmp(comm, "ember") ? 0 : pid;
+}
+
 /* ---- performance mode: /run/ember-perf (one game's choice, or Auto's for
    its console, set by the launcher; 4 = light console) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
    3 auto (maximum while plugged in, balanced on battery; the default) ---- */
@@ -1164,7 +1182,11 @@ int main(int argc, char **argv) {
                     else if (ev.value == 0 && power_down_at > 0) {
                         double held = now() - power_down_at;
                         power_down_at = -1;
-                        if (held < 2.0 && now() - resumed_at > 1.5) want_sleep = 1;
+                        if (held < 2.0 && now() - resumed_at > 1.5) {
+                            pid_t m = music_launcher();
+                            if (m > 0) kill(m, SIGUSR2);    /* the screen off, not sleep */
+                            else want_sleep = 1;
+                        }
                     }
                 }
             }

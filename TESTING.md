@@ -188,6 +188,11 @@ photo of Settings › System › About.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
+- [ ] Hold: music playing in the launcher, a short power press turns the screen off (no
+      sleep); the music goes on, A/B/D-pad/L/R do nothing; the power button turns the screen
+      on again. Twenty times in a row. Music paused: the power button sleeps as usual. In a
+      game with Music in games on: the power button sleeps. Held, let the last song of a
+      folder end (Repeat off): the screen comes back on by itself and buttons work.
 - [ ] Music and Videos lists: L/R go to the previous/next letter (the letter shows big);
       holding DOWN speeds up, and after 2 s goes a letter at a time.
 - [ ] Music quality, Music in games Off, headphones in the jack: a 24-bit/96 kHz FLAC says

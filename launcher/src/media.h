@@ -15,6 +15,10 @@
  * never lose its sound to the music. Off: the music waits and goes on after.
  * While music plays and nobody touches the device, the screen goes off
  * instead of the device going to sleep; any button turns it back on.
+ * Hold: while music plays in the launcher, a short power press turns the
+ * screen off instead of sleeping (ember-hwd asks, by /run/ember-music-on and
+ * SIGUSR2), and then the buttons do nothing (in a pocket) until the power
+ * button turns the screen on again. In a game the power button sleeps.
  * Sound quality: with Music in games off, on the speaker and headphone jack,
  * a song goes out at its own rate (24-bit files as 32-bit samples) instead
  * of 48 kHz 16-bit (mu_direct_why); Now playing says what the file is and
@@ -266,7 +270,9 @@ static SDL_Texture *mu_cover;
 static unsigned mu_cover_gen;
 static char mu_cover_file[PATH_LEN];        /* picture to load, "" none */
 static pf_pid mu_cover_pid;
-static int mu_screen_off;                   /* the backlight is off for the music */
+static int mu_screen_off;                   /* the backlight is off for the music: 1 idle, 2 held (power button) */
+static int mu_in_game;                      /* a game is running (music_game_begin/end) */
+static volatile sig_atomic_t mu_power_req;  /* ember-hwd: the power button, while music plays */
 static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
 static MdFmt mu_fmt;                        /* the song's sound (md_probe) */
 static int mu_out_rate, mu_out_bits;        /* what goes to the sound card: direct (rate, bits) or 0 (48 kHz, 16-bit) */
@@ -306,6 +312,25 @@ static void mu_resume_save(void) {
     mu_saved_at = at;
 }
 
+/* /run/ember-music-on (holding this launcher's pid) while music plays here and
+   no game runs: ember-hwd then sends the power button to us (SIGUSR2) */
+#ifndef EMBER_DESKTOP
+static void mu_on_usr2(int sig) { (void)sig; mu_power_req = 1; }
+#endif
+static void mu_flag_sync(void) {
+#ifndef EMBER_DESKTOP
+    static int had = -1;
+    int want = song_pid > 0 && !song_paused && !mu_in_game;
+    if (want == had) return;
+    had = want;
+    const char *flag = env_or("EMBER_MUSIC_FLAG", "/run/ember-music-on");
+    if (want) {
+        FILE *f = fopen(flag, "w");
+        if (f) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
+    } else unlink(flag);
+#endif
+}
+
 static void mu_kill(void) {
     if (song_pid > 0) {
         if (song_paused) pf_signal(song_pid, PF_RESUME);
@@ -314,6 +339,7 @@ static void mu_kill(void) {
     }
     song_pid = 0;
     song_paused = 0;
+    mu_flag_sync();
 }
 
 static int mu_can_mix(void);
@@ -373,6 +399,7 @@ static void mu_spawn(double at) {
     mu_pos0 = at > 0 ? at : 0;
     mu_t0 = SDL_GetTicks();
     mu_paused_ms = 0;
+    mu_flag_sync();
 }
 
 /* a picture beside the song, by its usual names */
@@ -570,6 +597,7 @@ static void mu_toggle_pause(void) {
     else mu_paused_ms += SDL_GetTicks() - mu_pause_t;
     pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME);
     if (song_paused) mu_resume_save();
+    mu_flag_sync();
 }
 
 static void mu_seek(double by) {
@@ -614,6 +642,10 @@ static void music_tick(void) {
     }
     /* every 15 s of playing: the place, for after a restart */
     if (song_pid > 0 && !song_paused && (mu_elapsed() - mu_saved_at >= 15 || mu_elapsed() < mu_saved_at)) mu_resume_save();
+    mu_flag_sync();
+    /* the music stopped (the end of the list, a song that won't play) with the
+       screen off for it: on again, buttons and all; idle sleep goes on as usual */
+    if (mu_screen_off && (song_pid <= 0 || song_paused)) mu_backlight(0);
     if (song_pid <= 0 || song_paused || !pf_done(song_pid, NULL)) return;
     song_pid = 0;
     if (song_cur >= 0 && mu_is_radio(mu_lib.files[song_cur])) {
@@ -660,6 +692,8 @@ static int mu_can_mix(void) {
 
 /* a game starts: the music goes on (quieter or not), or waits for it */
 static void music_game_begin(void) {
+    mu_in_game = 1;
+    mu_flag_sync();
     if (song_pid <= 0) return;
     int mode = pref_int("ember/music_games", 0) % 3;
     if (mode && mu_can_mix()) {
@@ -671,6 +705,7 @@ static void music_game_begin(void) {
 }
 
 static void music_game_end(void) {
+    mu_in_game = 0;
     if (mu_quiet) {
         mu_quiet = 0;
         if (song_pid > 0 && !song_paused) mu_spawn(mu_elapsed());
@@ -1187,8 +1222,21 @@ static void music_input(enum Action a) {
    that press does nothing else */
 static int music_wake(void) {
     if (!mu_screen_off) return 0;
+    if (mu_screen_off == 2) return 1;       /* held: only the power button */
     mu_backlight(0);
     return 1;
+}
+
+static void power_action(int which);
+/* the power button while music plays (ember-hwd's SIGUSR2): the screen off
+   and the buttons held, or on again; if the music stopped just then, sleep
+   as the button would have */
+static void music_power_poll(void) {
+    if (!mu_power_req) return;
+    mu_power_req = 0;
+    if (mu_screen_off) { mu_backlight(0); G.last_input = SDL_GetTicks(); return; }
+    if (music_playing() && !mu_in_game) { mu_backlight(2); return; }
+    power_action(1);
 }
 
 #ifndef EMBER_DESKTOP
