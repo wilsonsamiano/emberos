@@ -1119,8 +1119,10 @@ static void mu_song_info(void) {
     }
 }
 
+static double mu_seek_to = -1;             /* scrubbing: the place LEFT/RIGHT went to, -1 none (mu_seek) */
 static void mu_start(int qpos, double at) {
     if (qpos < 0 || qpos >= mu_nq) return;
+    mu_seek_to = -1;
     mu_qpos = qpos;
     int changed = song_cur != mu_q[qpos];
     song_cur = mu_q[qpos];
@@ -1242,12 +1244,24 @@ static void mu_toggle_pause(void) {
     mu_flag_sync();
 }
 
+/* scrubbing: LEFT/RIGHT presses (and holding them) add up to a place, shown
+   on the bar; the song goes there 0.4 s after the last one (mu_seek_poll),
+   instead of starting the sound again at each step */
+static Uint32 mu_seek_t;
 static void mu_seek(double by) {
     if (song_cur < 0) return;
-    double at = mu_elapsed() + by;
-    if (at < 0) at = 0;
     if (mu_is_radio(mu_lib.files[song_cur])) return;     /* live: nothing to seek */
-    if (mu_dur > 0 && at > mu_dur - 1) { mu_step(1, 0); return; }
+    double at = (mu_seek_to >= 0 ? mu_seek_to : mu_elapsed()) + by;
+    if (at < 0) at = 0;
+    if (mu_dur > 0 && at > mu_dur - 1) { mu_seek_to = -1; mu_step(1, 0); return; }
+    mu_seek_to = at;
+    mu_seek_t = SDL_GetTicks() + 400;
+}
+static void mu_seek_poll(void) {
+    if (mu_seek_to < 0 || !SDL_TICKS_PASSED(SDL_GetTicks(), mu_seek_t)) return;
+    double at = mu_seek_to;
+    mu_seek_to = -1;
+    if (song_cur < 0) return;
     if (song_pid <= 0 || song_paused) { mu_kill(); mu_stop_pos = at; return; }   /* stays paused, at the new place */
     mu_spawn(at);
 }
@@ -2025,7 +2039,7 @@ static void draw_mu_now(void) {
 
     /* time and progress */
     int by = cy + cs + 28;
-    double e = mu_elapsed();
+    double e = mu_seek_to >= 0 ? mu_seek_to : mu_elapsed();
     int live = mu_is_radio(mu_lib.files[song_cur]);
     md_bar(30, by, SCREEN_W - 60, 10, live ? (song_pid > 0 && !song_paused ? 1 : 0) : mu_dur > 0 ? e / mu_dur : 0);
     char a[32], b[32];
@@ -2358,6 +2372,7 @@ static void power_action(int which);
    and the buttons held, or on again; if the music stopped just then, sleep
    as the button would have */
 static void music_power_poll(void) {
+    mu_seek_poll();
     if (!mu_power_req) return;
     mu_power_req = 0;
     if (mu_screen_off) { mu_backlight(0); G.last_input = SDL_GetTicks(); return; }

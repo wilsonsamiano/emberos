@@ -219,6 +219,8 @@ photo of Settings › System › About.
       folder.jpg beside the songs or the picture inside them (these appear one by one the first
       time). Moving through 100+ albums stays smooth; A opens an album and B comes back to the
       same place in the grid; L/R jump by letter.
+- [ ] Scrubbing: on Now playing hold RIGHT: the time and bar run ahead without stutter, and
+      the song goes on from there when you let go (one jump, not one per step).
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
