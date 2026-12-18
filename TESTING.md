@@ -274,6 +274,9 @@ to the launcher.
       "OK: PortMaster sees Ember on an RG34XX". Each PROBLEM line is a bug: write it down
       (the stick count above all: the RG34XX has none, so it must say 0). The same text is
       in the problem report under "portmaster".
+- [ ] `ember-ports verify` (with Wi-Fi) prints "ok" for every port. Installing a port that
+      needs sticks (any `analog_2` one, by adding it to DATA/ember/ports.cfg) says "it needs
+      analog sticks" and downloads nothing.
 
 ## 12. Network features
 

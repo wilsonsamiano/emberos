@@ -19,6 +19,13 @@ installed.
   The port builds its files (`oot.o2r`, ...) from it on the first start.
 - If the ROM isn't there, Ember says which one is needed; starting the port
   again after copying it in is enough.
+- **Only ports that fit the RG34XX.** Before downloading, Ember checks what the
+  package needs the way PortMaster does (its `reqs`, `arch` and `min_glibc`):
+  a port that needs analog sticks, more memory, a stronger handheld or 32-bit
+  support says so instead (for example "it needs analog sticks"). The device's
+  capabilities are PortMaster's own (`ember-portmaster info`), else an RG34XX's.
+  `ember-ports verify` checks Ember's own list against PortMaster-Info's list
+  for the RG34XX (`rg34xx-h:ALL`); run it when adding a port.
 
 ## Computers (Linux now; the list already has room for Windows and macOS)
 
