@@ -2192,6 +2192,9 @@ static int letter_step(enum Action a) {
     letter_until = SDL_GetTicks() + 700;
     return 1;
 }
+/* the music and video lists do the same, sooner (media.h) */
+#define MD_LETTER_HOLD_MS 2000
+static int md_letter_step(enum Action a);
 /* Returns one action per call; repeats held directions, faster the longer
    they are held (so sliders sweep 1% at a time but still cross quickly). */
 static enum Action poll_pads(void) {
@@ -2253,6 +2256,10 @@ static enum Action poll_pads(void) {
         Uint32 t = SDL_GetTicks() - G.held_since;
         if (t > LETTER_HOLD_MS && G.screen == SCR_GAMES && is_dir(G.held) && letter_step(G.held)) {
             G.repeat_at = SDL_GetTicks() + 350;          /* a letter about three times a second */
+            return A_NONE;
+        }
+        if (t > MD_LETTER_HOLD_MS && G.screen == SCR_MUSIC && (G.held == A_UP || G.held == A_DOWN) && md_letter_step(G.held)) {
+            G.repeat_at = SDL_GetTicks() + 350;
             return A_NONE;
         }
         G.repeat_at = SDL_GetTicks() + (t > 2000 ? 20 : t > 1000 ? 40 : 80);
@@ -8322,7 +8329,8 @@ static void gmenu_open(int sys, const char *path) {
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path) || mn_available(sys, path);
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path) || mn_available(sys, path)
+                   || (sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].core, "port") && port_inst(path)[0]);
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
@@ -10875,6 +10883,16 @@ static void draw_info(void) {
         y += 30;
     }
     y = chk_info_lines(G.gm_sys, G.gm_path, tx, y, tw);      /* BIOS needed, dump verified (check.h) */
+    /* a port: where its own game files go (port.json, ports.h) */
+    if (!strcmp(G.systems[G.gm_sys].core, "port")) {
+        const char *inst = port_inst(G.gm_path);
+        if (inst[0]) {
+            char t[1200];
+            snprintf(t, sizeof t, "%s %s", tr("Your game files:"), inst);
+            int nl = draw_wrapped(G.f_small, t, tx, y, tw, 24, 0, 4, C_ACCENT2);
+            y += 24 * (nl < 4 ? nl : 4) + 6;
+        }
+    }
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }
@@ -11507,7 +11525,7 @@ static void handle(enum Action a) {
 }
 
 static void draw_letter(void) {
-    if (G.screen != SCR_GAMES || !letter_shown || SDL_GetTicks() >= letter_until) return;
+    if ((G.screen != SCR_GAMES && G.screen != SCR_MUSIC) || !letter_shown || SDL_GetTicks() >= letter_until) return;
     char t[2] = {letter_shown, 0};
     int w = 120, x = (SCREEN_W - w) / 2, y = (SCREEN_H - w) / 2;
     fill_round(x, y, w, w, 22, C_ACCENT);
@@ -11741,6 +11759,13 @@ static void find_font(void) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     memset(&G, 0, sizeof G);
+#ifndef EMBER_DESKTOP
+    /* the power button while music plays (ember-hwd), first of all: a signal
+       with no handler would end the launcher. A flag left by an earlier run
+       goes now. */
+    signal(SIGUSR2, mu_on_usr2);
+    unlink(env_or("EMBER_MUSIC_FLAG", "/run/ember-music-on"));
+#endif
 #ifdef EMBER_DESKTOP
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "--version")) {
@@ -11954,6 +11979,8 @@ int main(int argc, char **argv) {
         chk_reap();
         pm_reap();
         eport_reap();
+        eauto_tick();
+        music_power_poll();
         eupd_tick();
         get_reap();
         players_reap();

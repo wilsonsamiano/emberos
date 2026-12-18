@@ -3,6 +3,9 @@
 # releases into /roms/ports, where it shows up as "PortMaster" under Ports.
 # Progress goes to /tmp/ember-portmaster.status:
 #   "running <text>", "done <version>" or "failed <reason>"
+# ember-portmaster info - what PortMaster thinks this device is (its own
+# device_info.txt), saved in /roms/.ember/portmaster-device.txt with a check
+# that it sees Ember on an RG34XX; exit 1 when something doesn't fit.
 REL=https://github.com/PortsMaster/PortMaster-GUI/releases/latest/download
 PORTS=${EMBER_PORTS:-/roms/ports}
 ST=/tmp/ember-portmaster.status
@@ -27,10 +30,49 @@ install)
 	cp "$PORTS/PortMaster/PortMaster.sh" "$PORTS/PortMaster.sh" 2>/dev/null
 	ver=$(tr -d '\r\n' < "$TMP/pm/version")
 	rm -rf "$TMP/pm"
+	"$0" info > /dev/null 2>&1      # (saved for the problem report)
 	sync
 	status "done $ver" ;;
 version)
 	cat "$PORTS/PortMaster/version" 2>/dev/null ;;
+info)
+	# What PortMaster itself thinks this device is: its own device_info.txt,
+	# run the way a port runs it, saved for the problem report. The lines
+	# after it say what doesn't fit an RG34XX on Ember.
+	PM=
+	for c in "$PORTS/PortMaster" /sd2/system/.local/share/PortMaster /sd2/roms/ports/PortMaster; do
+		[ -f "$c/device_info.txt" ] && { PM=$c; break; }
+	done
+	[ -n "$PM" ] || { echo "PortMaster isn't installed" >&2; exit 1; }
+	OUT=${EMBER_PM_INFO:-/roms/.ember/portmaster-device.txt}
+	export HOME=${HOME:-/roms/.ember} controlfolder="$PM"
+	export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config"
+	mkdir -p "$(dirname "$OUT")"
+	timeout 60 bash "$PM/device_info.txt" --force > "$OUT.tmp" 2>&1
+	val() { sed -n "s/^$1 *: //p" "$OUT.tmp" | head -n 1; }
+	cfw=$(val CFW_NAME) dev=$(val DEVICE_NAME) sticks=$(val ANALOG_STICKS) caps=$(val DEVICE_CAPABILITIES)
+	{
+		echo "-- Ember's check"
+		[ "$cfw" = EmberOS ] || echo "PROBLEM: system name is '$cfw', not EmberOS (/etc/os-release)"
+		case "$dev" in *RG34XX*) ;; *) echo "PROBLEM: device is '$dev', not an RG34XX (/proc/device-tree/model)" ;; esac
+		# the RG34XX has no sticks: 1 or 2 here offers games that need them
+		[ "$sticks" = 0 ] || echo "PROBLEM: PortMaster counts ${sticks:-?} analog stick(s); the RG34XX has none"
+		case " $caps " in *" aarch64 "*) ;; *) echo "PROBLEM: no aarch64 in the capabilities ($caps)" ;; esac
+		case " $caps " in *" lowres "*) echo "PROBLEM: the screen counts as low resolution ($caps)" ;; esac
+		# the GameCube and Wii ports (Galaxy, Sunshine, Luigi's Mansion) need
+		# OpenGL ES 3.1 and the system's SDL2 (ember-glinfo, no window needed)
+		echo "-- graphics"
+		gl=$(timeout 20 ember-glinfo 2>&1); glrc=$?
+		echo "$gl"
+		[ $glrc = 0 ] || echo "PROBLEM: no OpenGL ES 3.1 (the GameCube and Wii ports need it)"
+		case "$gl" in *SDL2=missing*) echo "PROBLEM: no system SDL2" ;; esac
+		free=$(df -Pm "$PORTS" 2>/dev/null | awk 'NR==2 {print $4}')
+		echo "free on the ports card: ${free:-?} MB (Galaxy needs about 3500 the first time)"
+	} >> "$OUT.tmp"
+	grep -q '^PROBLEM' "$OUT.tmp" || echo "OK: PortMaster sees Ember on an RG34XX" >> "$OUT.tmp"
+	mv "$OUT.tmp" "$OUT"
+	cat "$OUT"
+	! grep -q '^PROBLEM' "$OUT" ;;
 *)
-	echo "usage: ember-portmaster install|version" >&2; exit 2 ;;
+	echo "usage: ember-portmaster install|version|info" >&2; exit 2 ;;
 esac

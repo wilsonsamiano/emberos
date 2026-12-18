@@ -97,6 +97,55 @@ static void eport_reap(void) {
     if (!strcmp(w, "running") && t[0]) toast(t);
 }
 
+/* ---------- ports from a zip: ports/autoinstall on either card ----------
+   A PortMaster-style zip put there (by hand, or over USB) is installed by
+   ember-ports autoinstall in the background: the messages say how it goes,
+   and Ports shows it after. A zip that can't be installed stays there with
+   the reason in the message; it is tried again only when that folder
+   changes, not over and over. */
+static Uint32 eauto_next = 8000;
+static long eauto_sig;                   /* the folders as last tried (0: nothing there) */
+
+static long eauto_scan(void) {
+    long sig = 0;
+    int nz = 0;
+    for (int r = -1; r < G.nroots; r++) {
+        if (r >= 0 && !root_mounted(G.roots[r])) continue;
+        char d[PATH_LEN + 32];
+        snprintf(d, sizeof d, "%s/ports/autoinstall", r < 0 ? G.roms_dir : G.roots[r]);
+        DIR *dh = opendir(d);
+        if (!dh) continue;
+        struct dirent *e;
+        while ((e = readdir(dh))) {
+            const char *dot = strrchr(e->d_name, '.');
+            if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".zip")) continue;
+            nz++;
+            for (const char *c = e->d_name; *c; c++) sig = sig * 31 + (unsigned char)*c;
+        }
+        closedir(dh);
+        struct stat st;
+        if (stat(d, &st) == 0) sig = sig * 31 + (long)st.st_mtime;
+    }
+    return nz ? (sig ? sig : 1) : 0;
+}
+
+static void eauto_tick(void) {
+    if (DESKTOP || ep_pid > 0 || !SDL_TICKS_PASSED(SDL_GetTicks(), eauto_next)) return;
+    eauto_next = SDL_GetTicks() + 5000;
+    long sig = eauto_scan();
+    if (!sig || sig == eauto_sig) { if (!sig) eauto_sig = 0; return; }
+    eauto_sig = sig;
+    ep_env();
+    unlink(ep_status_file());
+    char *argv[] = {"ember-ports", "autoinstall", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
+    if (pid <= 0) return;
+    ep_pid = pid;
+    snprintf(ep_title, sizeof ep_title, "%s", tr("the ports in ports/autoinstall"));
+    toast("Installing the ports in ports/autoinstall");
+    ep_next = SDL_GetTicks() + 3000;
+}
+
 /* ---------- port updates (Settings > Library > Port updates) ----------
    ember-ports check looks for newer builds of the installed ports (PortMaster's
    lists on a handheld, each project's GitHub releases on a computer) and writes
@@ -201,6 +250,81 @@ static void eupd_tick(void) {
     eu_pid = pf_spawn(argv, PF_QUIET);
     setenv("EMBER_PORTS_STATUS", main_st, 1);
     if (eu_pid < 0) eu_pid = 0;
+}
+
+/* ---------- where a port's own game files go ----------
+   PortMaster's port.json (ports/<folder>/port.json, "items" naming the
+   script) carries it in attr.inst: "Add your own Data.rsdk file to the
+   ports/sonicmania folder." Shown on the port's About this game page. */
+
+/* the JSON string that starts at the quote p points at, into out */
+static void pj_string(const char *p, char *out, size_t n) {
+    size_t o = 0;
+    if (*p != '"') { out[0] = 0; return; }
+    for (p++; *p && *p != '"' && o + 4 < n; p++) {
+        if (*p != '\\') { out[o++] = *p; continue; }
+        p++;
+        switch (*p) {
+        case 'n': out[o++] = '\n'; break;
+        case 't': out[o++] = ' '; break;
+        case 'r': break;
+        case 'u': {
+            unsigned c = 0;
+            if (sscanf(p + 1, "%4x", &c) != 1) c = '?';
+            p += 4;
+            if (c < 0x80) out[o++] = (char)c;
+            else if (c < 0x800) { out[o++] = (char)(0xC0 | c >> 6); out[o++] = (char)(0x80 | (c & 63)); }
+            else { out[o++] = (char)(0xE0 | c >> 12); out[o++] = (char)(0x80 | (c >> 6 & 63)); out[o++] = (char)(0x80 | (c & 63)); }
+            break;
+        }
+        case 0: p--; break;
+        default: out[o++] = *p; break;
+        }
+    }
+    out[o] = 0;
+}
+
+/* the note for the port started by script (a .sh in a ports folder), or "" */
+static const char *port_inst(const char *script) {
+    static char for_path[PATH_LEN], note[1024];
+    if (!script || !script[0]) return "";
+    if (!strcmp(for_path, script)) return note;
+    snprintf(for_path, sizeof for_path, "%s", script);
+    note[0] = 0;
+    const char *b = strrchr(script, '/');
+    if (!b || strcasecmp(b + strlen(b) - 3, ".sh")) return note;
+    char dir[PATH_LEN], want[300];
+    snprintf(dir, sizeof dir, "%.*s", (int)(b - script), script);
+    snprintf(want, sizeof want, "\"%s\"", b + 1);
+    DIR *d = opendir(dir);
+    if (!d) return note;
+    struct dirent *e;
+    while ((e = readdir(d)) && !note[0]) {
+        if (e->d_name[0] == '.') continue;
+        char pj[PATH_LEN];
+        snprintf(pj, sizeof pj, "%s/%s/port.json", dir, e->d_name);
+        FILE *f = fopen(pj, "r");
+        if (!f) continue;
+        static char buf[65536];
+        size_t n = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[n] = 0;
+        char *items = strstr(buf, "\"items\"");
+        char *end = items ? strchr(items, ']') : NULL;
+        char *hit = items ? strstr(items, want) : NULL;
+        if (!hit || !end || hit > end) continue;
+        char *k = strstr(buf, "\"inst\"");
+        if (!k) break;
+        k += 6;
+        while (*k == ' ' || *k == ':' || *k == '\t' || *k == '\n' || *k == '\r') k++;
+        pj_string(k, note, sizeof note);
+    }
+    closedir(d);
+    /* PortMaster's own notes end "...": fine as it is; drop blank ones */
+    char *t = note;
+    while (*t == ' ' || *t == '\n') t++;
+    if (!*t) note[0] = 0;
+    return note;
 }
 
 #endif

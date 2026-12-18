@@ -1,0 +1,4 @@
+# A sound card came or went (a USB DAC, USB-C headphones): ember-volume sends
+# the sound to it, or back to the speaker or the TV. In the background, after a
+# moment: on "remove" the card is still listed while the event runs.
+SUBSYSTEM=="sound", KERNEL=="controlC[0-9]*", ACTION=="add|remove", RUN+="/bin/sh -c 'setsid sh -c \"sleep 1; /usr/bin/ember-volume route keep\" >/dev/null 2>&1 &'"

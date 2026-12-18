@@ -185,6 +185,57 @@ photo of Settings › System › About.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
+- [ ] Music library by tags: with a few hundred songs copied in, open Music. Artists and
+      Albums show the folder names at once, then the tags' names within minutes (watch
+      `/roms/.ember/music-tags.tsv.status`: "scanning", then "done"). Artists > an artist >
+      an album lists the songs in track order; A plays that album, "All songs" all of the
+      artist's. Genres and Composers show only when the tags have them. Opening Music again
+      later is quick (only new songs are read). B goes back one list at a time.
+- [ ] Playlists: copy an .m3u from a computer or another handheld (music/Playlists/). It shows
+      under Playlists with its songs in order, songs it can't find left out. Y on songs,
+      albums or artists adds them to the Quick list; in the Quick list Y takes one off,
+      "Save as a playlist" writes music/Playlists/List <date>.m3u8 (check it plays on a
+      computer too), "Clear the quick list" empties it. The Quick list survives a restart.
+- [ ] Now playing options (START): sleep timer 15 min pauses the music after 15 minutes (and
+      "After this song" stops at the end of the song); a rating of 4 or 5 dots puts the song
+      in Playlists > Top rated; Shuffle "Albums" plays whole albums in a random order;
+      a song played 30 s shows in Most played. New songs copied in show first in Recently
+      added. Ratings and counts are in /roms/.ember/music-stats.tsv and survive a restart.
+- [ ] Gapless: a live or classical album (songs that run into each other) plays from one song
+      to the next with no gap or click, and Now playing moves on at the right moment. Seeking
+      and L/R still work in the middle of it.
+- [ ] Volume leveling (START > Volume leveling: Songs or Albums) with songs that have
+      ReplayGain tags (foobar2000, MusicBrainz Picard): loud and quiet songs end up alike, and
+      the quality line says "leveled". Off: exactly as before.
+- [ ] USB DAC: plug a USB-C DAC or USB-C headphones in while music plays. Within a few seconds
+      "Sound plays on: <its name>" shows and the song goes on there from the same place; the
+      volume keys still work. A 24/96 FLAC shows "played at 96 kHz, 24-bit on USB audio" (the
+      rate the DAC really opened at). Unplug: back on the speaker, same place. A game started
+      with the DAC in plays its sound there too.
+- [ ] Bluetooth codec: with aptX headphones connected, START on Now playing has "Bluetooth
+      codec"; choosing aptX or aptX HD keeps the song going and the quality line says
+      "over Bluetooth, aptX HD". Disconnect and connect again: the same codec is used.
+- [ ] Album covers (Music > Album covers): the albums as a grid of covers, from cover.jpg /
+      folder.jpg beside the songs or the picture inside them (these appear one by one the first
+      time). Moving through 100+ albums stays smooth; A opens an album and B comes back to the
+      same place in the grid; L/R jump by letter.
+- [ ] Scrubbing: on Now playing hold RIGHT: the time and bar run ahead without stutter, and
+      the song goes on from there when you let go (one jump, not one per step).
+- [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
+      that song, stopped at about the same place (within 15 s); A plays on from there, in the
+      same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
+- [ ] Hold: music playing in the launcher, a short power press turns the screen off (no
+      sleep); the music goes on, A/B/D-pad/L/R do nothing; the power button turns the screen
+      on again. Twenty times in a row. Music paused: the power button sleeps as usual. In a
+      game with Music in games on: the power button sleeps. Held, let the last song of a
+      folder end (Repeat off): the screen comes back on by itself and buttons work.
+- [ ] Music and Videos lists: L/R go to the previous/next letter (the letter shows big);
+      holding DOWN speeds up, and after 2 s goes a letter at a time.
+- [ ] Music quality, Music in games Off, headphones in the jack: a 24-bit/96 kHz FLAC says
+      "played at 96 kHz, 24-bit" and `cat /proc/asound/card0/pcm0p/sub0/hw_params` (over
+      `make ssh`) shows rate 96000 and S32_LE; a 44.1 kHz MP3 shows 44100. Volume up/down still
+      works on both, with no click or full-volume burst at the start of a song. Music in games
+      On: "at 48 kHz, mixed for games", and a game still has its sound. Bluetooth: "over Bluetooth".
 - [ ] Videos (Home): 480p and 720p MP4 play smoothly with sound; LEFT/RIGHT, UP/DOWN seek; A pause; B and open again picks up there; Y from the start.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
 - [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the
@@ -285,6 +336,32 @@ to the launcher.
 - [ ] Port updates (Settings › Library): with a port installed a while ago, A checks and
       shows "N to update"; A again updates and its saves are still there; a day later the
       launcher checks by itself and says so on Home.
+- [ ] After installing PortMaster, `ember-portmaster info` (over `make ssh`) ends with
+      "OK: PortMaster sees Ember on an RG34XX". Each PROBLEM line is a bug: write it down
+      (the stick count above all: the RG34XX has none, so it must say 0). The same text is
+      in the problem report under "portmaster".
+- [ ] `ember-ports verify` (with Wi-Fi) prints "ok" for every port. Installing a port that
+      needs sticks (any `analog_2` one, by adding it to DATA/ember/ports.cfg) says "it needs
+      analog sticks" and downloads nothing.
+- [ ] Decomp and recomp test set, each with your own game files, from install to playing a
+      minute and quitting with START + M. Write down the frame rate feel and any problem:
+      Sonic Mania (light 2D, SDL2), Zelda: A Link to the Past (zelda3), SpaghettiKart
+      (OpenGL ES), Ship of Harkinian (heavy, first-start ROM conversion) and Rez (power).
+- [ ] A port installed through PortMaster (Sonic Mania): X > About this game starts with
+      "Your game files:" and the port's own note (where Data.rsdk goes). Ports with no
+      note in their port.json show no such line.
+- [ ] `ember-portmaster info` has a "-- graphics" part: GLES=3.1 or newer, GL_RENDERER
+      naming Mali-G31 (Panfrost), and an SDL2 version. A "no OpenGL ES 3.1" PROBLEM there
+      means the GameCube and Wii ports (Galaxy, Sunshine, Luigi's Mansion) can't run.
+- [ ] With less than 1 GB free on the card, the first start of a port says how much is free
+      and doesn't start; pressing A again starts it anyway. Later starts don't ask again.
+- [ ] Copy a PortMaster-style port zip into `ports/autoinstall` (USB or the companion app):
+      within a few seconds "Installed ... under Ports", the zip is gone and the port starts.
+      A zip that isn't a port stays, with the reason shown once (not every few seconds).
+      Do it on the second card too: the port goes to that card's ports folder.
+- [ ] Runtimes mount (the kernel has squashfs and loop; util-linux mount): install and start
+      Burst (a Godot "frt" runtime) and Duck Dodge (the Weston runtime) from PortMaster.
+      The first start downloads the runtime into PortMaster/libs and the game opens.
 
 ## 12. Network features
 

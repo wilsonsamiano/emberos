@@ -23,6 +23,10 @@
 #   ember-ports update KEY|all       install the newer builds (saves stay)
 #   ember-ports run PATH             start an installed port (computers; the .eport file)
 #   ember-ports stubs DIR [--pc]     write a .eport file per port (build)
+#   ember-ports verify               check the handheld ports against PortMaster's
+#                                    own RG34XX list and needs (when adding ports)
+#   ember-ports autoinstall          install the port zips put in ports/autoinstall
+#                                    (either card), like PortMaster's own folder
 #
 # On a handheld the ports come from PortMaster's own packages. On a computer
 # they come from each project's own GitHub releases, installed into the data
@@ -351,6 +355,9 @@ def install_handheld(e):
     if not p:
         raise Fail(f"PortMaster no longer lists {title}")
     p = dict(p, name=e["portmaster"])
+    why = why_not(p)
+    if why:
+        raise Fail(f"{title} doesn't run on this handheld: {why}")
     pm_get(p, title)
     if not os.path.isfile(pm_script(e)):
         raise Fail(f"{title} was installed under another name; find it in Ports")
@@ -361,6 +368,183 @@ def install_handheld(e):
     if runtime:
         return f"{title} is ready. The first start downloads what it needs to run"
     return f"{title} is ready"
+
+
+# ---------- does a port fit this handheld? ----------
+# PortMaster's packages say what they need ("reqs": power, !lowres, analog_2,
+# 2gb, a|b, !name...), which programs they come for ("arch") and the oldest
+# system library they take ("min_glibc"). PortMaster shows a port when the
+# device's capabilities meet them all; Ember does the same before it gets
+# one. The capabilities are PortMaster's own (ember-portmaster info saves
+# them), else what an RG34XX on Ember has.
+PM_INFO = os.environ.get("EMBER_PM_INFO", "/roms/.ember/portmaster-device.txt")
+RG34XX_CAPS = "aarch64 power 720x480 3:2 wide analog_0 1gb restore"
+# PortMaster-Info's list of every port with the devices it is listed for
+PM_INFO_URL = os.environ.get("EMBER_PM_INFO_URL", "https://raw.githubusercontent.com/PortsMaster/PortMaster-Info/main/ports.json")
+DEVICE_ID = "rg34xx-h"
+
+
+def device_caps():
+    caps, glibc = None, None
+    try:
+        with open(PM_INFO, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                k = k.strip()
+                if k == "DEVICE_CAPABILITIES" and v.strip():
+                    caps = set(v.split())
+                elif k == "CFW_GLIBC":
+                    glibc = v.strip()
+    except OSError:
+        pass
+    if caps is None:
+        caps = set(RG34XX_CAPS.split())
+    if not glibc or not re.match(r"\d+\.\d+", glibc):
+        glibc = (platform.libc_ver()[1] or "") if HANDHELD else ""
+    return caps, glibc
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3])
+
+
+NEEDS = {"power": "it needs a stronger handheld", "hires": "it needs a bigger screen",
+         "ultra": "it needs a stronger handheld", "opengl": "it needs desktop OpenGL",
+         "touch": "it needs a touch screen", "vulkan": "it needs Vulkan graphics"}
+
+
+def why_not(p, caps=None, glibc=None):
+    """None when the PortMaster package p fits this handheld, else why not (in words)"""
+    if caps is None:
+        caps, glibc = device_caps()
+    a = p.get("attr") or {}
+    want = (a.get("min_glibc") or "").strip()
+    if want and glibc and version_tuple(want) > version_tuple(glibc):
+        return "it needs a newer system"
+    arch = a.get("arch") or []
+    if isinstance(arch, list) and arch and not a.get("runtime") and not any(x in caps for x in arch):
+        return "it is a 32-bit game, and Ember can't run those yet" if "armhf" in arch else "there is no build of it for this handheld"
+    for r in a.get("reqs") or []:
+        if not r:
+            continue
+        neg = r.startswith("!")
+        r = r[1:] if neg else r
+        have = any(x in caps for x in r.split("|"))
+        if have != neg:
+            continue
+        if neg:
+            return "it doesn't work on " + ("this screen" if r in ("lowres", "1:1", "4:3", "wide", "square") else "this system")
+        if re.fullmatch(r"\d+:\d+", r):
+            return f"it needs a {r} screen"
+        if r == "armhf":
+            return "it is a 32-bit game, and Ember can't run those yet"
+        if r.startswith("analog_"):
+            return "it needs analog sticks"
+        if re.fullmatch(r"\d+gb", r):
+            return "it needs more memory"
+        return NEEDS.get(r, f"it needs {r}")
+    return None
+
+
+def listed_for_device(info_port):
+    """is it on PortMaster-Info's list for the RG34XX, for every system (not only muOS...)"""
+    return f"{DEVICE_ID}:ALL" in ((info_port.get("attr") or {}).get("avail") or [])
+
+
+def verify():
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "pm-info-ports.json")
+    curl(PM_INFO_URL, path, 300)
+    with open(path, encoding="utf-8") as f:
+        info = json.load(f).get("ports", {})
+    caps, glibc = set(RG34XX_CAPS.split()), "2.44"
+    bad = 0
+    for e in handheld_ports(catalog()):
+        ip = info.get(e["portmaster"])
+        if not ip:
+            msg = "not in PortMaster-Info's list"
+        elif not listed_for_device(ip):
+            msg = f"not listed for {DEVICE_ID} on every system"
+        else:
+            msg = why_not(ip, caps, glibc) or "ok"
+        bad += msg != "ok"
+        print(f"{e['id']:16} {e['portmaster']:22} {msg}")
+    return bad
+
+
+# ---------- ports from a zip (ports/autoinstall) ----------
+# Ports that aren't in PortMaster's lists (Super Mario Galaxy, OpenCrossing...)
+# come as PortMaster-style zips: the start script(s) at the top, the port's
+# folder beside them. Put in ports/autoinstall on either card, each is checked
+# (a port, fits this handheld, room for it), unpacked into that card's ports/
+# and then taken away, as PortMaster's own autoinstall folder does. One that
+# can't be installed stays there, and the message says why.
+def autoinstall_zips():
+    out = []
+    dirs = [os.path.join(r, "ports", "autoinstall") for r in rom_roots()] + [os.path.join(PORTS_DIR, "autoinstall")]
+    seen = set()
+    for d in dirs:
+        rd = os.path.realpath(d)
+        if rd in seen or not os.path.isdir(d):
+            continue
+        seen.add(rd)
+        for n in sorted(os.listdir(d)):
+            if n.lower().endswith(".zip") and not n.startswith("."):
+                out.append(os.path.join(d, n))
+    return out
+
+
+def zip_port_check(zpath, dest):
+    """what's wrong with installing this zip into dest (None: fine); its scripts' names"""
+    try:
+        with zipfile.ZipFile(zpath) as z:
+            names = z.namelist()
+            size = sum(i.file_size for i in z.infolist())
+            pj = next((n for n in names if n.count("/") == 1 and n.endswith("/port.json")), None)
+            info = json.loads(z.read(pj).decode("utf-8", "replace")) if pj else {}
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return "it isn't a complete zip; copy it again", []
+    scripts = [n for n in names if "/" not in n and n.lower().endswith(".sh")]
+    if not scripts:
+        return "it isn't a PortMaster-style port (no start script at the top of the zip)", []
+    why = why_not(info) if isinstance(info, dict) and info.get("attr") else None
+    if why:
+        return why, scripts
+    st = os.statvfs(dest)
+    free = st.f_bavail * st.f_frsize
+    if size + (64 << 20) > free:
+        return f"it needs {size // 1048576 + 64} MB free and the card has {free // 1048576} MB", scripts
+    return None, scripts
+
+
+def autoinstall():
+    zips = autoinstall_zips()
+    if not zips:
+        return "No zips in ports/autoinstall"
+    done, failed = [], []
+    for zpath in zips:
+        dest = os.path.dirname(os.path.dirname(zpath))          # that card's ports/
+        title = os.path.basename(zpath)[:-4]
+        status("running", f"Checking {title}...")
+        why, scripts = zip_port_check(zpath, dest)
+        if why:
+            failed.append(f"{title}: {why}")
+            continue
+        status("running", f"Installing {title}...")
+        try:
+            unzip(zpath, dest)
+        except (Fail, zipfile.BadZipFile, OSError) as x:
+            failed.append(f"{title}: {x}")
+            continue
+        os.sync()
+        os.unlink(zpath)
+        done.append(scripts[0][:-3])
+    if failed and not done:
+        raise Fail("Couldn't install " + "; ".join(failed))
+    msg = ("Installed " + ", ".join(done) + " under Ports") if done else ""
+    if failed:
+        msg += ". Not installed: " + "; ".join(failed)
+    return msg
 
 
 # ---------- update checks: is there a newer build of a port that is installed? ----------
@@ -771,10 +955,74 @@ def prelaunch(path):
             return 10
     for e in handheld_ports(c):
         if e.get("portmaster-script") == base:
-            if place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
-                return 0
-            print(rom_hint(e))
-            return 11
+            if not place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
+                print(rom_hint(e))
+                return 11
+            break
+    return first_start_space(path)
+
+
+# ---- the first start of a port: room on the card? ----
+# Ports that turn your game into their own files the first time they start
+# (Ship of Harkinian's .otr, the GameCube and Wii ports unpacking a disc,
+# Galaxy about 3.5 GB) fail half-way on a full card. Before the first start:
+# at least 1 GB free, or the size of the largest disc image in the port's
+# folder. Starting it again within a minute starts it anyway.
+DISC_EXT = (".iso", ".rvz", ".wbfs", ".wia", ".gcm", ".ciso", ".nkit.iso", ".gcz", ".wad", ".xci", ".nsp")
+SPACE_WARNED = "/tmp/ember-ports-space-warned"
+
+
+def port_folder(script):
+    """the folder of the PortMaster port whose port.json lists this script"""
+    d, base = os.path.split(script)
+    try:
+        subs = sorted(os.scandir(d), key=lambda x: x.name)
+    except OSError:
+        return None
+    for sub in subs:
+        pj = os.path.join(sub.path, "port.json")
+        if not sub.is_dir() or not os.path.isfile(pj):
+            continue
+        try:
+            with open(pj, encoding="utf-8", errors="replace") as f:
+                if base in (json.load(f).get("items") or []):
+                    return sub.path
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def first_start_space(script):
+    pdir = port_folder(script)
+    if not pdir or os.path.exists(os.path.join(pdir, ".ember-started")):
+        return 0
+    need = 1 << 30
+    for root, _dirs, files in os.walk(pdir):
+        for n in files:
+            if n.lower().endswith(DISC_EXT):
+                try:
+                    need = max(need, os.path.getsize(os.path.join(root, n)))
+                except OSError:
+                    pass
+    st = os.statvfs(pdir)
+    free = st.f_bavail * st.f_frsize
+    if free < need:
+        try:
+            with open(SPACE_WARNED, encoding="utf-8") as f:
+                last, when = f.read().split("\n")[:2]
+            again = last == script and time.time() - float(when) < 60
+        except (OSError, ValueError):
+            again = False
+        if not again:
+            with open(SPACE_WARNED, "w", encoding="utf-8") as f:
+                f.write(f"{script}\n{time.time()}\n")
+            print(f"Only {free / 2**30:.1f} GB free on this card: the first start needs about "
+                  f"{need / 2**30:.1f} GB. Free some space, or start again to try anyway")
+            return 12
+    try:
+        open(os.path.join(pdir, ".ember-started"), "w").close()
+    except OSError:
+        pass
     return 0
 
 
@@ -832,8 +1080,12 @@ def main(argv):
             run_pc(argv[2])
         elif cmd == "stubs" and len(argv) > 2:
             stubs(argv[2], "--pc" in argv)
+        elif cmd == "verify":
+            return 1 if verify() else 0
+        elif cmd == "autoinstall":
+            status("done", autoinstall())
         else:
-            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
+            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]|verify|autoinstall", file=sys.stderr)
             return 2
     except Fail as x:
         status("failed", str(x))

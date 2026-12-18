@@ -13,6 +13,7 @@
 /launcher/ember-scrape
 /launcher/ember-romcheck
 /launcher/ember-cheevos
+/launcher/ember-glinfo
 /android/sdl/
 /android/.gradle/
 /android/build/

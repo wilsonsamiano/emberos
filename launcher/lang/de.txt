@@ -11,6 +11,7 @@
 %d picked	%d gewählt
 %d player joined	%d Spieler verbunden
 %d players joined	%d Spieler verbunden
+%d songs added to the quick list	%d Titel zur Schnellliste hinzugefügt
 %d to send (A: send now)	%d zu senden (A: jetzt senden)
 %ld of %d minutes played today	%ld von %d Minuten heute gespielt
 %s  ·  %d of %d on your shelf	%s  ·  %d von %d in deinem Regal
@@ -150,13 +151,18 @@ A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B
 A  open     B  back	A  öffnen     B  zurück
 A  open     L/R  page     B  back	A  öffnen     L/R  Seite     B  zurück
 A  open     L/R  page     START  menu	A  öffnen     L/R  Seite     START  Menü
+A  open     SELECT  now playing     B  back	A  öffnen     SELECT  läuft gerade     B  zurück
+A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  öffnen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück
 A  open (QR code to scan)     B  back	A  öffnen (QR-Code)     B  zurück
 A  open it to set it up     B  back	A  zum Einrichten öffnen     B  zurück
 A  open its website     B  back	A  Website öffnen     B  zurück
 A  pair     Y  search     B  back	A  koppeln     Y  suchen     B  zurück
 A  pair a controller     Y  skip     B  back	A  Controller koppeln     Y  überspringen     B  zurück
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  Pause     X  abbrechen     Y  +1 Minute     L/R  Tabs     B  zurück (läuft weiter)
+A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  Pause   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek
+A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  Pause   L/R  Lied   LINKS/RECHTS  -/+10s   X  Zufall   Y  Wiederholen   SELECT  Bibliothek
 A  pause   L/R  station   SELECT  library	A  Pause   L/R  Sender   SELECT  Bibliothek
+A  pause   L/R  station   START  options   SELECT  library	A  Pause   L/R  Sender   START  Optionen   SELECT  Bibliothek
 A  play     B  back	A  spielen     B  zurück
 A  play     UP/DOWN  shelf     B  back	A  spielen     HOCH/RUNTER  Regal     B  zurück
 A  play     X  game options     B  back	A  spielen     X  Spieloptionen     B  zurück
@@ -169,7 +175,17 @@ A  play     X  options     Y  favorite     SELECT  arrange     R2  every game	A 
 A  play     X  options     Y  favorite     SELECT  move     B  back	A  spielen     X  Optionen     Y  Favorit     SELECT  verschieben     B  zurück
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  spielen     X  Optionen & Ansicht     Y  Favorit     B  zurück     R2  suchen
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  abspielen     X  Pause     Y  Stopp     L/R  zurück/weiter     B  zurück (spielt weiter)
+A  play     X  play shuffled     L/R  letter     B  back	A  abspielen     X  zufällig abspielen     L/R  Buchstabe     B  zurück
+A  play     X  play shuffled     Y  add to list     L/R  letter     B  back	A  abspielen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück
+A  play     X  play shuffled     Y  take off     B  back	A  abspielen     X  zufällig abspielen     Y  entfernen     B  zurück
+A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back	A  abspielen     X  Zufall     L/R  Buchstabe     SELECT  läuft gerade     B  zurück
+A  play     X  shuffle     Y  take off     SELECT  now playing     B  back	A  abspielen     X  Zufall     Y  entfernen     SELECT  läuft gerade     B  zurück
 A  play     Y  game's picture     X  delete     B  back	A  spielen     Y  Spielbild     X  löschen     B  zurück
+A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back	A  abspielen    X  Zufall    Y  zur Liste    L/R  Buchstabe    SELECT  läuft    B  zurück
+A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  abspielen   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek
+A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  abspielen   L/R  Lied   LINKS/RECHTS  -/+10s   X  Zufall   Y  Wiederholen   SELECT  Bibliothek
+A  play   L/R  station   SELECT  library	A  abspielen   L/R  Sender   SELECT  Bibliothek
+A  play   L/R  station   START  options   SELECT  library	A  abspielen   L/R  Sender   START  Optionen   SELECT  Bibliothek
 A  play together     B  back	A  zusammen spielen     B  zurück
 A  resume     LEFT/RIGHT  switch game     B  close	A  fortsetzen     LINKS/RECHTS  Spiel wechseln     B  schließen
 A  resume     X  cancel     L/R  tabs     B  back	A  fortsetzen     X  abbrechen     L/R  Tabs     B  zurück
@@ -245,26 +261,33 @@ Add to Favorites	Zu Favoriten
 Add to the calendar	Zum Kalender hinzufügen
 Added	Hinzugefügt
 Added to Favorites	Zu Favoriten hinzugefügt
+Added to the quick list	Zur Schnellliste hinzugefügt
 Address	Adresse
 Adventure	Abenteuer
+After this song	Nach diesem Titel
 Agenda	Agenda
 Alarm	Wecker
 Alarm deleted	Wecker gelöscht
 Alarm name	Name des Weckers
 Alarms	Wecker
 Alarms wake the device from sleep. They can't ring while it's switched off.	Wecker wecken das Gerät. Ausgeschaltet kann es nicht klingeln.
+Album covers	Cover
+Albums	Alben
+All	Alle
 All %d	Alle %d
 All day	Ganztägig
 All in one list	Alles in einer Liste
 All saves	Alle Spielstände
 All sent	Alles gesendet
 All shown	Alle sichtbar
+All songs	Alle Titel
 All-rounder	Allrounder
 Already have games? X downloads their box art now.	Schon Spiele drauf? X lädt jetzt ihre Cover.
 Another download is running	Ein anderer Download läuft
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Arrange shelves	Regale ordnen
+Artists	Interpreten
 Artwork	Bild
 Ask each time	Jedes Mal fragen
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Nach dieser Zeit im Ruhezustand mit Akku schaltet es sich aus. Nie am Netz oder mit gestelltem Wecker.
@@ -308,6 +331,7 @@ Bezels	Bildschirmrahmen
 Bezels are downloading	Rahmen werden geladen
 Bezels updated	Rahmen aktualisiert
 Blue	Blau
+Bluetooth codec	Bluetooth-Codec
 Bluetooth is busy, one moment	Bluetooth beschäftigt, einen Moment
 Bluetooth not available	Bluetooth nicht verfügbar
 Bluetooth or USB controllers become players 2, 3 and 4.	Bluetooth- oder USB-Controller werden Spieler 2, 3 und 4.
@@ -354,6 +378,7 @@ Check the games card	Spielekarte prüfen
 Checking for updates...	Suche nach Updates...
 Chime	Glockenspiel
 Choose days	Tage wählen
+Clear the quick list	Schnellliste leeren
 Clock	Uhr
 Clock on or off	Uhr an oder aus
 Cloud saves	Cloud-Spielstände
@@ -363,6 +388,7 @@ Coming up	Demnächst
 Companion app	Begleit-App
 Companion app turned off	Begleit-App ausgeschaltet
 Compilation	Sammlung
+Composers	Komponisten
 Confirm button	Bestätigungstaste
 Confirm button, controllers, d-pad, rewind	Bestätigungstaste, Controller, Steuerkreuz, Zurückspulen
 Confirm button, fast-forward, rewind	Bestätigungstaste, Vorspulen, Zurückspulen
@@ -387,7 +413,9 @@ Couch layout	Sofa-Ansicht
 Couch layout, picture size, controllers	Sofa-Ansicht, Bildgröße, Controller
 Could not delete it (is the card read-only?)	Löschen nicht möglich (Karte schreibgeschützt?)
 Could not reach that device	Gerät nicht erreichbar
+Could not save the playlist	Playlist konnte nicht gespeichert werden
 Could not start the emulator	Emulator konnte nicht starten
+Could not write the quick list	Schnellliste konnte nicht geschrieben werden
 Could not write to the card	Konnte nicht auf die Karte schreiben
 Could not write to the card (is it full?)	Konnte nicht auf die Karte schreiben (ist sie voll?)
 Couldn't change the sound channels	Tonkanäle konnten nicht geändert werden
@@ -580,6 +608,7 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	S
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: SELECT + START halten.
 Install it, or put its AppImage in the emulators folder of your games	Installiere ihn oder lege sein AppImage in den Ordner emulators deiner Spiele
 Installed	Installiert
+Installing the ports in ports/autoinstall	Ports aus ports/autoinstall werden installiert
 Installing update...	Update wird installiert...
 Internet radio	Internetradio
 Internet radio is here too (needs Wi-Fi).	Internetradio gibt es hier auch (braucht WLAN).
@@ -669,7 +698,7 @@ Morning	Morgens
 Most of your playing is after 10 PM.	Du spielst meist nach 22 Uhr.
 Most of your playing is before noon.	Du spielst meist vor Mittag.
 Most of your time goes to one console.	Die meiste Zeit gehört einer Konsole.
-Most played	Meistgespielt
+Most played	Meistgehört
 Most players	Meiste Spieler
 Mouse	Maus
 Move it with the d-pad, A puts it down here	Mit dem Steuerkreuz bewegen, A stellt es hier ab
@@ -780,6 +809,7 @@ Part of a game's name	Teil des Spielnamens
 Party	Partyspiel
 Password	Passwort
 Password must be 8-63 characters	Passwort muss 8-63 Zeichen haben
+Pause in %d min	Pause in %d Min.
 Paused	Pausiert
 Paused:	Pausiert:
 Performance	Leistung
@@ -812,6 +842,7 @@ Players	Spieler
 Playing on the TV	Spielen am TV
 Playing without a router	Spielen ohne Router
 Playing:	Läuft:
+Playlists	Playlists
 Plug in the charger to keep playing	Ladegerät anschließen, um weiterzuspielen
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Am Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
 Plugged in, sleep after	Am Netz, Ruhezustand nach
@@ -849,6 +880,7 @@ Put on My shelf	In Mein Regal gestellt
 Put your controller or headphones in pairing mode	Controller oder Kopfhörer in den Kopplungsmodus setzen
 Put your songs in the music folder on the card.	Leg deine Lieder in den Ordner music auf der Karte.
 Puzzle	Puzzle
+Quick list	Schnellliste
 Quick player	Kurzspieler
 Quick times (1, 3, 5, 10 min...)	Schnellzeiten (1, 3, 5, 10 Min...)
 Quick:  Y  cycles 1, 3, 5, 10, 15, 30 minutes and 1 hour	Schnell:  Y  wechselt 1, 3, 5, 10, 15, 30 Minuten und 1 Stunde
@@ -858,12 +890,14 @@ Quiz	Quiz
 R2 / L2 alone	Nur R2 / L2
 R2 / L2 alone on every console: hold R2 to fast-forward, L2 to rewind. Games lose L2 and R2 (PlayStation, N64...)	Nur R2 / L2 auf jeder Konsole: R2 halten zum Vorspulen, L2 zum Zurückspulen. Spiele verlieren L2 und R2 (PlayStation, N64...)
 Racing	Rennspiel
+Rating	Bewertung
 Ready	Bereit
 Ready to receive an update	Bereit für ein Update
 Ready, may be slow here	Bereit, hier evtl. langsam
 Reboot	Neu starten
 Receive from other Embers	Von anderen Embers empfangen
 Recent	Zuletzt
+Recently added	Kürzlich hinzugefügt
 Red	Rot
 Remove from Favorites	Aus Favoriten entfernen
 Remove this city	Diese Stadt entfernen
@@ -903,6 +937,7 @@ Sat	Sa
 Save	Speichern
 Save & load states	Zustände speichern & laden
 Save and turn off at	Speichern und ausschalten bei
+Save as a playlist	Als Playlist speichern
 Save states, the manual, restart and more.	Speicherstände, Anleitung, Neustart und mehr.
 Save sync	Spielstand-Sync
 Save sync device ID	Sync-Geräte-ID
@@ -913,6 +948,7 @@ Save sync page	Sync-Seite
 Save sync, cloud backup, send to another Ember	Spielstand-Sync, Cloud-Backup, an anderes Ember senden
 Save to the card	Auf der Karte speichern
 Saved	Gespeichert
+Saved as	Gespeichert als
 Saved as play-stats.html on the card	Als play-stats.html auf der Karte gespeichert
 Saved in problem-reports on the card	In problem-reports auf der Karte gespeichert
 Saved login	Anmeldung gespeichert
@@ -976,6 +1012,9 @@ Show folders	Ordner zeigen
 Showing on the TV	Bild auf dem Fernseher
 Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
+Shuffle	Zufall
+Shuffle songs	Titel zufällig
+Shuffle: albums	Zufall: Alben
 Shuffle: off (turn on)	Zufällig: aus (einschalten)
 Shuffle: on (turn off)	Zufällig: an (ausschalten)
 Sideways, D-pad down	Quer, Steuerkreuz unten
@@ -986,6 +1025,7 @@ Signal	Signal
 Signed in: achievements pop up while you play.	Angemeldet: Erfolge erscheinen beim Spielen.
 Simulation	Simulation
 Sleep	Standby
+Sleep timer	Sleep-Timer
 Sleep, restart, power off	Ruhezustand, Neustart, Ausschalten
 Small	Klein
 Small update: %s to download (only what changed)	Kleines Update: %s zum Herunterladen (nur Änderungen)
@@ -994,6 +1034,7 @@ Snooze	Schlummern
 Some are still waiting: is Wi-Fi on?	Einige warten noch: ist WLAN an?
 Someone on that device presses A to take it.	Jemand auf dem Gerät drückt A, um es anzunehmen.
 Something is still using the card. Restart and try again	Etwas nutzt die Karte noch. Neu starten und erneut versuchen
+Songs	Titel
 Sort	Sortieren
 Sound	Ton
 Sound channels	Tonkanäle
@@ -1039,6 +1080,7 @@ System partition	Systempartition
 TV	TV
 Take screenshot	Bildschirmfoto
 Taken off My shelf	Aus Mein Regal genommen
+Taken off the quick list	Aus der Schnellliste entfernt
 Takes about a minute and restarts. Don't turn the device off.	Dauert etwa eine Minute, dann Neustart. Gerät nicht ausschalten.
 Tap A to pair	A zum Koppeln drücken
 Teal	Petrol
@@ -1065,9 +1107,11 @@ The connection was lost	Die Verbindung ist abgebrochen
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
 The first time takes a moment	Beim ersten Mal dauert es kurz
 The games you played last.	Die zuletzt gespielten Spiele.
+The headphones didn't take that codec	Der Kopfhörer hat diesen Codec nicht angenommen
 The other device stopped sending	Das andere Gerät hat aufgehört zu senden
 The other device uses a different emulator for this console: it may not connect	Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht
 The picture could not be saved	Das Bild konnte nicht gespeichert werden
+The quick list is empty	Die Schnellliste ist leer
 The report could not be saved	Der Bericht konnte nicht gespeichert werden
 The right d-pad is on L2, R2 and the stick buttons.	Das rechte Steuerkreuz liegt auf L2, R2 und den Stick-Tasten.
 The screensaver leans toward the kinds of games you play	Der Bildschirmschoner bevorzugt die Spielarten, die du spielst
@@ -1100,6 +1144,7 @@ This manual's file can't be read	Die Datei dieser Anleitung ist nicht lesbar
 This map can't be shown	Diese Karte kann nicht angezeigt werden
 This page can't be shown	Diese Seite kann nicht angezeigt werden
 This picture could not be opened	Dieses Bild konnte nicht geöffnet werden
+This song	Dieser Titel
 This station isn't answering. Try another one	Dieser Sender antwortet nicht. Versuch einen anderen
 This theme	Dieses Design
 Thu	Do
@@ -1120,6 +1165,7 @@ Today's game	Spiel des Tages
 Today's game: done! %d days in a row	Spiel des Tages: geschafft! %d Tage in Folge
 Today's game: done! Come back tomorrow for a new one	Spiel des Tages: geschafft! Morgen gibt es ein neues
 Tomorrow	Morgen
+Top rated	Am besten bewertet
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Touchscreen: L2 halten, Stift mit dem Steuerkreuz bewegen, mit A tippen.
 Tue	Di
 Turn Bluetooth on to add a controller or headphones	Bluetooth einschalten, um einen Controller oder Kopfhörer hinzuzufügen
@@ -1141,6 +1187,7 @@ Type something first	Zuerst etwas eingeben
 Type, then press Enter     Esc  cancel	Tippen, dann Eingabe     Esc  abbrechen
 UP/DOWN  choose     A  next     B  back	HOCH/RUNTER  wählen     A  weiter     B  zurück
 UP/DOWN  choose     A  type     Y  skip     B  back	HOCH/RUNTER  wählen     A  eingeben     Y  überspringen     B  zurück
+UP/DOWN  choose     LEFT/RIGHT  change     B  close	HOCH/RUNTER  wählen     LINKS/RECHTS  ändern     B  schließen
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	HOCH/RUNTER  Termin     A  öffnen     X  neu     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
 UP/DOWN  event     LEFT/RIGHT  day     A  open     X  new     Y  today     L/R  view     START  display	HOCH/RUNTER  Termin     LINKS/RECHTS  Tag     A  öffnen     X  neu     Y  heute     L/R  Ansicht     START  Anzeige
 UP/DOWN  move shelf     A  hide/show     B  done	HOCH/RUNTER  Regal verschieben     A  aus-/einblenden     B  fertig
@@ -1152,6 +1199,10 @@ USB adapter	USB-Adapter
 USB-C hub power	USB-C-Hub-Strom
 USB-C hub: never powered by the console, it charges from the hub's charger	USB-C-Hub: nie von der Konsole versorgt, sie lädt über sein Ladegerät
 USB-C hub: powered by the console, unless a charger is plugged into it	USB-C-Hub: von der Konsole versorgt, außer ein Ladegerät steckt daran
+Unknown	Unbekannt
+Unknown album	Unbekanntes Album
+Unknown artist	Unbekannter Interpret
+Unknown genre	Unbekanntes Genre
 Unpacking boot files	Startdateien werden entpackt
 Unpacking the system (about a minute)	System wird entpackt (etwa eine Minute)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Ohne Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
@@ -1174,6 +1225,7 @@ Verifying checksums	Prüfsummen werden geprüft
 Video previews	Video-Vorschau
 View	Ansicht
 Volume	Lautstärke
+Volume leveling	Lautstärke angleichen
 Volume, music, fast-forward and screensaver sound	Lautstärke, Musik, Ton bei Vorspulen und Bildschirmschoner
 Waiting for a yes on	Warte auf ein Ja auf
 Wants a stronger graphics card than this computer seems to have	Braucht eine stärkere Grafikkarte, als dieser Computer zu haben scheint
@@ -1220,6 +1272,7 @@ You're all set	Alles bereit
 You're connected.	Du bist verbunden.
 You've played lots of games, none of them most of the time.	Du hast viele Spiele gespielt, keins davon meistens.
 Your PC's address, e.g. 192.168.1.20	Adresse deines PCs, z. B. 192.168.1.20
+Your game files:	Deine Spieldateien:
 Your games	Deine Spiele
 Your games as shelves of boxes: Favorites, collections, each console.	Deine Spiele als Regale voller Hüllen: Favoriten, Sammlungen, jede Konsole.
 Your games card is on the computer	Deine Spielekarte ist am Computer
@@ -1231,6 +1284,7 @@ Your shelf is empty	Dein Regal ist leer
 a wide game	breites Spiel
 and Switch pads play as player 1, on a TV too.	und Switch-Controller sind Spieler 1, auch am Fernseher.
 as in Settings	wie in den Einstellungen
+at 48 kHz, mixed for games	mit 48 kHz, für Spiele gemischt
 back	zurück
 box art	Cover
 brightness, volume, power	Helligkeit, Lautstärke, Energie
@@ -1263,6 +1317,7 @@ in a game: back to Ember OS	im Spiel: zurück zu Ember OS
 in a game: fast-forward / rewind	im Spiel: Vorspulen / Zurückspulen
 is hosting	hostet
 is on	ist jetzt auf
+leveled	angeglichen
 menu: sleep, power off	Menü: Ruhezustand, ausschalten
 new	neu
 new pictures	neue Bilder
@@ -1273,15 +1328,19 @@ not found	nicht gefunden
 not set	nicht gesetzt
 nothing new	nichts Neues
 on battery	im Akkubetrieb
+on the TV at 48 kHz	am Fernseher mit 48 kHz
 on your Wi-Fi	in deinem WLAN
 open, play	öffnen, spielen
 or use your Knulli, Batocera or muOS card in slot 2.	oder nutze deine Knulli-, Batocera- oder muOS-Karte in Steckplatz 2.
 other controller	anderer Controller
 other controllers	andere Controller
+over Bluetooth	über Bluetooth
 pick the games you want out	wähle die Spiele, die du sehen willst
 picked for you today	heute für dich ausgewählt
 pictures and photo frame	Bilder und Bilderrahmen
 platform, RPG, racing...	Jump'n'Run, RPG, Rennen...
+played at %s, %d-bit	gespielt mit %s, %d Bit
+played at %s, %d-bit on USB audio	gespielt mit %s, %d Bit über USB
 plugged in	angesteckt
 press Y on a game	drücke Y bei einem Spiel
 put your games here	stell deine Spiele hier hin
@@ -1291,11 +1350,14 @@ saves	Spielstände
 search	suchen
 snoozing	schlummert
 someone on your Wi-Fi	jemand in deinem WLAN
+song	Titel
+songs	Titel
 starting...	startet...
 switch between recent games	zwischen letzten Spielen wechseln
 the companion app and online play.	die Begleit-App und Online-Spiele.
 the game	das Spiel
 the game (several files)	das Spiel (mehrere Dateien)
+the ports in ports/autoinstall	die Ports aus ports/autoinstall
 this computer's address	die Adresse dieses Computers
 this device's address	die Adresse dieses Geräts
 to join	zum Mitspielen

@@ -37,6 +37,7 @@ share() {
 		sec "log $(basename "$f")"; head -n 4 "$f"; echo ...; tail -c 262144 "$f" | tail -n +2
 	done
 	sec power; for f in /sys/class/power_supply/*/*; do [ -f "$f" ] && case "$f" in *uevent) ;; *) echo "$f: $(cat "$f" 2>/dev/null)" ;; esac; done
+	sec "portmaster"; cat /roms/ports/PortMaster/version 2>/dev/null; cat /roms/.ember/portmaster-device.txt 2>/dev/null
 	sec "settings"; for n in perf_mode charge_limit charge_bypass sleep_poweroff tv_out ember/saver ember/previews; do echo "$n=$(cat /roms/.ember/$n 2>/dev/null)"; done
 	sec memory; free; sec storage; df -h | grep -E "Filesystem|mmc|roms|sd2|tmp"
 	sec "battery history"; tail -n 300 /roms/.ember/battery-history.csv 2>/dev/null
