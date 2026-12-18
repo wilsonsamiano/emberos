@@ -11,7 +11,9 @@
  * rating (0-5), shuffle (off, songs, albums) and repeat; Playlists also has
  * Most played, Recently added and Top rated. Gapless: an album's next songs
  * (same folder and file type) play in the same ffmpeg stream; volume
- * leveling uses the songs' ReplayGain tags. Now playing shows the
+ * leveling uses the songs' ReplayGain tags. A USB DAC takes the sound while
+ * it is plugged in (ember-volume) and a song goes on there at its own rate;
+ * Bluetooth headphones get a codec choice (ember-bt codec). Now playing shows the
  * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
  * the song's title, artist and album (ffprobe, else the folder names), time
  * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
@@ -839,6 +841,8 @@ static int mu_sleep_eos;                    /* sleep timer: at the end of this s
 static int mu_sleep_choice;                 /* sleep timer: which of MU_SLEEP */
 static int mu_opts, mu_opt_sel;             /* the START panel on Now playing */
 static int mu_chain_n;                      /* gapless: songs after this one already in ffmpeg's stream */
+static int mu_hw_rate, mu_hw_bits;          /* what the sound card really opened at (hw_params), 0 not read */
+static int mu_hw_tries;
 static int mu_rg(void) { return pref_int("ember/music_rg", 0) % 3; }   /* volume leveling: 0 off, 1 songs, 2 albums */
 static volatile sig_atomic_t mu_power_req;  /* ember-hwd: the power button, while music plays */
 static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
@@ -929,7 +933,23 @@ static int mu_direct_why(void) {
     return mu_can_mix() ? MU_VIA_MIX : MU_DIRECT;
 #endif
 }
+/* a USB sound card is plugged in (ember-volume: /run/ember-audio-usb, card number then name) */
+static int mu_usb_card(char *name, size_t n) {
+    if (name && n) name[0] = 0;
+#ifdef EMBER_DESKTOP
+    return -1;
+#else
+    FILE *f = fopen("/run/ember-audio-usb", "r");
+    if (!f) return -1;
+    char l[128];
+    int c = fgets(l, sizeof l, f) ? atoi(l) : -1;
+    if (name && fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; snprintf(name, n, "%s", l); }
+    fclose(f);
+    return c;
+#endif
+}
 static int mu_direct_rate(int r) {
+    if (mu_usb_card(NULL, 0) >= 0 && r >= 8000) return r;   /* a USB DAC: its own rate (ALSA converts if it can't) */
     if (r == 44100 || r == 48000 || r == 96000 || r == 192000) return r;
     return r > 96000 ? 192000 : r > 48000 ? 96000 : 48000;
 }
@@ -943,6 +963,7 @@ static void mu_spawn(double at) {
     snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vol, sizeof vol, "volume=%s", mu_quiet ? "0.35" : "1.0");
     mu_out_rate = mu_out_bits = 0;
+    mu_hw_rate = mu_hw_bits = mu_hw_tries = 0;
     mu_out_why = mu_direct_why();
     if (mu_quiet && mu_out_why == MU_DIRECT) mu_out_why = MU_VIA_MIX;
     if (mu_out_why == MU_DIRECT && mu_fmt.rate > 0 && !mu_is_radio(mu_lib.files[song_cur])) {
@@ -1260,6 +1281,59 @@ static void music_tick(void) {
         if (file_exists(out)) snprintf(mu_cover_file, sizeof mu_cover_file, "%s", out);
         mu_cover_drop();
     }
+    /* where the sound goes changed (USB DAC in or out, Bluetooth, the TV):
+       the song goes on there, from the same place */
+#ifndef EMBER_DESKTOP
+    {
+        static char last[256];
+        static int first = 1;
+        char sig[256] = "", l[96];
+        const char *files[] = {"/run/ember-audio-bt", "/run/ember-audio-out", "/run/ember-audio-usb"};
+        for (int i = 0; i < 3; i++) {
+            FILE *f = fopen(files[i], "r");
+            l[0] = 0;
+            if (f) { if (!fgets(l, sizeof l, f)) l[0] = 0; fclose(f); }
+            l[strcspn(l, "\r\n")] = 0;
+            snprintf(sig + strlen(sig), sizeof sig - strlen(sig), "%s|", l);
+        }
+        if (strcmp(sig, last)) {
+            char was_usb = 0;
+            const char *p2 = strchr(last, '|');
+            if (p2 && (p2 = strchr(p2 + 1, '|'))) was_usb = p2[1] != 0 && p2[1] != '|';
+            snprintf(last, sizeof last, "%s", sig);
+            char name[96];
+            int usb = mu_usb_card(name, sizeof name);
+            if (!first && (usb >= 0) != (was_usb != 0) && G.ren && !file_exists("/run/ember-audio-bt")) {
+                char m[160];
+                if (usb >= 0) snprintf(m, sizeof m, "%s: %s", tr("Sound plays on"), name);
+                else snprintf(m, sizeof m, "%s", tr("Sound is back on the speaker"));
+                toast(m);
+            }
+            if (!first && music_playing()) mu_spawn(mu_elapsed());
+            first = 0;
+        }
+    }
+    /* direct: what the sound card really opened at, for the quality line */
+    if (mu_out_why == MU_DIRECT && song_pid > 0 && !song_paused && !mu_hw_rate && mu_hw_tries < 5 && SDL_GetTicks() - mu_t0 > 1200) {
+        mu_hw_tries++;
+        int card = mu_usb_card(NULL, 0);
+        if (card < 0) {                     /* the built-in codec */
+            FILE *f = fopen("/proc/asound/cards", "r");
+            char l[256];
+            while (f && fgets(l, sizeof l, f))
+                if (!strstr(l, ": USB-Audio") && strcasestr(l, "codec") && sscanf(l, "%d", &card) == 1) break;
+            if (f) fclose(f);
+        }
+        char hp[96], l[128];
+        snprintf(hp, sizeof hp, "/proc/asound/card%d/pcm0p/sub0/hw_params", card < 0 ? 0 : card);
+        FILE *f = fopen(hp, "r");
+        while (f && fgets(l, sizeof l, f)) {
+            if (!strncmp(l, "rate: ", 6)) mu_hw_rate = atoi(l + 6);
+            else if (!strncmp(l, "format: ", 8)) mu_hw_bits = strstr(l, "S16") ? 16 : strstr(l, "S24") ? 24 : strstr(l, "S32") ? 32 : 0;
+        }
+        if (f) fclose(f);
+    }
+#endif
     /* gapless: this song's time is up and the next is already playing in the stream */
     if (mu_chain_n > 0 && song_pid > 0 && !song_paused && mu_dur > 0) {
         double e = mu_pos0 + (double)(SDL_GetTicks() - mu_t0 - mu_paused_ms) / 1000.0;
@@ -1617,6 +1691,12 @@ static void draw_mu_library(void) {
     else draw_footer(song_cur >= 0 ? "A  open     SELECT  now playing     B  back" : "A  open     B  back");
 }
 
+/* "aptX-HD" -> "aptX HD" */
+static void mu_btc_name(const char *c, char *out, size_t n) {
+    snprintf(out, n, "%s", c);
+    for (char *p = out; *p; p++) if (*p == '-') *p = ' ';
+}
+
 /* "FLAC 24-bit/96 kHz" or "MP3 320 kbps/44.1 kHz" ("" when not known) */
 static void mu_fmt_text(const MdFmt *f, char *out, size_t n) {
     out[0] = 0;
@@ -1642,13 +1722,26 @@ static void mu_quality_line(char *out, size_t n) {
     if (!src[0]) { out[0] = 0; return; }
     if (song_pid > 0 || song_cur >= 0) {
         if (mu_out_why == MU_DIRECT && mu_out_rate > 0) {
+            /* what the sound card opened at when known (hw_params), else what was asked */
+            int rate = mu_hw_rate > 0 ? mu_hw_rate : mu_out_rate;
             char r[24];
-            if (mu_out_rate % 1000) snprintf(r, sizeof r, "%.1f kHz", mu_out_rate / 1000.0);
-            else snprintf(r, sizeof r, "%d kHz", mu_out_rate / 1000);
-            int bits = mu_out_bits == 32 ? (mu_fmt.bits > 24 ? 32 : 24) : 16;
-            snprintf(how, sizeof how, tr("played at %s, %d-bit"), r, bits);
+            if (rate % 1000) snprintf(r, sizeof r, "%.1f kHz", rate / 1000.0);
+            else snprintf(r, sizeof r, "%d kHz", rate / 1000);
+            int bits = mu_hw_bits > 0 ? (mu_hw_bits == 32 && mu_fmt.bits <= 24 ? 24 : mu_hw_bits)
+                                      : mu_out_bits == 32 ? (mu_fmt.bits > 24 ? 32 : 24) : 16;
+            snprintf(how, sizeof how, tr(mu_usb_card(NULL, 0) >= 0 ? "played at %s, %d-bit on USB audio" : "played at %s, %d-bit"), r, bits);
         }
-        else if (mu_out_why == MU_VIA_BT) snprintf(how, sizeof how, "%s", tr("over Bluetooth"));
+        else if (mu_out_why == MU_VIA_BT) {
+            char c[24] = "", cn[24];
+#ifndef EMBER_DESKTOP
+            FILE *f = fopen("/run/ember-bt-codec", "r");
+            if (f) { if (!fgets(c, sizeof c, f)) c[0] = 0; fclose(f); }
+            c[strcspn(c, "\r\n")] = 0;
+#endif
+            mu_btc_name(c, cn, sizeof cn);
+            if (c[0]) snprintf(how, sizeof how, "%s, %s", tr("over Bluetooth"), cn);
+            else snprintf(how, sizeof how, "%s", tr("over Bluetooth"));
+        }
         else if (mu_out_why == MU_VIA_TV) snprintf(how, sizeof how, "%s", tr("on the TV at 48 kHz"));
         else if (mu_out_why == MU_VIA_MIX) snprintf(how, sizeof how, "%s", tr("at 48 kHz, mixed for games"));
     }
@@ -1683,8 +1776,26 @@ static void mu_sleep_text(char *out, size_t n) {
 }
 
 /* START on Now playing: sleep timer, rating, shuffle, repeat */
-static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat", "Volume leveling"};
-#define MU_NOPTS 5
+static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat", "Volume leveling", "Bluetooth codec"};
+/* Bluetooth headphones: the codecs both sides have (ember-bt codecs), read when the panel opens */
+static char mu_btc[8][16];
+static int mu_nbtc, mu_btc_cur;
+#define MU_NOPTS (5 + (mu_nbtc > 1))
+static void mu_btc_read(void) {
+    mu_nbtc = mu_btc_cur = 0;
+#ifndef EMBER_DESKTOP
+    if (!file_exists("/run/ember-audio-bt")) return;
+    char out[512] = "", *argv[] = {"ember-bt", "codecs", NULL};
+    if (cmd_capture(argv, out, sizeof out) != 0) return;
+    char sel[16] = "", *av = strstr(out, "available ");
+    if (!strncmp(out, "selected ", 9)) sscanf(out + 9, "%15s", sel);
+    for (char *t = av ? strtok(av + 10, " \r\n") : NULL; t && mu_nbtc < 8; t = strtok(NULL, " \r\n")) {
+        if (!strcmp(t, sel)) mu_btc_cur = mu_nbtc;
+        snprintf(mu_btc[mu_nbtc++], sizeof mu_btc[0], "%s", t);
+    }
+#endif
+}
+
 static void draw_mu_opts(void) {
     int w = 540, rh = 46, h = MU_NOPTS * rh + 62, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
     fill_round(x, y, w, h, 16, C_PANEL);
@@ -1701,6 +1812,7 @@ static void draw_mu_opts(void) {
         else if (i == 2) snprintf(v, sizeof v, "%s", tr(shuf[mu_shuffle()]));
         else if (i == 3) snprintf(v, sizeof v, "%s", tr(rep[mu_repeat()]));
         else if (i == 4) snprintf(v, sizeof v, "%s", tr(lev[mu_rg()]));
+        else if (i == 5) mu_btc_name(mu_btc[mu_btc_cur], v, sizeof v);
         if (i == 1) {
             if (mu_rating && song_cur >= 0 && !mu_is_radio(mu_lib.files[song_cur])) mu_draw_dots(x + w - 160, ry + 15, mu_rating[song_cur], sel);
         } else {
@@ -1741,6 +1853,17 @@ static void mu_opts_input(enum Action a) {
         pref_set_int("ember/music_rg", (mu_rg() + d + 3) % 3);
         if (music_playing()) mu_spawn(mu_elapsed());   /* heard at once */
         break;
+    case 5: {                               /* the headphones change codec; the song goes on in it */
+        int to = (mu_btc_cur + d + mu_nbtc) % mu_nbtc;
+        char out[256], *argv[] = {"ember-bt", "codec", mu_btc[to], NULL};
+        int playing = music_playing();
+        double at = mu_elapsed();
+        if (playing) mu_kill();
+        if (cmd_capture(argv, out, sizeof out) == 0) mu_btc_cur = to;
+        else toast("The headphones didn't take that codec");
+        if (playing) mu_spawn(at);
+        break;
+    }
     }
 }
 
@@ -2079,7 +2202,7 @@ static void music_input(enum Action a) {
     }
     /* Now playing */
     if (mu_opts) { mu_opts_input(a); return; }
-    if (a == A_MENU) { mu_opts = 1; mu_opt_sel = 0; return; }
+    if (a == A_MENU) { mu_opts = 1; mu_opt_sel = 0; mu_btc_read(); return; }
     if (a == A_BACK) { G.screen = md_ret; return; }
     if (a == A_CANCEL) { mu_view = 1; return; }
     if (a == A_OK) mu_toggle_pause();

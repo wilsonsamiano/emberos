@@ -329,6 +329,7 @@ Bezels	Bildschirmrahmen
 Bezels are downloading	Rahmen werden geladen
 Bezels updated	Rahmen aktualisiert
 Blue	Blau
+Bluetooth codec	Bluetooth-Codec
 Bluetooth is busy, one moment	Bluetooth beschäftigt, einen Moment
 Bluetooth not available	Bluetooth nicht verfügbar
 Bluetooth or USB controllers become players 2, 3 and 4.	Bluetooth- oder USB-Controller werden Spieler 2, 3 und 4.
@@ -1104,6 +1105,7 @@ The connection was lost	Die Verbindung ist abgebrochen
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
 The first time takes a moment	Beim ersten Mal dauert es kurz
 The games you played last.	Die zuletzt gespielten Spiele.
+The headphones didn't take that codec	Der Kopfhörer hat diesen Codec nicht angenommen
 The other device stopped sending	Das andere Gerät hat aufgehört zu senden
 The other device uses a different emulator for this console: it may not connect	Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht
 The picture could not be saved	Das Bild konnte nicht gespeichert werden
@@ -1336,6 +1338,7 @@ picked for you today	heute für dich ausgewählt
 pictures and photo frame	Bilder und Bilderrahmen
 platform, RPG, racing...	Jump'n'Run, RPG, Rennen...
 played at %s, %d-bit	gespielt mit %s, %d Bit
+played at %s, %d-bit on USB audio	mit %s, %d Bit über USB
 plugged in	angesteckt
 press Y on a game	drücke Y bei einem Spiel
 put your games here	stell deine Spiele hier hin

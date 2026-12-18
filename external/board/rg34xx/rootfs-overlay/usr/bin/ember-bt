@@ -13,6 +13,9 @@
 #   ember-bt reconnect        connect the headphones/speaker used last (boot, wake)
 #   ember-bt audio            start BlueALSA (Bluetooth sound) and its watcher
 #   ember-bt name MAC         a device's name
+#   ember-bt codecs           the headphones' codecs: "selected X" then "available X Y ..."
+#   ember-bt codec NAME       use that codec (SBC, AAC, aptX, aptX-HD, LDAC: what both
+#                             sides have), and again each time they connect
 #
 # Bluetooth sound (headphones, speakers): BlueALSA plays A2DP through ALSA.
 # A watcher follows its PCMs: when headphones connect, ember-volume sends the
@@ -81,6 +84,31 @@ audio_start() {
 		sleep 1
 	fi
 	pgrep -f 'ember-bt watch-audio' >/dev/null || { setsid "$0" watch-audio >/dev/null 2>&1 & }
+}
+
+# Bluetooth codec: BlueALSA here has SBC, aptX and aptX HD (libopenaptx); the
+# headphones say which they take. The one chosen is kept in DATA/bt_codec and
+# asked for again when they connect; /run/ember-bt-codec says the one in use.
+a2dp_pcm() { bluealsa-cli list-pcms 2>/dev/null | grep '/a2dpsrc/sink$' | tail -n 1; }
+codecs() {
+	P=$(a2dp_pcm)
+	[ -n "$P" ] || return 1
+	out=$(bluealsa-cli codec "$P" 2>/dev/null)
+	sel=$(echo "$out" | sed -n 's/^Selected codec: *//p' | awk '{print $1}' | cut -d: -f1)
+	av=$(echo "$out" | sed -n 's/^Available codecs: *//p')
+	echo "selected $sel"
+	echo "available $av"
+	echo "$sel" > /run/ember-bt-codec
+}
+codec_apply() {
+	want=$(cat "$DIR/bt_codec" 2>/dev/null)
+	[ -n "$want" ] || { codecs >/dev/null; return 0; }
+	P=$(a2dp_pcm)
+	[ -n "$P" ] || return 1
+	case " $(codecs | sed -n 's/^available //p') " in
+	*" $want "*) bluealsa-cli codec "$P" "$want" >/dev/null 2>&1 ;;
+	esac
+	codecs >/dev/null
 }
 
 save() { [ -d /var/lib/bluetooth ] && tar -cf "$BACKUP.tmp" -C /var/lib bluetooth 2>/dev/null && mv "$BACKUP.tmp" "$BACKUP"; }
@@ -176,7 +204,7 @@ watch-audio)
 		P=$(bluealsa-cli list-pcms 2>/dev/null | grep '/a2dpsrc/sink$' | tail -n 1)
 		if [ -n "$P" ]; then
 			m=$(echo "$P" | sed -n 's|.*/dev_\([0-9A-Fa-f_]*\)/.*|\1|p' | tr _ :)
-			valid_mac "$m" && [ "$(head -n 1 /run/ember-audio-bt 2>/dev/null)" != "$m" ] && ember-volume route bt "$m" "$("$0" name "$m")"
+			valid_mac "$m" && [ "$(head -n 1 /run/ember-audio-bt 2>/dev/null)" != "$m" ] && { codec_apply; ember-volume route bt "$m" "$("$0" name "$m")"; }
 		fi
 		bluealsa-cli monitor 2>/dev/null | while read -r ev path; do
 			case "$path" in */a2dpsrc/sink) ;; *) [ "$ev" = ServiceStopped ] && ember-volume route nobt; continue ;; esac
@@ -185,14 +213,23 @@ watch-audio)
 			case "$ev" in
 			PCMAdded)
 				echo "$m" > "$DIR/bt_audio_last"
+				codec_apply
 				ember-volume route bt "$m" "$("$0" name "$m")" ;;
 			PCMRemoved)
-				[ "$(head -n 1 /run/ember-audio-bt 2>/dev/null)" = "$m" ] && ember-volume route nobt ;;
+				[ "$(head -n 1 /run/ember-audio-bt 2>/dev/null)" = "$m" ] && { rm -f /run/ember-bt-codec; ember-volume route nobt; } ;;
 			esac
 		done
 		sleep 3
 		pidof bluealsa >/dev/null || { ember-volume route nobt; sleep 10; }
 	done ;;
+codecs) command -v bluealsa-cli >/dev/null && codecs ;;
+codec)
+	[ -n "$2" ] || exit 2
+	P=$(a2dp_pcm)
+	[ -n "$P" ] || { echo "no Bluetooth headphones connected" >&2; exit 1; }
+	bluealsa-cli codec "$P" "$2" >/dev/null 2>&1 || { echo "the headphones didn't take $2" >&2; exit 1; }
+	echo "$2" > "$DIR/bt_codec"
+	codecs ;;
 link) link ;;
 save) save ;;
 restore)
@@ -200,5 +237,5 @@ restore)
 	if [ -f "$BACKUP" ] && [ -z "$(ls -A /var/lib/bluetooth 2>/dev/null)" ]; then
 		mkdir -p /var/lib && tar -xf "$BACKUP" -C /var/lib
 	fi ;;
-*) echo "usage: ember-bt enabled|on|off|status|scan|list|pair|connect|disconnect|forget|name MAC|link|save|restore|reconnect|audio" >&2; exit 2 ;;
+*) echo "usage: ember-bt enabled|on|off|status|scan|list|pair|connect|disconnect|forget|name MAC|link|save|restore|reconnect|audio|codecs|codec NAME" >&2; exit 2 ;;
 esac

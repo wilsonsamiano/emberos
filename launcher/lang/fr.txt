@@ -329,6 +329,7 @@ Bezels	Habillages
 Bezels are downloading	Téléchargement des habillages
 Bezels updated	Habillages mis à jour
 Blue	Bleu
+Bluetooth codec	Codec Bluetooth
 Bluetooth is busy, one moment	Bluetooth occupé, un instant
 Bluetooth not available	Bluetooth indisponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Les manettes Bluetooth ou USB deviennent les joueurs 2, 3 et 4.
@@ -1104,6 +1105,7 @@ The connection was lost	La connexion a été perdue
 The d-pad also works as the analog stick.	La croix sert aussi de stick analogique.
 The first time takes a moment	La première fois prend un moment
 The games you played last.	Les derniers jeux joués.
+The headphones didn't take that codec	Le casque n'a pas accepté ce codec
 The other device stopped sending	L'autre appareil a arrêté l'envoi
 The other device uses a different emulator for this console: it may not connect	L'autre appareil utilise un autre émulateur pour cette console : la connexion peut échouer
 The picture could not be saved	L'image n'a pas pu être enregistrée
@@ -1336,6 +1338,7 @@ picked for you today	choisis pour vous aujourd'hui
 pictures and photo frame	images et cadre photo
 platform, RPG, racing...	plateforme, RPG, course...
 played at %s, %d-bit	lu à %s, %d bits
+played at %s, %d-bit on USB audio	à %s, %d bits en USB
 plugged in	branché
 press Y on a game	appuyez sur Y sur un jeu
 put your games here	range tes jeux ici

@@ -1386,6 +1386,9 @@ T = {
 "A  play   L/R  station   START  options   SELECT  library": ("A  reproducir   L/R  emisora   START  opciones   SELECT  biblioteca", "A  tocar   L/R  estação   START  opções   SELECT  biblioteca", "A  lire   L/R  station   START  options   SELECT  bibliothèque", "A  abspielen   L/R  Sender   START  Optionen   SELECT  Bibliothek"),
 "Volume leveling": ("Nivelar volumen", "Nivelar volume", "Égaliser le volume", "Lautstärke angleichen"),
 "leveled": ("nivelado", "nivelado", "égalisé", "angeglichen"),
+"Bluetooth codec": ("Códec Bluetooth", "Codec Bluetooth", "Codec Bluetooth", "Bluetooth-Codec"),
+"The headphones didn't take that codec": ("Los auriculares no aceptaron ese códec", "Os fones não aceitaram esse codec", "Le casque n'a pas accepté ce codec", "Der Kopfhörer hat diesen Codec nicht angenommen"),
+"played at %s, %d-bit on USB audio": ("a %s, %d bits por USB", "a %s, %d bits por USB", "à %s, %d bits en USB", "mit %s, %d Bit über USB"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

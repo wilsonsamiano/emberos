@@ -329,6 +329,7 @@ Bezels	Marcos decorativos
 Bezels are downloading	Descargando marcos
 Bezels updated	Marcos actualizados
 Blue	Azul
+Bluetooth codec	Códec Bluetooth
 Bluetooth is busy, one moment	Bluetooth ocupado, un momento
 Bluetooth not available	Bluetooth no disponible
 Bluetooth or USB controllers become players 2, 3 and 4.	Los mandos Bluetooth o USB son los jugadores 2, 3 y 4.
@@ -1104,6 +1105,7 @@ The connection was lost	Se perdió la conexión
 The d-pad also works as the analog stick.	La cruceta también funciona como stick analógico.
 The first time takes a moment	La primera vez tarda un poco
 The games you played last.	Los últimos juegos que jugaste.
+The headphones didn't take that codec	Los auriculares no aceptaron ese códec
 The other device stopped sending	El otro dispositivo dejó de enviar
 The other device uses a different emulator for this console: it may not connect	El otro dispositivo usa otro emulador para esta consola: puede que no conecte
 The picture could not be saved	No se pudo guardar la imagen
@@ -1336,6 +1338,7 @@ picked for you today	elegidos para ti hoy
 pictures and photo frame	imágenes y marco de fotos
 platform, RPG, racing...	plataformas, RPG, carreras...
 played at %s, %d-bit	reproducido a %s, %d bits
+played at %s, %d-bit on USB audio	a %s, %d bits por USB
 plugged in	enchufado
 press Y on a game	pulsa Y en un juego
 put your games here	pon aquí tus juegos

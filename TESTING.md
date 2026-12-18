@@ -207,6 +207,14 @@ photo of Settings › System › About.
 - [ ] Volume leveling (START > Volume leveling: Songs or Albums) with songs that have
       ReplayGain tags (foobar2000, MusicBrainz Picard): loud and quiet songs end up alike, and
       the quality line says "leveled". Off: exactly as before.
+- [ ] USB DAC: plug a USB-C DAC or USB-C headphones in while music plays. Within a few seconds
+      "Sound plays on: <its name>" shows and the song goes on there from the same place; the
+      volume keys still work. A 24/96 FLAC shows "played at 96 kHz, 24-bit on USB audio" (the
+      rate the DAC really opened at). Unplug: back on the speaker, same place. A game started
+      with the DAC in plays its sound there too.
+- [ ] Bluetooth codec: with aptX headphones connected, START on Now playing has "Bluetooth
+      codec"; choosing aptX or aptX HD keeps the song going and the quality line says
+      "over Bluetooth, aptX HD". Disconnect and connect again: the same codec is used.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.

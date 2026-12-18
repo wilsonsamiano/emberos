@@ -329,6 +329,7 @@ Bezels	Molduras
 Bezels are downloading	Baixando molduras
 Bezels updated	Molduras atualizadas
 Blue	Azul
+Bluetooth codec	Codec Bluetooth
 Bluetooth is busy, one moment	Bluetooth ocupado, um momento
 Bluetooth not available	Bluetooth indisponível
 Bluetooth or USB controllers become players 2, 3 and 4.	Controles Bluetooth ou USB viram os jogadores 2, 3 e 4.
@@ -1104,6 +1105,7 @@ The connection was lost	A conexão caiu
 The d-pad also works as the analog stick.	O direcional também funciona como analógico.
 The first time takes a moment	A primeira vez demora um pouco
 The games you played last.	Os últimos jogos que você jogou.
+The headphones didn't take that codec	Os fones não aceitaram esse codec
 The other device stopped sending	O outro aparelho parou de enviar
 The other device uses a different emulator for this console: it may not connect	O outro aparelho usa outro emulador para este console: pode não conectar
 The picture could not be saved	Não foi possível salvar a imagem
@@ -1336,6 +1338,7 @@ picked for you today	escolhidos para você hoje
 pictures and photo frame	imagens e porta-retratos
 platform, RPG, racing...	plataforma, RPG, corrida...
 played at %s, %d-bit	tocado a %s, %d bits
+played at %s, %d-bit on USB audio	a %s, %d bits por USB
 plugged in	na tomada
 press Y on a game	aperte Y num jogo
 put your games here	coloque seus jogos aqui

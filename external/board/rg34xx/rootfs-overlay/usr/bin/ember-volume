@@ -22,6 +22,12 @@
 # and the game can both play. "mix" writes the setup again after a change.
 # Bluetooth gets no dmix (BlueALSA's plugin isn't a sound card), so there the
 # music waits while a game plays.
+# A USB sound card (a USB-C DAC, USB headphones, a dongle with a jack) comes
+# before the speaker and the TV while it is plugged in (Bluetooth still comes
+# first): /run/ember-audio-usb holds its card number and name. udev runs
+# "route keep" when a sound card comes or goes (70-ember-sound.rules). It gets
+# no dmix either (not every DAC takes 48 kHz 16-bit); the volume control
+# stays on the built-in card's softvol, so the volume keys work the same.
 STATE=/roms/.ember/volume
 SOFT=Master
 
@@ -63,7 +69,7 @@ channels)
 	exec "$0" route keep ;;
 init|route|mix)
 	# find the built-in codec (not HDMI) and put softvol in front of it
-	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
+	CARD=$(grep -v ': USB-Audio' /proc/asound/cards | grep -i -m1 -E 'codec|audio-?codec' | awk '{print $1}')
 	[ -n "$CARD" ] || CARD=0
 	ROUTE=/run/ember-audio-out
 	BT=/run/ember-audio-bt
@@ -81,11 +87,20 @@ init|route|mix)
 	OUT=$CARD
 	HDMI=$(grep -m1 '\[HDMI ' /proc/asound/cards | awk '{print $1}')
 	[ "$(cat "$ROUTE" 2>/dev/null)" = tv ] && [ -n "$HDMI" ] && OUT=$HDMI
+	USBF=/run/ember-audio-usb
+	USB=$(grep -m1 ': USB-Audio' /proc/asound/cards | awk '{print $1}')
+	if [ -n "$USB" ]; then
+		OUT=$USB
+		name=$(grep -m1 ': USB-Audio' /proc/asound/cards | sed 's/.*: USB-Audio - *//')
+		printf '%s\n%s\n' "$USB" "${name:-USB audio}" > "$USBF.tmp" && mv "$USBF.tmp" "$USBF"
+	else
+		rm -f "$USBF"
+	fi
 	SLAVE="\"hw:$OUT,0\""
 	BTMAC=$(head -n 1 "$BT" 2>/dev/null)
 	MIX=$(cat /roms/.ember/ember/music_games 2>/dev/null)
 	MIXDEF=
-	if [ -z "$BTMAC" ] && [ -n "$MIX" ] && [ "$MIX" != 0 ]; then
+	if [ -z "$BTMAC" ] && [ -z "$USB" ] && [ -n "$MIX" ] && [ "$MIX" != 0 ]; then
 		MIXDEF="pcm.ember_mix { type dmix; ipc_key 5150; ipc_perm 0666; slave { pcm $SLAVE; rate 48000; channels 2; format S16_LE; period_size 512; buffer_size 4096 } }"
 		SLAVE='"ember_mix"'
 	fi
@@ -128,7 +143,7 @@ EOC
 	mv /etc/asound.conf.tmp /etc/asound.conf
 	[ "$1" = mix ] && { logger -t ember-volume "music in games: ${MIXDEF:+on}${MIXDEF:-off}" 2>/dev/null; exit 0; }
 	if [ "$1" = route ]; then
-		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
+		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ -n "$USB" ]; then W="USB sound card $USB"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
 		logger -t ember-volume "sound to the $W" 2>/dev/null
 		# a game running: it opens the sound device again and follows
 		# (AUDIO_REINIT, an Ember patch to RetroArch; Bluetooth gets a bigger
