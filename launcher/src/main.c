@@ -6356,6 +6356,7 @@ static void draw_bathist(void) {
     draw_footer(foot);
 }
 
+#include "cuefix.h"     /* .cue sheets that name renamed .bin files */
 #include "check.h"      /* BIOS & game check (bios.h, ember-romcheck) */
 #include "cheevos.h"    /* a game's RetroAchievements page (ember-cheevos) */
 
@@ -7850,6 +7851,9 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
                 rmb ? 100 : 0, rumble_db[0] ? rumble_db : def_db);
     }
     fprintf(f, "stdin_cmd_enable = \"true\"\n");
+    /* a picture beside every save state (the save lists, the game switcher);
+       always written, as a "false" kept in retroarch.cfg would stop them all */
+    fprintf(f, "savestate_thumbnail_enable = \"true\"\n");
     /* Kid mode: RetroArch's menu without its settings (written every time,
        so it is off again once Kid mode is) */
     fprintf(f, "kiosk_mode_enable = \"%s\"\n", kid_on() ? "true" : "false");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
@@ -8005,6 +8009,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     pads_skip_once = 0;
     push_recent(s->id, rom);
     fprintf(stderr, "ember: launching %s with %s (netplay %d)\n", rom, s->core, net ? (int)net->mode : 0);
+    cue_fix(rom);                         /* or RetroAchievements cannot identify the disc */
 
     const char *cfg = env_or("EMBER_LAUNCH_CFG", DESKTOP ? launch_cfg_desktop() : "/tmp/ember-launch.cfg");
     rumble_db[0] = 0;
