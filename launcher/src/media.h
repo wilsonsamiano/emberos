@@ -9,7 +9,9 @@
  * artist's songs, a folder, a playlist), X plays it shuffled, Y adds it to
  * the quick list (playlists, below). START on Now playing: sleep timer,
  * rating (0-5), shuffle (off, songs, albums) and repeat; Playlists also has
- * Most played, Recently added and Top rated. Now playing shows the
+ * Most played, Recently added and Top rated. Gapless: an album's next songs
+ * (same folder and file type) play in the same ffmpeg stream; volume
+ * leveling uses the songs' ReplayGain tags. Now playing shows the
  * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
  * the song's title, artist and album (ffprobe, else the folder names), time
  * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
@@ -836,6 +838,8 @@ static Uint32 mu_sleep_at;                  /* sleep timer: pause then (ticks), 
 static int mu_sleep_eos;                    /* sleep timer: at the end of this song */
 static int mu_sleep_choice;                 /* sleep timer: which of MU_SLEEP */
 static int mu_opts, mu_opt_sel;             /* the START panel on Now playing */
+static int mu_chain_n;                      /* gapless: songs after this one already in ffmpeg's stream */
+static int mu_rg(void) { return pref_int("ember/music_rg", 0) % 3; }   /* volume leveling: 0 off, 1 songs, 2 albums */
 static volatile sig_atomic_t mu_power_req;  /* ember-hwd: the power button, while music plays */
 static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
 static MdFmt mu_fmt;                        /* the song's sound (md_probe) */
@@ -935,7 +939,7 @@ static void mu_spawn(double at) {
     navsnd_close();                       /* ffmpeg needs the sound card (uisound.h) */
     mu_kill();
     if (song_cur < 0 || song_cur >= mu_lib.n) return;
-    char ss[32], vol[32], rate[16] = "48000";
+    char ss[32], vol[96], rate[16] = "48000";
     snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vol, sizeof vol, "volume=%s", mu_quiet ? "0.35" : "1.0");
     mu_out_rate = mu_out_bits = 0;
@@ -947,9 +951,42 @@ static void mu_spawn(double at) {
         snprintf(rate, sizeof rate, "%d", mu_out_rate);
     }
     int b32 = mu_out_bits == 32;
+    /* volume leveling: the songs' own ReplayGain tags (none: as it is) */
+    if (mu_rg()) snprintf(vol + strlen(vol), sizeof vol - strlen(vol), ":replaygain=%s:replaygain_noclip=1", mu_rg() == 2 ? "album" : "track");
+    /* gapless: the next songs of the same album (its folder, the same file
+       type) go in the same stream (ffmpeg's concat), so nothing is lost
+       between them; music_tick moves Now playing on when a song's time is up */
+    mu_chain_n = 0;
+    char list[PATH_LEN] = "";
+    const char *cur = mu_lib.files[song_cur], *slash = strrchr(cur, '/'), *dot = strrchr(cur, '.');
+    if (!mu_is_radio(cur) && mu_repeat() != 1 && !mu_sleep_eos && slash && dot) {
+        size_t dl = (size_t)(slash - cur);
+        while (mu_qpos + mu_chain_n + 1 < mu_nq && mu_chain_n < 30) {
+            const char *nx = mu_lib.files[mu_q[mu_qpos + mu_chain_n + 1]], *nd = strrchr(nx, '.');
+            if (strncmp(nx, cur, dl + 1) || strchr(nx + dl + 1, '/') || !nd || strcasecmp(nd, dot)) break;
+            mu_chain_n++;
+        }
+    }
+    if (mu_chain_n > 0) {
+        snprintf(list, sizeof list, "%s", RP("/tmp/ember-gapless.ffconcat"));
+        FILE *f = fopen(list, "w");
+        if (f) {
+            fprintf(f, "ffconcat version 1.0\n");
+            for (int i = 0; i <= mu_chain_n; i++) {
+                fprintf(f, "file '");
+                for (const char *c = mu_lib.files[mu_q[mu_qpos + i]]; *c; c++)
+                    if (*c == '\'') fputs("'\\''", f); else fputc(*c, f);
+                fprintf(f, "'\n");
+            }
+            fclose(f);
+        } else { mu_chain_n = 0; list[0] = 0; }
+    }
     char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-ss", ss, "-i", mu_lib.files[song_cur], "-vn",
                     "-af", vol, "-ar", rate, "-ac", "2", "-sample_fmt", b32 ? "s32" : "s16",
                     "-c:a", b32 ? "pcm_s32le" : "pcm_s16le", "-f", (char *)FF_AUDIO, "default", NULL};
+    char *cargv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-f", "concat", "-safe", "0", "-ss", ss, "-i", list, "-vn",
+                     "-af", vol, "-ar", rate, "-ac", "2", "-sample_fmt", b32 ? "s32" : "s16",
+                     "-c:a", b32 ? "pcm_s32le" : "pcm_s16le", "-f", (char *)FF_AUDIO, "default", NULL};
     char url[1024];
     /* a radio station: its stream, reconnecting by itself when it drops for a moment */
     char *rargv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-reconnect", "1", "-reconnect_streamed", "1",
@@ -957,7 +994,7 @@ static void mu_spawn(double at) {
                      "-af", vol, "-ar", "48000", "-ac", "2", "-sample_fmt", "s16", "-f", (char *)FF_AUDIO, "default", NULL};
     int radio = mu_is_radio(mu_lib.files[song_cur]);
     if (radio && !radio_url(mu_lib.files[song_cur], mu_radio_try, url, sizeof url, NULL, 0)) return;
-    pf_pid pid = pf_spawn(radio ? rargv : argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
+    pf_pid pid = pf_spawn(radio ? rargv : mu_chain_n > 0 ? cargv : argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT);
     if (radio) at = 0;
     song_pid = pid > 0 ? pid : 0;
     mu_pos0 = at > 0 ? at : 0;
@@ -1201,6 +1238,7 @@ static void mu_set_shuffle(int on) {           /* 0 off, 1 songs, 2 albums */
         else qsort(mu_q, (size_t)mu_nq, sizeof *mu_q, mu_int_cmp);
     }
     for (int i = 0; i < mu_nq; i++) if (mu_q[i] == song_cur) mu_qpos = i;
+    if (mu_chain_n > 0 && music_playing()) mu_spawn(mu_elapsed());   /* (gapless: the stream had the old order) */
 }
 
 /* the backlight off (1) or on (0) while the music plays (handheld) */
@@ -1221,6 +1259,19 @@ static void music_tick(void) {
         const char *out = RP("/tmp/ember-cover.img");
         if (file_exists(out)) snprintf(mu_cover_file, sizeof mu_cover_file, "%s", out);
         mu_cover_drop();
+    }
+    /* gapless: this song's time is up and the next is already playing in the stream */
+    if (mu_chain_n > 0 && song_pid > 0 && !song_paused && mu_dur > 0) {
+        double e = mu_pos0 + (double)(SDL_GetTicks() - mu_t0 - mu_paused_ms) / 1000.0;
+        if (e >= mu_dur) {
+            mu_pos0 -= mu_dur;              /* the place in the next song */
+            mu_chain_n--;
+            mu_qpos++;
+            song_cur = mu_q[mu_qpos];
+            mu_counted = 0;
+            mu_song_info();
+            mu_resume_save();
+        }
     }
     /* a play counts after 30 s (Most played) */
     if (!mu_counted && song_cur >= 0 && song_pid > 0 && !song_paused && mu_plays && !mu_is_radio(mu_lib.files[song_cur])
@@ -1601,6 +1652,7 @@ static void mu_quality_line(char *out, size_t n) {
         else if (mu_out_why == MU_VIA_TV) snprintf(how, sizeof how, "%s", tr("on the TV at 48 kHz"));
         else if (mu_out_why == MU_VIA_MIX) snprintf(how, sizeof how, "%s", tr("at 48 kHz, mixed for games"));
     }
+    if (mu_rg() && song_pid > 0) snprintf(how + strlen(how), sizeof how - strlen(how), "%s%s", how[0] ? ", " : "", tr("leveled"));
     if (how[0]) snprintf(out, n, "%s  -  %s", src, how);
     else snprintf(out, n, "%s", src);
 }
@@ -1631,21 +1683,24 @@ static void mu_sleep_text(char *out, size_t n) {
 }
 
 /* START on Now playing: sleep timer, rating, shuffle, repeat */
-static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat"};
+static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat", "Volume leveling"};
+#define MU_NOPTS 5
 static void draw_mu_opts(void) {
-    int w = 500, rh = 48, h = 4 * rh + 64, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
+    int w = 540, rh = 46, h = MU_NOPTS * rh + 62, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
     fill_round(x, y, w, h, 16, C_PANEL);
     draw_text(G.f_med, mu_title, SCREEN_W / 2, y + 12, C_ACCENT2, 1, w - 40);
     static const char *shuf[3] = {"Off", "Songs", "Albums"}, *rep[3] = {"All", "This song", "Off"};
-    for (int i = 0; i < 4; i++) {
+    static const char *lev[3] = {"Off", "Songs", "Albums"};
+    for (int i = 0; i < MU_NOPTS; i++) {
         int ry = y + 52 + i * rh, sel = i == mu_opt_sel;
         if (sel) fill_round(x + 12, ry, w - 24, rh - 6, 10, C_ACCENT);
         Col c = sel ? C_DARK : C_TEXT;
-        draw_text(G.f_med, MU_OPT_NAMES[i], x + 28, ry + 6, c, 0, 220);
+        draw_text(G.f_med, MU_OPT_NAMES[i], x + 28, ry + 6, c, 0, 260);
         char v[96] = "";
         if (i == 0) mu_sleep_text(v, sizeof v);
         else if (i == 2) snprintf(v, sizeof v, "%s", tr(shuf[mu_shuffle()]));
         else if (i == 3) snprintf(v, sizeof v, "%s", tr(rep[mu_repeat()]));
+        else if (i == 4) snprintf(v, sizeof v, "%s", tr(lev[mu_rg()]));
         if (i == 1) {
             if (mu_rating && song_cur >= 0 && !mu_is_radio(mu_lib.files[song_cur])) mu_draw_dots(x + w - 160, ry + 15, mu_rating[song_cur], sel);
         } else {
@@ -1659,8 +1714,8 @@ static void draw_mu_opts(void) {
 
 static void mu_opts_input(enum Action a) {
     if (a == A_BACK || a == A_MENU || a == A_OK) { mu_opts = 0; return; }
-    if (a == A_UP) mu_opt_sel = (mu_opt_sel + 3) % 4;
-    if (a == A_DOWN) mu_opt_sel = (mu_opt_sel + 1) % 4;
+    if (a == A_UP) mu_opt_sel = (mu_opt_sel + MU_NOPTS - 1) % MU_NOPTS;
+    if (a == A_DOWN) mu_opt_sel = (mu_opt_sel + 1) % MU_NOPTS;
     if (a != A_LEFT && a != A_RIGHT) return;
     int d = a == A_RIGHT ? 1 : -1;
     switch (mu_opt_sel) {
@@ -1668,6 +1723,7 @@ static void mu_opts_input(enum Action a) {
         mu_sleep_choice = (mu_sleep_choice + d + MU_NSLEEP) % MU_NSLEEP;
         mu_sleep_eos = MU_SLEEP[mu_sleep_choice] < 0;
         mu_sleep_at = MU_SLEEP[mu_sleep_choice] > 0 ? SDL_GetTicks() + (Uint32)MU_SLEEP[mu_sleep_choice] * 60000u : 0;
+        if (mu_sleep_eos && mu_chain_n > 0 && music_playing()) mu_spawn(mu_elapsed());   /* (stop at this song's end) */
         break;
     case 1:
         if (!mu_rating || song_cur < 0 || mu_is_radio(mu_lib.files[song_cur])) break;
@@ -1677,7 +1733,14 @@ static void mu_opts_input(enum Action a) {
         }
         break;
     case 2: mu_set_shuffle((mu_shuffle() + d + 3) % 3); break;
-    case 3: pref_set_int("ember/music_repeat", (mu_repeat() + d + 3) % 3); break;
+    case 3:
+        pref_set_int("ember/music_repeat", (mu_repeat() + d + 3) % 3);
+        if (mu_chain_n > 0 && music_playing()) mu_spawn(mu_elapsed());   /* (gapless stream: this song on its own) */
+        break;
+    case 4:
+        pref_set_int("ember/music_rg", (mu_rg() + d + 3) % 3);
+        if (music_playing()) mu_spawn(mu_elapsed());   /* heard at once */
+        break;
     }
 }
 

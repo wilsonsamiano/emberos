@@ -1384,6 +1384,8 @@ T = {
 "A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library": ("A  reproducir   L/R  canción   IZQ/DER  -/+10s   START  opciones   SELECT  biblioteca", "A  tocar   L/R  música   ESQ/DIR  -/+10s   START  opções   SELECT  biblioteca", "A  lire   L/R  morceau   GAUCHE/DROITE  -/+10s   START  options   SELECT  bibliothèque", "A  abspielen   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek"),
 "A  pause   L/R  station   START  options   SELECT  library": ("A  pausa   L/R  emisora   START  opciones   SELECT  biblioteca", "A  pausar   L/R  estação   START  opções   SELECT  biblioteca", "A  pause   L/R  station   START  options   SELECT  bibliothèque", "A  Pause   L/R  Sender   START  Optionen   SELECT  Bibliothek"),
 "A  play   L/R  station   START  options   SELECT  library": ("A  reproducir   L/R  emisora   START  opciones   SELECT  biblioteca", "A  tocar   L/R  estação   START  opções   SELECT  biblioteca", "A  lire   L/R  station   START  options   SELECT  bibliothèque", "A  abspielen   L/R  Sender   START  Optionen   SELECT  Bibliothek"),
+"Volume leveling": ("Nivelar volumen", "Nivelar volume", "Égaliser le volume", "Lautstärke angleichen"),
+"leveled": ("nivelado", "nivelado", "égalisé", "angeglichen"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

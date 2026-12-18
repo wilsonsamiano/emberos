@@ -1221,6 +1221,7 @@ Verifying checksums	Prüfsummen werden geprüft
 Video previews	Video-Vorschau
 View	Ansicht
 Volume	Lautstärke
+Volume leveling	Lautstärke angleichen
 Volume, music, fast-forward and screensaver sound	Lautstärke, Musik, Ton bei Vorspulen und Bildschirmschoner
 Waiting for a yes on	Warte auf ein Ja auf
 Wants a stronger graphics card than this computer seems to have	Braucht eine stärkere Grafikkarte, als dieser Computer zu haben scheint
@@ -1312,6 +1313,7 @@ in a game: back to Ember OS	im Spiel: zurück zu Ember OS
 in a game: fast-forward / rewind	im Spiel: Vorspulen / Zurückspulen
 is hosting	hostet
 is on	ist jetzt auf
+leveled	angeglichen
 menu: sleep, power off	Menü: Ruhezustand, ausschalten
 new	neu
 new pictures	neue Bilder

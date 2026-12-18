@@ -1221,6 +1221,7 @@ Verifying checksums	Verificando sumas de comprobación
 Video previews	Vídeos de vista previa
 View	Vista
 Volume	Volumen
+Volume leveling	Nivelar volumen
 Volume, music, fast-forward and screensaver sound	Volumen, música, sonido del avance rápido y del salvapantallas
 Waiting for a yes on	Esperando un sí en
 Wants a stronger graphics card than this computer seems to have	Necesita una tarjeta gráfica más potente que la de este ordenador
@@ -1312,6 +1313,7 @@ in a game: back to Ember OS	en un juego: volver a Ember OS
 in a game: fast-forward / rewind	en un juego: avance rápido / rebobinar
 is hosting	está alojando
 is on	ya está en
+leveled	nivelado
 menu: sleep, power off	menú: suspender, apagar
 new	nuevas
 new pictures	imágenes nuevas

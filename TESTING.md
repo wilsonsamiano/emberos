@@ -201,6 +201,12 @@ photo of Settings › System › About.
       in Playlists > Top rated; Shuffle "Albums" plays whole albums in a random order;
       a song played 30 s shows in Most played. New songs copied in show first in Recently
       added. Ratings and counts are in /roms/.ember/music-stats.tsv and survive a restart.
+- [ ] Gapless: a live or classical album (songs that run into each other) plays from one song
+      to the next with no gap or click, and Now playing moves on at the right moment. Seeking
+      and L/R still work in the middle of it.
+- [ ] Volume leveling (START > Volume leveling: Songs or Albums) with songs that have
+      ReplayGain tags (foobar2000, MusicBrainz Picard): loud and quiet songs end up alike, and
+      the quality line says "leveled". Off: exactly as before.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
