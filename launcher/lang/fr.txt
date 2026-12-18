@@ -258,18 +258,21 @@ Alarm deleted	Alarme supprimée
 Alarm name	Nom de l'alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Les alarmes réveillent l'appareil. Elles ne sonnent pas s'il est éteint.
+Albums	Albums
 All %d	Les %d
 All day	Toute la journée
 All in one list	Tout dans une liste
 All saves	Toutes les sauvegardes
 All sent	Tout est envoyé
 All shown	Toutes affichées
+All songs	Tous les morceaux
 All-rounder	Polyvalent
 Already have games? X downloads their box art now.	Déjà des jeux ? X télécharge leurs jaquettes maintenant.
 Another download is running	Un autre téléchargement est en cours
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Tous les jeux : START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+R2 accélérer, SELECT+L2 revenir en arrière, SELECT+X capture.
 Arrange shelves	Ranger les étagères
+Artists	Artistes
 Artwork	Illustration
 Ask each time	Demander à chaque fois
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Après ce délai en veille sur batterie, il s'éteint pour l'économiser. Jamais branché ni avec une alarme.
@@ -368,6 +371,7 @@ Coming up	À venir
 Companion app	Appli compagnon
 Companion app turned off	Application compagnon désactivée
 Compilation	Compilation
+Composers	Compositeurs
 Confirm button	Bouton de validation
 Confirm button, controllers, d-pad, rewind	Bouton de validation, manettes, croix, retour arrière
 Confirm button, fast-forward, rewind	Bouton de validation, avance rapide, retour arrière
@@ -982,6 +986,7 @@ Show folders	Afficher les dossiers
 Showing on the TV	Affichage sur la TV
 Showing on the built-in screen	Affichage sur l'écran intégré
 Shown	Affiché
+Shuffle songs	Morceaux aléatoires
 Shuffle: off (turn on)	Aléatoire : non (activer)
 Shuffle: on (turn off)	Aléatoire : oui (désactiver)
 Sideways, D-pad down	De côté, croix en bas
@@ -1000,6 +1005,7 @@ Snooze	Répétition
 Some are still waiting: is Wi-Fi on?	Certains attendent encore : le Wi-Fi est-il activé ?
 Someone on that device presses A to take it.	Quelqu'un sur cet appareil appuie sur A pour l'accepter.
 Something is still using the card. Restart and try again	Quelque chose utilise encore la carte. Redémarre et réessaie
+Songs	Morceaux
 Sort	Trier
 Sound	Son
 Sound channels	Canaux audio
@@ -1158,6 +1164,10 @@ USB adapter	Adaptateur USB
 USB-C hub power	Alimentation du hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C : jamais alimenté par la console, elle charge par le chargeur du hub
 USB-C hub: powered by the console, unless a charger is plugged into it	Hub USB-C : alimenté par la console, sauf si un chargeur y est branché
+Unknown	Inconnu
+Unknown album	Album inconnu
+Unknown artist	Artiste inconnu
+Unknown genre	Genre inconnu
 Unpacking boot files	Décompression des fichiers de démarrage
 Unpacking the system (about a minute)	Décompression du système (environ une minute)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Débranché et inutilisé, il se met en veille après ce délai. Les alarmes sonnent quand même.

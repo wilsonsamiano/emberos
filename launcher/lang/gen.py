@@ -1341,6 +1341,17 @@ T = {
 "A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back": ("A  reproducir     X  aleatorio     L/R  letra     SELECT  sonando     B  volver", "A  tocar     X  aleatório     L/R  letra     SELECT  tocando agora     B  voltar", "A  lire     X  aléatoire     L/R  lettre     SELECT  en cours     B  retour", "A  abspielen     X  Zufall     L/R  Buchstabe     SELECT  läuft gerade     B  zurück"),
 "A  play     X  play shuffled     L/R  letter     B  back": ("A  reproducir     X  en aleatorio     L/R  letra     B  volver", "A  tocar     X  tocar aleatório     L/R  letra     B  voltar", "A  lire     X  lire en aléatoire     L/R  lettre     B  retour", "A  abspielen     X  zufällig abspielen     L/R  Buchstabe     B  zurück"),
 "Your game files:": ("Tus archivos del juego:", "Seus arquivos do jogo:", "Vos fichiers du jeu :", "Deine Spieldateien:"),
+"Artists": ("Artistas", "Artistas", "Artistes", "Interpreten"),
+"Albums": ("Álbumes", "Álbuns", "Albums", "Alben"),
+"Songs": ("Canciones", "Músicas", "Morceaux", "Titel"),
+"Composers": ("Compositores", "Compositores", "Compositeurs", "Komponisten"),
+"Shuffle songs": ("Canciones aleatorias", "Músicas aleatórias", "Morceaux aléatoires", "Titel zufällig"),
+"Folders": ("Carpetas", "Pastas", "Dossiers", "Ordner"),
+"All songs": ("Todas las canciones", "Todas as músicas", "Tous les morceaux", "Alle Titel"),
+"Unknown artist": ("Artista desconocido", "Artista desconhecido", "Artiste inconnu", "Unbekannter Interpret"),
+"Unknown album": ("Álbum desconocido", "Álbum desconhecido", "Album inconnu", "Unbekanntes Album"),
+"Unknown genre": ("Género desconocido", "Gênero desconhecido", "Genre inconnu", "Unbekanntes Genre"),
+"Unknown": ("Desconocido", "Desconhecido", "Inconnu", "Unbekannt"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

@@ -258,18 +258,21 @@ Alarm deleted	Wecker gelöscht
 Alarm name	Name des Weckers
 Alarms	Wecker
 Alarms wake the device from sleep. They can't ring while it's switched off.	Wecker wecken das Gerät. Ausgeschaltet kann es nicht klingeln.
+Albums	Alben
 All %d	Alle %d
 All day	Ganztägig
 All in one list	Alles in einer Liste
 All saves	Alle Spielstände
 All sent	Alles gesendet
 All shown	Alle sichtbar
+All songs	Alle Titel
 All-rounder	Allrounder
 Already have games? X downloads their box art now.	Schon Spiele drauf? X lädt jetzt ihre Cover.
 Another download is running	Ein anderer Download läuft
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Arrange shelves	Regale ordnen
+Artists	Interpreten
 Artwork	Bild
 Ask each time	Jedes Mal fragen
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Nach dieser Zeit im Ruhezustand mit Akku schaltet es sich aus. Nie am Netz oder mit gestelltem Wecker.
@@ -368,6 +371,7 @@ Coming up	Demnächst
 Companion app	Begleit-App
 Companion app turned off	Begleit-App ausgeschaltet
 Compilation	Sammlung
+Composers	Komponisten
 Confirm button	Bestätigungstaste
 Confirm button, controllers, d-pad, rewind	Bestätigungstaste, Controller, Steuerkreuz, Zurückspulen
 Confirm button, fast-forward, rewind	Bestätigungstaste, Vorspulen, Zurückspulen
@@ -982,6 +986,7 @@ Show folders	Ordner zeigen
 Showing on the TV	Bild auf dem Fernseher
 Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
+Shuffle songs	Titel zufällig
 Shuffle: off (turn on)	Zufällig: aus (einschalten)
 Shuffle: on (turn off)	Zufällig: an (ausschalten)
 Sideways, D-pad down	Quer, Steuerkreuz unten
@@ -1000,6 +1005,7 @@ Snooze	Schlummern
 Some are still waiting: is Wi-Fi on?	Einige warten noch: ist WLAN an?
 Someone on that device presses A to take it.	Jemand auf dem Gerät drückt A, um es anzunehmen.
 Something is still using the card. Restart and try again	Etwas nutzt die Karte noch. Neu starten und erneut versuchen
+Songs	Titel
 Sort	Sortieren
 Sound	Ton
 Sound channels	Tonkanäle
@@ -1158,6 +1164,10 @@ USB adapter	USB-Adapter
 USB-C hub power	USB-C-Hub-Strom
 USB-C hub: never powered by the console, it charges from the hub's charger	USB-C-Hub: nie von der Konsole versorgt, sie lädt über sein Ladegerät
 USB-C hub: powered by the console, unless a charger is plugged into it	USB-C-Hub: von der Konsole versorgt, außer ein Ladegerät steckt daran
+Unknown	Unbekannt
+Unknown album	Unbekanntes Album
+Unknown artist	Unbekannter Interpret
+Unknown genre	Unbekanntes Genre
 Unpacking boot files	Startdateien werden entpackt
 Unpacking the system (about a minute)	System wird entpackt (etwa eine Minute)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Ohne Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.

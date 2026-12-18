@@ -3,8 +3,10 @@
  * Included into main.c. Both screens use SCR_MUSIC (md_videos says which).
  *
  * Music: ROMS/music (and music/ on the second card), in any folders
- * (Artist/Album/01 Song.mp3). The library goes by those folders; A on a song
- * plays its folder from there, X plays it shuffled. Now playing shows the
+ * (Artist/Album/01 Song.mp3). The top is a menu: Artists, Albums, Songs,
+ * Genres, Composers (by the songs' tags, below), Shuffle songs, Folders and
+ * Internet radio. A on a song plays its list from there (an album, an
+ * artist's songs, a folder), X plays it shuffled. Now playing shows the
  * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
  * the song's title, artist and album (ffprobe, else the folder names), time
  * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
@@ -224,12 +226,18 @@ static void md_children(MdLib *L, const char *dir) {
 
 static MdLib *md_lib(void) { return md_videos ? &vd_lib : &mu_lib; }
 
+/* the music's top and its lists by tag (below): 1 when it filled md_ents */
+#define MD_V '\x01'                        /* md_dir: a list by tag, not a folder */
+#define MD_SEP '\x1f'
+static int mu_tag_list(const char *dir);
+
 static void md_list(void) {
     MdLib *L = md_lib();
     if (!md_ents) md_ents = calloc(MD_MAX + 2, sizeof *md_ents);
     if (!md_ents) return;
     md_nents = 0;
-    if (!md_dir[0]) {
+    if (!md_videos && (!md_dir[0] || md_dir[0] == MD_V)) mu_tag_list(md_dir);
+    else if (!md_dir[0]) {
         int songs = 0;                      /* (not counting radio stations) */
         for (int i = 0; i < L->n; i++) songs += !mu_is_radio(L->files[i]);
         if (!md_videos && songs > 1) {
@@ -252,6 +260,316 @@ static int md_range(MdLib *L, const char *dir, int *first) {
         if (!len || (!strncmp(L->files[i], dir, len) && L->files[i][len] == '/')) { if (a < 0) a = i; n++; }
     *first = a < 0 ? 0 : a;
     return n;
+}
+
+/* ================= music by its tags: Artists, Albums, Songs, Genres, Composers =================
+ * The top of Music is a menu, like a classic music player's: Artists, Albums,
+ * Songs, Genres, Composers, Shuffle songs, Folders, Internet radio. Tags come
+ * from ember-music-tags (DATA/music-tags.tsv, read in the background, only
+ * new and changed songs each time); until a song's are read, its folders
+ * stand in (music/Artist/Album/01 Song.mp3). A list by tag has md_dir =
+ * MD_V, a letter (A artists, L albums, S songs, G genres, C composers,
+ * F folders) and each name chosen after an MD_SEP, so the queue, resume and
+ * B work as for folders. Artists group by album artist (compilations stay
+ * one album); an album's songs go by disc and track. */
+typedef struct { char title[128], artist[96], aartist[96], album[96], genre[48], composer[96]; short track, disc; } MuTag;
+static MuTag *mu_tags;                      /* one per mu_lib file */
+static time_t mu_tags_mtime;
+static pf_pid mu_tags_pid;
+static Uint32 mu_tags_next;
+
+static const char *mu_tags_file(void) {
+    static char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/music-tags.tsv", G.data_dir);
+    return p;
+}
+static const char *mu_radio_root(void) { return env_or("EMBER_RADIO", SHARE("radio")); }
+
+/* what the folders and the file name say: Artist/Album/01 Song.mp3 */
+static void mu_tag_guess(int i) {
+    MuTag *t = &mu_tags[i];
+    memset(t, 0, sizeof *t);
+    const char *f = mu_lib.files[i];
+    md_base(f, t->title, sizeof t->title);
+    char *p = t->title;
+    if (isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1])) {
+        char *e;
+        long n = strtol(p, &e, 10);
+        if (n > 0 && n < 1000 && (*e == ' ' || *e == '.' || *e == '-' || *e == '_')) {
+            while (*e == ' ' || *e == '.' || *e == '-' || *e == '_') e++;
+            if (*e) { t->track = (short)n; memmove(p, e, strlen(e) + 1); }
+        }
+    }
+    const char *rel = NULL;
+    for (int r = 0; r < mu_lib.nroots && !rel; r++) {
+        size_t n = strlen(mu_lib.roots[r]);
+        if (!strncmp(f, mu_lib.roots[r], n) && f[n] == '/') rel = f + n + 1;
+    }
+    if (!rel) return;
+    const char *c[8];
+    int nc = 0;
+    c[nc++] = rel;
+    for (const char *q = rel; *q && nc < 8; q++) if (*q == '/') c[nc++] = q + 1;
+    /* c[nc-1] is the file; the folder before it the album, the one before that the artist */
+    if (nc >= 2) snprintf(t->album, sizeof t->album, "%.*s", (int)(c[nc - 1] - c[nc - 2] - 1), c[nc - 2]);
+    if (nc >= 3) snprintf(t->artist, sizeof t->artist, "%.*s", (int)(c[nc - 2] - c[nc - 3] - 1), c[nc - 3]);
+    snprintf(t->aartist, sizeof t->aartist, "%s", t->artist);
+}
+
+static int mu_find(const char *path) {
+    int lo = 0, hi = mu_lib.n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2, c = strcasecmp(mu_lib.files[mid], path);
+        if (!c) return strcmp(mu_lib.files[mid], path) ? -1 : mid;
+        if (c < 0) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+}
+
+/* mu_tags from music-tags.tsv, and the folders where it has nothing */
+static void mu_tags_load(void) {
+    if (!mu_lib.n || !mu_lib.files) return;
+    if (!mu_tags) mu_tags = calloc(MD_MAX, sizeof *mu_tags);
+    if (!mu_tags) return;
+    for (int i = 0; i < mu_lib.n; i++) mu_tag_guess(i);
+    struct stat st;
+    mu_tags_mtime = stat(mu_tags_file(), &st) == 0 ? st.st_mtime : 0;
+    FILE *f = fopen(mu_tags_file(), "r");
+    if (!f) return;
+    static char line[PATH_LEN + 1200];
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *fld[13];
+        int n = 0;
+        for (char *q = line; n < 13;) {
+            fld[n++] = q;
+            char *tab = strchr(q, '\t');
+            if (!tab) break;
+            *tab = 0;
+            q = tab + 1;
+        }
+        if (n < 13) continue;
+        int i = mu_find(fld[0]);
+        if (i < 0) continue;
+        MuTag *t = &mu_tags[i];
+        /* path mtime size title artist album_artist album track disc genre year composer seconds */
+        if (fld[3][0]) snprintf(t->title, sizeof t->title, "%s", fld[3]);
+        if (fld[4][0]) snprintf(t->artist, sizeof t->artist, "%s", fld[4]);
+        if (fld[5][0] || fld[4][0]) snprintf(t->aartist, sizeof t->aartist, "%s", fld[5][0] ? fld[5] : fld[4]);
+        if (fld[6][0]) snprintf(t->album, sizeof t->album, "%s", fld[6]);
+        if (fld[7][0]) t->track = (short)atoi(fld[7]);
+        if (fld[8][0]) t->disc = (short)atoi(fld[8]);
+        snprintf(t->genre, sizeof t->genre, "%s", fld[9]);
+        snprintf(t->composer, sizeof t->composer, "%s", fld[11]);
+    }
+    fclose(f);
+}
+
+/* ember-music-tags in the background, for the songs it hasn't read yet */
+static void mu_tags_scan(void) {
+    if (mu_tags_pid > 0 || !mu_lib.n) return;
+    char *argv[8];
+    int n = 0;
+    argv[n++] = "ember-music-tags";
+    argv[n++] = (char *)mu_tags_file();
+    for (int r = 0; r < mu_lib.nroots && n < 7; r++)
+        if (strcmp(mu_lib.roots[r], mu_radio_root())) argv[n++] = mu_lib.roots[r];
+    argv[n] = NULL;
+    mu_tags_pid = pf_spawn(argv, PF_QUIET);
+}
+
+/* fields: a album artist, l album, g genre, c composer, t title; n disc and track */
+static const char *mu_fval(int i, char k) {
+    MuTag *t = &mu_tags[i];
+    switch (k) {
+    case 'a': return t->aartist;
+    case 'l': return t->album;
+    case 'g': return t->genre;
+    case 'c': return t->composer;
+    default: return t->title;
+    }
+}
+static const char *mu_sort_by;
+static int mu_sort_cmp(const void *x, const void *y) {
+    int a = *(const int *)x, b = *(const int *)y;
+    for (const char *k = mu_sort_by; *k; k++) {
+        int c;
+        if (*k == 'n') c = mu_tags[a].disc != mu_tags[b].disc ? mu_tags[a].disc - mu_tags[b].disc : mu_tags[a].track - mu_tags[b].track;
+        else c = strcasecmp(mu_fval(a, *k), mu_fval(b, *k));
+        if (c) return c;
+    }
+    return a - b;                           /* then by path */
+}
+/* whether songs a and b have the same fields ks */
+static int mu_same(int a, int b, const char *ks) {
+    for (; *ks; ks++) if (strcasecmp(mu_fval(a, *ks), mu_fval(b, *ks))) return 0;
+    return 1;
+}
+/* what each name chosen in a kind of list is: A artist, album; G genre, artist, album ... */
+static const char *mu_kind_fields(char k) {
+    return k == 'A' || k == 'L' ? "al" : k == 'G' ? "gal" : k == 'C' ? "c" : "";
+}
+static const char *mu_kind_name(char k) {
+    return k == 'A' ? "Artists" : k == 'L' ? "Albums" : k == 'S' ? "Songs" : k == 'G' ? "Genres" : k == 'C' ? "Composers" : "Folders";
+}
+static const char *mu_unknown(char k) {
+    return k == 'a' ? "Unknown artist" : k == 'l' ? "Unknown album" : k == 'g' ? "Unknown genre" : "Unknown";
+}
+
+/* the names chosen in a list by tag; their number */
+static int mu_vparse(const char *dir, const char *comp[4], int len[4]) {
+    int n = 0;
+    for (const char *p = strchr(dir, MD_SEP); p && n < 4; p = strchr(p + 1, MD_SEP)) {
+        comp[n] = p + 1;
+        const char *e = strchr(p + 1, MD_SEP);
+        len[n] = e ? (int)(e - p - 1) : (int)strlen(p + 1);
+        n++;
+    }
+    return n;
+}
+
+/* the songs a list plays, in its order (mu_lib indexes); their number.
+   dir: "" all songs, a folder, or a list by tag */
+static int md_songs(const char *dir, int *out, int max) {
+    int n = 0;
+    if (dir[0] != MD_V || !mu_tags) {
+        if (dir[0] == MD_V) dir = "";
+        int first, cnt = md_range(&mu_lib, dir, &first);
+        for (int i = 0; i < cnt && n < max; i++)
+            if (dir[0] || !mu_is_radio(mu_lib.files[first + i])) out[n++] = first + i;
+        return n;
+    }
+    char k = dir[1];
+    const char *comp[4], *fields = mu_kind_fields(k);
+    int len[4], nc = mu_vparse(dir, comp, len);
+    for (int i = 0; i < mu_lib.n && n < max; i++) {
+        if (mu_is_radio(mu_lib.files[i])) continue;
+        int ok = 1;
+        for (int j = 0; j < nc && fields[j] && ok; j++) {
+            const char *v = mu_fval(i, fields[j]);
+            ok = (int)strlen(v) == len[j] && !strncasecmp(v, comp[j], (size_t)len[j]);
+        }
+        if (ok && (k == 'G' || k == 'C') && !mu_fval(i, fields[0])[0]) ok = 0;   /* (none: not in these lists) */
+        if (ok) out[n++] = i;
+    }
+    mu_sort_by = k == 'S' || k == 'C' ? "t" : "aln";
+    qsort(out, (size_t)n, sizeof *out, mu_sort_cmp);
+    return n;
+}
+
+/* how many different values of field k the songs have (0 none set) */
+static int mu_distinct(char k, int *tmp) {
+    int n = 0, d = 0;
+    for (int i = 0; i < mu_lib.n; i++) if (!mu_is_radio(mu_lib.files[i]) && mu_fval(i, k)[0]) tmp[n++] = i;
+    char by[2] = {k, 0};
+    mu_sort_by = by;
+    qsort(tmp, (size_t)n, sizeof *tmp, mu_sort_cmp);
+    for (int i = 0; i < n; i++) if (!i || strcasecmp(mu_fval(tmp[i], k), mu_fval(tmp[i - 1], k))) d++;
+    return d;
+}
+
+static void md_add(const char *name, const char *path, int kind, int idx, int count) {
+    if (md_nents >= MD_MAX + 2) return;
+    MdEnt *e = &md_ents[md_nents++];
+    snprintf(e->name, sizeof e->name, "%s", name);
+    snprintf(e->path, sizeof e->path, "%s", path);
+    e->kind = kind; e->idx = idx; e->count = count;
+}
+
+static int mu_tag_list(const char *dir) {
+    static int *ids;
+    if (!ids) ids = malloc(MD_MAX * sizeof *ids);
+    if (!ids || !mu_tags) return 0;
+    char p[PATH_LEN];
+    if (!dir[0]) {
+        /* the top: the menu */
+        int songs = md_songs("", ids, MD_MAX), radio = 0;
+        for (int i = 0; i < mu_lib.n; i++) radio += mu_is_radio(mu_lib.files[i]) && !strncmp(mu_lib.files[i], mu_radio_root(), strlen(mu_radio_root()));
+        static const char kinds[] = "ALSGC";
+        for (int j = 0; kinds[j]; j++) {
+            char k = kinds[j];
+            int c = 0;
+            if (k == 'S') c = songs;
+            else if (k == 'L') {                    /* albums: by album artist and album */
+                int n = md_songs((char[]){MD_V, 'A', 0}, ids, MD_MAX);
+                for (int i = 0; i < n; i++) if (!i || !mu_same(ids[i], ids[i - 1], "al")) c++;
+            } else c = mu_distinct(mu_kind_fields(k)[0], ids);
+            if (c <= 0 && (k == 'G' || k == 'C')) continue;   /* no genres or composers in the tags */
+            snprintf(p, sizeof p, "%c%c", MD_V, k);
+            md_add(mu_kind_name(k), p, ME_DIR, -1, c);
+        }
+        if (songs > 1) md_add("Shuffle songs", "", ME_SHUFFLE, -1, songs);
+        snprintf(p, sizeof p, "%c%c", MD_V, 'F');
+        md_add("Folders", p, ME_DIR, -1, songs);
+        if (radio) {
+            /* Ember's stations are all in one folder ("Internet radio"): straight into it */
+            const char *rr = mu_radio_root();
+            size_t rl = strlen(rr);
+            char one[PATH_LEN] = "";
+            for (int i = 0; i < mu_lib.n; i++) {
+                const char *f = mu_lib.files[i];
+                if (strncmp(f, rr, rl) || f[rl] != '/') continue;
+                const char *sl = strchr(f + rl + 1, '/');
+                char d[PATH_LEN];
+                snprintf(d, sizeof d, "%.*s", sl ? (int)(sl - f) : 0, f);
+                if (!sl || (one[0] && strcmp(one, d))) { snprintf(one, sizeof one, "%s", rr); break; }
+                snprintf(one, sizeof one, "%s", d);
+            }
+            md_add("Internet radio", one[0] ? one : rr, ME_DIR, -1, radio);
+        }
+        return 1;
+    }
+    char k = dir[1];
+    if (k == 'F') {                         /* the folders of the music cards */
+        for (int r = 0; r < mu_lib.nroots; r++)
+            if (strcmp(mu_lib.roots[r], mu_radio_root())) md_children(&mu_lib, mu_lib.roots[r]);
+        return 1;
+    }
+    const char *comp[4], *fields = mu_kind_fields(k);
+    int len[4], nc = mu_vparse(dir, comp, len), n = md_songs(dir, ids, MD_MAX);
+    int full = k == 'L' ? (nc >= 2) : nc >= (int)strlen(fields);
+    if (full) {                             /* the songs */
+        for (int i = 0; i < n; i++) md_add(mu_tags[ids[i]].title, mu_lib.files[ids[i]], ME_FILE, ids[i], 1);
+        return 1;
+    }
+    /* the next names to choose: artists, albums, genres, composers */
+    char f = k == 'L' ? 'l' : fields[nc];
+    char by[3] = {f, k == 'L' ? 'a' : 0, 0};
+    mu_sort_by = by;
+    qsort(ids, (size_t)n, sizeof *ids, mu_sort_cmp);
+    if (nc > 0 && n > 1) md_add("All songs", dir, ME_ALL, -1, n);
+    for (int i = 0; i < n; i++) {
+        int same = i && mu_same(ids[i], ids[i - 1], by);
+        if (same) { md_ents[md_nents - 1].count++; continue; }
+        const char *v = mu_fval(ids[i], f);
+        char name[256];
+        if (k == 'L') {
+            snprintf(p, sizeof p, "%c%c%c%s%c%s", MD_V, k, MD_SEP, mu_tags[ids[i]].aartist, MD_SEP, v);
+            if (mu_tags[ids[i]].aartist[0]) snprintf(name, sizeof name, "%s  \xC2\xB7  %s", v[0] ? v : tr(mu_unknown('l')), mu_tags[ids[i]].aartist);
+            else snprintf(name, sizeof name, "%s", v[0] ? v : tr(mu_unknown('l')));
+        } else {
+            snprintf(p, sizeof p, "%s%c%s", dir, MD_SEP, v);
+            snprintf(name, sizeof name, "%s", v[0] ? v : tr(mu_unknown(f)));
+        }
+        md_add(name, p, ME_DIR, -1, 1);
+    }
+    return 1;
+}
+
+/* the tags file changed (ember-music-tags wrote more): read it again, and the list shown */
+static void mu_tags_poll(void) {
+    if (mu_tags_pid > 0 && pf_done(mu_tags_pid, NULL)) { mu_tags_pid = 0; mu_tags_next = 0; }
+    if (!SDL_TICKS_PASSED(SDL_GetTicks(), mu_tags_next)) return;
+    mu_tags_next = SDL_GetTicks() + 2000;
+    struct stat st;
+    if (!mu_tags || stat(mu_tags_file(), &st) != 0 || st.st_mtime == mu_tags_mtime) return;
+    mu_tags_load();
+    if (G.screen == SCR_MUSIC && !md_videos && (!md_dir[0] || md_dir[0] == MD_V)) {
+        int top = md_top;
+        if (md_sel >= 0 && md_sel < md_nents) snprintf(md_back_to, sizeof md_back_to, "%s", md_ents[md_sel].path);
+        md_list();
+        md_top = top;
+    }
 }
 
 /* ================= music: the queue and the player ================= */
@@ -514,20 +832,14 @@ static void mu_shuffle_queue(int keep_first) {
 /* the queue: the songs in dir ("" all) from song 'from' (-1: the first, or
    a random one shuffled); its place in the queue, -1 none */
 static int mu_queue_folder(const char *dir, int from, int shuffle) {
-    int first, n = md_range(&mu_lib, dir, &first);
-    if (n <= 0) return -1;
     if (!mu_q) mu_q = malloc(MD_MAX * sizeof *mu_q);
     if (!mu_q) return -1;
+    int n = md_songs(dir, mu_q, MD_MAX);    /* ("" all songs: not the radio stations) */
+    if (n <= 0) return -1;
     if (dir != mu_qdir) snprintf(mu_qdir, sizeof mu_qdir, "%s", dir);
-    mu_nq = 0;
+    mu_nq = n;
     int pos = 0;
-    for (int i = 0; i < n; i++) {
-        /* "All songs": not the radio stations */
-        if (!dir[0] && mu_is_radio(mu_lib.files[first + i])) continue;
-        if (first + i == from) pos = mu_nq;
-        mu_q[mu_nq++] = first + i;
-    }
-    if (mu_nq <= 0) return -1;
+    for (int i = 0; i < n; i++) if (mu_q[i] == from) pos = i;
     if (shuffle) {
         mu_shuffle_queue(from >= 0 ? from : -1);
         pos = 0;
@@ -634,6 +946,7 @@ static void mu_backlight(int off) {
 
 /* the next song when one ends (every second, and in games every 250 ms) */
 static void music_tick(void) {
+    mu_tags_poll();
     if (mu_cover_pid > 0 && pf_done(mu_cover_pid, NULL)) {
         mu_cover_pid = 0;
         const char *out = RP("/tmp/ember-cover.img");
@@ -854,7 +1167,7 @@ static void vd_seek(double by) {
 
 static void md_scan_now(void) {
     if (md_videos) md_scan(&vd_lib, "videos", VD_EXT);
-    else md_scan(&mu_lib, "music", MU_EXT);
+    else { md_scan(&mu_lib, "music", MU_EXT); mu_tags_load(); mu_tags_scan(); }
 }
 
 static void music_open_from(enum Screen ret) {
@@ -899,7 +1212,8 @@ static void draw_md_list(int y0, int rows) {
         }
         int rw = right[0] ? 110 : 0;
         char name[300];
-        snprintf(name, sizeof name, "%s%s", e->kind == ME_DIR ? "/ " : e->kind == ME_SHUFFLE ? "~ " : "", tr(e->name));
+        int folder = e->kind == ME_DIR && (md_videos || (md_dir[0] && md_dir[0] != MD_V) || (md_dir[0] == MD_V && md_dir[1] == 'F'));
+        snprintf(name, sizeof name, "%s%s", folder ? "/ " : e->kind == ME_SHUFFLE ? "~ " : "", e->kind == ME_FILE || !md_dir[0] || e->kind == ME_ALL ? tr(e->name) : e->name);
         draw_text(G.f_med, name, 32, y + 6, !sel && e->kind == ME_FILE && !md_videos && e->idx == song_cur ? C_ACCENT2 : c, 0, SCREEN_W - 72 - rw);
         if (right[0]) draw_text(G.f_small, right, SCREEN_W - 32, y + 10, sel ? C_DARK : C_DIM, 2, rw);
     }
@@ -907,7 +1221,17 @@ static void draw_md_list(int y0, int rows) {
 
 static void draw_md_title(const char *what) {
     char t[PATH_LEN + 64];
-    if (md_dir[0]) {
+    if (md_dir[0] == MD_V) {
+        const char *b = strrchr(md_dir, MD_SEP);
+        if (md_dir[1] == 'L' && b) {                /* an album: its name */
+            snprintf(t, sizeof t, "%s / %s", tr(mu_kind_name('L')), b + 1);
+        } else if (b) {
+            const char *comp[4];
+            int len[4], nc = mu_vparse(md_dir, comp, len);
+            snprintf(t, sizeof t, "%s / %s", tr(mu_kind_name(md_dir[1])), b[1] ? b + 1 : tr(mu_unknown(mu_kind_fields(md_dir[1])[nc - 1])));
+        }
+        else snprintf(t, sizeof t, "%s / %s", tr(what), tr(mu_kind_name(md_dir[1])));
+    } else if (md_dir[0]) {
         const char *b = strrchr(md_dir, '/');
         snprintf(t, sizeof t, "%s / %s", tr(what), b ? b + 1 : md_dir);
     } else snprintf(t, sizeof t, "%s  (%d)", tr(what), md_lib()->n);
@@ -1035,7 +1359,8 @@ static void draw_mu_now(void) {
     if (mu_nq > 1) {
         int nx = mu_qpos + 1 < mu_nq ? mu_qpos + 1 : 0;
         char nm[256], up[320];
-        md_base(mu_lib.files[mu_q[nx]], nm, sizeof nm);
+        if (mu_tags) snprintf(nm, sizeof nm, "%s", mu_tags[mu_q[nx]].title);
+        else md_base(mu_lib.files[mu_q[nx]], nm, sizeof nm);
         snprintf(up, sizeof up, "%s %s", tr("Next:"), nm);
         draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
     }
@@ -1114,7 +1439,11 @@ static void md_choose(int shuffle, int from_start) {
         if (e->kind == ME_FILE) vd_play(e->idx, !from_start);
         return;
     }
-    if (e->kind == ME_SHUFFLE || e->kind == ME_ALL) { mu_set_shuffle(e->kind == ME_SHUFFLE); mu_play_folder("", -1, e->kind == ME_SHUFFLE); }
+    if (e->kind == ME_SHUFFLE || e->kind == ME_ALL) {
+        int sh = e->kind == ME_SHUFFLE || shuffle;
+        mu_set_shuffle(sh);
+        mu_play_folder(e->path, -1, sh);
+    }
     else if (e->kind == ME_DIR) { mu_set_shuffle(1); mu_play_folder(e->path, -1, 1); }
     else {
         if (shuffle) mu_set_shuffle(1);
@@ -1161,6 +1490,30 @@ static void md_list_input(enum Action a) {
     if (a == A_DOWN && md_nents) md_sel = (md_sel + 1) % md_nents;
     if ((a == A_PGUP || a == A_PGDN) && md_nents && !md_letter_step(a))
         md_sel = a == A_PGUP ? 0 : md_nents - 1;          /* no letter further: the end */
+    if (a == A_BACK && !md_videos && md_dir[0]) {
+        /* music: a list by tag goes back a name (an album, two: artist and
+           album); a top folder of a card goes back to Folders, Internet radio
+           to the top */
+        snprintf(md_back_to, sizeof md_back_to, "%s", md_dir);
+        int root = 0;
+        for (int r = 0; r < mu_lib.nroots; r++) if (!strcmp(md_dir, mu_lib.roots[r])) root = 1;
+        if (md_dir[0] == MD_V) {
+            char *sl = strrchr(md_dir, MD_SEP);
+            if (!sl) md_dir[0] = 0;
+            else {
+                *sl = 0;
+                if (md_dir[1] == 'L' && (sl = strrchr(md_dir, MD_SEP))) *sl = 0;
+            }
+        } else if (root) md_dir[0] = 0;
+        else {
+            char *sl = strrchr(md_dir, '/');
+            if (sl) *sl = 0;
+            for (int r = 0; r < mu_lib.nroots; r++)
+                if (!strcmp(md_dir, mu_lib.roots[r])) snprintf(md_dir, sizeof md_dir, "%s", strcmp(md_dir, mu_radio_root()) ? (char[]){MD_V, 'F', 0} : "");
+        }
+        md_list();
+        return;
+    }
     if (a == A_BACK) {
         if (md_dir[0]) {
             /* up a folder; the top of each music folder is the top */

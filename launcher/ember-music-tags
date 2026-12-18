@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""ember-music-tags OUT.tsv FOLDER...
+
+The music library's tags, for the Music screen's Artists, Albums, Songs,
+Genres and Composers (launcher/src/media.h). Reads each song's tags with
+ffprobe (MP3, FLAC, M4A, OGG, Opus, WAV, AAC, WMA) under the folders, and
+writes one line per song to OUT.tsv:
+
+  path  mtime  size  title  artist  album_artist  album  track  disc  genre  year  composer  seconds
+
+A song already in OUT.tsv with the same mtime and size isn't read again, so
+only new and changed songs cost time (the first run on a big library takes a
+few minutes on a handheld). OUT.tsv is rewritten every 25 songs, so the
+launcher sees the library fill in; a status line goes to OUT.tsv.status
+("scanning N/M", then "done M").
+"""
+import json, os, subprocess, sys
+
+EXT = (".mp3", ".ogg", ".flac", ".m4a", ".opus", ".wav", ".aac", ".wma")
+COLS = ["title", "artist", "album_artist", "album", "track", "disc", "genre", "year", "composer", "seconds"]
+
+
+def clean(v):
+    return " ".join(str(v).replace("\t", " ").split())
+
+
+def walk(top, depth=0, out=None):
+    out = [] if out is None else out
+    try:
+        ents = sorted(os.scandir(top), key=lambda e: e.name.lower())
+    except OSError:
+        return out
+    for e in ents:
+        if e.name.startswith("."):
+            continue
+        try:
+            if e.is_dir() and depth < 5:
+                walk(e.path, depth + 1, out)
+            elif e.is_file() and e.name.lower().endswith(EXT):
+                st = e.stat()
+                out.append((e.path, int(st.st_mtime), st.st_size))
+        except OSError:
+            pass
+    return out
+
+
+def number(v):
+    """"3/12" -> "3"; "" when none"""
+    v = str(v or "").split("/")[0].strip()
+    return v if v.isdigit() else ""
+
+
+def probe(path):
+    try:
+        r = subprocess.run(["ffprobe", "-v", "quiet", "-of", "json", "-select_streams", "a:0",
+                            "-show_entries", "format=duration:format_tags:stream_tags", path],
+                           capture_output=True, timeout=30)
+        j = json.loads(r.stdout or b"{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    tags = {}
+    # OGG and Opus keep their tags on the stream, the rest on the file
+    for s in j.get("streams") or []:
+        for k, v in (s.get("tags") or {}).items():
+            tags.setdefault(k.lower(), v)
+    for k, v in ((j.get("format") or {}).get("tags") or {}).items():
+        tags[k.lower()] = v
+    year = str(tags.get("date") or tags.get("year") or tags.get("originaldate") or "")[:4]
+    try:
+        secs = str(int(float((j.get("format") or {}).get("duration") or 0)))
+    except ValueError:
+        secs = "0"
+    return {
+        "title": tags.get("title", ""),
+        "artist": tags.get("artist", ""),
+        "album_artist": tags.get("album_artist") or tags.get("albumartist") or tags.get("album artist") or "",
+        "album": tags.get("album", ""),
+        "track": number(tags.get("track") or tags.get("tracknumber")),
+        "disc": number(tags.get("disc") or tags.get("discnumber")),
+        "genre": tags.get("genre", ""),
+        "year": year if year.isdigit() else "",
+        "composer": tags.get("composer", ""),
+        "seconds": secs,
+    }
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    out, roots = argv[1], argv[2:]
+    old = {}
+    try:
+        with open(out, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                p = line.rstrip("\n").split("\t")
+                if len(p) == 3 + len(COLS):
+                    old[p[0]] = p
+    except OSError:
+        pass
+    files = []
+    for r in roots:
+        walk(r, 0, files)
+    rows, todo = [], []
+    for path, mtime, size in files:
+        o = old.get(path)
+        if o and o[1] == str(mtime) and o[2] == str(size):
+            rows.append(o)
+        else:
+            todo.append((path, mtime, size))
+
+    def write(status):
+        tmp = out + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for p in sorted(rows, key=lambda x: x[0].lower()):
+                f.write("\t".join(p) + "\n")
+        os.replace(tmp, out)
+        with open(out + ".status.tmp", "w") as f:
+            f.write(status + "\n")
+        os.replace(out + ".status.tmp", out + ".status")
+
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    if not todo and len(rows) == len(old):
+        with open(out + ".status", "w") as f:
+            f.write(f"done {len(rows)}\n")
+        return 0
+    for i, (path, mtime, size) in enumerate(todo):
+        t = probe(path)
+        rows.append([path, str(mtime), str(size)] + [clean(t.get(c, "")) for c in COLS])
+        if (i + 1) % 25 == 0:
+            write(f"scanning {i + 1}/{len(todo)}")
+    write(f"done {len(rows)}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+    sys.exit(main(sys.argv))

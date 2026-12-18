@@ -43,6 +43,8 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/rumble
 	mkdir -p $(TARGET_DIR)/usr/share/ember/rumble
 	cp -r $(@D)/rumble/. $(TARGET_DIR)/usr/share/ember/rumble/
+	# the music library's tags, read in the background (media.h)
+	$(INSTALL) -D -m 0755 $(@D)/ember-music-tags $(TARGET_DIR)/usr/bin/ember-music-tags
 	# the Ports library: decomp/recomp ports through PortMaster (ports.h)
 	$(INSTALL) -D -m 0755 $(@D)/ember-ports $(TARGET_DIR)/usr/bin/ember-ports
 	$(INSTALL) -D -m 0644 $(@D)/ports.cfg $(TARGET_DIR)/usr/share/ember/ports.cfg

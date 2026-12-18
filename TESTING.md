@@ -185,6 +185,12 @@ photo of Settings › System › About.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
+- [ ] Music library by tags: with a few hundred songs copied in, open Music. Artists and
+      Albums show the folder names at once, then the tags' names within minutes (watch
+      `/roms/.ember/music-tags.tsv.status`: "scanning", then "done"). Artists > an artist >
+      an album lists the songs in track order; A plays that album, "All songs" all of the
+      artist's. Genres and Composers show only when the tags have them. Opening Music again
+      later is quick (only new songs are read). B goes back one list at a time.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.

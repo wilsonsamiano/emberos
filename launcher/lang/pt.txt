@@ -258,18 +258,21 @@ Alarm deleted	Alarme apagado
 Alarm name	Nome do alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Os alarmes acordam o aparelho. Não tocam com ele desligado.
+Albums	Álbuns
 All %d	Todos %d
 All day	Dia inteiro
 All in one list	Tudo em uma lista
 All saves	Todos os saves
 All sent	Tudo enviado
 All shown	Todos visíveis
+All songs	Todas as músicas
 All-rounder	Versátil
 Already have games? X downloads their box art now.	Já tem jogos? X baixa as capas agora.
 Another download is running	Outro download em andamento
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: SELECT+START sair, Home menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Qualquer jogo: START+M sair, M menu, SELECT+R1/L1 salvar/carregar, SELECT+R2 acelerar, SELECT+L2 voltar, SELECT+X captura.
 Arrange shelves	Organizar estantes
+Artists	Artistas
 Artwork	Arte
 Ask each time	Perguntar sempre
 Asleep this long on battery, it turns off to save it. Never while plugged in or with an alarm set.	Após esse tempo em suspensão na bateria, desliga para poupá-la. Nunca na tomada nem com alarme ativo.
@@ -368,6 +371,7 @@ Coming up	Em breve
 Companion app	App complementar
 Companion app turned off	App complementar desligado
 Compilation	Coletânea
+Composers	Compositores
 Confirm button	Botão de confirmar
 Confirm button, controllers, d-pad, rewind	Botão de confirmar, controles, direcional, voltar
 Confirm button, fast-forward, rewind	Botão de confirmar, avanço rápido, voltar
@@ -982,6 +986,7 @@ Show folders	Mostrar pastas
 Showing on the TV	Mostrando na TV
 Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
+Shuffle songs	Músicas aleatórias
 Shuffle: off (turn on)	Aleatório: desligado (ligar)
 Shuffle: on (turn off)	Aleatório: ligado (desligar)
 Sideways, D-pad down	De lado, direcional embaixo
@@ -1000,6 +1005,7 @@ Snooze	Soneca
 Some are still waiting: is Wi-Fi on?	Alguns ainda esperam: o Wi-Fi está ligado?
 Someone on that device presses A to take it.	Alguém naquele aparelho aperta A para aceitar.
 Something is still using the card. Restart and try again	Algo ainda está usando o cartão. Reinicie e tente de novo
+Songs	Músicas
 Sort	Ordenar
 Sound	Som
 Sound channels	Canais de som
@@ -1158,6 +1164,10 @@ USB adapter	Adaptador USB
 USB-C hub power	Energia do hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C: o console não o alimenta, carrega pelo carregador do hub
 USB-C hub: powered by the console, unless a charger is plugged into it	Hub USB-C: alimentado pelo console, a menos que tenha um carregador
+Unknown	Desconhecido
+Unknown album	Álbum desconhecido
+Unknown artist	Artista desconhecido
+Unknown genre	Gênero desconhecido
 Unpacking boot files	Descompactando arquivos de inicialização
 Unpacking the system (about a minute)	Descompactando o sistema (cerca de um minuto)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Fora da tomada e sem uso, suspende após esse tempo. Os alarmes continuam tocando.

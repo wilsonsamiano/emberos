@@ -86,6 +86,8 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck ember-c
 	cp -r radio/. $(DESTDIR)$(PREFIX)/share/ember/radio/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/fonts
 	install -m644 fonts/* $(DESTDIR)$(PREFIX)/share/ember/fonts/
+	# the music library's tags (media.h, ember-music-tags)
+	install -m755 ember-music-tags $(DESTDIR)$(PREFIX)/share/ember/bin/
 	# the Ports library (ports.h, ember-ports)
 	install -m755 ember-ports $(DESTDIR)$(PREFIX)/share/ember/bin/
 	install -m644 ports.cfg $(DESTDIR)$(PREFIX)/share/ember/
