@@ -252,4 +252,79 @@ static void eupd_tick(void) {
     if (eu_pid < 0) eu_pid = 0;
 }
 
+/* ---------- where a port's own game files go ----------
+   PortMaster's port.json (ports/<folder>/port.json, "items" naming the
+   script) carries it in attr.inst: "Add your own Data.rsdk file to the
+   ports/sonicmania folder." Shown on the port's About this game page. */
+
+/* the JSON string that starts at the quote p points at, into out */
+static void pj_string(const char *p, char *out, size_t n) {
+    size_t o = 0;
+    if (*p != '"') { out[0] = 0; return; }
+    for (p++; *p && *p != '"' && o + 4 < n; p++) {
+        if (*p != '\\') { out[o++] = *p; continue; }
+        p++;
+        switch (*p) {
+        case 'n': out[o++] = '\n'; break;
+        case 't': out[o++] = ' '; break;
+        case 'r': break;
+        case 'u': {
+            unsigned c = 0;
+            if (sscanf(p + 1, "%4x", &c) != 1) c = '?';
+            p += 4;
+            if (c < 0x80) out[o++] = (char)c;
+            else if (c < 0x800) { out[o++] = (char)(0xC0 | c >> 6); out[o++] = (char)(0x80 | (c & 63)); }
+            else { out[o++] = (char)(0xE0 | c >> 12); out[o++] = (char)(0x80 | (c >> 6 & 63)); out[o++] = (char)(0x80 | (c & 63)); }
+            break;
+        }
+        case 0: p--; break;
+        default: out[o++] = *p; break;
+        }
+    }
+    out[o] = 0;
+}
+
+/* the note for the port started by script (a .sh in a ports folder), or "" */
+static const char *port_inst(const char *script) {
+    static char for_path[PATH_LEN], note[1024];
+    if (!script || !script[0]) return "";
+    if (!strcmp(for_path, script)) return note;
+    snprintf(for_path, sizeof for_path, "%s", script);
+    note[0] = 0;
+    const char *b = strrchr(script, '/');
+    if (!b || strcasecmp(b + strlen(b) - 3, ".sh")) return note;
+    char dir[PATH_LEN], want[300];
+    snprintf(dir, sizeof dir, "%.*s", (int)(b - script), script);
+    snprintf(want, sizeof want, "\"%s\"", b + 1);
+    DIR *d = opendir(dir);
+    if (!d) return note;
+    struct dirent *e;
+    while ((e = readdir(d)) && !note[0]) {
+        if (e->d_name[0] == '.') continue;
+        char pj[PATH_LEN];
+        snprintf(pj, sizeof pj, "%s/%s/port.json", dir, e->d_name);
+        FILE *f = fopen(pj, "r");
+        if (!f) continue;
+        static char buf[65536];
+        size_t n = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[n] = 0;
+        char *items = strstr(buf, "\"items\"");
+        char *end = items ? strchr(items, ']') : NULL;
+        char *hit = items ? strstr(items, want) : NULL;
+        if (!hit || !end || hit > end) continue;
+        char *k = strstr(buf, "\"inst\"");
+        if (!k) break;
+        k += 6;
+        while (*k == ' ' || *k == ':' || *k == '\t' || *k == '\n' || *k == '\r') k++;
+        pj_string(k, note, sizeof note);
+    }
+    closedir(d);
+    /* PortMaster's own notes end "...": fine as it is; drop blank ones */
+    char *t = note;
+    while (*t == ' ' || *t == '\n') t++;
+    if (!*t) note[0] = 0;
+    return note;
+}
+
 #endif

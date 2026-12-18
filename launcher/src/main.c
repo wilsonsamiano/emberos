@@ -8329,7 +8329,8 @@ static void gmenu_open(int sys, const char *path) {
     int port = own_program(sys);          /* no netplay or filter */
     int is_n64 = sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].id, "n64");
     MEnt *me = media_get(sys, path);
-    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path) || mn_available(sys, path);
+    int has_info = (me && (me->f[MF_DESC] || me->f[MF_YEAR] || me->f[MF_GENRE] || me->f[MF_DEV] || me->f[MF_GAMETIME])) || play_secs(path) > 0 || chk_has_info(sys, path) || mn_available(sys, path)
+                   || (sys >= 0 && sys < G.nsys && !strcmp(G.systems[sys].core, "port") && port_inst(path)[0]);
     char rp[PATH_LEN + 600];
     resume_path(path, rp, sizeof rp);
     int has_resume = !port && file_exists(rp);
@@ -10882,6 +10883,16 @@ static void draw_info(void) {
         y += 30;
     }
     y = chk_info_lines(G.gm_sys, G.gm_path, tx, y, tw);      /* BIOS needed, dump verified (check.h) */
+    /* a port: where its own game files go (port.json, ports.h) */
+    if (!strcmp(G.systems[G.gm_sys].core, "port")) {
+        const char *inst = port_inst(G.gm_path);
+        if (inst[0]) {
+            char t[1200];
+            snprintf(t, sizeof t, "%s %s", tr("Your game files:"), inst);
+            int nl = draw_wrapped(G.f_small, t, tx, y, tw, 24, 0, 4, C_ACCENT2);
+            y += 24 * (nl < 4 ? nl : 4) + 6;
+        }
+    }
     int lh = 24, max = (SCREEN_H - 40 - y) / lh;
     if (m && m->f[MF_DESC]) info_lines = draw_wrapped(G.f_small, m->f[MF_DESC], tx, y + 4, tw, lh, G.info_scroll, max, C_TEXT);
     else { info_lines = 0; draw_text(G.f_small, "No description for this game", tx, y + 4, C_DIM, 0, 0); }

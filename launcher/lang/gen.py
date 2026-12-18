@@ -1340,6 +1340,7 @@ T = {
 "the ports in ports/autoinstall": ("los ports de ports/autoinstall", "os ports de ports/autoinstall", "les ports de ports/autoinstall", "die Ports aus ports/autoinstall"),
 "A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back": ("A  reproducir     X  aleatorio     L/R  letra     SELECT  sonando     B  volver", "A  tocar     X  aleatório     L/R  letra     SELECT  tocando agora     B  voltar", "A  lire     X  aléatoire     L/R  lettre     SELECT  en cours     B  retour", "A  abspielen     X  Zufall     L/R  Buchstabe     SELECT  läuft gerade     B  zurück"),
 "A  play     X  play shuffled     L/R  letter     B  back": ("A  reproducir     X  en aleatorio     L/R  letra     B  volver", "A  tocar     X  tocar aleatório     L/R  letra     B  voltar", "A  lire     X  lire en aléatoire     L/R  lettre     B  retour", "A  abspielen     X  zufällig abspielen     L/R  Buchstabe     B  zurück"),
+"Your game files:": ("Tus archivos del juego:", "Seus arquivos do jogo:", "Vos fichiers du jeu :", "Deine Spieldateien:"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

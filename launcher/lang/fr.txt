@@ -1226,6 +1226,7 @@ You're all set	Tout est prêt
 You're connected.	Vous êtes connecté.
 You've played lots of games, none of them most of the time.	Vous avez joué à beaucoup de jeux, aucun la plupart du temps.
 Your PC's address, e.g. 192.168.1.20	Adresse de votre PC, ex. 192.168.1.20
+Your game files:	Vos fichiers du jeu :
 Your games	Tes jeux
 Your games as shelves of boxes: Favorites, collections, each console.	Vos jeux en étagères de boîtes : favoris, collections, chaque console.
 Your games card is on the computer	Ta carte de jeux est sur l'ordinateur

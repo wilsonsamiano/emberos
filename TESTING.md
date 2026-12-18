@@ -293,6 +293,9 @@ to the launcher.
       minute and quitting with START + M. Write down the frame rate feel and any problem:
       Sonic Mania (light 2D, SDL2), Zelda: A Link to the Past (zelda3), SpaghettiKart
       (OpenGL ES), Ship of Harkinian (heavy, first-start ROM conversion) and Rez (power).
+- [ ] A port installed through PortMaster (Sonic Mania): X > About this game starts with
+      "Your game files:" and the port's own note (where Data.rsdk goes). Ports with no
+      note in their port.json show no such line.
 - [ ] Copy a PortMaster-style port zip into `ports/autoinstall` (USB or the companion app):
       within a few seconds "Installed ... under Ports", the zip is gone and the port starts.
       A zip that isn't a port stays, with the reason shown once (not every few seconds).
