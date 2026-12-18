@@ -267,6 +267,10 @@ to the launcher.
 - [ ] Port updates (Settings › Library): with a port installed a while ago, A checks and
       shows "N to update"; A again updates and its saves are still there; a day later the
       launcher checks by itself and says so on Home.
+- [ ] After installing PortMaster, `ember-portmaster info` (over `make ssh`) ends with
+      "OK: PortMaster sees Ember on an RG34XX". Each PROBLEM line is a bug: write it down
+      (the stick count above all: the RG34XX has none, so it must say 0). The same text is
+      in the problem report under "portmaster".
 
 ## 12. Network features
 
