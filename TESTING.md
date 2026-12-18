@@ -185,6 +185,9 @@ photo of Settings › System › About.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
+- [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
+      that song, stopped at about the same place (within 15 s); A plays on from there, in the
+      same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
 - [ ] Videos (Home): 480p and 720p MP4 play smoothly with sound; LEFT/RIGHT, UP/DOWN seek; A pause; B and open again picks up there; Y from the start.
 - [ ] Delete a game: the warning doesn't cover the menu, and the game is gone from every list.
 - [ ] Play time: play a game for a few minutes, close it; About this game and Recent show the

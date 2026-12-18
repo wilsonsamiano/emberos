@@ -156,6 +156,7 @@ A  open its website     B  back	A  ouvrir son site     B  retour
 A  pair     Y  search     B  back	A  associer     Y  rechercher     B  retour
 A  pair a controller     Y  skip     B  back	A  appairer une manette     Y  passer     B  retour
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pause     X  annuler     Y  +1 minute     L/R  onglets     B  retour (continue)
+A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  pause   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque
 A  pause   L/R  station   SELECT  library	A  pause   L/R  station   SELECT  bibliothèque
 A  play     B  back	A  jouer     B  retour
 A  play     UP/DOWN  shelf     B  back	A  jouer     HAUT/BAS  étagère     B  retour
@@ -170,6 +171,8 @@ A  play     X  options     Y  favorite     SELECT  move     B  back	A  jouer    
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  lire     X  pause     Y  arrêter     L/R  précédent/suivant     B  retour (continue)
 A  play     Y  game's picture     X  delete     B  back	A  jouer     Y  image du jeu     X  supprimer     B  retour
+A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  lire   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque
+A  play   L/R  station   SELECT  library	A  lire   L/R  station   SELECT  bibliothèque
 A  play together     B  back	A  jouer ensemble     B  retour
 A  resume     LEFT/RIGHT  switch game     B  close	A  reprendre     GAUCHE/DROITE  changer de jeu     B  fermer
 A  resume     X  cancel     L/R  tabs     B  back	A  reprendre     X  annuler     L/R  onglets     B  retour

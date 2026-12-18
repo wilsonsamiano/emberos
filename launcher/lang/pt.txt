@@ -156,6 +156,7 @@ A  open its website     B  back	A  abrir o site     B  voltar
 A  pair     Y  search     B  back	A  parear     Y  procurar     B  voltar
 A  pair a controller     Y  skip     B  back	A  parear um controle     Y  pular     B  voltar
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pausar     X  cancelar     Y  +1 minuto     L/R  abas     B  voltar (continua)
+A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  pausar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca
 A  pause   L/R  station   SELECT  library	A  pausar   L/R  estação   SELECT  biblioteca
 A  play     B  back	A  jogar     B  voltar
 A  play     UP/DOWN  shelf     B  back	A  jogar     CIMA/BAIXO  estante     B  voltar
@@ -170,6 +171,8 @@ A  play     X  options     Y  favorite     SELECT  move     B  back	A  jogar    
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jogar     X  opções e visualização     Y  favorito     B  voltar     R2  buscar
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  tocar     X  pausar     Y  parar     L/R  anterior/próxima     B  voltar (continua tocando)
 A  play     Y  game's picture     X  delete     B  back	A  jogar     Y  imagem do jogo     X  apagar     B  voltar
+A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  tocar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca
+A  play   L/R  station   SELECT  library	A  tocar   L/R  estação   SELECT  biblioteca
 A  play together     B  back	A  jogar juntos     B  voltar
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     ESQ/DIR  trocar jogo     B  fechar
 A  resume     X  cancel     L/R  tabs     B  back	A  retomar     X  cancelar     L/R  abas     B  voltar

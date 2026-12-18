@@ -251,6 +251,8 @@ static unsigned mu_cover_gen;
 static char mu_cover_file[PATH_LEN];        /* picture to load, "" none */
 static pf_pid mu_cover_pid;
 static int mu_screen_off;                   /* the backlight is off for the music */
+static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
+static double mu_saved_at = -100;           /* the place last written to music-resume */
 
 static int mu_shuffle(void) { return pref_int("ember/music_shuffle", 0); }
 static int mu_repeat(void) { return pref_int("ember/music_repeat", 0) % 3; }  /* 0 all, 1 one, 2 off */
@@ -263,6 +265,25 @@ static double mu_elapsed(void) {
     Uint32 now = song_paused ? mu_pause_t : SDL_GetTicks();
     double e = mu_pos0 + (double)(now - mu_t0 - mu_paused_ms) / 1000.0;
     return mu_dur > 0 && e > mu_dur ? mu_dur : e;
+}
+
+/* where the music was, for after a restart: DATA/music-resume holds the song,
+   the folder it played from ("" all songs) and the place in seconds */
+static const char *mu_resume_file(void) {
+    static char p[PATH_LEN + 32];
+    snprintf(p, sizeof p, "%s/music-resume", G.data_dir);
+    return p;
+}
+static void mu_resume_save(void) {
+    if (song_cur < 0 || song_cur >= mu_lib.n || mu_is_radio(mu_lib.files[song_cur])) return;
+    double at = mu_elapsed();
+    char tmp[PATH_LEN + 40];
+    snprintf(tmp, sizeof tmp, "%s.tmp", mu_resume_file());
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "%s\n%s\n%.1f\n", mu_lib.files[song_cur], mu_qdir, at);
+    if (fclose(f) == 0) rename(tmp, mu_resume_file());
+    mu_saved_at = at;
 }
 
 static void mu_kill(void) {
@@ -395,6 +416,7 @@ static void mu_start(int qpos, double at) {
     song_cur = mu_q[qpos];
     if (changed || !mu_title[0]) mu_song_info();
     mu_spawn(at);
+    if (changed) mu_resume_save();
 }
 
 static void mu_shuffle_queue(int keep_first) {
@@ -406,12 +428,14 @@ static void mu_shuffle_queue(int keep_first) {
         for (int i = 0; i < mu_nq; i++) if (mu_q[i] == keep_first) { mu_q[i] = mu_q[0]; mu_q[0] = keep_first; break; }
 }
 
-/* plays the songs in dir ("" all) from song 'from' (-1: the first, or a random one shuffled) */
-static void mu_play_folder(const char *dir, int from, int shuffle) {
+/* the queue: the songs in dir ("" all) from song 'from' (-1: the first, or
+   a random one shuffled); its place in the queue, -1 none */
+static int mu_queue_folder(const char *dir, int from, int shuffle) {
     int first, n = md_range(&mu_lib, dir, &first);
-    if (n <= 0) return;
+    if (n <= 0) return -1;
     if (!mu_q) mu_q = malloc(MD_MAX * sizeof *mu_q);
-    if (!mu_q) return;
+    if (!mu_q) return -1;
+    if (dir != mu_qdir) snprintf(mu_qdir, sizeof mu_qdir, "%s", dir);
     mu_nq = 0;
     int pos = 0;
     for (int i = 0; i < n; i++) {
@@ -420,19 +444,51 @@ static void mu_play_folder(const char *dir, int from, int shuffle) {
         if (first + i == from) pos = mu_nq;
         mu_q[mu_nq++] = first + i;
     }
-    if (mu_nq <= 0) return;
+    if (mu_nq <= 0) return -1;
     if (shuffle) {
         mu_shuffle_queue(from >= 0 ? from : -1);
         pos = 0;
     }
+    return pos;
+}
+
+/* plays the songs in dir ("" all) from song 'from' (-1: the first, or a random one shuffled) */
+static void mu_play_folder(const char *dir, int from, int shuffle) {
+    int pos = mu_queue_folder(dir, from, shuffle);
+    if (pos < 0) return;
     mu_fails = 0;
     mu_wait_game = 0;
     mu_start(pos, 0);
 }
 
+/* after a restart: the song and place from music-resume, stopped there (A goes on) */
+static void mu_resume_load(void) {
+    if (song_cur >= 0 || !mu_lib.n) return;
+    FILE *f = fopen(mu_resume_file(), "r");
+    if (!f) return;
+    char song[PATH_LEN] = "", dir[PATH_LEN] = "", at[32] = "";
+    if (!fgets(song, sizeof song, f) || !fgets(dir, sizeof dir, f) || !fgets(at, sizeof at, f)) { fclose(f); return; }
+    fclose(f);
+    song[strcspn(song, "\r\n")] = 0;
+    dir[strcspn(dir, "\r\n")] = 0;
+    int idx = -1;
+    for (int i = 0; i < mu_lib.n; i++) if (!strcmp(mu_lib.files[i], song)) { idx = i; break; }
+    if (idx < 0) return;                    /* not there any more */
+    int pos = mu_queue_folder(dir, idx, mu_shuffle());
+    if (pos < 0) pos = mu_queue_folder("", idx, mu_shuffle());
+    if (pos < 0) return;
+    mu_qpos = pos;
+    song_cur = mu_q[pos];
+    mu_song_info();
+    mu_stop_pos = atof(at);
+    if (mu_stop_pos < 0 || (mu_dur > 0 && mu_stop_pos > mu_dur - 1)) mu_stop_pos = 0;
+    mu_saved_at = mu_stop_pos;
+}
+
 static void music_stop(void) {
     if (song_pid > 0) mu_stop_pos = mu_elapsed();
     mu_kill();
+    mu_resume_save();
 }
 
 /* next (+1) or previous (-1); by_itself: the song ended */
@@ -457,6 +513,7 @@ static void mu_toggle_pause(void) {
     if (song_paused) mu_pause_t = SDL_GetTicks();
     else mu_paused_ms += SDL_GetTicks() - mu_pause_t;
     pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME);
+    if (song_paused) mu_resume_save();
 }
 
 static void mu_seek(double by) {
@@ -499,6 +556,8 @@ static void music_tick(void) {
         if (file_exists(out)) snprintf(mu_cover_file, sizeof mu_cover_file, "%s", out);
         mu_cover_drop();
     }
+    /* every 15 s of playing: the place, for after a restart */
+    if (song_pid > 0 && !song_paused && (mu_elapsed() - mu_saved_at >= 15 || mu_elapsed() < mu_saved_at)) mu_resume_save();
     if (song_pid <= 0 || song_paused || !pf_done(song_pid, NULL)) return;
     song_pid = 0;
     if (song_cur >= 0 && mu_is_radio(mu_lib.files[song_cur])) {
@@ -712,6 +771,7 @@ static void music_open_from(enum Screen ret) {
     md_ret = ret;
     /* a rescan would move the indexes under the song playing: only when idle */
     if (song_cur < 0 || !mu_lib.files) md_scan_now();
+    mu_resume_load();
     md_dir[0] = 0;
     md_list();
     mu_view = song_cur >= 0 ? 0 : 1;
@@ -844,8 +904,10 @@ static void draw_mu_now(void) {
         snprintf(up, sizeof up, "%s %s", tr("Next:"), nm);
         draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
     }
-    draw_footer(live ? "A  pause   L/R  station   SELECT  library"
-                     : "A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
+    int on = music_playing();
+    if (live) draw_footer(on ? "A  pause   L/R  station   SELECT  library" : "A  play   L/R  station   SELECT  library");
+    else draw_footer(on ? "A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library"
+                        : "A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
 }
 
 static void draw_vd_player(void) {
