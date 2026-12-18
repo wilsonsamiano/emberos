@@ -296,6 +296,11 @@ to the launcher.
 - [ ] A port installed through PortMaster (Sonic Mania): X > About this game starts with
       "Your game files:" and the port's own note (where Data.rsdk goes). Ports with no
       note in their port.json show no such line.
+- [ ] `ember-portmaster info` has a "-- graphics" part: GLES=3.1 or newer, GL_RENDERER
+      naming Mali-G31 (Panfrost), and an SDL2 version. A "no OpenGL ES 3.1" PROBLEM there
+      means the GameCube and Wii ports (Galaxy, Sunshine, Luigi's Mansion) can't run.
+- [ ] With less than 1 GB free on the card, the first start of a port says how much is free
+      and doesn't start; pressing A again starts it anyway. Later starts don't ask again.
 - [ ] Copy a PortMaster-style port zip into `ports/autoinstall` (USB or the companion app):
       within a few seconds "Installed ... under Ports", the zip is gone and the port starts.
       A zip that isn't a port stays, with the reason shown once (not every few seconds).

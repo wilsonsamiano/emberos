@@ -955,10 +955,74 @@ def prelaunch(path):
             return 10
     for e in handheld_ports(c):
         if e.get("portmaster-script") == base:
-            if place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
-                return 0
-            print(rom_hint(e))
-            return 11
+            if not place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
+                print(rom_hint(e))
+                return 11
+            break
+    return first_start_space(path)
+
+
+# ---- the first start of a port: room on the card? ----
+# Ports that turn your game into their own files the first time they start
+# (Ship of Harkinian's .otr, the GameCube and Wii ports unpacking a disc,
+# Galaxy about 3.5 GB) fail half-way on a full card. Before the first start:
+# at least 1 GB free, or the size of the largest disc image in the port's
+# folder. Starting it again within a minute starts it anyway.
+DISC_EXT = (".iso", ".rvz", ".wbfs", ".wia", ".gcm", ".ciso", ".nkit.iso", ".gcz", ".wad", ".xci", ".nsp")
+SPACE_WARNED = "/tmp/ember-ports-space-warned"
+
+
+def port_folder(script):
+    """the folder of the PortMaster port whose port.json lists this script"""
+    d, base = os.path.split(script)
+    try:
+        subs = sorted(os.scandir(d), key=lambda x: x.name)
+    except OSError:
+        return None
+    for sub in subs:
+        pj = os.path.join(sub.path, "port.json")
+        if not sub.is_dir() or not os.path.isfile(pj):
+            continue
+        try:
+            with open(pj, encoding="utf-8", errors="replace") as f:
+                if base in (json.load(f).get("items") or []):
+                    return sub.path
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def first_start_space(script):
+    pdir = port_folder(script)
+    if not pdir or os.path.exists(os.path.join(pdir, ".ember-started")):
+        return 0
+    need = 1 << 30
+    for root, _dirs, files in os.walk(pdir):
+        for n in files:
+            if n.lower().endswith(DISC_EXT):
+                try:
+                    need = max(need, os.path.getsize(os.path.join(root, n)))
+                except OSError:
+                    pass
+    st = os.statvfs(pdir)
+    free = st.f_bavail * st.f_frsize
+    if free < need:
+        try:
+            with open(SPACE_WARNED, encoding="utf-8") as f:
+                last, when = f.read().split("\n")[:2]
+            again = last == script and time.time() - float(when) < 60
+        except (OSError, ValueError):
+            again = False
+        if not again:
+            with open(SPACE_WARNED, "w", encoding="utf-8") as f:
+                f.write(f"{script}\n{time.time()}\n")
+            print(f"Only {free / 2**30:.1f} GB free on this card: the first start needs about "
+                  f"{need / 2**30:.1f} GB. Free some space, or start again to try anyway")
+            return 12
+    try:
+        open(os.path.join(pdir, ".ember-started"), "w").close()
+    except OSError:
+        pass
     return 0
 
 

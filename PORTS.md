@@ -34,6 +34,16 @@ installed.
   that card's `ports/` and removes the zip, as PortMaster's own autoinstall
   folder does. One that can't be installed stays, and the message says why;
   it is tried again when that folder changes.
+- **What your game files are and where they go**: a PortMaster port's own note
+  (`attr.inst` in its `port.json`) is at the top of its About this game page.
+- **Room for the first start**: ports that turn your game into their own files
+  the first time (Ship of Harkinian, the GameCube and Wii ports, Galaxy about
+  3.5 GB) fail half-way on a full card. Before a port's first start Ember wants
+  1 GB free, or the size of the largest disc image in its folder, and says how
+  much is free if not; starting it again within a minute starts it anyway.
+- **OpenGL ES 3.1 and SDL2** (the GameCube and Wii ports need both): Mesa's
+  Panfrost driver for the Mali-G31 and the system's SDL2 (KMS/DRM, OpenGL ES).
+  `ember-portmaster info` reports both under "-- graphics" (`ember-glinfo`).
 - **Plain `.sh` ports** in `ports/` (The Simpsons Arcade Game, Pocket Native
   builds, your own) start like any other: `ember-port` runs them in their own
   folder, with PortMaster if there is one and without it if not.

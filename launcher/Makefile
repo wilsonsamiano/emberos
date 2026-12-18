@@ -10,7 +10,7 @@ EMBER_CFLAGS += -DHAVE_QRENCODE $(shell $(PKG_CONFIG) --cflags libqrencode)
 EMBER_LIBS   += $(shell $(PKG_CONFIG) --libs libqrencode)
 endif
 
-all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
+all: ember ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos ember-glinfo
 
 ember: src/main.c src/bezels.h src/check.h src/cheevos.h src/bios.h src/hashes.h src/cores.h src/cloud.h src/quickmenu.h src/manual.h src/profiles.h src/kidgames.h src/lights.h src/daily.h src/stats.h src/uisound.h src/devcare.h src/netextra.h src/library.h src/media.h src/views.h src/shelves.h src/myshelf.h src/tate.h src/textstyle.h src/qmrows.h src/tips.h src/platform.h src/platform-posix.h src/send.h
 	$(CC) $(EMBER_CFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(EMBER_LIBS) $(LDLIBS)
@@ -132,6 +132,11 @@ ember-flash: src/flash.c
 ember-players: src/players.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 
+# what OpenGL ES and SDL2 a port gets (ember-portmaster info); libEGL and
+# libGLESv2 are opened at run time, so no GL headers or libraries to build it
+ember-glinfo: src/glinfo.c
+	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $< -ldl
+
 ember-scrape: src/scrape.c
 	$(CC) $(WARN) $(CFLAGS) $(LDFLAGS) -o $@ $<
 # checks games against the No-Intro lists, in the background (check.h)
@@ -147,7 +152,7 @@ ember-cheevos: src/cheevos.c $(RC_SRCS)
 
 clean:
 	rm -rf dist-windows Ember-windows-x64.zip ember-players.exe ember-scrape.exe ember-romcheck.exe
-	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos
+	rm -f ember.exe ember ember-desktop ember-hwd ember-web ember-flash ember-padd ember-logd ember-cec ember-players ember-scrape ember-romcheck ember-cheevos ember-glinfo
 
 .PHONY: all clean install-desktop
 

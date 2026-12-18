@@ -59,6 +59,15 @@ info)
 		[ "$sticks" = 0 ] || echo "PROBLEM: PortMaster counts ${sticks:-?} analog stick(s); the RG34XX has none"
 		case " $caps " in *" aarch64 "*) ;; *) echo "PROBLEM: no aarch64 in the capabilities ($caps)" ;; esac
 		case " $caps " in *" lowres "*) echo "PROBLEM: the screen counts as low resolution ($caps)" ;; esac
+		# the GameCube and Wii ports (Galaxy, Sunshine, Luigi's Mansion) need
+		# OpenGL ES 3.1 and the system's SDL2 (ember-glinfo, no window needed)
+		echo "-- graphics"
+		gl=$(timeout 20 ember-glinfo 2>&1); glrc=$?
+		echo "$gl"
+		[ $glrc = 0 ] || echo "PROBLEM: no OpenGL ES 3.1 (the GameCube and Wii ports need it)"
+		case "$gl" in *SDL2=missing*) echo "PROBLEM: no system SDL2" ;; esac
+		free=$(df -Pm "$PORTS" 2>/dev/null | awk 'NR==2 {print $4}')
+		echo "free on the ports card: ${free:-?} MB (Galaxy needs about 3500 the first time)"
 	} >> "$OUT.tmp"
 	grep -q '^PROBLEM' "$OUT.tmp" || echo "OK: PortMaster sees Ember on an RG34XX" >> "$OUT.tmp"
 	mv "$OUT.tmp" "$OUT"

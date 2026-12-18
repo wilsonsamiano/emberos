@@ -16,6 +16,7 @@ __pycache__/
 /launcher/ember-scrape
 /launcher/ember-romcheck
 /launcher/ember-cheevos
+/launcher/ember-glinfo
 /launcher/ember-cec
 /android/sdl/
 /android/.gradle/
