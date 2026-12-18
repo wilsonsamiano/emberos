@@ -277,6 +277,13 @@ to the launcher.
 - [ ] `ember-ports verify` (with Wi-Fi) prints "ok" for every port. Installing a port that
       needs sticks (any `analog_2` one, by adding it to DATA/ember/ports.cfg) says "it needs
       analog sticks" and downloads nothing.
+- [ ] Decomp and recomp test set, each with your own game files, from install to playing a
+      minute and quitting with START + M. Write down the frame rate feel and any problem:
+      Sonic Mania (light 2D, SDL2), Zelda: A Link to the Past (zelda3), SpaghettiKart
+      (OpenGL ES), Ship of Harkinian (heavy, first-start ROM conversion) and Rez (power).
+- [ ] Runtimes mount (the kernel has squashfs and loop; util-linux mount): install and start
+      Burst (a Godot "frt" runtime) and Duck Dodge (the Weston runtime) from PortMaster.
+      The first start downloads the runtime into PortMaster/libs and the game opens.
 
 ## 12. Network features
 
