@@ -26,6 +26,17 @@ installed.
   capabilities are PortMaster's own (`ember-portmaster info`), else an RG34XX's.
   `ember-ports verify` checks Ember's own list against PortMaster-Info's list
   for the RG34XX (`rg34xx-h:ALL`); run it when adding a port.
+- **Ports from a zip** (ones not in PortMaster's lists, such as Super Mario
+  Galaxy, Sunshine, Luigi's Mansion or OpenCrossing, which come as
+  PortMaster-style zips): put the zip in `ports/autoinstall` on either card.
+  Within a few seconds Ember checks it (start scripts at the top of the zip,
+  fits this handheld by its `port.json`, room on the card), unpacks it into
+  that card's `ports/` and removes the zip, as PortMaster's own autoinstall
+  folder does. One that can't be installed stays, and the message says why;
+  it is tried again when that folder changes.
+- **Plain `.sh` ports** in `ports/` (The Simpsons Arcade Game, Pocket Native
+  builds, your own) start like any other: `ember-port` runs them in their own
+  folder, with PortMaster if there is one and without it if not.
 
 ## Computers (Linux now; the list already has room for Windows and macOS)
 

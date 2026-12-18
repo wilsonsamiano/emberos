@@ -11954,6 +11954,7 @@ int main(int argc, char **argv) {
         chk_reap();
         pm_reap();
         eport_reap();
+        eauto_tick();
         eupd_tick();
         get_reap();
         players_reap();

@@ -583,6 +583,7 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	I
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instale o Sunshine (grátis) no PC e pareie uma vez. Para parar: segure SELECT + START.
 Install it, or put its AppImage in the emulators folder of your games	Instale ou coloque o AppImage na pasta emulators dos seus jogos
 Installed	Instalado
+Installing the ports in ports/autoinstall	Instalando os ports de ports/autoinstall
 Installing update...	Instalando atualização...
 Internet radio	Rádio pela internet
 Internet radio is here too (needs Wi-Fi).	Rádio pela internet também está aqui (precisa de Wi-Fi).
@@ -1303,6 +1304,7 @@ switch between recent games	alternar entre jogos recentes
 the companion app and online play.	o app complementar e o jogo online.
 the game	o jogo
 the game (several files)	o jogo (vários arquivos)
+the ports in ports/autoinstall	os ports de ports/autoinstall
 this computer's address	o endereço deste computador
 this device's address	o endereço deste aparelho
 to join	para entrar

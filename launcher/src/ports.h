@@ -97,6 +97,55 @@ static void eport_reap(void) {
     if (!strcmp(w, "running") && t[0]) toast(t);
 }
 
+/* ---------- ports from a zip: ports/autoinstall on either card ----------
+   A PortMaster-style zip put there (by hand, or over USB) is installed by
+   ember-ports autoinstall in the background: the messages say how it goes,
+   and Ports shows it after. A zip that can't be installed stays there with
+   the reason in the message; it is tried again only when that folder
+   changes, not over and over. */
+static Uint32 eauto_next = 8000;
+static long eauto_sig;                   /* the folders as last tried (0: nothing there) */
+
+static long eauto_scan(void) {
+    long sig = 0;
+    int nz = 0;
+    for (int r = -1; r < G.nroots; r++) {
+        if (r >= 0 && !root_mounted(G.roots[r])) continue;
+        char d[PATH_LEN + 32];
+        snprintf(d, sizeof d, "%s/ports/autoinstall", r < 0 ? G.roms_dir : G.roots[r]);
+        DIR *dh = opendir(d);
+        if (!dh) continue;
+        struct dirent *e;
+        while ((e = readdir(dh))) {
+            const char *dot = strrchr(e->d_name, '.');
+            if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".zip")) continue;
+            nz++;
+            for (const char *c = e->d_name; *c; c++) sig = sig * 31 + (unsigned char)*c;
+        }
+        closedir(dh);
+        struct stat st;
+        if (stat(d, &st) == 0) sig = sig * 31 + (long)st.st_mtime;
+    }
+    return nz ? (sig ? sig : 1) : 0;
+}
+
+static void eauto_tick(void) {
+    if (DESKTOP || ep_pid > 0 || !SDL_TICKS_PASSED(SDL_GetTicks(), eauto_next)) return;
+    eauto_next = SDL_GetTicks() + 5000;
+    long sig = eauto_scan();
+    if (!sig || sig == eauto_sig) { if (!sig) eauto_sig = 0; return; }
+    eauto_sig = sig;
+    ep_env();
+    unlink(ep_status_file());
+    char *argv[] = {"ember-ports", "autoinstall", NULL};
+    pf_pid pid = pf_spawn(argv, PF_QUIET);
+    if (pid <= 0) return;
+    ep_pid = pid;
+    snprintf(ep_title, sizeof ep_title, "%s", tr("the ports in ports/autoinstall"));
+    toast("Installing the ports in ports/autoinstall");
+    ep_next = SDL_GetTicks() + 3000;
+}
+
 /* ---------- port updates (Settings > Library > Port updates) ----------
    ember-ports check looks for newer builds of the installed ports (PortMaster's
    lists on a handheld, each project's GitHub releases on a computer) and writes

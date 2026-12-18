@@ -583,6 +583,7 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	S
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Sunshine (kostenlos) auf dem PC installieren und einmal koppeln. Beenden: SELECT + START halten.
 Install it, or put its AppImage in the emulators folder of your games	Installiere ihn oder lege sein AppImage in den Ordner emulators deiner Spiele
 Installed	Installiert
+Installing the ports in ports/autoinstall	Ports aus ports/autoinstall werden installiert
 Installing update...	Update wird installiert...
 Internet radio	Internetradio
 Internet radio is here too (needs Wi-Fi).	Internetradio gibt es hier auch (braucht WLAN).
@@ -1303,6 +1304,7 @@ switch between recent games	zwischen letzten Spielen wechseln
 the companion app and online play.	die Begleit-App und Online-Spiele.
 the game	das Spiel
 the game (several files)	das Spiel (mehrere Dateien)
+the ports in ports/autoinstall	die Ports aus ports/autoinstall
 this computer's address	die Adresse dieses Computers
 this device's address	die Adresse dieses Geräts
 to join	zum Mitspielen

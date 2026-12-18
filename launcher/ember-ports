@@ -25,6 +25,8 @@
 #   ember-ports stubs DIR [--pc]     write a .eport file per port (build)
 #   ember-ports verify               check the handheld ports against PortMaster's
 #                                    own RG34XX list and needs (when adding ports)
+#   ember-ports autoinstall          install the port zips put in ports/autoinstall
+#                                    (either card), like PortMaster's own folder
 #
 # On a handheld the ports come from PortMaster's own packages. On a computer
 # they come from each project's own GitHub releases, installed into the data
@@ -468,6 +470,81 @@ def verify():
         bad += msg != "ok"
         print(f"{e['id']:16} {e['portmaster']:22} {msg}")
     return bad
+
+
+# ---------- ports from a zip (ports/autoinstall) ----------
+# Ports that aren't in PortMaster's lists (Super Mario Galaxy, OpenCrossing...)
+# come as PortMaster-style zips: the start script(s) at the top, the port's
+# folder beside them. Put in ports/autoinstall on either card, each is checked
+# (a port, fits this handheld, room for it), unpacked into that card's ports/
+# and then taken away, as PortMaster's own autoinstall folder does. One that
+# can't be installed stays there, and the message says why.
+def autoinstall_zips():
+    out = []
+    dirs = [os.path.join(r, "ports", "autoinstall") for r in rom_roots()] + [os.path.join(PORTS_DIR, "autoinstall")]
+    seen = set()
+    for d in dirs:
+        rd = os.path.realpath(d)
+        if rd in seen or not os.path.isdir(d):
+            continue
+        seen.add(rd)
+        for n in sorted(os.listdir(d)):
+            if n.lower().endswith(".zip") and not n.startswith("."):
+                out.append(os.path.join(d, n))
+    return out
+
+
+def zip_port_check(zpath, dest):
+    """what's wrong with installing this zip into dest (None: fine); its scripts' names"""
+    try:
+        with zipfile.ZipFile(zpath) as z:
+            names = z.namelist()
+            size = sum(i.file_size for i in z.infolist())
+            pj = next((n for n in names if n.count("/") == 1 and n.endswith("/port.json")), None)
+            info = json.loads(z.read(pj).decode("utf-8", "replace")) if pj else {}
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return "it isn't a complete zip; copy it again", []
+    scripts = [n for n in names if "/" not in n and n.lower().endswith(".sh")]
+    if not scripts:
+        return "it isn't a PortMaster-style port (no start script at the top of the zip)", []
+    why = why_not(info) if isinstance(info, dict) and info.get("attr") else None
+    if why:
+        return why, scripts
+    st = os.statvfs(dest)
+    free = st.f_bavail * st.f_frsize
+    if size + (64 << 20) > free:
+        return f"it needs {size // 1048576 + 64} MB free and the card has {free // 1048576} MB", scripts
+    return None, scripts
+
+
+def autoinstall():
+    zips = autoinstall_zips()
+    if not zips:
+        return "No zips in ports/autoinstall"
+    done, failed = [], []
+    for zpath in zips:
+        dest = os.path.dirname(os.path.dirname(zpath))          # that card's ports/
+        title = os.path.basename(zpath)[:-4]
+        status("running", f"Checking {title}...")
+        why, scripts = zip_port_check(zpath, dest)
+        if why:
+            failed.append(f"{title}: {why}")
+            continue
+        status("running", f"Installing {title}...")
+        try:
+            unzip(zpath, dest)
+        except (Fail, zipfile.BadZipFile, OSError) as x:
+            failed.append(f"{title}: {x}")
+            continue
+        os.sync()
+        os.unlink(zpath)
+        done.append(scripts[0][:-3])
+    if failed and not done:
+        raise Fail("Couldn't install " + "; ".join(failed))
+    msg = ("Installed " + ", ".join(done) + " under Ports") if done else ""
+    if failed:
+        msg += ". Not installed: " + "; ".join(failed)
+    return msg
 
 
 # ---------- update checks: is there a newer build of a port that is installed? ----------
@@ -941,8 +1018,10 @@ def main(argv):
             stubs(argv[2], "--pc" in argv)
         elif cmd == "verify":
             return 1 if verify() else 0
+        elif cmd == "autoinstall":
+            status("done", autoinstall())
         else:
-            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]|verify", file=sys.stderr)
+            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]|verify|autoinstall", file=sys.stderr)
             return 2
     except Fail as x:
         status("failed", str(x))

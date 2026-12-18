@@ -286,6 +286,10 @@ to the launcher.
       minute and quitting with START + M. Write down the frame rate feel and any problem:
       Sonic Mania (light 2D, SDL2), Zelda: A Link to the Past (zelda3), SpaghettiKart
       (OpenGL ES), Ship of Harkinian (heavy, first-start ROM conversion) and Rez (power).
+- [ ] Copy a PortMaster-style port zip into `ports/autoinstall` (USB or the companion app):
+      within a few seconds "Installed ... under Ports", the zip is gone and the port starts.
+      A zip that isn't a port stays, with the reason shown once (not every few seconds).
+      Do it on the second card too: the port goes to that card's ports folder.
 - [ ] Runtimes mount (the kernel has squashfs and loop; util-linux mount): install and start
       Burst (a Godot "frt" runtime) and Duck Dodge (the Weston runtime) from PortMaster.
       The first start downloads the runtime into PortMaster/libs and the game opens.

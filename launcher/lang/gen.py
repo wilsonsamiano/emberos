@@ -1336,6 +1336,8 @@ T = {
 "over Bluetooth": ("por Bluetooth", "pelo Bluetooth", "en Bluetooth", "über Bluetooth"),
 "on the TV at 48 kHz": ("en la TV a 48 kHz", "na TV a 48 kHz", "sur la TV à 48 kHz", "am Fernseher mit 48 kHz"),
 "at 48 kHz, mixed for games": ("a 48 kHz, mezclado para juegos", "a 48 kHz, mixado para jogos", "à 48 kHz, mixé pour les jeux", "mit 48 kHz, für Spiele gemischt"),
+"Installing the ports in ports/autoinstall": ("Instalando los ports de ports/autoinstall", "Instalando os ports de ports/autoinstall", "Installation des ports de ports/autoinstall", "Ports aus ports/autoinstall werden installiert"),
+"the ports in ports/autoinstall": ("los ports de ports/autoinstall", "os ports de ports/autoinstall", "les ports de ports/autoinstall", "die Ports aus ports/autoinstall"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):
