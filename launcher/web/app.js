@@ -84,7 +84,7 @@ async function loadInfo() {
 function renderNav() {
   const btn = x => `<button data-id="${esc(x.id)}" class="${x.id === dir ? 'on' : ''}">${esc(x.name)}</button>`;
   $('nav-sys').innerHTML = info.systems.map(btn).join('');
-  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : '<p class="dim small">Only on the main card</p>';
+  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : '<p class="dim small">BIOS files, saves, themes and music live on the main card. Pick it under <i>Card</i> above.</p>';
   const cur = info.systems.find(s => s.id === dir) || info.folders.find(f => f.id === dir);
   $('f-title').textContent = cur ? cur.name : '';
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
@@ -1126,7 +1126,7 @@ $('tm-del').addEventListener('click', async () => {
     for (const f of (await api('/api/files?' + qs(TH))).filter(f => f.name.startsWith(t.dir + '/')))
       await api('/api/delete?' + qs({ ...TH, name: f.name }), { method: 'POST' });
     toast(`"${t.name}" deleted`);
-  } catch { toast('Could not delete everything - see Games & files › Other › Themes'); }
+  } catch { toast('Could not delete everything - see Games & files › Themes'); }
   TM.dir = '';
   $('tm-from').value = '';
   await new Promise(r => setTimeout(r, 1500));
