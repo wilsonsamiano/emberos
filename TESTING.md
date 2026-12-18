@@ -193,6 +193,12 @@ to the launcher.
       icicle crawler and spikes hurt. A lantern saves your place and refills hearts. START pauses.
       Clearing a level unlocks the next one, and its time, sparks and shards still show on the level
       screen after a restart of the console.
+- [ ] Emberling story and powers: New story plays the opening scenes (A next, START skips). Clearing
+      1-3, 2-3 and 3-3 plays Old Wick's scene and gives a new power: a second jump, a dash on L or R,
+      and a glide while holding jump. Each of the first nine levels has one shard you can only reach
+      with the next power. Sparks you collect go to The Hearth, where upgrades (more hearts, magnet,
+      shield, speed) stay bought after a restart. Memories shows a story note for every shard found.
+      In 4-3 the grey fog chases you, and finishing it plays the ending (all 36 shards: the full one).
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
