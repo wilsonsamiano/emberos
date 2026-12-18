@@ -88,7 +88,7 @@ function renderNav() {
   const cur = info.systems.find(s => s.id === dir) || info.folders.find(f => f.id === dir);
   $('f-title').textContent = cur ? cur.name : '';
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
-    : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
+    : dir === 'bios' ? 'Drop every BIOS file here as it is, e.g. scph5501.bin for PlayStation. Dreamcast files go into their dc folder by themselves. MSX: drop its Machines and Databases folders.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
     : dir === 'music' ? 'MP3, OGG, FLAC or M4A files for Music on the Home screen. Folders are fine: Artist/Album/01 Song.mp3.'
     : dir === 'videos' ? 'MP4, MKV, AVI or WEBM files for Videos on the Home screen (720p or smaller plays best).'

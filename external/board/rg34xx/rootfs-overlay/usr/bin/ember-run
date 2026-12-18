@@ -16,6 +16,8 @@ fi
 if [ "$1" = prboom ] && [ ! -f /roms/bios/prboom.wad ] && [ -f /usr/share/prboom/prboom.wad ]; then
 	mkdir -p /roms/bios && cp /usr/share/prboom/prboom.wad /roms/bios/
 fi
+# BIOS files dropped loose that a core looks for in a subfolder (Dreamcast: bios/dc)
+/usr/bin/ember-biosfix /roms/bios
 ROM="$2"
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }
