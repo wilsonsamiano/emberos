@@ -7,7 +7,9 @@
  * Genres, Composers (by the songs' tags, below), Shuffle songs, Folders and
  * Internet radio. A on a song plays its list from there (an album, an
  * artist's songs, a folder, a playlist), X plays it shuffled, Y adds it to
- * the quick list (playlists, below). Now playing shows the
+ * the quick list (playlists, below). START on Now playing: sleep timer,
+ * rating (0-5), shuffle (off, songs, albums) and repeat; Playlists also has
+ * Most played, Recently added and Top rated. Now playing shows the
  * cover (cover.jpg/folder.jpg beside the songs, or the one inside the file),
  * the song's title, artist and album (ffprobe, else the folder names), time
  * and progress, shuffle and repeat. ffmpeg plays to the sound card, so it
@@ -273,7 +275,7 @@ static int md_range(MdLib *L, const char *dir, int *first) {
  * F folders) and each name chosen after an MD_SEP, so the queue, resume and
  * B work as for folders. Artists group by album artist (compilations stay
  * one album); an album's songs go by disc and track. */
-typedef struct { char title[128], artist[96], aartist[96], album[96], genre[48], composer[96]; short track, disc; } MuTag;
+typedef struct { char title[128], artist[96], aartist[96], album[96], genre[48], composer[96]; short track, disc; long mtime; } MuTag;
 static MuTag *mu_tags;                      /* one per mu_lib file */
 static time_t mu_tags_mtime;
 static pf_pid mu_tags_pid;
@@ -360,6 +362,7 @@ static void mu_tags_load(void) {
         if (fld[6][0]) snprintf(t->album, sizeof t->album, "%s", fld[6]);
         if (fld[7][0]) t->track = (short)atoi(fld[7]);
         if (fld[8][0]) t->disc = (short)atoi(fld[8]);
+        t->mtime = atol(fld[1]);
         snprintf(t->genre, sizeof t->genre, "%s", fld[9]);
         snprintf(t->composer, sizeof t->composer, "%s", fld[11]);
     }
@@ -427,6 +430,67 @@ static int mu_vparse(const char *dir, const char *comp[4], int len[4]) {
         n++;
     }
     return n;
+}
+
+/* ---------- ratings and play counts (DATA/music-stats.tsv) ----------
+ * One line per song: path, rating (0-5), times played, last played. A song
+ * counts as played after 30 s (or its end, when shorter). Lines for songs
+ * not here now (the other card out) are kept as they are. */
+static unsigned char *mu_rating;
+static int *mu_plays;
+static long *mu_lastp;
+static char **mu_stats_other;               /* lines of songs not in the library now */
+static int mu_nother;
+
+static const char *mu_stats_file(void) {
+    static char p[PATH_LEN];
+    snprintf(p, sizeof p, "%s/music-stats.tsv", G.data_dir);
+    return p;
+}
+static int mu_find(const char *path);
+static void mu_stats_load(void) {
+    if (!mu_rating) { mu_rating = calloc(MD_MAX, 1); mu_plays = calloc(MD_MAX, sizeof *mu_plays); mu_lastp = calloc(MD_MAX, sizeof *mu_lastp); }
+    if (!mu_rating || !mu_plays || !mu_lastp) return;
+    memset(mu_rating, 0, MD_MAX);
+    memset(mu_plays, 0, MD_MAX * sizeof *mu_plays);
+    memset(mu_lastp, 0, MD_MAX * sizeof *mu_lastp);
+    for (int i = 0; i < mu_nother; i++) free(mu_stats_other[i]);
+    mu_nother = 0;
+    FILE *f = fopen(mu_stats_file(), "r");
+    if (!f) return;
+    char line[PATH_LEN + 64];
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *t1 = strchr(line, '\t');
+        if (!t1) continue;
+        *t1 = 0;
+        int i = mu_find(line);
+        if (i < 0) {
+            *t1 = '\t';
+            if (mu_nother % 64 == 0) mu_stats_other = realloc(mu_stats_other, (size_t)(mu_nother + 64) * sizeof *mu_stats_other);
+            if (mu_stats_other) mu_stats_other[mu_nother++] = strdup(line);
+            continue;
+        }
+        int r = 0, n = 0;
+        long last = 0;
+        sscanf(t1 + 1, "%d\t%d\t%ld", &r, &n, &last);
+        mu_rating[i] = (unsigned char)(r < 0 ? 0 : r > 5 ? 5 : r);
+        mu_plays[i] = n;
+        mu_lastp[i] = last;
+    }
+    fclose(f);
+}
+static void mu_stats_save(void) {
+    if (!mu_rating) return;
+    char tmp[PATH_LEN + 8];
+    snprintf(tmp, sizeof tmp, "%s.tmp", mu_stats_file());
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    for (int i = 0; i < mu_lib.n; i++)
+        if (mu_rating[i] || mu_plays[i]) fprintf(f, "%s\t%d\t%d\t%ld\n", mu_lib.files[i], mu_rating[i], mu_plays[i], mu_lastp[i]);
+    for (int i = 0; i < mu_nother; i++) fprintf(f, "%s\n", mu_stats_other[i]);
+    fclose(f);
+    rename(tmp, mu_stats_file());
 }
 
 /* ---------- playlists: .m3u and .m3u8 files in the music folders, and the quick list ----------
@@ -547,6 +611,27 @@ static int mu_pl_songs(const char *m3u, int *out, int max) {
     return n;
 }
 
+/* the lists Ember makes: m most played, r recently added, t top rated (50 each) */
+static int mu_smart_key;
+static int mu_smart_cmp(const void *x, const void *y) {
+    int a = *(const int *)x, b = *(const int *)y;
+    long d = mu_smart_key == 'm' ? (mu_plays[b] != mu_plays[a] ? mu_plays[b] - mu_plays[a] : mu_lastp[b] - mu_lastp[a])
+           : mu_smart_key == 'r' ? mu_tags[b].mtime - mu_tags[a].mtime
+           : (mu_rating[b] != mu_rating[a] ? mu_rating[b] - mu_rating[a] : mu_plays[b] - mu_plays[a]);
+    return d > 0 ? 1 : d < 0 ? -1 : a - b;
+}
+static int mu_smart_songs(char k, int *out, int max) {
+    int n = 0;
+    if (!mu_rating || !mu_tags) return 0;
+    for (int i = 0; i < mu_lib.n && n < max; i++) {
+        if (mu_is_radio(mu_lib.files[i])) continue;
+        if ((k == 'm' && mu_plays[i] > 0) || (k == 't' && mu_rating[i] >= 4) || (k == 'r' && mu_tags[i].mtime > 0)) out[n++] = i;
+    }
+    mu_smart_key = k;
+    qsort(out, (size_t)n, sizeof *out, mu_smart_cmp);
+    return n < 50 ? n : 50;
+}
+
 /* the songs a list plays, in its order (mu_lib indexes); their number.
    dir: "" all songs, a folder, or a list by tag */
 static int md_songs(const char *dir, int *out, int max) {
@@ -561,6 +646,7 @@ static int md_songs(const char *dir, int *out, int max) {
     char k = dir[1];
     if (k == 'P') {
         const char *sep = strchr(dir, MD_SEP);
+        if (sep && sep[1] == '?') return mu_smart_songs(sep[2], out, max);
         return sep ? mu_pl_songs(sep + 1, out, max) : 0;
     }
     const char *comp[4], *fields = mu_kind_fields(k);
@@ -651,6 +737,13 @@ static int mu_tag_list(const char *dir) {
         int q = mu_pl_songs(mu_quick_file(), ids, MD_MAX);
         snprintf(p, sizeof p, "%c%c%c%s", MD_V, 'P', MD_SEP, mu_quick_file());
         md_add("Quick list", p, ME_DIR, -1, q);
+        static const struct { char k; const char *name; } smart[] = {{'m', "Most played"}, {'r', "Recently added"}, {'t', "Top rated"}};
+        for (int i = 0; i < 3; i++) {
+            int c = mu_smart_songs(smart[i].k, ids, MD_MAX);
+            if (c <= 0) continue;
+            snprintf(p, sizeof p, "%c%c%c?%c", MD_V, 'P', MD_SEP, smart[i].k);
+            md_add(smart[i].name, p, ME_DIR, -1, c);
+        }
         for (int i = 0; i < mu_npls; i++) {
             char nm[256];
             md_base(mu_pls[i], nm, sizeof nm);
@@ -662,7 +755,7 @@ static int mu_tag_list(const char *dir) {
     if (k == 'P') {                         /* a playlist's songs, as listed */
         int n = md_songs(dir, ids, MD_MAX);
         for (int i = 0; i < n; i++) md_add(mu_tags[ids[i]].title, mu_lib.files[ids[i]], ME_FILE, ids[i], 1);
-        if (!strcmp(strchr(dir, MD_SEP) + 1, mu_quick_file()) && n > 0) {
+        if (mu_in_quick() && n > 0) {
             md_add("Save as a playlist", "", ME_SAVE, -1, n);
             md_add("Clear the quick list", "", ME_CLEAR, -1, n);
         }
@@ -738,6 +831,11 @@ static char mu_cover_file[PATH_LEN];        /* picture to load, "" none */
 static pf_pid mu_cover_pid;
 static int mu_screen_off;                   /* the backlight is off for the music: 1 idle, 2 held (power button) */
 static int mu_in_game;                      /* a game is running (music_game_begin/end) */
+static int mu_counted;                      /* this song's play is counted (30 s in, or its end) */
+static Uint32 mu_sleep_at;                  /* sleep timer: pause then (ticks), 0 off */
+static int mu_sleep_eos;                    /* sleep timer: at the end of this song */
+static int mu_sleep_choice;                 /* sleep timer: which of MU_SLEEP */
+static int mu_opts, mu_opt_sel;             /* the START panel on Now playing */
 static volatile sig_atomic_t mu_power_req;  /* ember-hwd: the power button, while music plays */
 static char mu_qdir[PATH_LEN];              /* the folder the queue plays ("" all songs) */
 static MdFmt mu_fmt;                        /* the song's sound (md_probe) */
@@ -746,7 +844,7 @@ enum { MU_DIRECT, MU_VIA_BT, MU_VIA_TV, MU_VIA_MIX, MU_VIA_APP };
 static int mu_out_why;                      /* direct, or why not */
 static double mu_saved_at = -100;           /* the place last written to music-resume */
 
-static int mu_shuffle(void) { return pref_int("ember/music_shuffle", 0); }
+static int mu_shuffle(void) { return pref_int("ember/music_shuffle", 0) % 3; }   /* 0 off, 1 songs, 2 albums */
 static int mu_repeat(void) { return pref_int("ember/music_repeat", 0) % 3; }  /* 0 all, 1 one, 2 off */
 
 static int music_playing(void) { return song_pid > 0 && !song_paused; }
@@ -963,12 +1061,32 @@ static void mu_start(int qpos, double at) {
     mu_qpos = qpos;
     int changed = song_cur != mu_q[qpos];
     song_cur = mu_q[qpos];
+    if (changed || at == 0) mu_counted = 0;
     if (changed || !mu_title[0]) mu_song_info();
     mu_spawn(at);
     if (changed) mu_resume_save();
 }
 
 static void mu_shuffle_queue(int keep_first) {
+    if (mu_shuffle() == 2 && mu_tags && mu_nq > 1) {
+        /* albums: the albums in a random order, each album's songs in order;
+           keep_first's album first */
+        static int tmp[MD_MAX], start[MD_MAX];
+        mu_sort_by = "aln";
+        qsort(mu_q, (size_t)mu_nq, sizeof *mu_q, mu_sort_cmp);
+        int ng = 0;
+        for (int i = 0; i < mu_nq; i++) if (!i || !mu_same(mu_q[i], mu_q[i - 1], "al")) start[ng++] = i;
+        for (int i = ng - 1; i > 0; i--) { int j = rand() % (i + 1), t = start[i]; start[i] = start[j]; start[j] = t; }
+        for (int g = 0; keep_first >= 0 && g < ng; g++)
+            if (mu_same(mu_q[start[g]], keep_first, "al")) { int t = start[g]; start[g] = start[0]; start[0] = t; break; }
+        int n = 0;
+        for (int g = 0; g < ng; g++) {
+            int i = start[g];
+            do tmp[n++] = mu_q[i++]; while (i < mu_nq && mu_same(mu_q[i], mu_q[i - 1], "al"));
+        }
+        memcpy(mu_q, tmp, (size_t)n * sizeof *mu_q);
+        return;
+    }
     for (int i = mu_nq - 1; i > 0; i--) {
         int j = rand() % (i + 1), t = mu_q[i];
         mu_q[i] = mu_q[j]; mu_q[j] = t;
@@ -991,6 +1109,7 @@ static int mu_queue_folder(const char *dir, int from, int shuffle) {
     if (shuffle) {
         mu_shuffle_queue(from >= 0 ? from : -1);
         pos = 0;
+        for (int i = 0; i < mu_nq; i++) if (mu_q[i] == from) pos = i;   /* (albums: its place in its album) */
     }
     return pos;
 }
@@ -1071,13 +1190,15 @@ static void mu_seek(double by) {
 }
 
 static int mu_int_cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
-static void mu_set_shuffle(int on) {
+static void mu_set_shuffle(int on) {           /* 0 off, 1 songs, 2 albums */
     pref_set_int("ember/music_shuffle", on);
     if (mu_nq <= 1 || song_cur < 0) return;
     if (on) mu_shuffle_queue(song_cur);
     else {
-        /* back in order: the library is sorted, so by index */
-        qsort(mu_q, (size_t)mu_nq, sizeof *mu_q, mu_int_cmp);
+        /* back in the list's own order (an album by track, a playlist as written) */
+        int n = md_songs(mu_qdir, mu_q, MD_MAX);
+        if (n > 0) mu_nq = n;
+        else qsort(mu_q, (size_t)mu_nq, sizeof *mu_q, mu_int_cmp);
     }
     for (int i = 0; i < mu_nq; i++) if (mu_q[i] == song_cur) mu_qpos = i;
 }
@@ -1100,6 +1221,20 @@ static void music_tick(void) {
         const char *out = RP("/tmp/ember-cover.img");
         if (file_exists(out)) snprintf(mu_cover_file, sizeof mu_cover_file, "%s", out);
         mu_cover_drop();
+    }
+    /* a play counts after 30 s (Most played) */
+    if (!mu_counted && song_cur >= 0 && song_pid > 0 && !song_paused && mu_plays && !mu_is_radio(mu_lib.files[song_cur])
+        && (mu_elapsed() >= 30 || (mu_dur > 0 && mu_elapsed() >= mu_dur - 2))) {
+        mu_counted = 1;
+        mu_plays[song_cur]++;
+        mu_lastp[song_cur] = (long)time(NULL);
+        mu_stats_save();
+    }
+    /* the sleep timer */
+    if (mu_sleep_at && SDL_TICKS_PASSED(SDL_GetTicks(), mu_sleep_at)) {
+        mu_sleep_at = 0;
+        mu_sleep_choice = 0;
+        if (music_playing()) mu_toggle_pause();
     }
     /* every 15 s of playing: the place, for after a restart */
     if (song_pid > 0 && !song_paused && (mu_elapsed() - mu_saved_at >= 15 || mu_elapsed() < mu_saved_at)) mu_resume_save();
@@ -1131,6 +1266,18 @@ static void music_tick(void) {
         mu_fails = 0;
         mu_stop_pos = 0;
         if (G.ren) toast("Couldn't play these songs");
+        return;
+    }
+    if (mu_sleep_eos) {                     /* sleep timer: this song was the last */
+        mu_sleep_eos = 0;
+        mu_sleep_choice = 0;
+        mu_kill();
+        mu_stop_pos = 0;
+        mu_qpos = mu_qpos + 1 < mu_nq ? mu_qpos + 1 : 0;   /* stopped on the next one */
+        song_cur = mu_q[mu_qpos];
+        mu_counted = 0;
+        mu_song_info();
+        mu_resume_save();
         return;
     }
     mu_step(1, 1);
@@ -1315,7 +1462,7 @@ static void vd_seek(double by) {
 
 static void md_scan_now(void) {
     if (md_videos) md_scan(&vd_lib, "videos", VD_EXT);
-    else { md_scan(&mu_lib, "music", MU_EXT); mu_tags_load(); mu_tags_scan(); mu_pls_scan(); }
+    else { md_scan(&mu_lib, "music", MU_EXT); mu_tags_load(); mu_tags_scan(); mu_pls_scan(); mu_stats_load(); }
 }
 
 static void music_open_from(enum Screen ret) {
@@ -1374,6 +1521,7 @@ static void draw_md_title(const char *what) {
         if (md_dir[1] == 'P' && b) {                /* a playlist: its name */
             char nm[256];
             if (mu_in_quick()) snprintf(nm, sizeof nm, "%s", tr("Quick list"));
+            else if (b[1] == '?') snprintf(nm, sizeof nm, "%s", tr(b[2] == 'm' ? "Most played" : b[2] == 'r' ? "Recently added" : "Top rated"));
             else md_base(b + 1, nm, sizeof nm);
             snprintf(t, sizeof t, "%s / %s", tr(mu_kind_name('P')), nm);
         } else if (md_dir[1] == 'L' && b) {         /* an album: its name */
@@ -1465,6 +1613,74 @@ static void md_bar(int x, int y, int w, int h, double frac) {
     if (frac > 0) fill_round(x, y, (int)(w * frac) > h ? (int)(w * frac) : h, h, h / 2, C_ACCENT);
 }
 
+/* a rating as five dots, filled up to r */
+static void mu_draw_dots(int x, int y, int r, int sel) {
+    for (int i = 0; i < 5; i++)
+        fill_round(x + i * 22, y, 16, 16, 8, i < r ? (sel ? C_DARK : C_ACCENT) : (sel ? C_ACCENT2 : C_DIM));
+}
+
+/* the sleep timer's choices (minutes; -1 the end of this song) */
+static const int MU_SLEEP[] = {0, 15, 30, 45, 60, 90, -1};
+#define MU_NSLEEP ((int)(sizeof MU_SLEEP / sizeof *MU_SLEEP))
+static void mu_sleep_text(char *out, size_t n) {
+    if (mu_sleep_eos) snprintf(out, n, "%s", tr("After this song"));
+    else if (mu_sleep_at) {
+        int m = (int)((mu_sleep_at - SDL_GetTicks()) / 60000) + 1;
+        snprintf(out, n, tr("Pause in %d min"), m);
+    } else snprintf(out, n, "%s", tr("Off"));
+}
+
+/* START on Now playing: sleep timer, rating, shuffle, repeat */
+static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat"};
+static void draw_mu_opts(void) {
+    int w = 500, rh = 48, h = 4 * rh + 64, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
+    fill_round(x, y, w, h, 16, C_PANEL);
+    draw_text(G.f_med, mu_title, SCREEN_W / 2, y + 12, C_ACCENT2, 1, w - 40);
+    static const char *shuf[3] = {"Off", "Songs", "Albums"}, *rep[3] = {"All", "This song", "Off"};
+    for (int i = 0; i < 4; i++) {
+        int ry = y + 52 + i * rh, sel = i == mu_opt_sel;
+        if (sel) fill_round(x + 12, ry, w - 24, rh - 6, 10, C_ACCENT);
+        Col c = sel ? C_DARK : C_TEXT;
+        draw_text(G.f_med, MU_OPT_NAMES[i], x + 28, ry + 6, c, 0, 220);
+        char v[96] = "";
+        if (i == 0) mu_sleep_text(v, sizeof v);
+        else if (i == 2) snprintf(v, sizeof v, "%s", tr(shuf[mu_shuffle()]));
+        else if (i == 3) snprintf(v, sizeof v, "%s", tr(rep[mu_repeat()]));
+        if (i == 1) {
+            if (mu_rating && song_cur >= 0 && !mu_is_radio(mu_lib.files[song_cur])) mu_draw_dots(x + w - 160, ry + 15, mu_rating[song_cur], sel);
+        } else {
+            char t[128];
+            snprintf(t, sizeof t, "<  %s  >", v);
+            draw_text(G.f_small, t, x + w - 28, ry + 10, c, 2, 240);
+        }
+    }
+    draw_footer("UP/DOWN  choose     LEFT/RIGHT  change     B  close");
+}
+
+static void mu_opts_input(enum Action a) {
+    if (a == A_BACK || a == A_MENU || a == A_OK) { mu_opts = 0; return; }
+    if (a == A_UP) mu_opt_sel = (mu_opt_sel + 3) % 4;
+    if (a == A_DOWN) mu_opt_sel = (mu_opt_sel + 1) % 4;
+    if (a != A_LEFT && a != A_RIGHT) return;
+    int d = a == A_RIGHT ? 1 : -1;
+    switch (mu_opt_sel) {
+    case 0:
+        mu_sleep_choice = (mu_sleep_choice + d + MU_NSLEEP) % MU_NSLEEP;
+        mu_sleep_eos = MU_SLEEP[mu_sleep_choice] < 0;
+        mu_sleep_at = MU_SLEEP[mu_sleep_choice] > 0 ? SDL_GetTicks() + (Uint32)MU_SLEEP[mu_sleep_choice] * 60000u : 0;
+        break;
+    case 1:
+        if (!mu_rating || song_cur < 0 || mu_is_radio(mu_lib.files[song_cur])) break;
+        if ((d > 0 && mu_rating[song_cur] < 5) || (d < 0 && mu_rating[song_cur] > 0)) {
+            mu_rating[song_cur] = (unsigned char)(mu_rating[song_cur] + d);
+            mu_stats_save();
+        }
+        break;
+    case 2: mu_set_shuffle((mu_shuffle() + d + 3) % 3); break;
+    case 3: pref_set_int("ember/music_repeat", (mu_repeat() + d + 3) % 3); break;
+    }
+}
+
 static void draw_mu_now(void) {
     draw_header("Now playing");
     int cs = SCREEN_H >= 480 ? 220 : 180, cx = 30, cy = 66;
@@ -1494,8 +1710,16 @@ static void draw_mu_now(void) {
     snprintf(st, sizeof st, "%s %d / %d", tr(mu_is_radio(mu_lib.files[song_cur]) ? "Station" : "Song"), mu_qpos + 1, mu_nq);
     draw_text(G.f_small, st, tx, cy + 110, C_DIM, 0, tw);
     static const char *rep[3] = {"Repeat: all", "Repeat: this song", "Repeat: off"};
-    snprintf(st, sizeof st, "%s     %s", tr(mu_shuffle() ? "Shuffle: on" : "Shuffle: off"), tr(rep[mu_repeat()]));
-    if (!mu_is_radio(mu_lib.files[song_cur])) draw_text(G.f_small, st, tx, cy + 136, C_DIM, 0, tw);
+    static const char *shuf[3] = {"Shuffle: off", "Shuffle: on", "Shuffle: albums"};
+    snprintf(st, sizeof st, "%s     %s", tr(shuf[mu_shuffle()]), tr(rep[mu_repeat()]));
+    if (!mu_is_radio(mu_lib.files[song_cur])) {
+        draw_text(G.f_small, st, tx, cy + 136, C_DIM, 0, tw);
+        if (mu_rating && mu_rating[song_cur]) mu_draw_dots(tx, cy + 166, mu_rating[song_cur], 0);
+    }
+    if (mu_sleep_at || mu_sleep_eos) {
+        mu_sleep_text(st, sizeof st);
+        draw_text(G.f_small, st, SCREEN_W - 24, cy + cs - 28, C_ACCENT2, 2, 220);
+    }
     const char *state = song_pid <= 0 ? "Stopped" : song_paused ? "Paused" : "Playing";
     draw_text(G.f_med, state, tx, cy + cs - 34, song_pid > 0 && !song_paused ? C_ACCENT : C_DIM, 0, tw);
 
@@ -1523,9 +1747,10 @@ static void draw_mu_now(void) {
         draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
     }
     int on = music_playing();
-    if (live) draw_footer(on ? "A  pause   L/R  station   SELECT  library" : "A  play   L/R  station   SELECT  library");
-    else draw_footer(on ? "A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library"
-                        : "A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library");
+    if (live) draw_footer(on ? "A  pause   L/R  station   START  options   SELECT  library" : "A  play   L/R  station   START  options   SELECT  library");
+    else draw_footer(on ? "A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library"
+                        : "A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library");
+    if (mu_opts) draw_mu_opts();
 }
 
 static void draw_vd_player(void) {
@@ -1790,6 +2015,8 @@ static void music_input(enum Action a) {
         return;
     }
     /* Now playing */
+    if (mu_opts) { mu_opts_input(a); return; }
+    if (a == A_MENU) { mu_opts = 1; mu_opt_sel = 0; return; }
     if (a == A_BACK) { G.screen = md_ret; return; }
     if (a == A_CANCEL) { mu_view = 1; return; }
     if (a == A_OK) mu_toggle_pause();
@@ -1797,7 +2024,7 @@ static void music_input(enum Action a) {
     if (a == A_PGDN) mu_step(1, 0);
     if (a == A_LEFT) mu_seek(-10);
     if (a == A_RIGHT) mu_seek(10);
-    if (a == A_X) { mu_set_shuffle(!mu_shuffle()); toast(mu_shuffle() ? "Shuffle on" : "Shuffle off"); }
+    if (a == A_X) { mu_set_shuffle(!mu_shuffle()); toast(mu_shuffle() ? "Shuffle on" : "Shuffle off"); }   /* (albums: START) */
     if (a == A_Y) {
         int r = (mu_repeat() + 1) % 3;
         pref_set_int("ember/music_repeat", r);

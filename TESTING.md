@@ -196,6 +196,11 @@ photo of Settings › System › About.
       albums or artists adds them to the Quick list; in the Quick list Y takes one off,
       "Save as a playlist" writes music/Playlists/List <date>.m3u8 (check it plays on a
       computer too), "Clear the quick list" empties it. The Quick list survives a restart.
+- [ ] Now playing options (START): sleep timer 15 min pauses the music after 15 minutes (and
+      "After this song" stops at the end of the song); a rating of 4 or 5 dots puts the song
+      in Playlists > Top rated; Shuffle "Albums" plays whole albums in a random order;
+      a song played 30 s shows in Most played. New songs copied in show first in Recently
+      added. Ratings and counts are in /roms/.ember/music-stats.tsv and survive a restart.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.

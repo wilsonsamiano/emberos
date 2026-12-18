@@ -1368,6 +1368,22 @@ T = {
 "A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back": ("A  reproducir    X  aleatorio    Y  a la lista    L/R  letra    SELECT  sonando    B  volver", "A  tocar    X  aleatório    Y  à lista    L/R  letra    SELECT  tocando    B  voltar", "A  lire    X  aléatoire    Y  à la liste    L/R  lettre    SELECT  en cours    B  retour", "A  abspielen    X  Zufall    Y  zur Liste    L/R  Buchstabe    SELECT  läuft    B  zurück"),
 "A  play     X  play shuffled     Y  add to list     L/R  letter     B  back": ("A  reproducir     X  en aleatorio     Y  a la lista     L/R  letra     B  volver", "A  tocar     X  tocar aleatório     Y  à lista     L/R  letra     B  voltar", "A  lire     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour", "A  abspielen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück"),
 "A  open     SELECT  now playing     B  back": ("A  abrir     SELECT  sonando     B  volver", "A  abrir     SELECT  tocando agora     B  voltar", "A  ouvrir     SELECT  en cours     B  retour", "A  öffnen     SELECT  läuft gerade     B  zurück"),
+"Most played": ("Más escuchadas", "Mais tocadas", "Les plus écoutés", "Meistgehört"),
+"Recently added": ("Añadidas hace poco", "Adicionadas recentemente", "Ajoutés récemment", "Kürzlich hinzugefügt"),
+"Top rated": ("Mejor valoradas", "Mais bem avaliadas", "Les mieux notés", "Am besten bewertet"),
+"After this song": ("Tras esta canción", "Depois desta música", "Après ce morceau", "Nach diesem Titel"),
+"Pause in %d min": ("Pausa en %d min", "Pausa em %d min", "Pause dans %d min", "Pause in %d Min."),
+"Sleep timer": ("Temporizador", "Timer para dormir", "Minuterie", "Sleep-Timer"),
+"Rating": ("Valoración", "Avaliação", "Note", "Bewertung"),
+"Shuffle": ("Aleatorio", "Aleatório", "Aléatoire", "Zufall"),
+"All": ("Todo", "Tudo", "Tout", "Alle"),
+"This song": ("Esta canción", "Esta música", "Ce morceau", "Dieser Titel"),
+"Shuffle: albums": ("Aleatorio: álbumes", "Aleatório: álbuns", "Aléatoire : albums", "Zufall: Alben"),
+"UP/DOWN  choose     LEFT/RIGHT  change     B  close": ("ARRIBA/ABAJO  elegir     IZQ/DER  cambiar     B  cerrar", "CIMA/BAIXO  escolher     ESQ/DIR  mudar     B  fechar", "HAUT/BAS  choisir     GAUCHE/DROITE  changer     B  fermer", "HOCH/RUNTER  wählen     LINKS/RECHTS  ändern     B  schließen"),
+"A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library": ("A  pausa   L/R  canción   IZQ/DER  -/+10s   START  opciones   SELECT  biblioteca", "A  pausar   L/R  música   ESQ/DIR  -/+10s   START  opções   SELECT  biblioteca", "A  pause   L/R  morceau   GAUCHE/DROITE  -/+10s   START  options   SELECT  bibliothèque", "A  Pause   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek"),
+"A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library": ("A  reproducir   L/R  canción   IZQ/DER  -/+10s   START  opciones   SELECT  biblioteca", "A  tocar   L/R  música   ESQ/DIR  -/+10s   START  opções   SELECT  biblioteca", "A  lire   L/R  morceau   GAUCHE/DROITE  -/+10s   START  options   SELECT  bibliothèque", "A  abspielen   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek"),
+"A  pause   L/R  station   START  options   SELECT  library": ("A  pausa   L/R  emisora   START  opciones   SELECT  biblioteca", "A  pausar   L/R  estação   START  opções   SELECT  biblioteca", "A  pause   L/R  station   START  options   SELECT  bibliothèque", "A  Pause   L/R  Sender   START  Optionen   SELECT  Bibliothek"),
+"A  play   L/R  station   START  options   SELECT  library": ("A  reproducir   L/R  emisora   START  opciones   SELECT  biblioteca", "A  tocar   L/R  estação   START  opções   SELECT  biblioteca", "A  lire   L/R  station   START  options   SELECT  bibliothèque", "A  abspielen   L/R  Sender   START  Optionen   SELECT  Bibliothek"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

@@ -158,8 +158,10 @@ A  open its website     B  back	A  abrir o site     B  voltar
 A  pair     Y  search     B  back	A  parear     Y  procurar     B  voltar
 A  pair a controller     Y  skip     B  back	A  parear um controle     Y  pular     B  voltar
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pausar     X  cancelar     Y  +1 minuto     L/R  abas     B  voltar (continua)
+A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  pausar   L/R  música   ESQ/DIR  -/+10s   START  opções   SELECT  biblioteca
 A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  pausar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca
 A  pause   L/R  station   SELECT  library	A  pausar   L/R  estação   SELECT  biblioteca
+A  pause   L/R  station   START  options   SELECT  library	A  pausar   L/R  estação   START  opções   SELECT  biblioteca
 A  play     B  back	A  jogar     B  voltar
 A  play     UP/DOWN  shelf     B  back	A  jogar     CIMA/BAIXO  estante     B  voltar
 A  play     X  game options     B  back	A  jogar     X  opções do jogo     B  voltar
@@ -179,8 +181,10 @@ A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back	A  to
 A  play     X  shuffle     Y  take off     SELECT  now playing     B  back	A  tocar     X  aleatório     Y  remover     SELECT  tocando agora     B  voltar
 A  play     Y  game's picture     X  delete     B  back	A  jogar     Y  imagem do jogo     X  apagar     B  voltar
 A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back	A  tocar    X  aleatório    Y  à lista    L/R  letra    SELECT  tocando    B  voltar
+A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  tocar   L/R  música   ESQ/DIR  -/+10s   START  opções   SELECT  biblioteca
 A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  tocar   L/R  música   ESQ/DIR  -/+10s   X  aleatório   Y  repetir   SELECT  biblioteca
 A  play   L/R  station   SELECT  library	A  tocar   L/R  estação   SELECT  biblioteca
+A  play   L/R  station   START  options   SELECT  library	A  tocar   L/R  estação   START  opções   SELECT  biblioteca
 A  play together     B  back	A  jogar juntos     B  voltar
 A  resume     LEFT/RIGHT  switch game     B  close	A  continuar     ESQ/DIR  trocar jogo     B  fechar
 A  resume     X  cancel     L/R  tabs     B  back	A  retomar     X  cancelar     L/R  abas     B  voltar
@@ -259,6 +263,7 @@ Added to Favorites	Adicionado aos favoritos
 Added to the quick list	Adicionada à lista rápida
 Address	Endereço
 Adventure	Aventura
+After this song	Depois desta música
 Agenda	Lista
 Alarm	Alarme
 Alarm deleted	Alarme apagado
@@ -266,6 +271,7 @@ Alarm name	Nome do alarme
 Alarms	Alarmes
 Alarms wake the device from sleep. They can't ring while it's switched off.	Os alarmes acordam o aparelho. Não tocam com ele desligado.
 Albums	Álbuns
+All	Tudo
 All %d	Todos %d
 All day	Dia inteiro
 All in one list	Tudo em uma lista
@@ -689,7 +695,7 @@ Morning	Manhã
 Most of your playing is after 10 PM.	Você joga mais depois das 22 h.
 Most of your playing is before noon.	Você joga mais antes do meio-dia.
 Most of your time goes to one console.	A maior parte do seu tempo vai para um console.
-Most played	Mais jogados
+Most played	Mais tocadas
 Most players	Mais jogadores
 Mouse	Mouse
 Move it with the d-pad, A puts it down here	Mova com o direcional, A coloca aqui
@@ -800,6 +806,7 @@ Part of a game's name	Parte do nome do jogo
 Party	Festa
 Password	Senha
 Password must be 8-63 characters	A senha deve ter 8-63 caracteres
+Pause in %d min	Pausa em %d min
 Paused	Pausado
 Paused:	Pausado:
 Performance	Desempenho
@@ -880,12 +887,14 @@ Quiz	Quiz
 R2 / L2 alone	Só R2 / L2
 R2 / L2 alone on every console: hold R2 to fast-forward, L2 to rewind. Games lose L2 and R2 (PlayStation, N64...)	Só R2 / L2 em todos os consoles: segure R2 para avançar rápido, L2 para voltar. Os jogos perdem L2 e R2 (PlayStation, N64...)
 Racing	Corrida
+Rating	Avaliação
 Ready	Pronto
 Ready to receive an update	Pronto para receber uma atualização
 Ready, may be slow here	Pronto, pode ficar lento aqui
 Reboot	Reiniciar
 Receive from other Embers	Receber de outros Ember
 Recent	Recentes
+Recently added	Adicionadas recentemente
 Red	Vermelho
 Remove from Favorites	Remover dos favoritos
 Remove this city	Remover esta cidade
@@ -1000,7 +1009,9 @@ Show folders	Mostrar pastas
 Showing on the TV	Mostrando na TV
 Showing on the built-in screen	Mostrando na tela do aparelho
 Shown	Visível
+Shuffle	Aleatório
 Shuffle songs	Músicas aleatórias
+Shuffle: albums	Aleatório: álbuns
 Shuffle: off (turn on)	Aleatório: desligado (ligar)
 Shuffle: on (turn off)	Aleatório: ligado (desligar)
 Sideways, D-pad down	De lado, direcional embaixo
@@ -1011,6 +1022,7 @@ Signal	Sinal
 Signed in: achievements pop up while you play.	Conectado: as conquistas aparecem enquanto você joga.
 Simulation	Simulação
 Sleep	Suspender
+Sleep timer	Timer para dormir
 Sleep, restart, power off	Suspender, reiniciar, desligar
 Small	Pequeno
 Small update: %s to download (only what changed)	Atualização pequena: %s para baixar (só o que mudou)
@@ -1128,6 +1140,7 @@ This manual's file can't be read	Não foi possível ler o arquivo deste manual
 This map can't be shown	Este mapa não pode ser exibido
 This page can't be shown	Esta página não pode ser exibida
 This picture could not be opened	Não foi possível abrir esta imagem
+This song	Esta música
 This station isn't answering. Try another one	Esta estação não responde. Tente outra
 This theme	Este tema
 Thu	Qui
@@ -1148,6 +1161,7 @@ Today's game	Jogo do dia
 Today's game: done! %d days in a row	Jogo do dia: feito! %d dias seguidos
 Today's game: done! Come back tomorrow for a new one	Jogo do dia: feito! Volte amanhã para um novo
 Tomorrow	Amanhã
+Top rated	Mais bem avaliadas
 Touch screen: hold L2, move the stylus with the d-pad, tap with A.	Tela de toque: segure L2, mova a caneta com o direcional e toque com A.
 Tue	Ter
 Turn Bluetooth on to add a controller or headphones	Ligue o Bluetooth para adicionar um controle ou fones
@@ -1169,6 +1183,7 @@ Type something first	Digite algo primeiro
 Type, then press Enter     Esc  cancel	Digite e aperte Enter     Esc  cancelar
 UP/DOWN  choose     A  next     B  back	CIMA/BAIXO  escolher     A  próximo     B  voltar
 UP/DOWN  choose     A  type     Y  skip     B  back	CIMA/BAIXO  escolher     A  digitar     Y  pular     B  voltar
+UP/DOWN  choose     LEFT/RIGHT  change     B  close	CIMA/BAIXO  escolher     ESQ/DIR  mudar     B  fechar
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	CIMA/BAIXO  evento     A  abrir     X  novo     Y  hoje     L/R  visão     START  exibir     B  voltar
 UP/DOWN  event     LEFT/RIGHT  day     A  open     X  new     Y  today     L/R  view     START  display	CIMA/BAIXO  evento     ESQ/DIR  dia     A  abrir     X  novo     Y  hoje     L/R  visão     START  exibir
 UP/DOWN  move shelf     A  hide/show     B  done	CIMA/BAIXO  mover estante     A  ocultar/mostrar     B  pronto
