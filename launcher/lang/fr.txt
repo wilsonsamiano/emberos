@@ -1338,7 +1338,7 @@ picked for you today	choisis pour vous aujourd'hui
 pictures and photo frame	images et cadre photo
 platform, RPG, racing...	plateforme, RPG, course...
 played at %s, %d-bit	lu à %s, %d bits
-played at %s, %d-bit on USB audio	à %s, %d bits en USB
+played at %s, %d-bit on USB audio	lu à %s, %d bits en USB
 plugged in	branché
 press Y on a game	appuyez sur Y sur un jeu
 put your games here	range tes jeux ici

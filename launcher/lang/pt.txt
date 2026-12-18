@@ -1338,7 +1338,7 @@ picked for you today	escolhidos para você hoje
 pictures and photo frame	imagens e porta-retratos
 platform, RPG, racing...	plataforma, RPG, corrida...
 played at %s, %d-bit	tocado a %s, %d bits
-played at %s, %d-bit on USB audio	a %s, %d bits por USB
+played at %s, %d-bit on USB audio	tocado a %s, %d bits por USB
 plugged in	na tomada
 press Y on a game	aperte Y num jogo
 put your games here	coloque seus jogos aqui

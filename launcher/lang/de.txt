@@ -1338,7 +1338,7 @@ picked for you today	heute für dich ausgewählt
 pictures and photo frame	Bilder und Bilderrahmen
 platform, RPG, racing...	Jump'n'Run, RPG, Rennen...
 played at %s, %d-bit	gespielt mit %s, %d Bit
-played at %s, %d-bit on USB audio	mit %s, %d Bit über USB
+played at %s, %d-bit on USB audio	gespielt mit %s, %d Bit über USB
 plugged in	angesteckt
 press Y on a game	drücke Y bei einem Spiel
 put your games here	stell deine Spiele hier hin
