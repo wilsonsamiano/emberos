@@ -146,6 +146,7 @@ static void ch_refresh(void) {
     snprintf(dir, sizeof dir, "%s/ember/cheevos", G.data_dir);
     pf_mkdirs(bd);
     snprintf(con, sizeof con, "%d", ch_console(CH.sys, CH.path));
+    cue_fix(CH.path);                     /* the disc is hashed from the files its .cue names */
     unlink(ch_status_file());
     char *argv[] = {"ember-cheevos", cfg, con, CH.path, out, (char *)ch_status_file(), bd, NULL};
     pf_pid pid = pf_spawn(argv, PF_QUIET | PF_LOW_PRIORITY);
