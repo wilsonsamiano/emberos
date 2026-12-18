@@ -12,6 +12,8 @@ CORE="/usr/lib/libretro/${1}_libretro.so"
 if [ "$1" = ppsspp ] && [ ! -f /roms/bios/PPSSPP/ppge_atlas.zim ] && [ -d /usr/share/ppsspp ]; then
 	mkdir -p /roms/bios/PPSSPP && cp -r /usr/share/ppsspp/. /roms/bios/PPSSPP/
 fi
+# BIOS files dropped loose that a core looks for in a subfolder (Dreamcast: bios/dc)
+/usr/bin/ember-biosfix /roms/bios
 ROM="$2"
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }

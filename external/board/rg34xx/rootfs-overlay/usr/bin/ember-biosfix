@@ -1,0 +1,22 @@
+#!/bin/sh
+# ember-biosfix [bios folder] - puts BIOS files that a core only finds in a
+# subfolder where it looks, so people can drop every BIOS file loose into the
+# BIOS folder. Run at start-up (S05roms), before each game (ember-run) and
+# after an upload to BIOS files in the companion app (ember-web).
+# Flycast (Dreamcast, NAOMI, Atomiswave) reads bios/dc/ only.
+# Names are made lower case (the core asks for dc_boot.bin). A file already
+# in its subfolder is never overwritten.
+B="${1:-/roms/bios}"
+[ -d "$B" ] || exit 0
+for f in "$B"/*; do
+	[ -f "$f" ] || continue
+	n=$(basename "$f" | tr 'A-Z' 'a-z')
+	case "$n" in
+	dc_boot.bin|dc_flash.bin|dc_nvmem.bin|naomi.zip|naomi2.zip|awbios.zip|hod2bios.zip|f355bios.zip|f355dlx.zip|airlbios.zip)
+		sub=dc ;;
+	*) continue ;;
+	esac
+	mkdir -p "$B/$sub"
+	[ -e "$B/$sub/$n" ] || mv "$f" "$B/$sub/$n"
+done
+exit 0
