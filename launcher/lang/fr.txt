@@ -170,6 +170,8 @@ A  play     X  options     Y  favorite     SELECT  arrange     R2  every game	A 
 A  play     X  options     Y  favorite     SELECT  move     B  back	A  jouer     X  options     Y  favori     SELECT  déplacer     B  retour
 A  play     X  options & view     Y  favorite     B  back     R2  search	A  jouer     X  options et affichage     Y  favori     B  retour     R2  rechercher
 A  play     X  pause     Y  stop     L/R  previous/next     B  back (keeps playing)	A  lire     X  pause     Y  arrêter     L/R  précédent/suivant     B  retour (continue)
+A  play     X  play shuffled     L/R  letter     B  back	A  lire     X  lire en aléatoire     L/R  lettre     B  retour
+A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back	A  lire     X  aléatoire     L/R  lettre     SELECT  en cours     B  retour
 A  play     Y  game's picture     X  delete     B  back	A  jouer     Y  image du jeu     X  supprimer     B  retour
 A  play   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  lire   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque
 A  play   L/R  station   SELECT  library	A  lire   L/R  station   SELECT  bibliothèque

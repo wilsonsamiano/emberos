@@ -188,6 +188,8 @@ photo of Settings › System › About.
 - [ ] Music resume: play a song, skip to the middle, turn the device off and on. Music opens on
       that song, stopped at about the same place (within 15 s); A plays on from there, in the
       same folder or All songs as before. A song that was deleted meanwhile: Music opens on the list.
+- [ ] Music and Videos lists: L/R go to the previous/next letter (the letter shows big);
+      holding DOWN speeds up, and after 2 s goes a letter at a time.
 - [ ] Music quality, Music in games Off, headphones in the jack: a 24-bit/96 kHz FLAC says
       "played at 96 kHz, 24-bit" and `cat /proc/asound/card0/pcm0p/sub0/hw_params` (over
       `make ssh`) shows rate 96000 and S32_LE; a 44.1 kHz MP3 shows 44100. Volume up/down still

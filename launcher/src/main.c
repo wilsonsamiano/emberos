@@ -2192,6 +2192,9 @@ static int letter_step(enum Action a) {
     letter_until = SDL_GetTicks() + 700;
     return 1;
 }
+/* the music and video lists do the same, sooner (media.h) */
+#define MD_LETTER_HOLD_MS 2000
+static int md_letter_step(enum Action a);
 /* Returns one action per call; repeats held directions, faster the longer
    they are held (so sliders sweep 1% at a time but still cross quickly). */
 static enum Action poll_pads(void) {
@@ -2253,6 +2256,10 @@ static enum Action poll_pads(void) {
         Uint32 t = SDL_GetTicks() - G.held_since;
         if (t > LETTER_HOLD_MS && G.screen == SCR_GAMES && is_dir(G.held) && letter_step(G.held)) {
             G.repeat_at = SDL_GetTicks() + 350;          /* a letter about three times a second */
+            return A_NONE;
+        }
+        if (t > MD_LETTER_HOLD_MS && G.screen == SCR_MUSIC && (G.held == A_UP || G.held == A_DOWN) && md_letter_step(G.held)) {
+            G.repeat_at = SDL_GetTicks() + 350;
             return A_NONE;
         }
         G.repeat_at = SDL_GetTicks() + (t > 2000 ? 20 : t > 1000 ? 40 : 80);
@@ -11507,7 +11514,7 @@ static void handle(enum Action a) {
 }
 
 static void draw_letter(void) {
-    if (G.screen != SCR_GAMES || !letter_shown || SDL_GetTicks() >= letter_until) return;
+    if ((G.screen != SCR_GAMES && G.screen != SCR_MUSIC) || !letter_shown || SDL_GetTicks() >= letter_until) return;
     char t[2] = {letter_shown, 0};
     int w = 120, x = (SCREEN_W - w) / 2, y = (SCREEN_H - w) / 2;
     fill_round(x, y, w, w, 22, C_ACCENT);

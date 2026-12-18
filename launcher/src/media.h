@@ -897,8 +897,8 @@ static void draw_mu_library(void) {
         snprintf(now, sizeof now, "%s %s%s%s", tr(music_playing() ? "Playing:" : "Paused:"), mu_title, mu_artist[0] ? "  -  " : "", mu_artist);
         draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 26, C_ACCENT2, 1, SCREEN_W - 40);
     }
-    draw_footer(song_cur >= 0 ? "A  play     X  shuffle     SELECT  now playing     B  back"
-                              : "A  play     X  play shuffled     B  back");
+    draw_footer(song_cur >= 0 ? "A  play     X  shuffle     L/R  letter     SELECT  now playing     B  back"
+                              : "A  play     X  play shuffled     L/R  letter     B  back");
 }
 
 /* "FLAC 24-bit/96 kHz" or "MP3 320 kbps/44.1 kHz" ("" when not known) */
@@ -1089,11 +1089,43 @@ static void md_choose(int shuffle, int from_start) {
     mu_view = 0;
 }
 
+/* letters in a list, like the click wheel's fast scroll: an entry's first
+   letter ('#' digits and the rest, '~' the shortcuts at the top); L/R go to
+   the previous/next letter, and so does holding UP/DOWN for 2 s (main.c) */
+static char md_letter(int i) {
+    if (md_ents[i].kind == ME_SHUFFLE || md_ents[i].kind == ME_ALL) return '~';
+    for (const char *p = md_ents[i].name; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (isalpha(c)) return (char)toupper(c);
+        if (isdigit(c)) return '#';
+    }
+    return '#';
+}
+static int md_in_list(void) {
+    return md_videos ? vd_cur < 0 : (mu_view == 1 || song_cur < 0);
+}
+static int md_letter_step(enum Action a) {
+    if (!md_in_list() || md_nents < 2) return 0;
+    int fwd = a == A_DOWN || a == A_PGDN, s = md_sel;
+    char cur = md_letter(s);
+    if (fwd) {
+        while (s < md_nents - 1 && md_letter(s) == cur) s++;
+        if (md_letter(s) == cur) return 0;              /* already the last letter */
+    } else {
+        if (s > 0 && md_letter(s - 1) == cur) { while (s > 0 && md_letter(s - 1) == cur) s--; }
+        else if (s > 0) { s--; char p = md_letter(s); while (s > 0 && md_letter(s - 1) == p) s--; }
+        else return 0;
+    }
+    md_sel = s;
+    if (md_letter(s) != '~') { letter_shown = md_letter(s); letter_until = SDL_GetTicks() + 700; }
+    return 1;
+}
+
 static void md_list_input(enum Action a) {
     if (a == A_UP && md_nents) md_sel = (md_sel + md_nents - 1) % md_nents;
     if (a == A_DOWN && md_nents) md_sel = (md_sel + 1) % md_nents;
-    if (a == A_PGUP && md_nents) md_sel = md_sel > 8 ? md_sel - 8 : 0;
-    if (a == A_PGDN && md_nents) md_sel = md_sel + 8 < md_nents ? md_sel + 8 : md_nents - 1;
+    if ((a == A_PGUP || a == A_PGDN) && md_nents && !md_letter_step(a))
+        md_sel = a == A_PGUP ? 0 : md_nents - 1;          /* no letter further: the end */
     if (a == A_BACK) {
         if (md_dir[0]) {
             /* up a folder; the top of each music folder is the top */
