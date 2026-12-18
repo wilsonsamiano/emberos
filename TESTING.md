@@ -185,8 +185,14 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake and Honey Ace: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Aetherwake, Honey Ace and Emberling: start, play, and
       quit cleanly (START + M and their own quit).
+- [ ] Emberling: the backgrounds scroll smoothly with no stutter in all four worlds (play 1-1, 2-1,
+      3-1 and 4-1). B or A jumps, holding it jumps higher, Y or X runs, DOWN + jump drops through a
+      thin ledge, the snowy levels feel slippery. Stomping a puddle, drip or cloud bounces you; the
+      icicle crawler and spikes hurt. A lantern saves your place and refills hearts. START pauses.
+      Clearing a level unlocks the next one, and its time, sparks and shards still show on the level
+      screen after a restart of the console.
 - [ ] PortMaster install from Settings › PortMaster, then install and run a light port and a heavy one
       (Super Mario 64, Sonic, Doom, Cave Story).
 - [ ] A port that runs out of memory comes back to the launcher.
