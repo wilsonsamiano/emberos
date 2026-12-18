@@ -17,6 +17,9 @@ if [ "$1" = prboom ] && [ ! -f /roms/bios/prboom.wad ] && [ -f /usr/share/prboom
 	mkdir -p /roms/bios && cp /usr/share/prboom/prboom.wad /roms/bios/
 fi
 ROM="$2"
+# a .cue naming track files that were renamed since: the game may still play,
+# but RetroAchievements can't recognise it (ember-cuefix)
+case "$ROM" in *.[cC][uU][eE]|*.[mM]3[uU]) [ -x /usr/bin/ember-cuefix ] && /usr/bin/ember-cuefix "$ROM" ;; esac
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }
 if [ $# -ge 3 ]; then shift 3; else shift $#; fi
@@ -47,6 +50,11 @@ esac
 # 128 would otherwise stay for the next game on the speaker
 if [ -s /run/ember-audio-bt ]; then echo 'audio_latency = "128"' >> "$EXTRA"
 else echo 'audio_latency = "64"' >> "$EXTRA"; fi
+# a picture beside every save state (the in-game menu, the game switcher and
+# RetroArch's own menu show it): always on, as a card's retroarch.cfg can
+# hold "false" from RetroArch's menu or an older Ember, and RetroArch writes
+# what it has back on exit
+echo 'savestate_thumbnail_enable = "true"' >> "$EXTRA"
 # RetroAchievements without Wi-Fi: RetroArch asks ember-raproxy, which goes
 # on to retroachievements.org when it can and answers from the card when it
 # can't (/run/ember-ra-offline: left by the launcher when achievements are on

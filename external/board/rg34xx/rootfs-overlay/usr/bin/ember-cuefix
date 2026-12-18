@@ -1,0 +1,101 @@
+#!/bin/sh
+# ember-cuefix <game.cue|game.m3u>  - mend .cue sheets whose FILE lines name
+# track files that aren't there, usually because the files were renamed
+# ("Final Fantasy VII (USA) (Disc 1).bin" -> "Final Fantasy VII (Disc 1).bin")
+# and the .cue wasn't. Emulators often guess the right file and play anyway,
+# but RetroAchievements reads the exact file the .cue names to recognise the
+# game, so achievements don't load. Run by ember-run before each disc game.
+#
+# A missing file is replaced only by one that clearly belongs to it, looked
+# for in the .cue's own folder:
+#   - the same name in other letter case
+#   - a .cue with one FILE: "<cue name>.<ext>" (or the only file of that type
+#     in the folder, if there is just one)
+#   - "(Track N)" in the missing name: "<cue name> (Track N).<ext>"
+# A .cue is rewritten only when every missing file was found; the lines it
+# changed go to /roms/.ember/logs/cuefix.log, so a change can be undone.
+# Nothing is written when all the files are there (the usual case).
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+LOG=${EMBER_CUEFIX_LOG:-/roms/.ember/logs/cuefix.log}
+
+fix_cue() {
+	cue=$1
+	[ -f "$cue" ] && [ -w "$cue" ] || return 0
+	dir=$(dirname "$cue")
+	stem=$(basename "$cue"); stem=${stem%.*}
+	# the folder's files, one per line, for the awk below
+	list=$(ls -1 "$dir" 2>/dev/null) || return 0
+	tmp="$cue.ember-tmp"
+	LIST="$list" DIR="$dir" STEM="$stem" awk '
+	function exists(n) { return (n in have) }
+	function ext(n,   i) { i = match(n, /\.[^.\/]*$/); return i ? substr(n, i) : "" }
+	BEGIN {
+		nl = split(ENVIRON["LIST"], f, "\n")
+		for (i = 1; i <= nl; i++) if (f[i] != "") { have[f[i]] = 1; low[tolower(f[i])] = f[i] }
+		stem = ENVIRON["STEM"]
+	}
+	{ line[NR] = $0 }
+	/^[ \t]*FILE[ \t]/ { nfile++ }
+	END {
+		bad = 0; changed = 0
+		for (r = 1; r <= NR; r++) {
+			s = line[r]; cr = ""
+			if (s ~ /\r$/) { cr = "\r"; s = substr(s, 1, length(s) - 1) }
+			if (s !~ /^[ \t]*FILE[ \t]/) { out[r] = line[r]; continue }
+			# FILE "name" TYPE  or  FILE name TYPE
+			pre = s; sub(/FILE[ \t].*/, "", pre)
+			rest = s; sub(/^[ \t]*FILE[ \t]+/, "", rest)
+			if (substr(rest, 1, 1) == "\"") {
+				rest = substr(rest, 2); q = index(rest, "\"")
+				if (!q) { out[r] = line[r]; continue }
+				name = substr(rest, 1, q - 1); type = substr(rest, q + 1)
+			} else {
+				q = match(rest, /[ \t]/)
+				if (!q) { out[r] = line[r]; continue }
+				name = substr(rest, 1, q - 1); type = substr(rest, q)
+			}
+			base = name; sub(/.*[\/\\]/, "", base)
+			if (exists(name) || (name ~ /[\/\\]/ && exists(base))) { out[r] = line[r]; continue }
+			e = ext(name); new = ""
+			if (tolower(base) in low) new = low[tolower(base)]
+			else if (match(name, /\([Tt]rack [0-9]+\)/) && exists(stem " " substr(name, RSTART, RLENGTH) e))
+				new = stem " " substr(name, RSTART, RLENGTH) e
+			else if (nfile == 1 && exists(stem e)) new = stem e
+			else if (nfile == 1 && e != "") {
+				k = 0
+				for (n in have) if (tolower(ext(n)) == tolower(e)) { k++; only = n }
+				if (k == 1) new = only
+			}
+			if (new == "") { bad = 1; out[r] = line[r]; continue }
+			out[r] = pre "FILE \"" new "\"" type cr
+			print "  - " s > "/dev/stderr"
+			print "  + " pre "FILE \"" new "\"" type > "/dev/stderr"
+			changed = 1
+		}
+		if (bad || !changed) exit 1
+		for (r = 1; r <= NR; r++) print out[r]
+	}' "$cue" > "$tmp" 2> "$tmp.log"
+	if [ $? -eq 0 ] && [ -s "$tmp" ]; then
+		if mv -f "$tmp" "$cue"; then
+			mkdir -p "$(dirname "$LOG")"
+			{ echo "$(date '+%F %T') $cue"; cat "$tmp.log"; } >> "$LOG"
+		fi
+	fi
+	rm -f "$tmp" "$tmp.log"
+}
+
+rom=$1
+[ -n "$rom" ] && [ -f "$rom" ] || exit 0
+case "$rom" in
+*.[cC][uU][eE]) fix_cue "$rom" ;;
+*.[mM]3[uU])
+	mdir=$(dirname "$rom")
+	tr -d '\r' < "$rom" | while IFS= read -r d; do
+		case "$d" in ''|'#'*) continue ;; esac
+		case "$d" in /*) p=$d ;; *) p="$mdir/$d" ;; esac
+		case "$p" in *.[cC][uU][eE]) fix_cue "$p" ;; esac
+	done ;;
+esac
+exit 0
