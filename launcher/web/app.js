@@ -88,7 +88,7 @@ function renderNav() {
   const cur = info.systems.find(s => s.id === dir) || info.folders.find(f => f.id === dir);
   $('f-title').textContent = cur ? cur.name : '';
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
-    : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
+    : dir === 'bios' ? 'Drop every BIOS file here as it is, e.g. scph5501.bin for PlayStation. Dreamcast files go into their dc folder by themselves. MSX: drop its Machines and Databases folders.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
     : dir === 'music' ? 'MP3, OGG or FLAC files for Settings › Music on the device.'
     : dir === 'themes' ? 'Theme files: an Ember OS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';

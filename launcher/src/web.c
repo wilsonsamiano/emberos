@@ -514,6 +514,14 @@ static void api_upload(int fd, const char *q, long long clen, const char *pre, s
     if (join_rel(dir, parts, np, 1, path, sizeof path) != 0) { reply_text(fd, 500, "cannot make folder"); return; }
     *strrchr(path, '/') = 0;
     receive_file(fd, path, parts[np - 1], clen, pre, prelen);
+    /* a BIOS file dropped loose that its core only finds in a subfolder
+       (Dreamcast: bios/dc) is moved there */
+    if (!strcmp(dn, "bios") && np == 1) {
+        char *argv[] = {"ember-biosfix", dir, NULL}, *out;
+        size_t ol;
+        run_capture(argv, &out, &ol);
+        free(out);
+    }
 }
 
 static void api_delete(int fd, const char *q) {
