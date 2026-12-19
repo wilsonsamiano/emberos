@@ -18,7 +18,7 @@
 
 ### New in the 0.2.5 test build
 Still being tried on devices: please tell us in Issues how it goes.
-- **New Home layout**: UP from the main row opens Search at the top. DOWN opens a second row (Calendar, Photos, Screenshots, Music, Videos, Clock) that slides like the main one, and DOWN again reaches Settings at the bottom. The hints along the bottom say where UP and DOWN go.
+- **New Home layout**: everything fits on one screen. The main row is big square cards with the one you're on ringed and named below it. UP goes to Search in the middle of the top bar. DOWN goes to a row of round buttons (Calendar, Photos, Screenshots, Music, Videos, Clock) with Settings at its end. The hints along the bottom say where UP and DOWN go.
 - **Music player**: browse by Artists, Albums (as a grid of covers), Songs, Genres and Composers, with playlists, a quick list, gapless albums, volume leveling, a sleep timer, ratings and smart lists. A USB-C DAC takes over the sound while it's plugged in, and you can pick the Bluetooth codec (SBC, aptX, aptX HD). Pause now stops the sound at once, every button is shown in a small box beside what it does, and START › Buttons lists them all.
 - **Save states you never lose**: every save is kept (up to 999), newest first, each with its picture, number, date and time. A new save never overwrites an old one, Y deletes one, and a game shows "Saved: Save 15 at 3:42 PM".
 - **Two new built-in games** under Ports: **Snake**, with walls on or off, rising speed and three looks, and **Emberling**, a side-scrolling platformer across four worlds and 12 levels, with a story, new powers and upgrades at the Hearth.

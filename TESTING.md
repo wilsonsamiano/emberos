@@ -175,6 +175,7 @@ photo of Settings › System › About.
 - [ ] First boot: welcome, language, Wi-Fi.
 - [ ] Each of the 5 languages: no text cut off on the built-in screen or the TV.
 - [ ] Home tiles, Favorites, Recent, 2 Players and 3-4 Players lists, each switched off and on.
+- [ ] Home look: square cards slide with LEFT/RIGHT, the one you're on has an orange ring and its name below; UP lights Search in the top bar, DOWN the round buttons, DOWN again the Settings gear at their end; nothing is cut off at the bottom (also with a song playing and on the TV).
 - [ ] Game switcher (SELECT) shows where each game was left off.
 - [ ] Search from Home (R2) and inside a console.
 - [ ] Discover changes daily; video previews play when resting on a game.
