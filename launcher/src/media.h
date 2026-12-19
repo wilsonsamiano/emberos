@@ -2070,7 +2070,7 @@ static void draw_mu_now(void) {
 static void draw_vd_player(void) {
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 255});
     SDL_Texture *t = vd_paused ? pv.tex : preview_pump();
-    if (t && pv.ren == G.ren) { SDL_Rect r = {0, 0, SCREEN_W, SCREEN_H}; SDL_RenderCopy(G.ren, t, NULL, &r); }
+    if (t && pv.gen == ren_gen) { SDL_Rect r = {0, 0, SCREEN_W, SCREEN_H}; SDL_RenderCopy(G.ren, t, NULL, &r); }
     else if (!vd_paused) draw_text(G.f_small, "Starting...", SCREEN_W / 2, SCREEN_H / 2 - 10, C_DIM, 1, 0);
     if (!vd_paused && pv.eof && pv.pid > 0) {
         /* the end: the next one in the folder, else back to the list */

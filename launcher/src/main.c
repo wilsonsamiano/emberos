@@ -10375,7 +10375,7 @@ static struct {
     unsigned char *buf;
     size_t have, bufsz;
     SDL_Texture *tex;
-    SDL_Renderer *ren;
+    unsigned gen;               /* ren_gen the texture was made in (a new renderer can sit at the old one's address) */
     int tw, th;                 /* texture size */
     int frames;
 } pv = {.fd = -1};
@@ -10438,10 +10438,10 @@ static SDL_Texture *preview_pump(void) {
     if (pv.pid <= 0) return NULL;
     size_t fsz = (size_t)pv.w * pv.h * 3 / 2;     /* Y plane, then U and V at quarter size */
     if (pv.bufsz < fsz) { free(pv.buf); pv.buf = malloc(fsz); pv.bufsz = pv.buf ? fsz : 0; }
-    if (pv.ren != G.ren || !pv.tex || pv.tw != pv.w || pv.th != pv.h) {
-        if (pv.tex && pv.ren == G.ren) SDL_DestroyTexture(pv.tex);
+    if (pv.gen != ren_gen || !pv.tex || pv.tw != pv.w || pv.th != pv.h) {
+        if (pv.tex && pv.gen == ren_gen) SDL_DestroyTexture(pv.tex);
         pv.tex = SDL_CreateTexture(G.ren, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, pv.w, pv.h);
-        pv.ren = G.ren; pv.tw = pv.w; pv.th = pv.h;
+        pv.gen = ren_gen; pv.tw = pv.w; pv.th = pv.h;
     }
     if (!pv.buf || !pv.tex) return NULL;
     for (;;) {
