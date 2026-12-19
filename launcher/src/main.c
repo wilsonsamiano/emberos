@@ -3730,75 +3730,119 @@ static void home_hot(int x, int y, int w, int h, int idx, int sel, int lv, int v
     else hot_add(x, y, w, h, home_steps(home_lv, lv), 0, A_DOWN, A_UP, 0);
 }
 
-/* Search at the top of Home, Settings at the bottom: a bar with a small picture */
-static void home_bar(int lv, const char *iid, const char *label, int y, int h, int vt, int vb) {
-    int foc = home_lv == lv, w = SCREEN_W - 120 < 440 ? SCREEN_W - 120 : 440, x = (SCREEN_W - w) / 2;
-    fill_round(x, y, w, h, h / 2, foc ? C_ACCENT : C_PANEL);
-    home_hot(x, y, w, h, 0, 0, lv, vt, vb);
-    int tw = 0, isz = h - 16, custom = 0;
-    text_size(G.f_med, tr(label), &tw);
-    int gx = (SCREEN_W - (isz + 12 + tw)) / 2;
-    SDL_Texture *ic = tile_icon(MAX_SYSTEMS + (lv < 0 ? T_SEARCH : T_SETTINGS), iid, &custom);
-    if (ic) {
-        Col c = foc ? C_DARK : C_DIM;
-        if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
-        else SDL_SetTextureColorMod(ic, c.r, c.g, c.b);
-        SDL_SetTextureAlphaMod(ic, 255);
-        draw_art(ic, gx, y + 8, isz, isz);
-    } else gx -= (isz + 12) / 2;
-    draw_text(G.f_med, label, gx + isz + 12, y + (h - from_px(TTF_FontLineSkip(G.f_med))) / 2, foc ? C_DARK : C_TEXT, 0, 0);
+/* ---------- Home ----------
+   The main row as square cards: the one you are on large, with a ring round it
+   and its name below; the others run off the edges, picture only. Search sits
+   in the middle of the header, and the second row is a row of round buttons
+   with Settings at its end. Everything fits on one screen: UP goes to Search,
+   DOWN to the round buttons, DOWN again to Settings. */
+
+/* a tile's picture in a square: its icon, the player's face or today's box art */
+static void home_pic(const Tile *t, int x, int y, int sz, Col tint, int faded) {
+    if (t->kind == T_PLAYER) { prof_avatar_now(x + sz / 2, y + sz / 2, sz / 2 - 2); return; }
+    if (t->kind == T_DAILY && daily_tile_art(x, y, sz, sz)) return;
+    int slot = t->kind == T_SYS ? t->sys : MAX_SYSTEMS + (int)t->kind, custom = 0;
+    SDL_Texture *ic = tile_icon(slot, tile_icon_id(t), &custom);
+    if (!ic) {                                   /* no picture: big initials */
+        const char *title;
+        char sub[64], init[4] = {0};
+        home_tile_info(t, &title, sub, sizeof sub);
+        int ni = 0;
+        for (const char *c = title; *c && ni < 3; c++)
+            if ((c == title || c[-1] == ' ') && isalnum((unsigned char)*c)) init[ni++] = *c;
+        draw_text(sz >= 80 ? G.f_big : G.f_med, init, x + sz / 2,
+                  y + (sz - from_px(TTF_FontLineSkip(sz >= 80 ? G.f_big : G.f_med))) / 2, tint, 1, 0);
+        return;
+    }
+    if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
+    else SDL_SetTextureColorMod(ic, tint.r, tint.g, tint.b);
+    SDL_SetTextureAlphaMod(ic, faded && custom ? 150 : 255);
+    draw_art(ic, x, y, sz, sz);
+    SDL_SetTextureAlphaMod(ic, 255);
 }
 
-/* one row of tiles that slides left and right; the stop you are on is lit, the
-   other row only marks where it was left */
-static void home_row(const Tile *row, int n, int selected, int lv, float *pos, Uint32 *last,
-                     int top, int tile_w, int tile_h, int gap, int vt, int vb) {
-    int tv = tv_big(), cx = SCREEN_W / 2, foc = home_lv == lv;
+/* the main row: square cards that slide left and right */
+static void home_cards(const Tile *row, int n, int selected, float *pos, Uint32 *last,
+                       int cy, int sw, int nw, int gap, int vt, int vb) {
+    int cx = SCREEN_W / 2, foc = home_lv == 0;
     if (fabsf(*pos - selected) > 1.5f || n <= 1) { *pos = (float)selected; *last = 0; }   /* wrapping round the ends snaps */
     *pos = glide(*pos, (float)selected, last);
+    float step = sw / 2.0f + gap + nw / 2.0f;
+    float reach = (SCREEN_W / 2.0f - sw / 2.0f - gap) / (nw + gap) + 1.2f;   /* as many as reach the screen's edges */
+    Col quiet = col_mix(C_BG, C_PANEL, 70);
+    for (int pass = 0; pass < 2; pass++)            /* the others first, the one in the middle on top */
     for (int i = 0; i < n; i++) {
-        float off = i - *pos;
-        if (off < -2.6f || off > 2.6f) continue;
-        int x = cx - tile_w / 2 + (int)lroundf(off * (tile_w + gap));
+        float off = i - *pos, ao = fabsf(off);
+        if (ao > reach) continue;
+        int centre = ao < 0.5f;
+        if (centre != pass) continue;
+        float e = 1.0f - fminf(ao, 1.0f);           /* 1 at the centre */
+        int w = (int)lroundf(nw + (sw - nw) * e);
+        float far = ao > 1 ? (ao - 1) * (nw + gap) : 0;
+        int x = cx + (int)lroundf((off > 0 ? 1 : -1) * (fminf(ao, 1.0f) * step + far)) - w / 2;
+        int y = cy - w / 2;
         int sel = i == selected && foc, mark = i == selected && !foc;
-        float e = 1.0f - fminf(fabsf(off), 1.0f);       /* 1 at the centre */
-        int y = top + (int)lroundf(16 * (1 - e));
-        int h = tile_h - (int)lroundf(32 * (1 - e));
-        fill_round(x, y, tile_w, h, 22, sel ? C_ACCENT : mark ? C_ACCENT_DIM : C_PANEL);
-        home_hot(x, y, tile_w, h, i, selected, lv, vt, vb);
-        const char *title;
-        char sub[64];
-        home_tile_info(&row[i], &title, sub, sizeof sub);
-        int slot = row[i].kind == T_SYS ? row[i].sys : MAX_SYSTEMS + (int)row[i].kind;
-        const char *iid = tile_icon_id(&row[i]);
-        int big = tile_h * 104 / 220;                    /* the picture, in proportion to the tile */
-        if (tv) big = tile_h * 144 / 282;
-        int custom = 0, isz = sel ? big : big * 92 / 104;
-        SDL_Texture *ic = row[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
-        if (row[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
-        else if (row[i].kind == T_DAILY && daily_tile_art(x + (tile_w - isz) / 2, y + (sel ? 14 : 8), isz, isz)) ;   /* today's box art */
-        else if (ic) {
-            Col c = sel ? C_DARK : C_DIM;
-            if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
-            else SDL_SetTextureColorMod(ic, c.r, c.g, c.b);
-            SDL_SetTextureAlphaMod(ic, !custom || sel ? 255 : 170);
-            draw_art(ic, x + (tile_w - isz) / 2, y + (sel ? 14 : 8), isz, isz);
-        } else {
-            /* big initials when there's no picture */
-            char init[4] = {0};
-            int ni = 0;
-            for (const char *c = title; *c && ni < 3; c++)
-                if ((c == title || c[-1] == ' ') && isalnum((unsigned char)*c)) init[ni++] = *c;
-            draw_text(G.f_big, init, x + tile_w / 2, y + h / 2 - 50, sel ? C_DARK : C_DIM, 1, 0);
+        if (sel || mark) fill_round(x - 5, y - 5, w + 10, w + 10, 23, sel ? C_ACCENT : C_ACCENT_DIM);
+        if (sel) fill_round(x - 1, y - 1, w + 2, w + 2, 19, C_BG);
+        fill_round(x + (sel ? 2 : 0), y + (sel ? 2 : 0), w - (sel ? 4 : 0), w - (sel ? 4 : 0), 18, centre ? C_PANEL : quiet);
+        home_hot(x, y, w, w, i, selected, 0, vt, vb);
+        int isz = w * 62 / 100;
+        home_pic(&row[i], x + (w - isz) / 2, y + (w - isz) / 2, isz, sel ? C_ACCENT : centre ? C_TEXT : C_DIM, !centre);
+        if (centre) {
+            const char *title;
+            char sub[64];
+            home_tile_info(&row[i], &title, sub, sizeof sub);
+            draw_text(G.f_med, title, cx, y + w + 14, C_TEXT, 1, SCREEN_W - 80);
+            draw_text(G.f_small, sub, cx, y + w + 42, C_DIM, 1, SCREEN_W - 80);
         }
-        draw_text(G.f_med, title, x + tile_w / 2, y + h - 70, sel ? C_DARK : C_TEXT, 1, tile_w - 24);
-        draw_text(G.f_small, sub, x + tile_w / 2, y + h - 38, sel ? C_DARK : C_DIM, 1, tile_w - 24);
     }
-    /* page dots */
-    int dot = 8, dg = 8, total = n * (dot + dg) - dg;
-    int dx = (SCREEN_W - total) / 2;
-    for (int i = 0; i < n; i++)
-        fill_round(dx + i * (dot + dg), top + tile_h + 10, dot, dot, 4, i == selected ? (foc ? C_ACCENT : C_ACCENT_DIM) : C_PANEL);
+}
+
+/* the second row as round buttons, then Settings after a short line; the
+   name shows under the one you are on */
+static void home_dock(int y, int sz, int vt, int vb) {
+    int n = nhome2, cnt = n + 1, isz = sz * 52 / 100, gap = 14, sep = n ? 14 : 0;
+    int total = cnt * sz + (cnt - 1) * gap + sep;
+    int x = (SCREEN_W - total) / 2;
+    if (x < 20) {                                   /* too many to fit: keep the one you are on in sight */
+        int at = home_lv == 2 ? n : home2_sel;
+        x = SCREEN_W / 2 - at * (sz + gap) - (home_lv == 2 ? sep : 0) - sz / 2;
+        if (x > 20) x = 20;
+        if (x + total < SCREEN_W - 20) x = SCREEN_W - 20 - total;
+    }
+    for (int i = 0; i < cnt; i++) {
+        int gear = i == n, lv = gear ? 2 : 1;
+        if (gear && n) {
+            fill(x + sep / 2 - gap / 2 - 1, y + sz / 2 - 12, 2, 24, col_mix(C_BG, C_DIM, 35));
+            x += sep;
+        }
+        int sel = home_lv == lv && (gear || i == home2_sel), mark = !gear && i == home2_sel && home_lv != 1;
+        if (mark) fill_round(x - 3, y - 3, sz + 6, sz + 6, (sz + 6) / 2, C_ACCENT_DIM);
+        fill_round(x, y, sz, sz, sz / 2, sel ? C_ACCENT : C_PANEL);
+        home_hot(x, y, sz, sz, gear ? 0 : i, gear ? 0 : home2_sel, lv, vt, vb);
+        Tile gt = {T_SETTINGS, -1};
+        const Tile *t = gear ? &gt : &home2[i];
+        home_pic(t, x + (sz - isz) / 2, y + (sz - isz) / 2, isz, sel ? C_DARK : mark ? C_ACCENT : C_DIM, 0);
+        if (sel || mark) {
+            const char *title = "Settings";
+            char sub[64];
+            if (!gear) home_tile_info(t, &title, sub, sizeof sub);
+            draw_text(G.f_small, title, x + sz / 2, y + sz + 8, sel ? C_TEXT : C_DIM, 1, 0);
+        }
+        x += sz + gap;
+    }
+}
+
+/* Search, in the middle of the header */
+static void home_header_search(void) {
+    int foc = home_lv == -1, h = 30, isz = 18, tw = 0;
+    text_size(G.f_small, tr("Search"), &tw);
+    int w = 14 + isz + 8 + tw + 18, x = (SCREEN_W - w) / 2, y = 7;
+    fill_round(x, y, w, h, h / 2, foc ? C_ACCENT : col_mix(C_PANEL, C_BG, 45));
+    home_hot(x, y, w, h, 0, 0, -1, 0, SCREEN_H);
+    Tile t = {T_SEARCH, -1};
+    home_pic(&t, x + 14, y + (h - isz) / 2, isz, foc ? C_DARK : C_DIM, 0);
+    draw_text(G.f_small, "Search", x + 14 + isz + 8, y + (h - from_px(TTF_FontLineSkip(G.f_small))) / 2, foc ? C_DARK : C_TEXT, 0, 0);
 }
 
 /* Home's bottom bar, right end: where UP and DOWN go from here, an arrow and a
@@ -3829,43 +3873,26 @@ static void draw_home(void) {
     coll_counts();
     int n = home_count(), kid = kid_on();
     if (kid) home_lv = 0;
-    int tv = tv_big();                  /* the couch layout: bigger tiles and pictures */
-    int tile_w = tv ? 320 : 260, tile_h = tv ? 282 : 220, gap = tv ? 30 : 24;
-    int t2w = tv ? 300 : 240, t2h = tv ? 230 : 170;   /* the second row's tiles, a little smaller */
-    int bar_h = tv ? 52 : 44;
-    /* where each stop sits in the column, which slides up and down to the one you are on */
-    int y_main = kid ? 0 : bar_h + 16;
-    int y_row2 = y_main + tile_h + 34;
-    int y_set = (nhome2 ? y_row2 + t2h + 34 : y_row2);
-    int end = y_set + bar_h;
+    int tv = tv_big();                  /* the couch layout: bigger cards and buttons */
+    int sw = tv ? 230 : 196, nw = tv ? 180 : 150, gap = 16, dock = tv ? 60 : 54;
     int line = G.nvis == 0 || (song_on() && !(home_lv == 0 && n && G.tiles[G.home_sel].kind == T_MUSIC)
                                          && !(home_lv == 1 && nhome2 && home2[home2_sel].kind == T_MUSIC));
-    int vt = 46, vb = SCREEN_H - 34 - (line ? 34 : 6);   /* the column shows between the header and the footer */
-    float target = kid ? (tv ? 72 : 80) : home_lv <= 0 ? 54 : fminf(54, vb - end);
-    static float oy;
-    static Uint32 olast;
-    static int oy_set;
-    if (!oy_set) { oy = target; olast = 0; oy_set = 1; }
-    oy = glide(oy, target, &olast);
-    int o = (int)lroundf(oy);
-    SDL_Rect clip = {0, vt, SCREEN_W, vb - vt};
-    SDL_RenderSetClipRect(G.ren, &clip);
-    static float pos, pos2;
-    static Uint32 last, last2;
-    if (!kid) home_bar(-1, "search", "Search every console", o, bar_h, vt, vb);
-    if (n == 0) draw_text(G.f_small, "Every tile is hidden. Settings > Home screen shows them again.", SCREEN_W / 2, o + y_main + tile_h / 2 - 10, C_DIM, 1, SCREEN_W - 40);
-    else home_row(G.tiles, n, G.home_sel, 0, &pos, &last, o + y_main, tile_w, tile_h, gap, vt, vb);
-    if (nhome2) home_row(home2, nhome2, home2_sel, 1, &pos2, &last2, o + y_row2, t2w, t2h, gap, vt, vb);
-    if (!kid) home_bar(2, "settings", "Settings", o + y_set, bar_h, vt, vb);
-    SDL_RenderSetClipRect(G.ren, NULL);
+    int vt = 46, vb = SCREEN_H - 34;
+    int y_row = kid ? (vt + vb - sw) / 2 - 24 : line ? 60 : 66;   /* a little higher with the song line below */
+    static float pos;
+    static Uint32 last;
+    if (n == 0) draw_text(G.f_small, "Every tile is hidden. Settings > Home screen shows them again.", SCREEN_W / 2, y_row + sw / 2 - 10, C_DIM, 1, SCREEN_W - 40);
+    else home_cards(G.tiles, n, G.home_sel, &pos, &last, y_row + sw / 2, sw, nw, gap, vt, vb);
+    if (!kid) home_dock(y_row + sw + 76, dock, vt, vb);
 
     draw_header(OS_NAME);
+    if (!kid) home_header_search();
     prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
     if (G.nvis == 0) {
         char msg[PATH_LEN + 64];
         snprintf(msg, sizeof msg, "No games yet. Copy ROMs into %s/<system>/", G.roms_dir);
-        draw_text(G.f_small, msg, SCREEN_W / 2, SCREEN_H - 34 - 28, C_ACCENT2, 1, SCREEN_W - 40);
-    } else if (line) music_now_line(SCREEN_H - 34 - 28);   /* the song playing, if any (media.h): small, and not twice */
+        draw_text(G.f_small, msg, SCREEN_W / 2, SCREEN_H - 34 - 26, C_ACCENT2, 1, SCREEN_W - 40);
+    } else if (line) music_now_line(SCREEN_H - 34 - 24);   /* the song playing, if any (media.h): small, and not twice */
     draw_footer(home_lv == -1 || home_lv == 2 ? "A  open     START  menu" : n || home_lv == 1 ? "A  open     L/R  page     START  menu" : "START  menu");
     if (!kid) home_updown_hints();
 }
