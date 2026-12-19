@@ -58,7 +58,10 @@ checked against GitHub's sha256) and unpacks it into `ports/` like any other.
   cartridge. Ember looks in the `gb` and `gbc` folders for the unchanged US
   ROMs (by SHA-1, any file name, also inside .zip) and copies each into
   `ports/gen1recomp-sbc/lovegame/`. Pick the game's tab and **Choose ROM**
-  the first time. It updates itself from its own menu. On a computer it is
+  the first time. On handhelds Ember changes it a little (port-patches/): the
+  D-pad moves between buttons and A presses them (the mod list too), and pages
+  are drawn smaller so they fit 720x480. Ember updates it (Settings › Library ›
+  Port updates) and its own updater stays off. On a computer it is
   the project's AppImage (Linux), and you pick the ROM in its menu.
 - **Pokemon Fulldex** plays the DS and GBA games (Ruby to White 2) in
   widescreen. Ember looks in the `nds` and `gba` folders (by the game code in

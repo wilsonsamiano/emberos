@@ -51,6 +51,10 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/ports-get
 	mkdir -p $(TARGET_DIR)/usr/share/ember/ports-get
 	$(INSTALL) -m 0644 $(@D)/ports-get/*.eport $(TARGET_DIR)/usr/share/ember/ports-get/
+	# Ember's changes to some ports (ember-ports handheld-patch)
+	rm -rf $(TARGET_DIR)/usr/share/ember/port-patches
+	mkdir -p $(TARGET_DIR)/usr/share/ember/port-patches
+	$(INSTALL) -m 0644 $(@D)/port-patches/*.patch $(TARGET_DIR)/usr/share/ember/port-patches/
 	# Get themes & games (get.h): ember-get and the catalog it starts from
 	$(INSTALL) -D -m 0755 $(@D)/ember-get $(TARGET_DIR)/usr/bin/ember-get
 	$(INSTALL) -D -m 0644 $(EMBER_LAUNCHER_SITE)/../content/content.cfg $(TARGET_DIR)/usr/share/ember/content.cfg

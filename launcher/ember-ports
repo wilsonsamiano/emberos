@@ -597,6 +597,75 @@ def install_handheld(e):
     return f"{title} is ready"
 
 
+# ---------- Ember's changes to a port (handheld-patch) ----------
+# A port that needs fixing for these handhelds (Gen1Recomp: buttons instead of
+# a mouse pointer, pages that fit 720x480) names a patch file in
+# port-patches/. Blocks of
+#   @@ file (from ports/)  <<< old text === new text >>>
+# are applied after every install or update and checked before every start,
+# so they stay in place. Text already changed is skipped; text not found is
+# left alone (a newer release may have changed it).
+def patch_file(name):
+    dirs = [os.path.dirname(os.environ["EMBER_PORTS_CFG"])] if os.environ.get("EMBER_PORTS_CFG") else []
+    dirs += [HERE, os.path.join(HERE, "..", "share", "ember"), "/usr/share/ember"]
+    for d in dirs:
+        f = os.path.join(d, "port-patches", name)
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def read_patch(path):
+    blocks, cur, part = [], None, None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            t = line.rstrip("\n")
+            if part is None and t.startswith("@@ "):
+                cur = {"file": t[3:].strip(), "old": [], "new": []}
+                blocks.append(cur)
+            elif cur is not None and t == "<<<":
+                part = "old"
+            elif cur is not None and t == "===" and part == "old":
+                part = "new"
+            elif cur is not None and t == ">>>" and part == "new":
+                part = None
+            elif part:
+                cur[part].append(line if line.endswith("\n") else line + "\n")
+    return [(b["file"], "".join(b["old"]), "".join(b["new"])) for b in blocks if b["old"]]
+
+
+def apply_patch(e, ports_dir):
+    """(changed, skipped) block counts; never fails the port's start"""
+    name = e.get("handheld-patch")
+    path = patch_file(name) if name else None
+    if not path:
+        return 0, 0
+    changed = skipped = 0
+    for rel, old, new in read_patch(path):
+        f = os.path.realpath(os.path.join(ports_dir, rel))
+        if not f.startswith(os.path.realpath(ports_dir) + os.sep):
+            continue
+        try:
+            with open(f, encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            skipped += 1
+            continue
+        if new in text:
+            continue
+        if text.count(old) != 1:
+            skipped += 1
+            continue
+        try:
+            with open(f + ".part", "w", encoding="utf-8") as fh:
+                fh.write(text.replace(old, new))
+            os.replace(f + ".part", f)
+            changed += 1
+        except OSError:
+            skipped += 1
+    return changed, skipped
+
+
 def handheld_asset(e, rels):
     """the newest release with the port's PortMaster-style zip: (release, asset)"""
     pre = e.get("prerelease", "no") == "yes"
@@ -656,9 +725,10 @@ def install_handheld_zip(e):
     src = e.get("handheld-script-from")
     if src and os.path.isfile(os.path.join(PORTS_DIR, src)):
         os.replace(os.path.join(PORTS_DIR, src), pm_script(e))
-    os.sync()
     if not os.path.isfile(pm_script(e)):
         raise Fail(f"{title} was installed under another name; find it in Ports")
+    apply_patch(e, PORTS_DIR)
+    os.sync()
     r = load_record()
     r[e["id"]] = {"github": e["github"], "tag": rel.get("tag_name"), "asset": a["name"], "installed": int(time.time())}
     try:
@@ -952,6 +1022,22 @@ def check_handheld():
     return out
 
 
+def check_handheld_zip():
+    """ports from a project's own releases (handheld-zip) that are installed: is there a newer one?"""
+    rec, out = load_record(), []
+    for e in handheld_ports(catalog()):
+        if e.get("portmaster") or not os.path.isfile(pm_script(e)):
+            continue
+        mine = (rec.get(e["id"]) or {}).get("tag")
+        try:
+            rel, a = handheld_asset(e, releases(e["github"]))
+        except (Fail, OSError, ValueError):
+            continue
+        if rel and a and rel.get("tag_name") and rel.get("tag_name") != mine:
+            out.append((e["id"], e.get("title", e["id"]), mine or "?", rel["tag_name"], "github"))
+    return out
+
+
 def check_pc():
     out = []
     for e in pc_ports(catalog()):
@@ -969,7 +1055,7 @@ def check_pc():
 
 def check(quiet=False):
     status("running", "Checking ports for updates...")
-    ups = check_handheld() if HANDHELD else check_pc()
+    ups = (check_handheld() + check_handheld_zip()) if HANDHELD else check_pc()
     try:
         os.makedirs(os.path.dirname(updates_file()), exist_ok=True)
         with open(updates_file() + ".tmp", "w", encoding="utf-8") as f:
@@ -1009,7 +1095,9 @@ def update(which):
     done, failed = [], []
     for key, title, _old, _new, feed in ups:
         try:
-            if HANDHELD:
+            if HANDHELD and feed == "github":
+                install_handheld_zip(entry(catalog(), key))
+            elif HANDHELD:
                 ports = pm_ports(feed if feed in PM_FEEDS else "main", refresh=True)
                 p = ports.get(key)
                 if not p:
@@ -1259,6 +1347,7 @@ def prelaunch(path):
     for e in handheld_ports(c):
         if e.get("portmaster-script") == base:
             pdir = os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))
+            apply_patch(e, os.path.dirname(path))
             if e.get("rom-folders"):
                 # the launcher waits for this, and looking through a big gb or
                 # nds folder can take minutes: never look here, only behind it
