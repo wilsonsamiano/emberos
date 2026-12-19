@@ -58,7 +58,7 @@ static int eport_check(int sys, const char *rom) {
     if (rc == 0 || rc == 127 || rc < 0) return 0;        /* ready, or not one of ours */
     if (rc != 10) { toast(out[0] ? out : "This port can't start"); G.toast_until = SDL_GetTicks() + 6000; return 1; }
     /* not installed yet: get it */
-    if (!DESKTOP && strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi to get this game"); return 1; }
+    if (!wifi_online_now()) { toast("Connect to Wi-Fi to get this game"); return 1; }
     snprintf(ep_title, sizeof ep_title, "%s", out[0] ? out : "the port");
     char id[64] = "";
     FILE *f = fopen(rom, "r");
@@ -179,7 +179,7 @@ static int eupd_read(long *checked, char *first, size_t fn) {
     return n < 0 ? 0 : n;
 }
 
-static int ep_online(void) { return DESKTOP || !strcmp(G.wstate, "COMPLETED"); }
+static int ep_online(void) { return DESKTOP || !strcmp(G.wstate, "COMPLETED"); }   /* wifi_poll keeps it current */
 
 static void eupd_value(char *out, size_t n) {
     long t;
@@ -198,7 +198,7 @@ static void eupd_value(char *out, size_t n) {
 
 static void eupd_select(void) {
     if (ep_pid > 0) { toast("A port is being installed"); return; }
-    if (!ep_online()) { toast("Connect to Wi-Fi first"); return; }
+    if (!wifi_online_now()) { toast("Connect to Wi-Fi first"); return; }
     if (eu_pid > 0) { toast("Checking..."); return; }
     int k = eupd_read(NULL, NULL, 0);
     ep_env();

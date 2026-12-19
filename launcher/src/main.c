@@ -4007,7 +4007,17 @@ static void wifi_refresh(int with_list) {
 static void wifi_poll(void) {
     Uint32 now = SDL_GetTicks();
     /* (the companion app's QR screen too: its code follows the address) */
-    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR && G.screen != SCR_SHARE) return;
+    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR && G.screen != SCR_SHARE) {
+        /* everywhere else, keep knowing whether we're online: Wi-Fi often
+           joins after the launcher has started (about 18 s into boot), and
+           Ports, box art, streaming... ask G.wstate before they go online */
+        static Uint32 bg_at;
+        if (DESKTOP || now < bg_at) return;
+        int online = !strcmp(G.wstate, "COMPLETED");
+        bg_at = now + (online || !G.wifi_on ? 30000 : 5000);
+        wifi_status_async();
+        return;
+    }
     if (now < G.wifi_poll_at) return;
     G.wifi_poll_at = now + (G.screen == SCR_WIFI ? 2000 : 4000);
     if (G.screen == SCR_WIFI) wifi_refresh(1);
@@ -4017,6 +4027,14 @@ static void wifi_poll(void) {
         cmd_capture(argv, NULL, 0);
         G.wifi_scan_at = now + 12000;
     }
+}
+
+/* online right now? Asks ember-wifi again when the last answer said no, so a
+   network that joined a moment ago counts (a button press can wait 50 ms) */
+static int wifi_online_now(void) {
+    if (DESKTOP) return 1;
+    if (strcmp(G.wstate, "COMPLETED")) wifi_refresh(0);
+    return !strcmp(G.wstate, "COMPLETED");
 }
 
 static const char *wifi_summary(void) {
@@ -4689,7 +4707,7 @@ static const char *scrape_file(void) {
 static void scrape_start_kind(int kind) {
     if (G.scrape_pid > 0) { toast("A download is already running"); return; }
 #ifndef EMBER_DESKTOP
-    if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
+    if (!wifi_online_now()) { toast("Connect to Wi-Fi first"); return; }
 #endif
     char *ss[] = {"ember-ss", "scrape", NULL}, *art[] = {"ember-scrape", NULL}, *bz[] = {"ember-scrape", "bezels", NULL};
     pf_pid pid = pf_spawn(kind == 2 ? bz : kind ? ss : art, PF_QUIET);
@@ -4946,7 +4964,7 @@ static void scrape_input(enum Action a) {
 static void refresh_systems(void);
 static void pm_start(void) {
     if (G.pm_pid > 0) return;
-    if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
+    if (!wifi_online_now()) { toast("Connect to Wi-Fi first"); return; }
     char *argv[] = {"ember-portmaster", "install", NULL};
     pf_pid pid = pf_spawn(argv, PF_QUIET);
     if (pid > 0) { G.pm_pid = pid; unlink(RP("/tmp/ember-portmaster.status")); toast("Downloading PortMaster"); }
@@ -9792,7 +9810,7 @@ static void stream_run(const char *app) {
     char host[64];
     pref_str("ember/stream_host", host, sizeof host);
     if (!host[0]) { toast("Enter your PC's address first"); return; }
-    if (strcmp(G.wstate, "COMPLETED")) { toast("Connect to Wi-Fi first"); return; }
+    if (!wifi_online_now()) { toast("Connect to Wi-Fi first"); return; }
     splash("Streaming", host, "To stop: press START + M", 1500);
     music_stop();
     video_down();
