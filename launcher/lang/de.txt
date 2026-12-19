@@ -499,9 +499,12 @@ Every day	Jeden Tag
 Every game three or four people can play together.	Alle Spiele für drei oder vier Personen zusammen.
 Every game two or more people can play together.	Alle Spiele für zwei oder mehr Personen zusammen.
 Every month	Jeden Monat
+Every tile is hidden. Press DOWN for Settings > Home screen.	Alle Kacheln sind ausgeblendet. UNTEN öffnet Einstellungen > Startbildschirm.
 Every week	Jede Woche
 Every year	Jedes Jahr
 Everyone's days in a row  ·  lit up: done today	Tage in Folge von allen  ·  hervorgehoben: heute geschafft
+Everything hidden. DOWN on Home still opens Settings	Alles ausgeblendet. UNTEN auf dem Startbildschirm öffnet weiter die Einstellungen
+Everything shown	Alles eingeblendet
 Excellent	Ausgezeichnet
 Explorer	Entdecker
 Extra large	Sehr groß
@@ -930,6 +933,7 @@ Running from the charger, battery resting	Läuft vom Netzteil, Akku ruht
 SELECT + R2 / L2	SELECT + R2 / L2
 SELECT + R2 / L2 on every console: R2 and L2 stay game buttons everywhere	SELECT + R2 / L2 auf jeder Konsole: R2 und L2 bleiben Spieltasten
 START  done     Y  pair a controller     X  usual order     B  back	START  fertig     Y  Controller koppeln     X  übliche Reihenfolge     B  zurück
+START  menu	START  Menü
 START  play     Y  pair a controller     X  usual order     B  back	START  spielen     Y  Controller koppeln     X  übliche Reihenfolge     B  zurück
 START + M leaves the game	START + M verlässt das Spiel
 START: the menu (Settings, sleep, turn off).	START: das Menü (Einstellungen, Ruhe, Ausschalten).
@@ -1195,6 +1199,7 @@ UP/DOWN  scroll     A  play     B  back	HOCH/RUNTER  blättern     A  spielen   
 UP/DOWN  scroll     B  back	HOCH/RUNTER  blättern     B  zurück
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	HOCH/RUNTER  einstellen     LINKS/RECHTS  Feld     A  starten     Y  schnell     L/R  Tabs     B  zurück
 UP/DOWN carries it up or down the bookcase	HOCH/RUNTER trägt es im Regal nach oben oder unten
+UP: search.  DOWN: Settings.  START: sleep, turn off.	OBEN: suchen.  UNTEN: Einstellungen.  START: Ruhe, Ausschalten.
 USB adapter	USB-Adapter
 USB-C hub power	USB-C-Hub-Strom
 USB-C hub: never powered by the console, it charges from the hub's charger	USB-C-Hub: nie von der Konsole versorgt, sie lädt über sein Ladegerät

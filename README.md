@@ -52,7 +52,7 @@ controlled yet.
   `downloaded_media` and muOS's catalogue, wherever it is on either card. Nothing is
   moved, so the card keeps working in the other OS. Pictures get small fast copies, and
   Ember OS's own downloaded art can be written back in the same shared format.
-- **Search**: the Search tile (or R2 on the home screen) looks through every console;
+- **Search**: UP (or R2) on the home screen looks through every console, and DOWN opens Settings;
   R2 in a console's list searches just that console.
 - **Discovery**: a Discover list picks well-rated games you haven't played, leaning toward
   the genres you play most, and changes every day. Video previews play when you rest on a

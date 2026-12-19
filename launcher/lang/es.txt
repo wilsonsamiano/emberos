@@ -499,9 +499,12 @@ Every day	Todos los días
 Every game three or four people can play together.	Cada juego para tres o cuatro personas a la vez.
 Every game two or more people can play together.	Cada juego para dos o más personas a la vez.
 Every month	Cada mes
+Every tile is hidden. Press DOWN for Settings > Home screen.	Todas las fichas están ocultas. Pulsa ABAJO para Ajustes > Pantalla de inicio.
 Every week	Cada semana
 Every year	Cada año
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
+Everything hidden. DOWN on Home still opens Settings	Todo oculto. ABAJO en el inicio sigue abriendo Ajustes
+Everything shown	Todo visible
 Excellent	Excelente
 Explorer	Explorador
 Extra large	Muy grande
@@ -930,6 +933,7 @@ Running from the charger, battery resting	Funcionando con el cargador, la bater�
 SELECT + R2 / L2	SELECT + R2 / L2
 SELECT + R2 / L2 on every console: R2 and L2 stay game buttons everywhere	SELECT + R2 / L2 en todas las consolas: R2 y L2 siguen siendo botones del juego
 START  done     Y  pair a controller     X  usual order     B  back	START  listo     Y  emparejar un mando     X  orden habitual     B  volver
+START  menu	START  menú
 START  play     Y  pair a controller     X  usual order     B  back	START  jugar     Y  emparejar un mando     X  orden habitual     B  volver
 START + M leaves the game	START + M sale del juego
 START: the menu (Settings, sleep, turn off).	START: el menú (Ajustes, suspender, apagar).
@@ -1195,6 +1199,7 @@ UP/DOWN  scroll     A  play     B  back	ARRIBA/ABAJO  desplazar     A  jugar    
 UP/DOWN  scroll     B  back	ARRIBA/ABAJO  desplazar     B  volver
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	ARRIBA/ABAJO  ajustar     IZQ/DER  campo     A  iniciar     Y  rápido     L/R  pestañas     B  volver
 UP/DOWN carries it up or down the bookcase	ARRIBA/ABAJO lo sube o baja en el mueble
+UP: search.  DOWN: Settings.  START: sleep, turn off.	ARRIBA: buscar.  ABAJO: Ajustes.  START: suspender, apagar.
 USB adapter	Adaptador USB
 USB-C hub power	Alimentación del hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C: la consola no lo alimenta, carga con el cargador del hub

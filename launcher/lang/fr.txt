@@ -499,9 +499,12 @@ Every day	Tous les jours
 Every game three or four people can play together.	Tous les jeux jouables à trois ou quatre.
 Every game two or more people can play together.	Tous les jeux jouables à deux ou plus.
 Every month	Chaque mois
+Every tile is hidden. Press DOWN for Settings > Home screen.	Toutes les tuiles sont masquées. Appuyez sur BAS pour Réglages > Écran d'accueil.
 Every week	Chaque semaine
 Every year	Chaque année
 Everyone's days in a row  ·  lit up: done today	Jours d'affilée de chacun  ·  en couleur : fait aujourd'hui
+Everything hidden. DOWN on Home still opens Settings	Tout est masqué. BAS sur l'accueil ouvre toujours les Réglages
+Everything shown	Tout est affiché
 Excellent	Excellent
 Explorer	Explorateur
 Extra large	Très grand
@@ -930,6 +933,7 @@ Running from the charger, battery resting	Sur secteur, la batterie se repose
 SELECT + R2 / L2	SELECT + R2 / L2
 SELECT + R2 / L2 on every console: R2 and L2 stay game buttons everywhere	SELECT + R2 / L2 sur toutes les consoles : R2 et L2 restent des boutons du jeu
 START  done     Y  pair a controller     X  usual order     B  back	START  terminé     Y  appairer une manette     X  ordre habituel     B  retour
+START  menu	START  menu
 START  play     Y  pair a controller     X  usual order     B  back	START  jouer     Y  appairer une manette     X  ordre habituel     B  retour
 START + M leaves the game	START + M quitte le jeu
 START: the menu (Settings, sleep, turn off).	START : le menu (Réglages, veille, éteindre).
@@ -1195,6 +1199,7 @@ UP/DOWN  scroll     A  play     B  back	HAUT/BAS  défiler     A  jouer     B  r
 UP/DOWN  scroll     B  back	HAUT/BAS  défiler     B  retour
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	HAUT/BAS  régler     GAUCHE/DROITE  champ     A  démarrer     Y  rapide     L/R  onglets     B  retour
 UP/DOWN carries it up or down the bookcase	HAUT/BAS le monte ou le descend dans la bibliothèque
+UP: search.  DOWN: Settings.  START: sleep, turn off.	HAUT : rechercher.  BAS : Réglages.  START : veille, éteindre.
 USB adapter	Adaptateur USB
 USB-C hub power	Alimentation du hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C : jamais alimenté par la console, elle charge par le chargeur du hub
