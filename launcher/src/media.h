@@ -822,6 +822,34 @@ static void mu_tags_poll(void) {
     }
 }
 
+/* the music screens' footer: each button in a small box beside what it does,
+   so the buttons read at a glance. Hints as for draw_footer ("A  pause   L/R
+   song ..."), the most useful first: when they don't all fit, the ones before
+   the last go from the end (the last, usually back, stays); START > Buttons
+   on Now playing lists them all */
+static void mu_footer(const char *hints) {
+    fill(0, SCREEN_H - 34, SCREEN_W, 34, C_PANEL);
+    char items[10][64];
+    int n = 0;
+    const char *p = tr(hints);
+    while (*p == ' ') p++;
+    while (*p && n < 10) {
+        const char *e = strstr(p, "   ");
+        size_t l = e ? (size_t)(e - p) : strlen(p);
+        if (l >= sizeof items[0]) l = sizeof items[0] - 1;
+        memcpy(items[n], p, l);
+        items[n++][l] = 0;
+        p += l;
+        while (*p == ' ') p++;
+    }
+    int w[10], gap = 18, maxw = SCREEN_W - 36, keep[10], total = 0;
+    for (int i = 0; i < n; i++) { w[i] = key_hint(0, 0, items[i], 0, C_DIM); keep[i] = 1; total += w[i] + (i ? gap : 0); }
+    for (int i = n - 2; i >= 1 && total > maxw; i--) { keep[i] = 0; total -= w[i] + gap; }
+    if (total > maxw) gap = 10;
+    int x = 18;
+    for (int i = 0; i < n; i++) if (keep[i]) x += key_hint(x, SCREEN_H - 28, items[i], 1, C_DIM) + gap;
+}
+
 /* ================= music: the queue and the player ================= */
 
 static int *mu_q, mu_nq, mu_qpos = -1;      /* play order: indexes into mu_lib */
@@ -1233,14 +1261,21 @@ static void mu_step(int d, int by_itself) {
     mu_start(p, 0);
 }
 
+/* Pausing ends the player (song_pid 0, song_paused 1, the place in
+   mu_stop_pos) instead of stopping it with a signal: a stopped ffmpeg leaves
+   its sound in ALSA's buffer, which goes on playing for up to a second or so
+   at the song's own rate (Direct output), so the music didn't stop when A was
+   pressed. Ending it drops that sound at once. Play starts it again from the
+   place, a quarter second back for what was still in the buffer. */
+static int mu_alive(void) { return song_pid > 0 || song_paused; }   /* playing or paused */
 static void mu_toggle_pause(void) {
     if (song_cur < 0) return;
-    if (song_pid <= 0) { mu_spawn(mu_stop_pos); return; }   /* stopped: on from there */
-    song_paused = !song_paused;
-    if (song_paused) mu_pause_t = SDL_GetTicks();
-    else mu_paused_ms += SDL_GetTicks() - mu_pause_t;
-    pf_signal(song_pid, song_paused ? PF_PAUSE : PF_RESUME);
-    if (song_paused) mu_resume_save();
+    if (song_pid <= 0) { mu_spawn(mu_stop_pos); return; }   /* stopped or paused: on from there */
+    double at = mu_elapsed() - (mu_is_radio(mu_lib.files[song_cur]) ? 0 : 0.25);
+    mu_kill();
+    mu_stop_pos = at > 0 ? at : 0;
+    song_paused = 1;
+    mu_resume_save();
     mu_flag_sync();
 }
 
@@ -1262,7 +1297,7 @@ static void mu_seek_poll(void) {
     double at = mu_seek_to;
     mu_seek_to = -1;
     if (song_cur < 0) return;
-    if (song_pid <= 0 || song_paused) { mu_kill(); mu_stop_pos = at; return; }   /* stays paused, at the new place */
+    if (song_pid <= 0 || song_paused) { int p = song_paused; mu_kill(); song_paused = p; mu_stop_pos = at; return; }   /* stays paused, at the new place */
     mu_spawn(at);
 }
 
@@ -1788,7 +1823,7 @@ static void draw_mu_covers(void) {
         snprintf(pg, sizeof pg, "%d / %d", md_sel + 1, md_nents);
         draw_text(G.f_small, pg, SCREEN_W - 20, 16, C_DIM, 2, 0);
     }
-    draw_footer("A  open     X  play shuffled     Y  add to list     L/R  letter     B  back");
+    mu_footer("A  open     X  play shuffled     Y  add to list     L/R  letter     B  back");
 }
 
 static void draw_mu_library(void) {
@@ -1811,12 +1846,12 @@ static void draw_mu_library(void) {
         draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 26, C_ACCENT2, 1, SCREEN_W - 40);
     }
     if (mu_in_quick())
-        draw_footer(song_cur >= 0 ? "A  play     X  shuffle     Y  take off     SELECT  now playing     B  back"
+        mu_footer(song_cur >= 0 ? "A  play     X  shuffle     Y  take off     SELECT  now playing     B  back"
                                   : "A  play     X  play shuffled     Y  take off     B  back");
     else if (md_dir[0])
-        draw_footer(song_cur >= 0 ? "A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back"
+        mu_footer(song_cur >= 0 ? "A  play    X  shuffle    Y  add to list    L/R  letter    SELECT  now playing    B  back"
                                   : "A  play     X  play shuffled     Y  add to list     L/R  letter     B  back");
-    else draw_footer(song_cur >= 0 ? "A  open     SELECT  now playing     B  back" : "A  open     B  back");
+    else mu_footer(song_cur >= 0 ? "A  open     SELECT  now playing     B  back" : "A  open     B  back");
 }
 
 /* "aptX-HD" -> "aptX HD" */
@@ -1908,7 +1943,7 @@ static const char *MU_OPT_NAMES[] = {"Sleep timer", "Rating", "Shuffle", "Repeat
 /* Bluetooth headphones: the codecs both sides have (ember-bt codecs), read when the panel opens */
 static char mu_btc[8][16];
 static int mu_nbtc, mu_btc_cur;
-#define MU_NOPTS (5 + (mu_nbtc > 1))
+#define MU_NOPTS (6 + (mu_nbtc > 1))   /* the last: Buttons */
 static void mu_btc_read(void) {
     mu_nbtc = mu_btc_cur = 0;
 #ifndef EMBER_DESKTOP
@@ -1934,6 +1969,11 @@ static void draw_mu_opts(void) {
         int ry = y + 52 + i * rh, sel = i == mu_opt_sel;
         if (sel) fill_round(x + 12, ry, w - 24, rh - 6, 10, C_ACCENT);
         Col c = sel ? C_DARK : C_TEXT;
+        if (i == MU_NOPTS - 1) {            /* Buttons: the card of what each one does */
+            draw_text(G.f_med, "Buttons", x + 28, ry + 6, c, 0, 260);
+            draw_text(G.f_small, "A  show", x + w - 28, ry + 10, c, 2, 240);
+            continue;
+        }
         draw_text(G.f_med, MU_OPT_NAMES[i], x + 28, ry + 6, c, 0, 260);
         char v[96] = "";
         if (i == 0) mu_sleep_text(v, sizeof v);
@@ -1949,11 +1989,18 @@ static void draw_mu_opts(void) {
             draw_text(G.f_small, t, x + w - 28, ry + 10, c, 2, 240);
         }
     }
-    draw_footer("UP/DOWN  choose     LEFT/RIGHT  change     B  close");
+    mu_footer(mu_opt_sel == MU_NOPTS - 1 ? "A  show the buttons     UP/DOWN  choose     B  close" : "UP/DOWN  choose     LEFT/RIGHT  change     B  close");
 }
 
 static void mu_opts_input(enum Action a) {
+    if (a == A_OK && mu_opt_sel == MU_NOPTS - 1) {   /* Buttons */
+        mu_opts = 0;
+        tip_on = TIP_MUSNOW;
+        tip_since = SDL_GetTicks();
+        return;
+    }
     if (a == A_BACK || a == A_MENU || a == A_OK) { mu_opts = 0; return; }
+    if (mu_opt_sel == MU_NOPTS - 1) return;
     if (a == A_UP) mu_opt_sel = (mu_opt_sel + MU_NOPTS - 1) % MU_NOPTS;
     if (a == A_DOWN) mu_opt_sel = (mu_opt_sel + 1) % MU_NOPTS;
     if (a != A_LEFT && a != A_RIGHT) return;
@@ -2034,7 +2081,7 @@ static void draw_mu_now(void) {
         mu_sleep_text(st, sizeof st);
         draw_text(G.f_small, st, SCREEN_W - 24, cy + cs - 28, C_ACCENT2, 2, 220);
     }
-    const char *state = song_pid <= 0 ? "Stopped" : song_paused ? "Paused" : "Playing";
+    const char *state = song_paused ? "Paused" : song_pid <= 0 ? "Stopped" : "Playing";
     draw_text(G.f_med, state, tx, cy + cs - 34, song_pid > 0 && !song_paused ? C_ACCENT : C_DIM, 0, tw);
 
     /* time and progress */
@@ -2061,9 +2108,9 @@ static void draw_mu_now(void) {
         draw_text(G.f_small, up, SCREEN_W / 2, by + 48, C_DIM, 1, SCREEN_W - 80);
     }
     int on = music_playing();
-    if (live) draw_footer(on ? "A  pause   L/R  station   START  options   SELECT  library" : "A  play   L/R  station   START  options   SELECT  library");
-    else draw_footer(on ? "A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library"
-                        : "A  play   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library");
+    if (live) mu_footer(on ? "A  pause   L/R  station   START  options   SELECT  library" : "A  play   L/R  station   START  options   SELECT  library");
+    else mu_footer(on ? "A  pause   L/R  song   START  options   LEFT/RIGHT  10 s   X  shuffle   Y  repeat   SELECT  library"
+                      : "A  play   L/R  song   START  options   LEFT/RIGHT  10 s   X  shuffle   Y  repeat   SELECT  library");
     if (mu_opts) draw_mu_opts();
 }
 
@@ -2391,9 +2438,9 @@ static int music_idle(void) {
 #endif
 
 /* a line about the music on the home screen and the in-game menu */
-static int song_on(void) { return song_cur >= 0 && song_pid > 0; }
+static int song_on(void) { return song_cur >= 0 && mu_alive(); }
 static void music_now_line(int y) {
-    if (song_cur < 0 || song_pid <= 0) return;
+    if (!song_on()) return;
     char now[600];
     snprintf(now, sizeof now, "%s %s%s%s", tr(song_paused ? "Paused:" : "Playing:"), mu_title, mu_artist[0] ? "  -  " : "", mu_artist);
     draw_text(G.f_small, now, SCREEN_W / 2, y, C_DIM, 1, SCREEN_W - 60);
@@ -2401,14 +2448,14 @@ static void music_now_line(int y) {
 
 /* the in-game menu (M): X pauses the music, L/R change the song */
 static int music_qm_input(enum Action a) {
-    if (song_cur < 0 || song_pid <= 0) return 0;
+    if (!song_on()) return 0;
     if (a == A_X) { mu_toggle_pause(); return 1; }
     if (a == A_PGUP) { mu_step(-1, 0); return 1; }
     if (a == A_PGDN) { mu_step(1, 0); return 1; }
     return 0;
 }
 static void music_qm_draw(void) {
-    if (song_cur < 0 || song_pid <= 0) return;
+    if (!song_on()) return;
     char now[600];
     snprintf(now, sizeof now, "%s %s     %s", tr(song_paused ? "Paused:" : "Playing:"), mu_title, tr("X  pause/play   L/R  song"));
     draw_text(G.f_small, now, SCREEN_W / 2, SCREEN_H - 34 - 24, C_DIM, 1, SCREEN_W - 40);
@@ -2416,6 +2463,6 @@ static void music_qm_draw(void) {
 
 /* the Music tile's second line */
 static void music_tile_sub(char *sub, size_t n) {
-    if (song_cur >= 0 && song_pid > 0) snprintf(sub, n, "%s%s", song_paused ? "|| " : "> ", mu_title);
+    if (song_on()) snprintf(sub, n, "%s%s", song_paused ? "|| " : "> ", mu_title);
     else snprintf(sub, n, "%s", tr("your songs, while you play"));
 }
