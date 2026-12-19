@@ -58,6 +58,62 @@ if [ -n "$PM" ]; then
 fi
 
 echo "=== $(date) $S (PortMaster: ${PM:-none})"
+
+# Ports made for handhelds with sticks, on one without (the RG34XX, RG35XX
+# Plus/SP/2024, RG28XX): Super Mario 64 (sm64coopdx, sm64ex and the like) has
+# no way to walk without a stick. Once per port, its controls are set up so
+#   D-pad      walks (the stick; it still moves through the menus as before)
+#   L1 / R1    C-left / C-right (turn the camera)
+#   X / Y      C-up / C-down (look around, zoom out)
+#   L2 / R2    Z (crouch) / R (camera mode), as before
+# Changes made in the game's own Controls menu after that are kept: a file
+# .ember-dpad in the port's folder says it was done. EMBER_STICKS=1 or 0
+# overrides the guess from the model.
+sticks=${EMBER_STICKS:-}
+if [ -z "$sticks" ]; then
+	case "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null)" in
+	*RG34XX-SP*|*RG34XXSP*|*"RG34XX SP"*) sticks=1 ;;
+	*RG34XX*|*RG35XX\ Plus*|*RG35XX-Plus*|*RG35XX\ 2024*|*RG35XX-2024*|*RG35XX\ SP*|*RG35XX-SP*|*RG35XXSP*|*RG28XX*) sticks=0 ;;
+	*) sticks=1 ;;
+	esac
+fi
+if [ "$sticks" = 0 ]; then
+	# the port's own folder, from the script's GAMEDIR=".../ports/<folder>"
+	gd=$(sed -n 's/^[[:space:]]*GAMEDIR=.*\/ports\/\([^"/$]*\)["/]*[[:space:]]*$/\1/p' "$S" | head -n 1)
+	gd=${gd:+$PDIR/$gd}
+	if [ -n "$gd" ] && [ -d "$gd" ] && [ ! -e "$gd/.ember-dpad" ] && grep -q 'sm64' "$S"; then
+		cfg=
+		for c in "$gd/conf/sm64config.txt" "$gd/sm64config.txt"; do [ -f "$c" ] && { cfg=$c; break; }; done
+		# not started yet: a file with just these lines, where the script keeps
+		# it (conf/ when it has a CONFDIR); the game fills in the rest
+		if [ -z "$cfg" ]; then
+			if grep -q 'CONFDIR=.*/conf' "$S"; then cfg=$gd/conf/sm64config.txt; else cfg=$gd/sm64config.txt; fi
+			mkdir -p "$(dirname "$cfg")" && : > "$cfg"
+		else
+			cp "$cfg" "$cfg.ember-before"
+		fi
+		# each key_ line is: name, keyboard key, then two controller buttons
+		# (0x1000 + SDL button: 1002 X, 1003 Y, 1009 L1, 100a R1, 100b-100e the
+		# D-pad, 101b R2, 1104 a mouse button); ffff is none. Keyboard keys stay.
+		if awk '
+		BEGIN {
+			b["key_stickup"] = "0011 100b ffff"; b["key_stickdown"] = "001f 100c ffff"
+			b["key_stickleft"] = "001e 100d ffff"; b["key_stickright"] = "0020 100e ffff"
+			b["key_cup"] = "0148 1002 ffff"; b["key_cdown"] = "0150 1003 ffff"
+			b["key_cleft"] = "014b 1009 ffff"; b["key_cright"] = "014d 100a ffff"
+			b["key_x"] = "0017 ffff ffff"; b["key_y"] = "0032 ffff ffff"
+			b["key_l"] = "002a ffff 1104"; b["key_r"] = "0036 101b ffff"
+		}
+		($1 in b) { split(b[$1], v, " "); printf "%s %s %s %s \n", $1, ($2 != "" ? $2 : v[1]), v[2], v[3]; done[$1] = 1; next }
+		{ print }
+		END { for (k in b) if (!(k in done)) printf "%s %s \n", k, b[k] }
+		' "$cfg" > "$cfg.ember-new" && [ -s "$cfg.ember-new" ] && mv "$cfg.ember-new" "$cfg"; then
+			touch "$gd/.ember-dpad"
+			echo "ember-port: the D-pad walks in $(basename "$gd") ($cfg)"
+		fi
+		rm -f "$cfg.ember-new"
+	fi
+fi
 setsid unshare -m --propagation private sh -c '
 	PM=$1 PDIR=$2 NAME=$3
 	[ -n "$PM" ] && mount --bind "$PM" /opt/tools/PortMaster
