@@ -1,4 +1,4 @@
-**Ember OS 0.2.4 beta**: cloud saves, play time and your own collections, faster fast-forward, the emulator you want for each game, and whole folders from the companion app. Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.5 test build**: a new Home layout, a full music player, save states you never lose, Snake and Emberling, and the Pokemon ports Gen1Recomp and Pokemon Fulldex. This is a test release: it's only offered on the Test update channel (Settings › System › Update channel). Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -16,8 +16,8 @@
 
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
 
-### Coming in 0.2.5 (in testing, not released yet)
-These are on the `test-0.2.5` branch and still being tried on devices.
+### New in the 0.2.5 test build
+Still being tried on devices: please tell us in Issues how it goes.
 - **New Home layout**: UP from the main row opens Search at the top. DOWN opens a second row (Calendar, Photos, Screenshots, Music, Videos, Clock) that slides like the main one, and DOWN again reaches Settings at the bottom. The hints along the bottom say where UP and DOWN go.
 - **Music player**: browse by Artists, Albums (as a grid of covers), Songs, Genres and Composers, with playlists, a quick list, gapless albums, volume leveling, a sleep timer, ratings and smart lists. A USB-C DAC takes over the sound while it's plugged in, and you can pick the Bluetooth codec (SBC, aptX, aptX HD). Pause now stops the sound at once, every button is shown in a small box beside what it does, and START › Buttons lists them all.
 - **Save states you never lose**: every save is kept (up to 999), newest first, each with its picture, number, date and time. A new save never overwrites an old one, Y deletes one, and a game shows "Saved: Save 15 at 3:42 PM".
