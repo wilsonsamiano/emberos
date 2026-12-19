@@ -28,10 +28,15 @@
 #   ember-ports autoinstall          install the port zips put in ports/autoinstall
 #                                    (either card), like PortMaster's own folder
 #
-# On a handheld the ports come from PortMaster's own packages. On a computer
-# they come from each project's own GitHub releases, installed into the data
-# folder (ports/ID), checked against GitHub's sha256 where it gives one;
-# a newer release unpacks over the old one, so saves and settings stay.
+# On a handheld the ports come from PortMaster's own packages, or, for ports
+# PortMaster doesn't list yet (Gen1Recomp, Pokemon Fulldex), from the
+# project's own GitHub releases as a PortMaster-style zip (handheld-zip). On a
+# computer they come from each project's own GitHub releases, installed into
+# the data folder (ports/ID), checked against GitHub's sha256 where it gives
+# one; a newer release unpacks over the old one, so saves and settings stay.
+#
+# Most ports take an N64 ROM from the n64 folder. A port with rom-folders
+# takes Game Boy, GBA or DS ROMs from those folders instead (see ports.cfg).
 #
 # Progress of install goes to the status file ($EMBER_PORTS_STATUS, else
 # /tmp/ember-ports.status): "running <text>", "done <text>" or "failed <text>".
@@ -92,7 +97,14 @@ def entry(c, pid):
 
 
 def handheld_ports(c):
-    return [entry(c, s) for s in c.sections() if c[s].get("portmaster")]
+    """ports for the handheld: PortMaster's packages, and PortMaster-style zips
+    from a project's own GitHub releases (handheld-zip)"""
+    return [entry(c, s) for s in c.sections() if c[s].get("portmaster") or (c[s].get("handheld-zip") and c[s].get("github"))]
+
+
+def pm_listed(c):
+    """the handheld ports that come from PortMaster's own lists"""
+    return [e for e in handheld_ports(c) if e.get("portmaster")]
 
 
 # ---------- the player's ROM ----------
@@ -205,6 +217,8 @@ def rom_targets(e, port_dir):
 
 
 def rom_in_place(e, port_dir):
+    if e.get("rom-folders"):
+        return any_rom_in_place(e, port_dir)
     for t in rom_targets(e, port_dir):
         if t.endswith("/"):
             try:
@@ -224,6 +238,8 @@ def rom_in_place(e, port_dir):
 
 def place_rom(e, port_dir):
     """copy the player's ROM where the port wants it; True when it is there"""
+    if e.get("rom-folders"):
+        return place_roms(e, port_dir)
     if rom_in_place(e, port_dir):
         return True
     c = find_rom(e)
@@ -248,7 +264,200 @@ def place_rom(e, port_dir):
 
 
 def rom_hint(e):
+    if e.get("rom-hint"):
+        return e["rom-hint"]
     return f"Put your own {e.get('rom-name', e.get('game', 'game'))} ROM in the n64 folder of your games"
+
+
+# ---------- Game Boy, GBA and DS ROMs (ports with rom-folders) ----------
+# rom-folders  the system folders of the games to look in (gb gbc, nds gba)
+# rom          what it takes: sha1:<hex> for the exact file (Game Boy), or
+#              the cartridge's game code, ? for any letter (GBA at 0xAC,
+#              DS at 0x0C: BPE? is Emerald in any language)
+# rom-all      yes: every ROM that fits goes in (a port with a list of games);
+#              else only the first one found
+# Every start copies the ones that aren't there yet, unzipped and under their
+# own names; the copies stay with the port.
+GEN_EXTS = (".gb", ".gbc", ".gba", ".nds")
+SHA1_CACHE = os.environ.get("EMBER_ROM_SHA1_CACHE", "/roms/.ember/rom-sha1.json" if HANDHELD else "")
+
+
+def rom_ident(name, head):
+    """the game code of a GBA or DS ROM from its first 0x100 bytes, else None"""
+    n = name.lower()
+    if n.endswith(".gba") and len(head) >= 0xB0:
+        return head[0xAC:0xB0].decode("ascii", "replace")
+    if n.endswith(".nds") and len(head) >= 0x10:
+        return head[0x0C:0x10].decode("ascii", "replace")
+    return None
+
+
+def _sha1_cache():
+    if not SHA1_CACHE:
+        return {}
+    try:
+        with open(SHA1_CACHE, encoding="utf-8") as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_sha1_cache(c):
+    if not SHA1_CACHE:
+        return
+    try:
+        os.makedirs(os.path.dirname(SHA1_CACHE), exist_ok=True)
+        with open(SHA1_CACHE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(c, f)
+        os.replace(SHA1_CACHE + ".tmp", SHA1_CACHE)
+    except OSError:
+        pass
+
+
+def rom_wants(e):
+    """(sha1s, code patterns) that the port takes"""
+    sha, codes = [], []
+    for w in e.get("rom", "").split():
+        if w.lower().startswith("sha1:"):
+            sha.append(w[5:].lower())
+        else:
+            codes.append(w)
+    return sha, codes
+
+
+def gen_candidates(e):
+    """every ROM in the port's rom-folders that it takes: [(path, member, file name)]"""
+    folders = [f.lower() for f in e.get("rom-folders", "").split()]
+    sha, codes = rom_wants(e)
+    cache, dirty, out, seen = _sha1_cache(), False, [], set()
+
+    def fits(name, head, read_all, key):
+        nonlocal dirty
+        code = rom_ident(name, head)
+        if code and any(fnmatch.fnmatchcase(code, c) for c in codes):
+            return True
+        if sha and name.lower().endswith((".gb", ".gbc", ".gba")):
+            h = cache.get(key) if key else None
+            if not h:
+                d = hashlib.sha1()
+                for b in read_all():
+                    d.update(b)
+                h = d.hexdigest()
+                if key:
+                    cache[key] = h
+                    dirty = True
+            return h in sha
+        return False
+
+    for root in rom_roots():
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        for d in names:
+            if d.lower() not in folders:
+                continue
+            base = os.path.join(root, d)
+            for dirpath, dirs, files in os.walk(base):
+                if dirpath.count(os.sep) - base.count(os.sep) >= 2:
+                    dirs[:] = []
+                for f in sorted(files):
+                    p = os.path.join(dirpath, f)
+                    fl = f.lower()
+                    try:
+                        if fl.endswith(".zip"):
+                            with zipfile.ZipFile(p) as z:
+                                for i in z.infolist():
+                                    m = i.filename
+                                    if i.is_dir() or not m.lower().endswith(GEN_EXTS):
+                                        continue
+                                    with z.open(i) as fh:
+                                        head = fh.read(0x100)
+
+                                    def rd(z=z, i=i):
+                                        with z.open(i) as fh:
+                                            yield from iter(lambda: fh.read(1 << 20), b"")
+                                    if fits(m, head, rd, None):
+                                        nm = os.path.basename(m)
+                                        if nm.lower() not in seen:
+                                            seen.add(nm.lower())
+                                            out.append((p, m, nm))
+                        elif fl.endswith(GEN_EXTS):
+                            st = os.stat(p)
+                            with open(p, "rb") as fh:
+                                head = fh.read(0x100)
+
+                            def rd(p=p):
+                                with open(p, "rb") as fh:
+                                    yield from iter(lambda: fh.read(1 << 20), b"")
+                            if fits(f, head, rd, f"{p}|{st.st_size}|{int(st.st_mtime)}"):
+                                if fl not in seen:
+                                    seen.add(fl)
+                                    out.append((p, None, f))
+                    except (OSError, zipfile.BadZipFile, RuntimeError):
+                        continue
+    if dirty:
+        _save_sha1_cache(cache)
+    return out
+
+
+def rom_folder_targets(e, port_dir):
+    return [t for t in rom_targets(e, port_dir) if t.endswith("/")] or [port_dir + "/"]
+
+
+def any_rom_in_place(e, port_dir):
+    for t in rom_folder_targets(e, port_dir):
+        try:
+            for dirpath, _dirs, files in os.walk(t):
+                if any(f.lower().endswith(GEN_EXTS) for f in files):
+                    return True
+        except OSError:
+            pass
+    for d in e.get("rom-done", "").split():
+        if os.path.exists(os.path.join(port_dir, d)):
+            return True
+    return False
+
+
+def place_roms(e, port_dir):
+    """copy the player's ROMs that the port takes and doesn't have yet; True when it has one"""
+    have = any_rom_in_place(e, port_dir)
+    if have and e.get("rom-all") != "yes":
+        return True
+    for t in rom_folder_targets(e, port_dir):
+        os.makedirs(t, exist_ok=True)
+        present = set()
+        for dirpath, _dirs, files in os.walk(t):
+            present.update(f.lower() for f in files)
+        for path, member, name in gen_candidates(e):
+            if name.lower() in present:
+                continue
+            dest = os.path.join(t, name)
+            try:
+                size = zipfile.ZipFile(path).getinfo(member).file_size if member else os.path.getsize(path)
+                st = os.statvfs(t)
+                if size + (64 << 20) > st.f_bavail * st.f_frsize:
+                    print(f"No room on the card for {name}; it stays where it is", file=sys.stderr)
+                    continue
+                if member:
+                    with zipfile.ZipFile(path) as z, z.open(member) as src, open(dest + ".part", "wb") as dst:
+                        shutil.copyfileobj(src, dst, 1 << 20)
+                else:
+                    with open(path, "rb") as src, open(dest + ".part", "wb") as dst:
+                        shutil.copyfileobj(src, dst, 1 << 20)
+                os.replace(dest + ".part", dest)
+                present.add(name.lower())
+                have = True
+            except (OSError, zipfile.BadZipFile, KeyError):
+                try:
+                    os.unlink(dest + ".part")
+                except OSError:
+                    pass
+                continue
+            if e.get("rom-all") != "yes":
+                return True
+    return have
 
 
 # ---------- downloads ----------
@@ -310,7 +519,7 @@ def pm_script(e):
 
 
 def pm_port_dir(e):
-    return os.path.join(PORTS_DIR, e.get("portmaster-dir", e["portmaster"][:-4]))
+    return os.path.join(PORTS_DIR, e.get("portmaster-dir") or e["portmaster"][:-4])
 
 
 def pm_get(p, title):
@@ -349,6 +558,8 @@ def install_handheld(e):
         r = subprocess.run(["ember-portmaster", "install"])
         if r.returncode != 0 or not pm_dir():
             raise Fail("couldn't get PortMaster")
+    if not e.get("portmaster"):
+        return install_handheld_zip(e)
     status("running", f"Looking up {title}...")
     ports = pm_ports(e.get("portmaster-feed", "main"), refresh=True)
     p = ports.get(e["portmaster"])
@@ -367,6 +578,82 @@ def install_handheld(e):
         return f"{title} is installed. {rom_hint(e)}, then start it"
     if runtime:
         return f"{title} is ready. The first start downloads what it needs to run"
+    return f"{title} is ready"
+
+
+def handheld_asset(e, rels):
+    """the newest release with the port's PortMaster-style zip: (release, asset)"""
+    pre = e.get("prerelease", "no") == "yes"
+    pats = [p.strip() for p in e.get("handheld-zip", "").split(";") if p.strip()]
+    for rel in rels:
+        if rel.get("draft") or (rel.get("prerelease") and not pre):
+            continue
+        for pat in pats:
+            for a in rel.get("assets", []):
+                if re.search(pat, a.get("name", ""), re.I):
+                    return rel, a
+    return None, None
+
+
+def install_handheld_zip(e):
+    """a port that PortMaster doesn't list: the project's own PortMaster-style zip
+    from its GitHub releases, checked like a zip in ports/autoinstall"""
+    title = e.get("title", e["id"])
+    status("running", f"Looking up {title}...")
+    rel, a = handheld_asset(e, releases(e["github"]))
+    if not a:
+        raise Fail(f"{title} has no download for handhelds yet")
+    size = a.get("size") or 0
+    status("running", f"Downloading {title} {rel.get('tag_name', '')}" + (f" ({size // 1048576} MB)..." if size else "..."))
+    os.makedirs(TMP, exist_ok=True)
+    zpath = os.path.join(TMP, a["name"])
+    curl(a["browser_download_url"], zpath)
+    try:
+        digest = a.get("digest") or ""
+        if digest.startswith("sha256:"):
+            h = hashlib.sha256()
+            with open(zpath, "rb") as f:
+                for b in iter(lambda: f.read(1 << 20), b""):
+                    h.update(b)
+            if h.hexdigest() != digest[7:].lower():
+                raise Fail("the download was damaged, try again")
+        os.makedirs(PORTS_DIR, exist_ok=True)
+        why, scripts = zip_port_check(zpath, PORTS_DIR)
+        if why:
+            raise Fail(f"{title} can't go on this handheld: {why}")
+        status("running", f"Installing {title}...")
+        with zipfile.ZipFile(zpath) as z:
+            loose = [n for n in z.namelist() if "/" not in n and not n.lower().endswith(".sh")]
+        unzip(zpath, PORTS_DIR)
+        # its port.json, README and gameinfo.xml go in its folder, as PortMaster does,
+        # not loose in ports/ where the next port's would replace them
+        for n in loose:
+            src = os.path.join(PORTS_DIR, n)
+            if os.path.isfile(src) and os.path.isdir(pm_port_dir(e)):
+                os.replace(src, os.path.join(pm_port_dir(e), n))
+    finally:
+        try:
+            os.unlink(zpath)
+        except OSError:
+            pass
+    # the start script under the name Ember shows (gen1recomp-sbc.sh -> Gen1Recomp.sh)
+    src = e.get("handheld-script-from")
+    if src and os.path.isfile(os.path.join(PORTS_DIR, src)):
+        os.replace(os.path.join(PORTS_DIR, src), pm_script(e))
+    os.sync()
+    if not os.path.isfile(pm_script(e)):
+        raise Fail(f"{title} was installed under another name; find it in Ports")
+    r = load_record()
+    r[e["id"]] = {"github": e["github"], "tag": rel.get("tag_name"), "asset": a["name"], "installed": int(time.time())}
+    try:
+        os.makedirs(os.path.dirname(record_file()), exist_ok=True)
+        with open(record_file() + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(r, f, indent=1)
+        os.replace(record_file() + ".tmp", record_file())
+    except OSError:
+        pass
+    if not place_rom(e, pm_port_dir(e)):
+        return f"{title} is installed. {rom_hint(e)}, then start it"
     return f"{title} is ready"
 
 
@@ -459,7 +746,7 @@ def verify():
         info = json.load(f).get("ports", {})
     caps, glibc = set(RG34XX_CAPS.split()), "2.44"
     bad = 0
-    for e in handheld_ports(catalog()):
+    for e in pm_listed(catalog()):
         ip = info.get(e["portmaster"])
         if not ip:
             msg = "not in PortMaster-Info's list"
@@ -1029,7 +1316,8 @@ def first_start_space(script):
 def stubs(d, pc=False):
     os.makedirs(d, exist_ok=True)
     c = catalog()
-    for e in [entry(c, s) for s in c.sections() if c[s].get("github")] if pc else handheld_ports(c):
+    pc_keys = ("linux-x64", "linux-arm64", "windows-x64", "macos")
+    for e in [entry(c, s) for s in c.sections() if c[s].get("github") and any(c[s].get(k) for k in pc_keys)] if pc else handheld_ports(c):
         name = (e["title"] if pc else e["portmaster-script"][:-3]) + ".eport"
         with open(os.path.join(d, name), "w", encoding="utf-8") as f:
             f.write(e["id"] + "\n")

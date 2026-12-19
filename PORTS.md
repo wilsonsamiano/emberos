@@ -48,6 +48,25 @@ installed.
   builds, your own) start like any other: `ember-port` runs them in their own
   folder, with PortMaster if there is one and without it if not.
 
+## Pokemon: Gen1Recomp and Pokemon Fulldex
+
+Two Pokemon ports that PortMaster doesn't list yet. Ember gets each one from
+its own project's GitHub releases (its PortMaster-style zip for handhelds,
+checked against GitHub's sha256) and unpacks it into `ports/` like any other.
+
+- **Gen1Recomp** rebuilds Pokemon Red, Blue and Yellow from your own US
+  cartridge. Ember looks in the `gb` and `gbc` folders for the unchanged US
+  ROMs (by SHA-1, any file name, also inside .zip) and copies each into
+  `ports/gen1recomp-sbc/lovegame/`. Pick the game's tab and **Choose ROM**
+  the first time. It updates itself from its own menu. On a computer it is
+  the project's AppImage (Linux), and you pick the ROM in its menu.
+- **Pokemon Fulldex** plays the DS and GBA games (Ruby to White 2) in
+  widescreen. Ember looks in the `nds` and `gba` folders (by the game code in
+  the cartridge header, any language, also inside .zip) and copies every one
+  it takes into `ports/pokemonfulldex/roms/`, unzipped. A game added later is
+  copied the next time it starts (a DS game takes a moment and uses its size
+  again on the card). Handhelds only.
+
 ## Computers (Linux now; the list already has room for Windows and macOS)
 
 - **Starting one that isn't installed** asks GitHub for the project's newest
@@ -64,7 +83,7 @@ installed.
   in its folder (AppImages without FUSE, as on some Steam Decks, unpack and
   run).
 
-Ports on computers: the 8 above, Zelda 64 Recompiled and Banjo Recompiled.
+Ports on computers: the 8 above, Zelda 64 Recompiled, Banjo Recompiled and Gen1Recomp.
 The download names for each project are a best guess from their release
 pages and installers (Lutris); a port whose download isn't found says so.
 
@@ -98,7 +117,8 @@ Ports in the list (Dec 2026): Ship of Harkinian, 2 Ship 2 Harkinian
 (PortMaster calls it Ship of Harkinian 2), Starship, Ghostship, Super Mario 64
 Co-op DX, SpaghettiKart, Lighthouse (Banjo-Kazooie), Perfect Dark. All are
 listed by PortMaster for H700 devices; how well each runs with 1 GB of memory
-is untested.
+is untested. Since Dec 19 2026 also Gen1Recomp and Pokemon Fulldex (above),
+from their own releases; neither has been tried on an RG34XX yet.
 
 Not yet: Windows and macOS (the list has room; `ember-ports` needs Python),
 Android, updates without starting the port, and ports that need files a ROM
