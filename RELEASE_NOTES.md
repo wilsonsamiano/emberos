@@ -23,6 +23,7 @@ These are on the `test-0.2.5` branch and still being tried on devices.
 - **Save states you never lose**: every save is kept (up to 999), newest first, each with its picture, number, date and time. A new save never overwrites an old one, Y deletes one, and a game shows "Saved: Save 15 at 3:42 PM".
 - **Two new built-in games** under Ports: **Snake**, with walls on or off, rising speed and three looks, and **Emberling**, a side-scrolling platformer across four worlds and 12 levels, with a story, new powers and upgrades at the Hearth.
 - **Pokemon ports**: **Gen1Recomp** (Red, Blue and Yellow rebuilt to run natively) and **Pokemon Fulldex** (the DS and GBA games in widescreen) are listed under Ports. Press A and Ember gets the port from its own project, then uses your own games from the `gb`, `gba` and `nds` folders. No game is ever downloaded. Not tried on an RG34XX yet.
+- **Box art for ports**: every decomp port in Ports shows its picture from PortMaster, before and after it's installed.
 - **Fixes**: achievements now work for disc games that were renamed after dumping, and every save state gets its picture. Video previews keep showing after you've played a game. Ports see Wi-Fi that joined after start-up, so getting a port no longer asks you to connect when you already are. Super Mario 64 ports walk with the D-pad on handhelds without sticks.
 
 ### New in 0.2.4

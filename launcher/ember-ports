@@ -1351,7 +1351,7 @@ def art_missing():
     """the ports (with a PortMaster package) that have no box art yet"""
     c = catalog()
     d = art_dir()
-    es = handheld_ports(c) if HANDHELD else [e for e in pc_ports(c) if e.get("portmaster")]
+    es = pm_listed(c) if HANDHELD else [e for e in pc_ports(c) if e.get("portmaster")]
     return [e for e in es if not any(os.path.isfile(os.path.join(d, art_name(e) + x)) for x in (".png", ".jpg"))]
 
 
