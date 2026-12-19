@@ -27,6 +27,10 @@
 #                                    own RG34XX list and needs (when adding ports)
 #   ember-ports autoinstall          install the port zips put in ports/autoinstall
 #                                    (either card), like PortMaster's own folder
+#   ember-ports art [--quiet]        get each port's box art from PortMaster (its
+#                                    cover, else its screenshot) into the data
+#                                    folder's boxart/, for the ports not installed
+#                                    yet as well as the installed ones
 #
 # On a handheld the ports come from PortMaster's own packages. On a computer
 # they come from each project's own GitHub releases, installed into the data
@@ -1035,6 +1039,82 @@ def stubs(d, pc=False):
             f.write(e["id"] + "\n")
 
 
+# ---------- box art: PortMaster's own picture of each port ----------
+# Every PortMaster package has its pictures in its repository too
+# (ports/<package>/cover.png, screenshot.png; ports.json names them), so a
+# port shows its box before it is installed. They go where the launcher looks
+# for downloaded box art: DATA/boxart/<system>/<name>.png, the name being the
+# .eport's (= the installed script's), so the installed port shows it too.
+PM_REPOS = {"main": "https://raw.githubusercontent.com/PortsMaster/PortMaster-New/main/ports",
+            "mv": "https://raw.githubusercontent.com/PortsMaster-MV/PortMaster-MV-New/main/ports"}
+PM_REPOS = {k: os.environ.get("EMBER_PM_REPO_" + k.upper(), v) for k, v in PM_REPOS.items()}   # (tests)
+
+
+def art_dir():
+    return os.path.join(os.environ.get("EMBER_DATA", "/roms/.ember") if HANDHELD else data_dir(),
+                        "boxart", "ports" if HANDHELD else "pcports")
+
+
+def art_name(e):
+    return e["portmaster-script"][:-3] if HANDHELD else e.get("title", e["id"])
+
+
+def art_missing():
+    """the ports (with a PortMaster package) that have no box art yet"""
+    c = catalog()
+    d = art_dir()
+    es = handheld_ports(c) if HANDHELD else [e for e in pc_ports(c) if e.get("portmaster")]
+    return [e for e in es if not any(os.path.isfile(os.path.join(d, art_name(e) + x)) for x in (".png", ".jpg"))]
+
+
+def art(quiet=False):
+    todo = art_missing()
+    if not todo:
+        return "Every port has its box art"
+    d = art_dir()
+    os.makedirs(d, exist_ok=True)
+    got = 0
+    feeds = {}
+    for e in todo:
+        title = e.get("title", e["id"])
+        feed = e.get("portmaster-feed", "main")
+        if feed not in PM_REPOS:
+            continue
+        if not quiet:
+            status("running", f"Box art for {title}...")
+        try:
+            if feed not in feeds:
+                feeds[feed] = pm_ports(feed)
+        except (Fail, OSError, ValueError):
+            feeds[feed] = {}
+        img = ((feeds[feed].get(e["portmaster"]) or {}).get("attr") or {}).get("image") or {}
+        covers = img.get("covers") or []
+        if isinstance(covers, str):
+            covers = [covers]
+        names = [n for n in covers + [img.get("screenshot")] if isinstance(n, str) and n] or ["cover.png", "screenshot.png"]
+        for n in names:
+            if "/" in n or "\\" in n or n.startswith("."):
+                continue
+            url = f"{PM_REPOS[feed]}/{e['portmaster'][:-4]}/{n}"
+            tmp = os.path.join(d, ".dl-" + e["id"])
+            try:
+                curl(url, tmp, 60)
+                with open(tmp, "rb") as f:
+                    head = f.read(8)
+                ext = ".png" if head.startswith(b"\x89PNG") else ".jpg" if head.startswith(b"\xff\xd8") else None
+                if ext and os.path.getsize(tmp) < 8 << 20:
+                    os.replace(tmp, os.path.join(d, art_name(e) + ext))
+                    got += 1
+                    break
+            except (Fail, OSError):
+                pass
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    return f"Box art for {got} of {len(todo)} ports"
+
+
 def list_ports():
     c = catalog()
     for e in handheld_ports(c) if HANDHELD else pc_ports(c):
@@ -1084,8 +1164,10 @@ def main(argv):
             return 1 if verify() else 0
         elif cmd == "autoinstall":
             status("done", autoinstall())
+        elif cmd == "art":
+            status("done", art("--quiet" in argv))
         else:
-            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]|verify|autoinstall", file=sys.stderr)
+            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]|verify|autoinstall|art", file=sys.stderr)
             return 2
     except Fail as x:
         status("failed", str(x))

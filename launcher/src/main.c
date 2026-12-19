@@ -12005,6 +12005,7 @@ int main(int argc, char **argv) {
         eauto_tick();
         music_power_poll();
         eupd_tick();
+        eart_tick();
         get_reap();
         players_reap();
         lobby_reap();

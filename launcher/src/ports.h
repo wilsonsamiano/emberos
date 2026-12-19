@@ -79,13 +79,14 @@ static int eport_check(int sys, const char *rom) {
 
 /* called often from the main loop: progress, and the end of an install */
 static void refresh_systems(void);
+static void players_refresh(int online);
 static void eport_reap(void) {
     if (ep_pid <= 0) return;
     char w[16], t[200];
     if (pf_done(ep_pid, NULL)) {
         ep_pid = 0;
         ep_status(w, sizeof w, t, sizeof t);
-        if (!strcmp(w, "done")) refresh_systems();
+        if (!strcmp(w, "done")) { refresh_systems(); players_refresh(0); }   /* its own cover, text (ember-media) */
         else if (!t[0]) snprintf(t, sizeof t, "Could not get %s", ep_title);
         toast(t);
         G.toast_until = SDL_GetTicks() + 6000;
@@ -250,6 +251,61 @@ static void eupd_tick(void) {
     eu_pid = pf_spawn(argv, PF_QUIET);
     setenv("EMBER_PORTS_STATUS", main_st, 1);
     if (eu_pid < 0) eu_pid = 0;
+}
+
+/* ---------- box art for the ports ----------
+   PortMaster has a picture of every port (its cover, else a screenshot);
+   ember-ports art puts them in DATA/boxart/ports/<name>.png, named as the
+   .eport, so a port has its box before it is installed and after. When
+   online and some .eport has no picture: once after start, then every 6 h
+   while one is still missing. */
+static void va_forget_none(void);
+static pf_pid eart_pid;
+static Uint32 eart_next = 20000;         /* not in the first seconds after start */
+
+static int eart_missing(void) {
+    const char *sys = DESKTOP ? "pcports" : "ports";
+    DIR *d = opendir(env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")));
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while (!n && (e = readdir(d))) {
+        const char *dot = strrchr(e->d_name, '.');
+        if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".eport")) continue;
+        char p[PATH_LEN + 600];
+        snprintf(p, sizeof p, "%s/%s/%.*s.png", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
+        if (file_exists(p)) continue;
+        snprintf(p, sizeof p, "%s/%s/%.*s.jpg", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
+        if (!file_exists(p)) n = 1;
+    }
+    closedir(d);
+    return n;
+}
+
+static void eart_tick(void) {
+#ifdef __ANDROID__
+    return;                              /* no ports on Android yet */
+#endif
+    if (eart_pid > 0) {
+        if (!pf_done(eart_pid, NULL)) return;
+        eart_pid = 0;
+        art_clear();                     /* the new pictures, without a restart */
+        va_forget_none();
+        return;
+    }
+    if (!SDL_TICKS_PASSED(SDL_GetTicks(), eart_next)) return;
+    eart_next = SDL_GetTicks() + 60 * 1000;
+    if (ep_pid > 0 || !ep_online() || !eart_missing()) return;
+    eart_next = SDL_GetTicks() + 6 * 3600 * 1000;
+    setenv("EMBER_DATA", G.data_dir, 1);
+    char main_st[PATH_LEN + 32], st[PATH_LEN + 40];
+    snprintf(main_st, sizeof main_st, "%s", ep_status_file());
+    snprintf(st, sizeof st, "%s.art", main_st);
+    setenv("EMBER_PORTS_STATUS", st, 1);                /* not the install's progress file */
+    char *argv[] = {"ember-ports", "art", "--quiet", NULL};
+    eart_pid = pf_spawn(argv, PF_QUIET);
+    setenv("EMBER_PORTS_STATUS", main_st, 1);
+    if (eart_pid < 0) eart_pid = 0;
 }
 
 /* ---------- where a port's own game files go ----------
