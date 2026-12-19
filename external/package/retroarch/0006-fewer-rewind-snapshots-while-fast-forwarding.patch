@@ -1,0 +1,88 @@
+Ember: fewer rewind snapshots while fast-forwarding with achievements
+
+Each rewind snapshot also stores the achievement progress (and checksums
+it), and with a full set that part costs more than testing the achievements.
+Fast-forward takes snapshots several times as often per second. While
+fast-forwarding with achievements loaded, a snapshot is now taken about as
+often per second as at normal speed (and at least every 8th due one), so
+rewind still covers a fast-forwarded stretch, in bigger steps. Without
+achievements, or at normal speed, nothing changes. Rewind is off for the
+heavier consoles (PlayStation, disc games, GBA...), so this only matters on
+the 8/16-bit ones.
+
+diff --git a/state_manager.c b/state_manager.c
+index ce84f91..e70c3eb 100644
+--- a/state_manager.c
++++ b/state_manager.c
+@@ -35,6 +35,12 @@
+ #include "verbosity.h"
+ #include "content.h"
+ #include "audio/audio_driver.h"
++#include "runloop.h"
++#include "gfx/video_driver.h"
++#include <features/features_cpu.h>
++#ifdef HAVE_CHEEVOS
++#include "cheevos/cheevos.h"
++#endif
+ 
+ #ifdef HAVE_NETWORKING
+ #include "network/netplay/netplay.h"
+@@ -652,6 +658,47 @@ void state_manager_event_deinit(
+    }
+ }
+ 
++/* Ember: each rewind snapshot also stores the game's achievement progress,
++   and with a full set that part costs more than testing the achievements
++   does. At normal speed that's fine, but fast-forward takes snapshots several
++   times as often per second. So while fast-forwarding with achievements
++   loaded, a snapshot is taken about as often per second as at normal speed
++   (once rewind_granularity normal frames' worth of time has gone by), and at
++   least every EMBER_REWIND_FF_MAX_SKIP + 1 due snapshots. Rewind still works
++   over a fast-forwarded stretch, in bigger steps. Without achievements, or at
++   normal speed, nothing changes. */
++#define EMBER_REWIND_FF_MAX_SKIP 7
++static bool ember_rewind_ff_skip(unsigned granularity)
++{
++   static retro_time_t last_usec = 0;
++   static unsigned skipped       = 0;
++#ifdef HAVE_CHEEVOS
++   if (     (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_FASTMOTION)
++         && rcheevos_get_serialize_size() > 0)
++   {
++      double fps            = video_state_get_ptr()->av_info.timing.fps;
++      retro_time_t due_usec = (retro_time_t)granularity *
++            ((fps > 1.0) ? (retro_time_t)(1000000.0 / fps) : 16667);
++      retro_time_t now      = cpu_features_get_time_usec();
++
++      if (     last_usec
++            && skipped < EMBER_REWIND_FF_MAX_SKIP
++            && now - last_usec < due_usec)
++      {
++         skipped++;
++         return true;
++      }
++      last_usec = (last_usec && now - last_usec < 2 * due_usec)
++            ? last_usec + due_usec : now;
++      skipped   = 0;
++      return false;
++   }
++#endif
++   last_usec = 0;
++   skipped   = 0;
++   return false;
++}
++
+ /**
+  * check_rewind:
+  * @pressed              : was rewind key pressed or held?
+@@ -778,7 +825,9 @@ bool state_manager_check_rewind(
+             rewind_granularity : 1); /* Avoid possible SIGFPE. */
+ 
+       if (     !is_paused
+-            && ((cnt == 0) || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
++            && (   (cnt == 0 && !ember_rewind_ff_skip(rewind_granularity
++                     ? rewind_granularity : 1))          /* Ember */
++                || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
+       {
+          void *state = NULL;
+          state_manager_push_where(rewind_st->state, &state);
