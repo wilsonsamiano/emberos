@@ -152,6 +152,7 @@ A  open     B  back	A  ouvrir     B  retour
 A  open     L/R  page     B  back	A  ouvrir     L/R  page     B  retour
 A  open     L/R  page     START  menu	A  ouvrir     L/R  page     START  menu
 A  open     SELECT  now playing     B  back	A  ouvrir     SELECT  en cours     B  retour
+A  open     START  menu	A  ouvrir     START  menu
 A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  ouvrir     X  lire en aléatoire     Y  à la liste     L/R  lettre     B  retour
 A  open (QR code to scan)     B  back	A  ouvrir (code QR)     B  retour
 A  open it to set it up     B  back	A  l'ouvrir pour le configurer     B  retour
@@ -499,11 +500,11 @@ Every day	Tous les jours
 Every game three or four people can play together.	Tous les jeux jouables à trois ou quatre.
 Every game two or more people can play together.	Tous les jeux jouables à deux ou plus.
 Every month	Chaque mois
-Every tile is hidden. Press DOWN for Settings > Home screen.	Toutes les tuiles sont masquées. Appuyez sur BAS pour Réglages > Écran d'accueil.
+Every tile is hidden. Settings > Home screen shows them again.	Toutes les tuiles sont masquées. Réglages > Écran d'accueil les réaffiche.
 Every week	Chaque semaine
 Every year	Chaque année
 Everyone's days in a row  ·  lit up: done today	Jours d'affilée de chacun  ·  en couleur : fait aujourd'hui
-Everything hidden. DOWN on Home still opens Settings	Tout est masqué. BAS sur l'accueil ouvre toujours les Réglages
+Everything hidden. Settings stays at the bottom of Home	Tout est masqué. Réglages reste en bas de l'accueil
 Everything shown	Tout est affiché
 Excellent	Excellent
 Explorer	Explorateur
@@ -697,6 +698,7 @@ Minute	Minute
 Mon	Lun
 Mono: the same sound on both sides	Mono : le même son des deux côtés
 Month	Mois
+More	Plus
 Morning	Matin
 Most of your playing is after 10 PM.	Vous jouez surtout après 22 h.
 Most of your playing is before noon.	Vous jouez surtout avant midi.
@@ -1199,7 +1201,7 @@ UP/DOWN  scroll     A  play     B  back	HAUT/BAS  défiler     A  jouer     B  r
 UP/DOWN  scroll     B  back	HAUT/BAS  défiler     B  retour
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	HAUT/BAS  régler     GAUCHE/DROITE  champ     A  démarrer     Y  rapide     L/R  onglets     B  retour
 UP/DOWN carries it up or down the bookcase	HAUT/BAS le monte ou le descend dans la bibliothèque
-UP: search.  DOWN: Settings.  START: sleep, turn off.	HAUT : rechercher.  BAS : Réglages.  START : veille, éteindre.
+UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.	HAUT : rechercher.  BAS : plus, puis Réglages.  START : veille, éteindre.
 USB adapter	Adaptateur USB
 USB-C hub power	Alimentation du hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C : jamais alimenté par la console, elle charge par le chargeur du hub

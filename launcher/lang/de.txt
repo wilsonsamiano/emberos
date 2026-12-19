@@ -152,6 +152,7 @@ A  open     B  back	A  öffnen     B  zurück
 A  open     L/R  page     B  back	A  öffnen     L/R  Seite     B  zurück
 A  open     L/R  page     START  menu	A  öffnen     L/R  Seite     START  Menü
 A  open     SELECT  now playing     B  back	A  öffnen     SELECT  läuft gerade     B  zurück
+A  open     START  menu	A  öffnen     START  Menü
 A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  öffnen     X  zufällig abspielen     Y  zur Liste     L/R  Buchstabe     B  zurück
 A  open (QR code to scan)     B  back	A  öffnen (QR-Code)     B  zurück
 A  open it to set it up     B  back	A  zum Einrichten öffnen     B  zurück
@@ -499,11 +500,11 @@ Every day	Jeden Tag
 Every game three or four people can play together.	Alle Spiele für drei oder vier Personen zusammen.
 Every game two or more people can play together.	Alle Spiele für zwei oder mehr Personen zusammen.
 Every month	Jeden Monat
-Every tile is hidden. Press DOWN for Settings > Home screen.	Alle Kacheln sind ausgeblendet. UNTEN öffnet Einstellungen > Startbildschirm.
+Every tile is hidden. Settings > Home screen shows them again.	Alle Kacheln sind ausgeblendet. Einstellungen > Startbildschirm zeigt sie wieder.
 Every week	Jede Woche
 Every year	Jedes Jahr
 Everyone's days in a row  ·  lit up: done today	Tage in Folge von allen  ·  hervorgehoben: heute geschafft
-Everything hidden. DOWN on Home still opens Settings	Alles ausgeblendet. UNTEN auf dem Startbildschirm öffnet weiter die Einstellungen
+Everything hidden. Settings stays at the bottom of Home	Alles ausgeblendet. Einstellungen bleibt unten auf dem Startbildschirm
 Everything shown	Alles eingeblendet
 Excellent	Ausgezeichnet
 Explorer	Entdecker
@@ -697,6 +698,7 @@ Minute	Minute
 Mon	Mo
 Mono: the same sound on both sides	Mono: auf beiden Seiten derselbe Ton
 Month	Monat
+More	Mehr
 Morning	Morgens
 Most of your playing is after 10 PM.	Du spielst meist nach 22 Uhr.
 Most of your playing is before noon.	Du spielst meist vor Mittag.
@@ -1199,7 +1201,7 @@ UP/DOWN  scroll     A  play     B  back	HOCH/RUNTER  blättern     A  spielen   
 UP/DOWN  scroll     B  back	HOCH/RUNTER  blättern     B  zurück
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	HOCH/RUNTER  einstellen     LINKS/RECHTS  Feld     A  starten     Y  schnell     L/R  Tabs     B  zurück
 UP/DOWN carries it up or down the bookcase	HOCH/RUNTER trägt es im Regal nach oben oder unten
-UP: search.  DOWN: Settings.  START: sleep, turn off.	OBEN: suchen.  UNTEN: Einstellungen.  START: Ruhe, Ausschalten.
+UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.	OBEN: suchen.  UNTEN: mehr, dann Einstellungen.  START: Ruhe, Ausschalten.
 USB adapter	USB-Adapter
 USB-C hub power	USB-C-Hub-Strom
 USB-C hub: never powered by the console, it charges from the hub's charger	USB-C-Hub: nie von der Konsole versorgt, sie lädt über sein Ladegerät

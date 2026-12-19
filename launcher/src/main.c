@@ -1364,9 +1364,17 @@ static void kg_load(void);               /* Kids' games (kidgames.h) */
 static int kg_active_count(void);
 static int mine_count(void);             /* My shelf: your hand-picked games (kidgames.h) */
 static int md_available(void);
+/* Home is four stops, top to bottom, UP and DOWN moving between them without
+   wrapping: Search, the main row (G.tiles), a second row (home2: calendar,
+   photos, music, videos, clock) and Settings. The second row is skipped when
+   everything on it is hidden. */
+static Tile home2[8];
+static int nhome2, home2_sel;
+static int home_lv;                      /* -1 Search, 0 the main row, 1 the second row, 2 Settings */
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
-    G.ntiles = 0;
+    Tile prev2 = nhome2 && home2_sel < nhome2 ? home2[home2_sel] : (Tile){T_SYS, -1};
+    G.ntiles = nhome2 = 0;
     if (kid_on()) {                        /* Kid mode: the games you picked for kids (kidgames.h) */
         kg_load();
         G.coll_dirty = 1;
@@ -1390,17 +1398,22 @@ static void build_tiles(void) {
     for (int i = 0; i < G.nvis; i++) if (!home_sys_off[G.vis[i]]) G.tiles[G.ntiles++] = (Tile){T_SYS, G.vis[i]};
     if (G.home_flags[2]) G.tiles[G.ntiles++] = (Tile){T_MULTI, -1};
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
-    if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
-    if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
-    if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
+    /* the second row (DOWN once) */
+    if (G.home_flags[8]) home2[nhome2++] = (Tile){T_CALENDAR, -1};
+    if (G.home_flags[9]) home2[nhome2++] = (Tile){T_PHOTOS, -1};
+    if (G.home_flags[9] && shots_count() > 0) home2[nhome2++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[12] && md_available()) {          /* Ember's music and video players (media.h) */
-        G.tiles[G.ntiles++] = (Tile){T_MUSIC, -1};
-        G.tiles[G.ntiles++] = (Tile){T_VIDEOS, -1};
+        home2[nhome2++] = (Tile){T_MUSIC, -1};
+        home2[nhome2++] = (Tile){T_VIDEOS, -1};
     }
-    if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
+    if (G.home_flags[7]) home2[nhome2++] = (Tile){T_CLOCK, -1};
+    for (int i = 0; i < nhome2; i++)
+        if (home2[i].kind == prev2.kind) { home2_sel = i; break; }
+    if (home2_sel >= nhome2) home2_sel = nhome2 ? nhome2 - 1 : 0;
     if (G.home_flags[16] && prof_count() >= 2) G.tiles[G.ntiles++] = (Tile){T_PLAYER, -1};   /* Who's playing (profiles.h) */
-    /* Search and Settings have no tiles: UP and DOWN open them (home_updown_hints) */
+    /* Search and Settings have no tiles: they are the stops above and below the rows */
 keep_sel:
+    if (kid_on() || (home_lv == 1 && !nhome2)) home_lv = 0;
     /* stay on the same tile if it is still there */
     for (int i = 0; i < G.ntiles; i++)
         if (G.tiles[i].kind == prev.kind && G.tiles[i].sys == prev.sys) { G.home_sel = i; return; }
@@ -1411,7 +1424,7 @@ keep_sel:
 static const char *sys_name(int sys) { return sys >= 0 && sys < G.nsys ? G.systems[sys].name : "?"; }
 
 /* Settings > Home screen rows: k < NHOME a list, k >= HS_SYS a console (k - HS_SYS).
-   Search (list 5) has no row: UP on Home opens it, and Settings is DOWN. */
+   Search (list 5) has no row: it is always Home's top stop, as Settings is the bottom one. */
 #define HS_SYS 1000
 static int homeset_lists(void) { return NHOME - 1 - (DESKTOP ? 1 : 0); }   /* My shelf is handheld only */
 static int homeset_rows(void) { return homeset_lists() + G.nvis; }
@@ -3567,11 +3580,11 @@ static int music_wake(void);
 static int music_idle(void);
 #endif
 static void music_now_line(int y);
+static int song_on(void);              /* a song is playing (media.h) */
 static int music_qm_input(enum Action a);
 static void music_qm_draw(void);
 static void music_tile_sub(char *sub, size_t n);
-static void home_tile_info(int i, const char **title, char *sub, size_t n) {
-    Tile *t = &G.tiles[i];
+static void home_tile_info(const Tile *t, const char **title, char *sub, size_t n) {
     int c;
     switch (t->kind) {
     case T_SYS: {
@@ -3701,59 +3714,69 @@ static const char *tile_icon_id(const Tile *t) {
     }
 }
 
-/* Home's bottom bar, right end: UP searches, DOWN opens Settings. They have no
-   tiles; an arrow and a word say what each does (tap one to open it). */
-static void home_updown_hints(void) {
-    static const char *lab[2] = {"Search", "Settings"};
-    int y = SCREEN_H - 34, x = SCREEN_W - 18;
-    for (int i = 1; i >= 0; i--) {                 /* right to left: Settings, then Search */
-        int tw = 0;
-        text_size(G.f_small, tr(lab[i]), &tw);
-        int w = 22 + tw;                           /* the arrow, a gap, the word */
-        x -= w;
-        float ax = x + 7, ay = y + 17;
-        SDL_SetRenderDrawColor(G.ren, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 255);
-        float d = i == 0 ? -3.5f : 3.5f;           /* the chevron's point: up for Search, down for Settings */
-        quad_line(ax - 7, ay - d, ax, ay + d, 2.5f, 1);
-        quad_line(ax, ay + d, ax + 7, ay - d, 2.5f, 1);
-        draw_text(G.f_small, lab[i], x + 22, SCREEN_H - 27, C_TEXT, 0, 0);
-        hot_add(x - 8, y, w + 16, 34, 1, 0, i ? A_DOWN : A_UP, i ? A_UP : A_DOWN, 0);
-        x -= 28;
-    }
+/* how many UP/DOWN presses from one Home stop to another (the second row is
+   skipped when it is empty); negative is up */
+static int home_steps(int from, int to) {
+    int d = to - from;
+    if (!nhome2 && from != to && ((from < 1 && to > 1) || (from > 1 && to < 1))) d += d > 0 ? -1 : 1;
+    return d;
+}
+/* a tap on something outside the stop you are on moves there first */
+static void home_hot(int x, int y, int w, int h, int idx, int sel, int lv, int vt, int vb) {
+    if (y < vt) { h -= vt - y; y = vt; }
+    if (y + h > vb) h = vb - y;
+    if (h <= 0) return;
+    if (lv == home_lv) hot_add(x, y, w, h, idx, sel, A_RIGHT, A_LEFT, 0);
+    else hot_add(x, y, w, h, home_steps(home_lv, lv), 0, A_DOWN, A_UP, 0);
 }
 
-static void draw_home(void) {
-    coll_counts();
-    draw_header(OS_NAME);
-    prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
-    int n = home_count();
-    int tv = tv_big();                  /* the couch layout: bigger tiles and pictures */
-    int tile_w = tv ? 320 : 260, tile_h = tv ? 282 : 220, gap = tv ? 30 : 24;
-    int cx = SCREEN_W / 2, cy = tv ? 72 : 80;
-    /* the row glides to the selected tile; wrapping round the ends snaps */
-    static float pos;
-    static Uint32 last;
-    if (fabsf(pos - G.home_sel) > 1.5f || n <= 1) { pos = (float)G.home_sel; last = 0; }
-    pos = glide(pos, (float)G.home_sel, &last);
+/* Search at the top of Home, Settings at the bottom: a bar with a small picture */
+static void home_bar(int lv, const char *iid, const char *label, int y, int h, int vt, int vb) {
+    int foc = home_lv == lv, w = SCREEN_W - 120 < 440 ? SCREEN_W - 120 : 440, x = (SCREEN_W - w) / 2;
+    fill_round(x, y, w, h, h / 2, foc ? C_ACCENT : C_PANEL);
+    home_hot(x, y, w, h, 0, 0, lv, vt, vb);
+    int tw = 0, isz = h - 16, custom = 0;
+    text_size(G.f_med, tr(label), &tw);
+    int gx = (SCREEN_W - (isz + 12 + tw)) / 2;
+    SDL_Texture *ic = tile_icon(MAX_SYSTEMS + (lv < 0 ? T_SEARCH : T_SETTINGS), iid, &custom);
+    if (ic) {
+        Col c = foc ? C_DARK : C_DIM;
+        if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
+        else SDL_SetTextureColorMod(ic, c.r, c.g, c.b);
+        SDL_SetTextureAlphaMod(ic, 255);
+        draw_art(ic, gx, y + 8, isz, isz);
+    } else gx -= (isz + 12) / 2;
+    draw_text(G.f_med, label, gx + isz + 12, y + (h - from_px(TTF_FontLineSkip(G.f_med))) / 2, foc ? C_DARK : C_TEXT, 0, 0);
+}
+
+/* one row of tiles that slides left and right; the stop you are on is lit, the
+   other row only marks where it was left */
+static void home_row(const Tile *row, int n, int selected, int lv, float *pos, Uint32 *last,
+                     int top, int tile_w, int tile_h, int gap, int vt, int vb) {
+    int tv = tv_big(), cx = SCREEN_W / 2, foc = home_lv == lv;
+    if (fabsf(*pos - selected) > 1.5f || n <= 1) { *pos = (float)selected; *last = 0; }   /* wrapping round the ends snaps */
+    *pos = glide(*pos, (float)selected, last);
     for (int i = 0; i < n; i++) {
-        float off = i - pos;
+        float off = i - *pos;
         if (off < -2.6f || off > 2.6f) continue;
         int x = cx - tile_w / 2 + (int)lroundf(off * (tile_w + gap));
-        int sel = i == G.home_sel;
+        int sel = i == selected && foc, mark = i == selected && !foc;
         float e = 1.0f - fminf(fabsf(off), 1.0f);       /* 1 at the centre */
-        int y = cy + (int)lroundf(16 * (1 - e));
+        int y = top + (int)lroundf(16 * (1 - e));
         int h = tile_h - (int)lroundf(32 * (1 - e));
-        fill_round(x, y, tile_w, h, 22, sel ? C_ACCENT : C_PANEL);
-        hot_add(x, y, tile_w, h, i, G.home_sel, A_RIGHT, A_LEFT, 0);
+        fill_round(x, y, tile_w, h, 22, sel ? C_ACCENT : mark ? C_ACCENT_DIM : C_PANEL);
+        home_hot(x, y, tile_w, h, i, selected, lv, vt, vb);
         const char *title;
         char sub[64];
-        home_tile_info(i, &title, sub, sizeof sub);
-        int slot = G.tiles[i].kind == T_SYS ? G.tiles[i].sys : MAX_SYSTEMS + (int)G.tiles[i].kind;
-        const char *iid = tile_icon_id(&G.tiles[i]);
-        int custom = 0, isz = tv ? (sel ? 144 : 124) : (sel ? 104 : 92);
-        SDL_Texture *ic = G.tiles[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
-        if (G.tiles[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
-        else if (G.tiles[i].kind == T_DAILY && daily_tile_art(x + (tile_w - isz) / 2, y + (sel ? 14 : 8), isz, isz)) ;   /* today's box art */
+        home_tile_info(&row[i], &title, sub, sizeof sub);
+        int slot = row[i].kind == T_SYS ? row[i].sys : MAX_SYSTEMS + (int)row[i].kind;
+        const char *iid = tile_icon_id(&row[i]);
+        int big = tile_h * 104 / 220;                    /* the picture, in proportion to the tile */
+        if (tv) big = tile_h * 144 / 282;
+        int custom = 0, isz = sel ? big : big * 92 / 104;
+        SDL_Texture *ic = row[i].kind == T_PLAYER ? NULL : tile_icon(slot, iid, &custom);
+        if (row[i].kind == T_PLAYER) prof_avatar_now(x + tile_w / 2, y + (sel ? 14 : 8) + isz / 2, isz / 2 - 4);
+        else if (row[i].kind == T_DAILY && daily_tile_art(x + (tile_w - isz) / 2, y + (sel ? 14 : 8), isz, isz)) ;   /* today's box art */
         else if (ic) {
             Col c = sel ? C_DARK : C_DIM;
             if (custom) SDL_SetTextureColorMod(ic, 255, 255, 255);
@@ -3775,16 +3798,76 @@ static void draw_home(void) {
     int dot = 8, dg = 8, total = n * (dot + dg) - dg;
     int dx = (SCREEN_W - total) / 2;
     for (int i = 0; i < n; i++)
-        fill_round(dx + i * (dot + dg), tv ? 372 : 330, dot, dot, 4, i == G.home_sel ? C_ACCENT : C_PANEL);
+        fill_round(dx + i * (dot + dg), top + tile_h + 10, dot, dot, 4, i == selected ? (foc ? C_ACCENT : C_ACCENT_DIM) : C_PANEL);
+}
 
+/* Home's bottom bar, right end: where UP and DOWN go from here, an arrow and a
+   word each (tap one to go there) */
+static void home_updown_hints(void) {
+    const char *lab[2] = {   /* [0] up, [1] down */
+        home_lv == 0 ? "Search" : home_lv == 1 ? "Games" : home_lv == 2 ? (nhome2 ? "More" : "Games") : NULL,
+        home_lv == -1 ? "Games" : home_lv == 0 ? (nhome2 ? "More" : "Settings") : home_lv == 1 ? "Settings" : NULL};
+    int y = SCREEN_H - 34, x = SCREEN_W - 18;
+    for (int i = 1; i >= 0; i--) {                 /* right to left: down, then up */
+        if (!lab[i]) continue;
+        int tw = 0;
+        text_size(G.f_small, tr(lab[i]), &tw);
+        int w = 22 + tw;                           /* the arrow, a gap, the word */
+        x -= w;
+        float ax = x + 7, ay = y + 17;
+        SDL_SetRenderDrawColor(G.ren, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b, 255);
+        float d = i == 0 ? -3.5f : 3.5f;           /* the chevron's point: up, or down */
+        quad_line(ax - 7, ay - d, ax, ay + d, 2.5f, 1);
+        quad_line(ax, ay + d, ax + 7, ay - d, 2.5f, 1);
+        draw_text(G.f_small, lab[i], x + 22, SCREEN_H - 27, C_TEXT, 0, 0);
+        hot_add(x - 8, y, w + 16, 34, 1, 0, i ? A_DOWN : A_UP, i ? A_UP : A_DOWN, 0);
+        x -= 28;
+    }
+}
+
+static void draw_home(void) {
+    coll_counts();
+    int n = home_count(), kid = kid_on();
+    if (kid) home_lv = 0;
+    int tv = tv_big();                  /* the couch layout: bigger tiles and pictures */
+    int tile_w = tv ? 320 : 260, tile_h = tv ? 282 : 220, gap = tv ? 30 : 24;
+    int t2w = tv ? 300 : 240, t2h = tv ? 230 : 170;   /* the second row's tiles, a little smaller */
+    int bar_h = tv ? 52 : 44;
+    /* where each stop sits in the column, which slides up and down to the one you are on */
+    int y_main = kid ? 0 : bar_h + 16;
+    int y_row2 = y_main + tile_h + 34;
+    int y_set = (nhome2 ? y_row2 + t2h + 34 : y_row2);
+    int end = y_set + bar_h;
+    int line = G.nvis == 0 || (song_on() && !(home_lv == 0 && n && G.tiles[G.home_sel].kind == T_MUSIC)
+                                         && !(home_lv == 1 && nhome2 && home2[home2_sel].kind == T_MUSIC));
+    int vt = 46, vb = SCREEN_H - 34 - (line ? 34 : 6);   /* the column shows between the header and the footer */
+    float target = kid ? (tv ? 72 : 80) : home_lv <= 0 ? 54 : fminf(54, vb - end);
+    static float oy;
+    static Uint32 olast;
+    static int oy_set;
+    if (!oy_set) { oy = target; olast = 0; oy_set = 1; }
+    oy = glide(oy, target, &olast);
+    int o = (int)lroundf(oy);
+    SDL_Rect clip = {0, vt, SCREEN_W, vb - vt};
+    SDL_RenderSetClipRect(G.ren, &clip);
+    static float pos, pos2;
+    static Uint32 last, last2;
+    if (!kid) home_bar(-1, "search", "Search every console", o, bar_h, vt, vb);
+    if (n == 0) draw_text(G.f_small, "Every tile is hidden. Settings > Home screen shows them again.", SCREEN_W / 2, o + y_main + tile_h / 2 - 10, C_DIM, 1, SCREEN_W - 40);
+    else home_row(G.tiles, n, G.home_sel, 0, &pos, &last, o + y_main, tile_w, tile_h, gap, vt, vb);
+    if (nhome2) home_row(home2, nhome2, home2_sel, 1, &pos2, &last2, o + y_row2, t2w, t2h, gap, vt, vb);
+    if (!kid) home_bar(2, "settings", "Settings", o + y_set, bar_h, vt, vb);
+    SDL_RenderSetClipRect(G.ren, NULL);
+
+    draw_header(OS_NAME);
+    prof_header_chip(OS_NAME);   /* who's playing, with two or more players */
     if (G.nvis == 0) {
         char msg[PATH_LEN + 64];
         snprintf(msg, sizeof msg, "No games yet. Copy ROMs into %s/<system>/", G.roms_dir);
-        draw_text(G.f_small, msg, SCREEN_W / 2, 360, C_ACCENT2, 1, SCREEN_W - 40);
-    } else if (n == 0) draw_text(G.f_small, "Every tile is hidden. Press DOWN for Settings > Home screen.", SCREEN_W / 2, 200, C_DIM, 1, SCREEN_W - 40);
-    else if (G.tiles[G.home_sel].kind != T_MUSIC) music_now_line(SCREEN_H - 34 - 28);   /* the song playing, if any (media.h): small, and not twice */
-    draw_footer(n ? "A  open     L/R  page     START  menu" : "START  menu");
-    if (!kid_on()) home_updown_hints();
+        draw_text(G.f_small, msg, SCREEN_W / 2, SCREEN_H - 34 - 28, C_ACCENT2, 1, SCREEN_W - 40);
+    } else if (line) music_now_line(SCREEN_H - 34 - 28);   /* the song playing, if any (media.h): small, and not twice */
+    draw_footer(home_lv == -1 || home_lv == 2 ? "A  open     START  menu" : n || home_lv == 1 ? "A  open     L/R  page     START  menu" : "START  menu");
+    if (!kid) home_updown_hints();
 }
 
 static int list_w = 720;   /* narrower when box art is shown beside the list */
@@ -9176,9 +9259,9 @@ static void join_go(const char *ip, int port, const char *session) {
 }
 
 /* ---------- Settings > Home screen ---------- */
-/* Every Home tile can be hidden here: Settings has no tile (DOWN on Home opens
-   it), so with everything hidden it is still the way back in. Rows: the lists
-   (HOME_NAME, but Search, which is UP on Home), then each console that has games. */
+/* Every Home tile can be hidden here: Settings is no tile but the bottom stop of
+   Home, so with everything hidden it is still the way back in. Rows: the lists
+   (HOME_NAME, but Search, the top stop of Home), then each console that has games. */
 static int homeset_top;
 static void draw_homeset(void) {
     draw_header("Home screen");
@@ -9247,7 +9330,7 @@ static void homeset_all(void) {
     home_sys_save();
     G.coll_dirty = 1;
     build_tiles();
-    toast(any ? "Everything hidden. DOWN on Home still opens Settings" : "Everything shown");
+    toast(any ? "Everything hidden. Settings stays at the bottom of Home" : "Everything shown");
 }
 
 static void power_action(int which) {
@@ -11231,19 +11314,30 @@ static void handle(enum Action a) {
     switch (G.screen) {
     case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_ACHIEVE: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: case SCR_QMENU: break;   /* handled above */
     case SCR_HOME: {
-        int n = home_count();
-        /* UP: Search, DOWN: Settings (not for kids: their UP/DOWN is the code out) */
+        if (kid_on()) home_lv = 0;           /* kids: the one row (their UP/DOWN is the code out) */
+        /* UP and DOWN go between Search, the main row, the second row and Settings,
+           and stop at the top and bottom */
         if ((a == A_UP || a == A_DOWN) && !kid_on()) {
-            G.held = A_NONE;                 /* a held direction doesn't go on scrolling what opens */
-            if (a == A_UP) search_open(-1);
-            else { G.set_cat = -1; G.screen = SCR_SETTINGS; G.wifi_poll_at = 0; }
+            int lv = home_lv + (a == A_DOWN ? 1 : -1);
+            if (lv == 1 && !nhome2) lv += a == A_DOWN ? 1 : -1;
+            if (lv >= -1 && lv <= 2) home_lv = lv;
             break;
         }
-        if (n > 0 && (a == A_LEFT || a == A_PGUP)) G.home_sel = (G.home_sel + n - 1) % n;
-        if (n > 0 && (a == A_RIGHT || a == A_PGDN)) G.home_sel = (G.home_sel + 1) % n;
+        if (a == A_BACK && home_lv != 0) { home_lv = 0; break; }   /* B: back to the main row */
+        if (home_lv == -1 || home_lv == 2) {
+            if (a == A_OK) {
+                if (home_lv == -1) search_open(-1);
+                else { G.set_cat = -1; G.screen = SCR_SETTINGS; G.wifi_poll_at = 0; }
+            }
+            break;
+        }
+        Tile *row = home_lv == 1 ? home2 : G.tiles;
+        int n = home_lv == 1 ? nhome2 : home_count(), *sel = home_lv == 1 ? &home2_sel : &G.home_sel;
+        if (n > 0 && (a == A_LEFT || a == A_PGUP)) *sel = (*sel + n - 1) % n;
+        if (n > 0 && (a == A_RIGHT || a == A_PGDN)) *sel = (*sel + 1) % n;
         if (a == A_OK && n > 0) {
             sh_games_ret = 0;
-            Tile *t = &G.tiles[G.home_sel];
+            Tile *t = &row[*sel];
             switch (t->kind) {
             case T_SYS: open_system(t->sys); break;
             case T_NEARBY: near_open_screen(); break;

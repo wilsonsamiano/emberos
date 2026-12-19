@@ -2391,6 +2391,7 @@ static int music_idle(void) {
 #endif
 
 /* a line about the music on the home screen and the in-game menu */
+static int song_on(void) { return song_cur >= 0 && song_pid > 0; }
 static void music_now_line(int y) {
     if (song_cur < 0 || song_pid <= 0) return;
     char now[600];

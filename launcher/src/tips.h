@@ -11,7 +11,7 @@
 enum { TIP_HOME, TIP_GAMES, TIP_GMENU, TIP_SETTINGS, TIP_MUSIC, TIP_QMENU, TIP_N };
 static const struct { const char *title, *lines[3]; } TIPS[TIP_N] = {
     {"Welcome to Ember", {"LEFT/RIGHT goes through your lists and consoles, A opens one.",
-                          "UP: search.  DOWN: Settings.  START: sleep, turn off.",
+                          "UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.",
                           "In a game, M opens the in-game menu; M + START quits."}},
     {"Your games", {"A plays.  X: this game's options.  Y: favorite.",
                     "L/R jumps a page, R2 searches.",

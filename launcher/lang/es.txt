@@ -152,6 +152,7 @@ A  open     B  back	A  abrir     B  volver
 A  open     L/R  page     B  back	A  abrir     L/R  página     B  volver
 A  open     L/R  page     START  menu	A  abrir     L/R  página     START  menú
 A  open     SELECT  now playing     B  back	A  abrir     SELECT  sonando     B  volver
+A  open     START  menu	A  abrir     START  menú
 A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  abrir     X  en aleatorio     Y  a la lista     L/R  letra     B  volver
 A  open (QR code to scan)     B  back	A  abrir (código QR)     B  volver
 A  open it to set it up     B  back	A  abrir para configurarlo     B  volver
@@ -499,11 +500,11 @@ Every day	Todos los días
 Every game three or four people can play together.	Cada juego para tres o cuatro personas a la vez.
 Every game two or more people can play together.	Cada juego para dos o más personas a la vez.
 Every month	Cada mes
-Every tile is hidden. Press DOWN for Settings > Home screen.	Todas las fichas están ocultas. Pulsa ABAJO para Ajustes > Pantalla de inicio.
+Every tile is hidden. Settings > Home screen shows them again.	Todas las fichas están ocultas. Ajustes > Pantalla de inicio las vuelve a mostrar.
 Every week	Cada semana
 Every year	Cada año
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
-Everything hidden. DOWN on Home still opens Settings	Todo oculto. ABAJO en el inicio sigue abriendo Ajustes
+Everything hidden. Settings stays at the bottom of Home	Todo oculto. Ajustes sigue abajo del todo en el inicio
 Everything shown	Todo visible
 Excellent	Excelente
 Explorer	Explorador
@@ -697,6 +698,7 @@ Minute	Minuto
 Mon	Lun
 Mono: the same sound on both sides	Mono: el mismo sonido en ambos lados
 Month	Mes
+More	Más
 Morning	Mañana
 Most of your playing is after 10 PM.	Juegas sobre todo después de las 22 h.
 Most of your playing is before noon.	Juegas sobre todo antes del mediodía.
@@ -1199,7 +1201,7 @@ UP/DOWN  scroll     A  play     B  back	ARRIBA/ABAJO  desplazar     A  jugar    
 UP/DOWN  scroll     B  back	ARRIBA/ABAJO  desplazar     B  volver
 UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B  back	ARRIBA/ABAJO  ajustar     IZQ/DER  campo     A  iniciar     Y  rápido     L/R  pestañas     B  volver
 UP/DOWN carries it up or down the bookcase	ARRIBA/ABAJO lo sube o baja en el mueble
-UP: search.  DOWN: Settings.  START: sleep, turn off.	ARRIBA: buscar.  ABAJO: Ajustes.  START: suspender, apagar.
+UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.	ARRIBA: buscar.  ABAJO: más, luego Ajustes.  START: suspender, apagar.
 USB adapter	Adaptador USB
 USB-C hub power	Alimentación del hub USB-C
 USB-C hub: never powered by the console, it charges from the hub's charger	Hub USB-C: la consola no lo alimenta, carga con el cargador del hub
