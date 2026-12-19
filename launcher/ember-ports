@@ -14,6 +14,8 @@
 #   ember-ports list                 the ports for this device, and their state
 #   ember-ports install ID           get a port (and PortMaster on a handheld)
 #   ember-ports rom ID               copy the player's ROM to where the port wants it
+#   ember-ports scan ID DIR          look for a port's ROMs and copy them (in the
+#                                    background, started by prelaunch)
 #   ember-ports prelaunch PATH       before a game in Ports starts (the launcher):
 #                                    exit 0 start it; 10 it must be installed
 #                                    first; 11 it can't start, the reason on stdout
@@ -1256,11 +1258,85 @@ def prelaunch(path):
             return 10
     for e in handheld_ports(c):
         if e.get("portmaster-script") == base:
-            if not place_rom(e, os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))):
+            pdir = os.path.join(os.path.dirname(path), os.path.basename(pm_port_dir(e)))
+            if e.get("rom-folders"):
+                # the launcher waits for this, and looking through a big gb or
+                # nds folder can take minutes: never look here, only behind it
+                found = any_rom_in_place(e, pdir)
+                was_running, last = _scan_running(e), scan_result(e)
+                scan_in_background(e, pdir)
+                if not found:
+                    if was_running or last != "none":
+                        print(f"Looking for your games for {e.get('title', e['id'])}. "
+                              "Start it again in a minute")
+                    else:
+                        print(rom_hint(e))
+                    return 11
+            elif not place_rom(e, pdir):
                 print(rom_hint(e))
                 return 11
             break
     return first_start_space(path)
+
+
+# ---- a port's ROM search, behind the launcher ----
+SCAN_DIR = os.environ.get("EMBER_PORTS_SCAN_DIR", "/tmp")
+
+
+def _scan_file(e, kind):
+    return os.path.join(SCAN_DIR, f"ember-ports-scan-{e['id']}.{kind}")
+
+
+def scan_result(e):
+    try:
+        with open(_scan_file(e, "result"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _scan_running(e):
+    try:
+        with open(_scan_file(e, "pid"), encoding="utf-8") as f:
+            pid = int(f.read().strip())
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def scan_in_background(e, pdir):
+    """start `ember-ports scan ID DIR` on its own (once at a time); True while one runs"""
+    if _scan_running(e):
+        return True
+    try:
+        p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "scan", e["id"], pdir],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        with open(_scan_file(e, "pid"), "w", encoding="utf-8") as f:
+            f.write(str(p.pid))
+        return True
+    except OSError:
+        return False
+
+
+def scan(pid, pdir):
+    e = entry(catalog(), pid)
+    try:
+        with open(_scan_file(e, "pid"), "w", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+    try:
+        ok = place_rom(e, pdir)
+        with open(_scan_file(e, "result"), "w", encoding="utf-8") as f:
+            f.write("found\n" if ok else "none\n")
+    finally:
+        try:
+            os.unlink(_scan_file(e, "pid"))
+        except OSError:
+            pass
+    return 0
 
 
 # ---- the first start of a port: room on the card? ----
@@ -1445,6 +1521,8 @@ def main(argv):
                 place_rom(dict(e, **{"rom-to": pc_rom_to(e)}), pc_dir(e))
             print("ROM in place" if ok else rom_hint(e))
             return 0 if ok else 1
+        elif cmd == "scan" and len(argv) > 3:
+            return scan(argv[2], argv[3])
         elif cmd == "check":
             status("done", check("--quiet" in argv))
         elif cmd == "update" and len(argv) > 2:
