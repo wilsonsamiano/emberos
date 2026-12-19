@@ -280,6 +280,8 @@ def rom_hint(e):
 #              DS at 0x0C: BPE? is Emerald in any language)
 # rom-all      yes: every ROM that fits goes in (a port with a list of games);
 #              else only the first one found
+# rom-sizes    the sizes in bytes a sha1: ROM can have: other files aren't
+#              read at all (a big Game Boy folder would take minutes)
 # Every start copies the ones that aren't there yet, unzipped and under their
 # own names; the copies stay with the port.
 GEN_EXTS = (".gb", ".gbc", ".gba", ".nds")
@@ -334,14 +336,15 @@ def gen_candidates(e):
     """every ROM in the port's rom-folders that it takes: [(path, member, file name)]"""
     folders = [f.lower() for f in e.get("rom-folders", "").split()]
     sha, codes = rom_wants(e)
-    cache, dirty, out, seen = _sha1_cache(), False, [], set()
+    sizes = {int(x) for x in e.get("rom-sizes", "").split() if x.isdigit()}
+    cache, dirty, out, seen = _sha1_cache(), 0, [], set()
 
-    def fits(name, head, read_all, key):
+    def fits(name, head, read_all, key, size):
         nonlocal dirty
         code = rom_ident(name, head)
         if code and any(fnmatch.fnmatchcase(code, c) for c in codes):
             return True
-        if sha and name.lower().endswith((".gb", ".gbc", ".gba")):
+        if sha and name.lower().endswith((".gb", ".gbc", ".gba")) and (not sizes or size in sizes):
             h = cache.get(key) if key else None
             if not h:
                 d = hashlib.sha1()
@@ -350,7 +353,9 @@ def gen_candidates(e):
                 h = d.hexdigest()
                 if key:
                     cache[key] = h
-                    dirty = True
+                    dirty += 1
+                    if dirty % 50 == 0:          # keep what's done if it's stopped half-way
+                        _save_sha1_cache(cache)
             return h in sha
         return False
 
@@ -371,31 +376,36 @@ def gen_candidates(e):
                     fl = f.lower()
                     try:
                         if fl.endswith(".zip"):
+                            zst = os.stat(p)
                             with zipfile.ZipFile(p) as z:
                                 for i in z.infolist():
                                     m = i.filename
                                     if i.is_dir() or not m.lower().endswith(GEN_EXTS):
                                         continue
+                                    if not codes and sizes and i.file_size not in sizes:
+                                        continue          # can't be one: don't unpack it
                                     with z.open(i) as fh:
                                         head = fh.read(0x100)
 
                                     def rd(z=z, i=i):
                                         with z.open(i) as fh:
                                             yield from iter(lambda: fh.read(1 << 20), b"")
-                                    if fits(m, head, rd, None):
+                                    if fits(m, head, rd, f"{p}|{m}|{zst.st_size}|{int(zst.st_mtime)}", i.file_size):
                                         nm = os.path.basename(m)
                                         if nm.lower() not in seen:
                                             seen.add(nm.lower())
                                             out.append((p, m, nm))
                         elif fl.endswith(GEN_EXTS):
                             st = os.stat(p)
+                            if not codes and sizes and st.st_size not in sizes:
+                                continue
                             with open(p, "rb") as fh:
                                 head = fh.read(0x100)
 
                             def rd(p=p):
                                 with open(p, "rb") as fh:
                                     yield from iter(lambda: fh.read(1 << 20), b"")
-                            if fits(f, head, rd, f"{p}|{st.st_size}|{int(st.st_mtime)}"):
+                            if fits(f, head, rd, f"{p}|{st.st_size}|{int(st.st_mtime)}", st.st_size):
                                 if fl not in seen:
                                     seen.add(fl)
                                     out.append((p, None, f))
