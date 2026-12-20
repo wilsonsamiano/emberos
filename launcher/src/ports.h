@@ -265,14 +265,20 @@ static Uint32 eart_next = 20000;         /* not in the first seconds after start
 
 static int eart_missing(void) {
     const char *sys = DESKTOP ? "pcports" : "ports";
-    DIR *d = opendir(env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")));
+    const char *gdir = env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get"));
+    DIR *d = opendir(gdir);
     if (!d) return 0;
     int n = 0;
     struct dirent *e;
     while (!n && (e = readdir(d))) {
         const char *dot = strrchr(e->d_name, '.');
         if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".eport")) continue;
-        char p[PATH_LEN + 600];
+        char p[PATH_LEN + 600], id[64];
+        snprintf(p, sizeof p, "%s/%s", gdir, e->d_name);
+        if (read_eport_id(p, id, sizeof id)) {
+            snprintf(p, sizeof p, "%s/%s.png", SHARE("boxes"), id);
+            if (file_exists(p)) continue;
+        }
         snprintf(p, sizeof p, "%s/%s/%.*s.png", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
         if (file_exists(p)) continue;
         snprintf(p, sizeof p, "%s/%s/%.*s.jpg", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);

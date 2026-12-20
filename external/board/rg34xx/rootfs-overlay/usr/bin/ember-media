@@ -45,6 +45,7 @@ INDEX_VERSION = "5"   # (changing it rescans every system once: new columns)
 IMG = (".png", ".jpg", ".jpeg")
 BOXES = os.environ.get("EMBER_BOXES", "/usr/share/ember/boxes")
 PORTS_GET = os.environ.get("EMBER_PORTS_GET", "/usr/share/ember/ports-get")
+BUILTIN_PORTS = os.environ.get("EMBER_BUILTIN_PORTS", "/usr/share/ember/ports")
 
 
 def bundled_port_box(name):
@@ -313,6 +314,7 @@ def signature(sysd, dirs):
         extras.append(os.path.join(BOXES, "portmaster.png"))   # a new Ember build's box
         extras.append(BOXES)
         extras.append(PORTS_GET)
+        extras.append(os.path.join(BUILTIN_PORTS, "images"))
     for extra in esde_dirs(sysd) + muos_dirs(sysd) + extras + [os.path.join(DATA, "boxart", sysd["id"]), os.path.join(DATA, "cartart", sysd["id"])]:
         try:
             parts.append(f"{extra}:{os.stat(extra).st_mtime_ns}")
@@ -405,7 +407,6 @@ def scan(force=False):
                             pass
             # a PortMaster port's own cover and info, after any gamelist
             pm_info = pm.get(g, {})
-            shot_only = bool(pm_info.get("_shot_only"))
             for k, v in pm_info.items():
                 if not k.startswith("_"):
                     put(k, v)
@@ -424,17 +425,15 @@ def scan(force=False):
                 p = find_named(own, n, IMG)
                 if p:
                     info["image"] = p
-            # Bundled box art for catalog ports (also upgrades screenshot-only PortMaster entries)
+            # Ember's bundled covers take priority for catalog ports and built-in games
+            # (keeps any previous PortMaster cover/screenshot as the in-game thumbnail)
             if "sh" in sysd["exts"]:
-                box = bundled_port_box(n)
+                box = bundled_port_box(n) or find_named(os.path.join(BUILTIN_PORTS, "images"), n + "-image", IMG)
                 if box:
-                    if not info.get("image"):
-                        info["image"] = box
-                    elif shot_only and info.get("image") == pm_info.get("image"):
-                        old = info["image"]
-                        info["image"] = box
-                        if old and old != box and not info.get("thumbnail"):
-                            info["thumbnail"] = old
+                    old = info.get("image")
+                    info["image"] = box
+                    if old and old != box and not info.get("thumbnail"):
+                        info["thumbnail"] = old
             if not info.get("cartridge"):
                 p = find_named(os.path.join(DATA, "cartart", sysd["id"]), n, IMG)
                 if p:

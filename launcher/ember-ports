@@ -1524,6 +1524,17 @@ def art_name(e):
     return e["portmaster-script"][:-3] if HANDHELD else e.get("title", e["id"])
 
 
+def _has_bundled_box(e):
+    env = os.environ.get("EMBER_BOXES")
+    if env is not None:
+        dirs = [env] if env else []
+    elif HANDHELD:
+        dirs = ["/usr/share/ember/boxes"]
+    else:
+        dirs = [os.path.join(HERE, "boxes"), os.path.join(HERE, "..", "boxes")]
+    return any(os.path.isfile(os.path.join(b, e["id"] + ".png")) for b in dirs)
+
+
 def _has_art_source(e):
     return bool(e.get("portmaster") or (e.get("boxart-repo") and e.get("boxart-name")))
 
@@ -1596,22 +1607,22 @@ def fetch_libretro_box(repo, name, tmp, dst_base):
 
 
 def art_missing():
-    """the ports (with an online cover source) that have no box art yet"""
+    """the ports (without a bundled box, with an online cover source) that have no box art yet"""
     c = catalog()
     d = art_dir()
     es = handheld_ports(c) if HANDHELD else pc_ports(c)
-    return [e for e in es if _has_art_source(e) and not _has_art_file(d, art_name(e))]
+    return [e for e in es if not _has_bundled_box(e) and _has_art_source(e) and not _has_art_file(d, art_name(e))]
 
 
 def art(quiet=False):
     c = catalog()
     d = art_dir()
     os.makedirs(d, exist_ok=True)
-    # Mark bundled-only ports so the launcher's eart_missing() stops re-polling every 6 h.
+    # Mark bundled ports so the launcher's eart_missing() stops re-polling every 6 h.
     es = handheld_ports(c) if HANDHELD else pc_ports(c)
     for e in es:
         nm = art_name(e)
-        if not _has_art_source(e) and not _has_art_file(d, nm):
+        if (_has_bundled_box(e) or not _has_art_source(e)) and not _has_art_file(d, nm):
             try:
                 open(os.path.join(d, ".bundled-" + nm), "a").close()
             except OSError:

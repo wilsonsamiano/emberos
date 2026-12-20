@@ -11,7 +11,7 @@ define EMBER_GAMES_BUILD_CMDS
 endef
 
 define EMBER_GAMES_INSTALL_TARGET_CMDS
-	rm -rf $(TARGET_DIR)/usr/share/ember/ports $(TARGET_DIR)/usr/share/ember/games
+	rm -rf $(TARGET_DIR)/usr/share/ember/games
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) DESTDIR=$(TARGET_DIR) PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" install
 endef
 

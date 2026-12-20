@@ -4796,6 +4796,28 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
     snprintf(name, sizeof name, "%s", base);
     char *dot = strrchr(name, '.');
     if (dot) *dot = 0;
+    /* Ember's own bundled covers take priority for PortMaster, catalog ports,
+       and built-in Ports games (ahead of PortMaster downloads/screenshots). */
+    if (!strcasecmp(base, "PortMaster.sh")) {
+        snprintf(p, pn, "%s", SHARE("boxes/portmaster.png"));
+        if (file_exists(p)) return 1;
+    }
+    if (!strcmp(sys, "ports") || !strcmp(sys, "pcports")) {
+        const char *ext = strrchr(base, '.');
+        char ep[PATH_LEN + 520], id[64];
+        const char *epath = ep;
+        if (ext && !strcasecmp(ext, ".eport")) epath = rom;
+        else snprintf(ep, sizeof ep, "%s/%s.eport",
+                      env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), name);
+        if (read_eport_id(epath, id, sizeof id)) {
+            snprintf(p, pn, "%s/%s.png", SHARE("boxes"), id);
+            if (file_exists(p)) return 1;
+        }
+        if (!strcmp(sys, "ports")) {
+            snprintf(p, pn, "%s/images/%s-image.png", env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), name);
+            if (file_exists(p)) return 1;
+        }
+    }
     MEnt *m = media_get(find_system(sys), rom);
     int found = 0;
     if (m && (m->f[MF_IMAGE] || m->f[MF_THUMB])) {
@@ -4829,25 +4851,6 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
                 snprintf(p, pn, "%simages/%s%s", dir, name, suffix[i]);
                 found = file_exists(p);
             }
-        }
-    }
-    if (!found && !strcasecmp(base, "PortMaster.sh")) {
-        /* PortMaster isn't a game and has no box anywhere: Ember's own
-           (launcher/boxes; ember-media lists it too, once it has scanned) */
-        snprintf(p, pn, "%s", SHARE("boxes/portmaster.png"));
-        found = file_exists(p);
-    }
-    if (!found && (!strcmp(sys, "ports") || !strcmp(sys, "pcports"))) {
-        /* Bundled box art for catalog ports (launcher/boxes/<id>.png) */
-        const char *ext = strrchr(base, '.');
-        char ep[PATH_LEN + 520], id[64];
-        const char *epath = ep;
-        if (ext && !strcasecmp(ext, ".eport")) epath = rom;
-        else snprintf(ep, sizeof ep, "%s/%s.eport",
-                      env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), name);
-        if (read_eport_id(epath, id, sizeof id)) {
-            snprintf(p, pn, "%s/%s.png", SHARE("boxes"), id);
-            found = file_exists(p);
         }
     }
     return found;

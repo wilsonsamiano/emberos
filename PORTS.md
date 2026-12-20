@@ -116,13 +116,13 @@ and settings stay.
 ## Box art
 
 Every port in the catalog ships with bundled portrait box art in
-`launcher/boxes/<id>.png` (600×840), so it shows a proper cover immediately
-before it is installed or when offline. When online, `ember-ports art` (run
-quietly by the launcher and after `ember-scrape`) fetches real covers from
-PortMaster's repositories and falls back to `libretro-thumbnails` for
-single-game ports (`boxart-repo` / `boxart-name` in `ports.cfg`). Landscape
-PortMaster screenshots are kept as thumbnails rather than overwriting the
-bundled portrait covers.
+`launcher/boxes/<id>.png` (600×840), used by default ahead of PortMaster's
+covers and screenshots (with any PortMaster screenshot kept as the in-game
+thumbnail). Built-in Ports games likewise prefer their bundled covers in
+`/usr/share/ember/ports/images/` even if an older card copy exists. For any
+port without a bundled box, `ember-ports art` fetches real covers from
+PortMaster's repositories and falls back to `libretro-thumbnails`
+(`boxart-repo` / `boxart-name` in `ports.cfg`).
 
 ## The list
 
