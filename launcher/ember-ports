@@ -29,10 +29,10 @@
 #                                    own RG34XX list and needs (when adding ports)
 #   ember-ports autoinstall          install the port zips put in ports/autoinstall
 #                                    (either card), like PortMaster's own folder
-#   ember-ports art [--quiet]        get each port's box art from PortMaster (its
-#                                    cover, else its screenshot) into the data
-#                                    folder's boxart/, for the ports not installed
-#                                    yet as well as the installed ones
+#   ember-ports art [--quiet]        get each port's box art from PortMaster or
+#                                    libretro-thumbnails (real covers, never
+#                                    screenshots) into the data folder's boxart/,
+#                                    for ports not installed yet as well as installed
 #
 # On a handheld the ports come from PortMaster's own packages, or, for ports
 # PortMaster doesn't list yet (Gen1Recomp, Pokemon Fulldex), from the
@@ -48,7 +48,7 @@
 # /tmp/ember-ports.status): "running <text>", "done <text>" or "failed <text>".
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-import configparser, fnmatch, hashlib, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
+import configparser, fnmatch, hashlib, json, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.parse, zipfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 HANDHELD = os.environ.get("EMBER_HANDHELD") == "1" or (os.path.exists("/usr/bin/ember-port") and not os.environ.get("EMBER_DESKTOP"))
@@ -1502,15 +1502,17 @@ def stubs(d, pc=False):
             f.write(e["id"] + "\n")
 
 
-# ---------- box art: PortMaster's own picture of each port ----------
-# Every PortMaster package has its pictures in its repository too
-# (ports/<package>/cover.png, screenshot.png; ports.json names them), so a
-# port shows its box before it is installed. They go where the launcher looks
-# for downloaded box art: DATA/boxart/<system>/<name>.png, the name being the
-# .eport's (= the installed script's), so the installed port shows it too.
+# ---------- box art: PortMaster's own cover, else libretro-thumbnails ----------
+# Every PortMaster package can have a cover in its repository
+# (ports/<package>/cover.png; ports.json names it), and single-game ports can
+# fall back to libretro-thumbnails Named_Boxarts (boxart-repo / boxart-name).
+# Landscape screenshots are skipped so they never override Ember's bundled
+# portrait box art. Pictures go where the launcher looks for downloaded box
+# art: DATA/boxart/<system>/<name>.png, named as the .eport / installed script.
 PM_REPOS = {"main": "https://raw.githubusercontent.com/PortsMaster/PortMaster-New/main/ports",
             "mv": "https://raw.githubusercontent.com/PortsMaster-MV/PortMaster-MV-New/main/ports"}
 PM_REPOS = {k: os.environ.get("EMBER_PM_REPO_" + k.upper(), v) for k, v in PM_REPOS.items()}   # (tests)
+LIBRETRO_RAW = os.environ.get("EMBER_LIBRETRO_RAW", "https://raw.githubusercontent.com/libretro-thumbnails")
 
 
 def art_dir():
@@ -1522,57 +1524,154 @@ def art_name(e):
     return e["portmaster-script"][:-3] if HANDHELD else e.get("title", e["id"])
 
 
+def _has_art_source(e):
+    return bool(e.get("portmaster") or (e.get("boxart-repo") and e.get("boxart-name")))
+
+
+def _has_art_file(d, name):
+    return any(os.path.isfile(os.path.join(d, name + x)) for x in (".png", ".jpg"))
+
+
+def _save_if_image(tmp, dst_base):
+    """validate magic bytes & size (<8 MiB); move into dst_base.{png,jpg} or unlink"""
+    try:
+        with open(tmp, "rb") as f:
+            head = f.read(8)
+        ext = ".png" if head.startswith(b"\x89PNG") else ".jpg" if head.startswith(b"\xff\xd8") else None
+        if ext and os.path.getsize(tmp) < 8 << 20:
+            os.replace(tmp, dst_base + ext)
+            return True
+    except OSError:
+        pass
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    return False
+
+
+def fetch_libretro_box(repo, name, tmp, dst_base):
+    """fetch Named_Boxarts/<name>.png, following libretro's git-symlink text files (up to 2 hops)"""
+    cur = name
+    for _ in range(3):
+        url = f"{LIBRETRO_RAW}/{repo}/master/Named_Boxarts/{urllib.parse.quote(cur, safe='')}.png"
+        try:
+            curl(url, tmp, 60)
+        except (Fail, OSError):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return False
+        try:
+            with open(tmp, "rb") as f:
+                head = f.read(8)
+            sz = os.path.getsize(tmp)
+        except OSError:
+            return False
+        if head.startswith((b"\x89PNG", b"\xff\xd8")):
+            return _save_if_image(tmp, dst_base)
+        if sz < 300:
+            try:
+                with open(tmp, "r", encoding="utf-8", errors="replace") as f:
+                    line = f.readline().strip()
+            except OSError:
+                line = ""
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            if line.endswith(".png"):
+                nxt = os.path.basename(line)[:-4]
+                if nxt and nxt != cur:
+                    cur = nxt
+                    continue
+        else:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        return False
+    return False
+
+
 def art_missing():
-    """the ports (with a PortMaster package) that have no box art yet"""
+    """the ports (with an online cover source) that have no box art yet"""
     c = catalog()
     d = art_dir()
-    es = pm_listed(c) if HANDHELD else [e for e in pc_ports(c) if e.get("portmaster")]
-    return [e for e in es if not any(os.path.isfile(os.path.join(d, art_name(e) + x)) for x in (".png", ".jpg"))]
+    es = handheld_ports(c) if HANDHELD else pc_ports(c)
+    return [e for e in es if _has_art_source(e) and not _has_art_file(d, art_name(e))]
 
 
 def art(quiet=False):
+    c = catalog()
+    d = art_dir()
+    os.makedirs(d, exist_ok=True)
+    # Mark bundled-only ports so the launcher's eart_missing() stops re-polling every 6 h.
+    es = handheld_ports(c) if HANDHELD else pc_ports(c)
+    for e in es:
+        nm = art_name(e)
+        if not _has_art_source(e) and not _has_art_file(d, nm):
+            try:
+                open(os.path.join(d, ".bundled-" + nm), "a").close()
+            except OSError:
+                pass
     todo = art_missing()
     if not todo:
         return "Every port has its box art"
-    d = art_dir()
-    os.makedirs(d, exist_ok=True)
     got = 0
     feeds = {}
     for e in todo:
         title = e.get("title", e["id"])
-        feed = e.get("portmaster-feed", "main")
-        if feed not in PM_REPOS:
-            continue
+        nm = art_name(e)
+        dst_base = os.path.join(d, nm)
+        tmp = os.path.join(d, ".dl-" + e["id"])
         if not quiet:
             status("running", f"Box art for {title}...")
-        try:
-            if feed not in feeds:
-                feeds[feed] = pm_ports(feed)
-        except (Fail, OSError, ValueError):
-            feeds[feed] = {}
-        img = ((feeds[feed].get(e["portmaster"]) or {}).get("attr") or {}).get("image") or {}
-        covers = img.get("covers") or []
-        if isinstance(covers, str):
-            covers = [covers]
-        names = [n for n in covers + [img.get("screenshot")] if isinstance(n, str) and n] or ["cover.png", "screenshot.png"]
-        for n in names:
-            if "/" in n or "\\" in n or n.startswith("."):
-                continue
-            url = f"{PM_REPOS[feed]}/{e['portmaster'][:-4]}/{n}"
-            tmp = os.path.join(d, ".dl-" + e["id"])
+        saved = False
+        feed = e.get("portmaster-feed", "main")
+        if e.get("portmaster") and feed in PM_REPOS:
             try:
-                curl(url, tmp, 60)
-                with open(tmp, "rb") as f:
-                    head = f.read(8)
-                ext = ".png" if head.startswith(b"\x89PNG") else ".jpg" if head.startswith(b"\xff\xd8") else None
-                if ext and os.path.getsize(tmp) < 8 << 20:
-                    os.replace(tmp, os.path.join(d, art_name(e) + ext))
-                    got += 1
+                if feed not in feeds:
+                    feeds[feed] = pm_ports(feed)
+            except (Fail, OSError, ValueError):
+                feeds[feed] = {}
+            img = ((feeds[feed].get(e["portmaster"]) or {}).get("attr") or {}).get("image") or {}
+            covers = img.get("covers") or []
+            if isinstance(covers, str):
+                covers = [covers]
+            cover = img.get("cover")
+            if isinstance(cover, str) and cover:
+                covers = list(covers) + [cover]
+            names = [n for n in covers if isinstance(n, str) and n]
+            if not names and "covers" not in img and "cover" not in img:
+                names = ["cover.png"]
+            for n in names:
+                if "/" in n or "\\" in n or n.startswith("."):
+                    continue
+                url = f"{PM_REPOS[feed]}/{e['portmaster'][:-4]}/{n}"
+                try:
+                    curl(url, tmp, 60)
+                    if _save_if_image(tmp, dst_base):
+                        saved = True
+                        break
+                except (Fail, OSError):
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+        if not saved and e.get("boxart-repo") and e.get("boxart-name"):
+            repo = e["boxart-repo"].strip()
+            for cand in (x.strip() for x in e["boxart-name"].split(";")):
+                if cand and fetch_libretro_box(repo, cand, tmp, dst_base):
+                    saved = True
                     break
-            except (Fail, OSError):
-                pass
+        if saved:
+            got += 1
+            marker = os.path.join(d, ".bundled-" + nm)
             try:
-                os.unlink(tmp)
+                if os.path.exists(marker):
+                    os.unlink(marker)
             except OSError:
                 pass
     return f"Box art for {got} of {len(todo)} ports"

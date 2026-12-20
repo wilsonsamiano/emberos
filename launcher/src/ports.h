@@ -276,6 +276,8 @@ static int eart_missing(void) {
         snprintf(p, sizeof p, "%s/%s/%.*s.png", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
         if (file_exists(p)) continue;
         snprintf(p, sizeof p, "%s/%s/%.*s.jpg", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
+        if (file_exists(p)) continue;
+        snprintf(p, sizeof p, "%s/%s/.bundled-%.*s", G.art_dir, sys, (int)(dot - e->d_name), e->d_name);
         if (!file_exists(p)) n = 1;
     }
     closedir(d);

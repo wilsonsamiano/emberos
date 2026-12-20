@@ -22,7 +22,7 @@ define EMBER_LAUNCHER_INSTALL_TARGET_CMDS
 	rm -rf $(TARGET_DIR)/usr/share/ember/icons
 	mkdir -p $(TARGET_DIR)/usr/share/ember/icons
 	$(INSTALL) -m 0644 $(@D)/icons/png/*.png $(TARGET_DIR)/usr/share/ember/icons/
-	# Ember's own boxes for entries that aren't games (PortMaster; boxes/gen.py)
+	# Ember's own boxes for PortMaster and Ports library entries (boxes/)
 	rm -rf $(TARGET_DIR)/usr/share/ember/boxes
 	mkdir -p $(TARGET_DIR)/usr/share/ember/boxes
 	$(INSTALL) -m 0644 $(@D)/boxes/*.png $(TARGET_DIR)/usr/share/ember/boxes/

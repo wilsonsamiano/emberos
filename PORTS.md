@@ -113,6 +113,17 @@ and settings stay.
 - **Computers**: the GitHub release that was installed (`ember-port.json`)
   against the newest one with a download for this computer.
 
+## Box art
+
+Every port in the catalog ships with bundled portrait box art in
+`launcher/boxes/<id>.png` (600×840), so it shows a proper cover immediately
+before it is installed or when offline. When online, `ember-ports art` (run
+quietly by the launcher and after `ember-scrape`) fetches real covers from
+PortMaster's repositories and falls back to `libretro-thumbnails` for
+single-game ports (`boxart-repo` / `boxart-name` in `ports.cfg`). Landscape
+PortMaster screenshots are kept as thumbnails rather than overwriting the
+bundled portrait covers.
+
 ## The list
 
 The list is `launcher/ports.cfg` (format at its top). `ember-ports list` shows

@@ -4771,6 +4771,23 @@ static SDL_Texture *art_for(const char *sys, const char *rom) {
     return G.art;
 }
 
+/* read and validate the port id stored on the first line of a .eport file */
+static int read_eport_id(const char *path, char *out, size_t n) {
+    if (!path || !out || n < 2) return 0;
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    int ok = fgets(out, (int)n, f) != NULL;
+    fclose(f);
+    if (!ok) return 0;
+    out[strcspn(out, "\r\n")] = 0;
+    if (!out[0]) return 0;
+    for (size_t i = 0; out[i]; i++) {
+        unsigned char c = (unsigned char)out[i];
+        if (!isalnum(c) && c != '_' && c != '-') { out[0] = 0; return 0; }
+    }
+    return 1;
+}
+
 /* where a ROM's picture is (into p), 0 when it has none */
 static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
     const char *base = strrchr(rom, '/');
@@ -4819,6 +4836,19 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
            (launcher/boxes; ember-media lists it too, once it has scanned) */
         snprintf(p, pn, "%s", SHARE("boxes/portmaster.png"));
         found = file_exists(p);
+    }
+    if (!found && (!strcmp(sys, "ports") || !strcmp(sys, "pcports"))) {
+        /* Bundled box art for catalog ports (launcher/boxes/<id>.png) */
+        const char *ext = strrchr(base, '.');
+        char ep[PATH_LEN + 520], id[64];
+        const char *epath = ep;
+        if (ext && !strcasecmp(ext, ".eport")) epath = rom;
+        else snprintf(ep, sizeof ep, "%s/%s.eport",
+                      env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), name);
+        if (read_eport_id(epath, id, sizeof id)) {
+            snprintf(p, pn, "%s/%s.png", SHARE("boxes"), id);
+            found = file_exists(p);
+        }
     }
     return found;
 }

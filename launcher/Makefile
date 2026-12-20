@@ -49,7 +49,7 @@ WIN_OUT ?= dist-windows/Ember
 windows-dir: ember.exe ember-players.exe ember-scrape.exe ember-romcheck.exe
 	rm -rf $(WIN_OUT)
 	@# (as install-desktop, less the Linux programs and scripts)
-	install -d $(addprefix $(WIN_OUT)/share/ember/,icons/hd lang sounds themes rumble fonts bin ports-get-pc) $(WIN_OUT)/bin $(WIN_OUT)/lib/ember/cores
+	install -d $(addprefix $(WIN_OUT)/share/ember/,icons/hd lang sounds themes rumble fonts bin boxes ports-get-pc) $(WIN_OUT)/bin $(WIN_OUT)/lib/ember/cores
 	install -m644 icons/png/*.png $(WIN_OUT)/share/ember/icons/
 	install -m644 icons/png-hd/*.png $(WIN_OUT)/share/ember/icons/hd/
 	install -m644 lang/*.txt $(WIN_OUT)/share/ember/lang/
@@ -59,6 +59,7 @@ windows-dir: ember.exe ember-players.exe ember-scrape.exe ember-romcheck.exe
 	install -m644 fonts/* $(WIN_OUT)/share/ember/fonts/
 	install -m644 ports.cfg $(WIN_OUT)/share/ember/
 	install -m644 ports-get-pc/*.eport $(WIN_OUT)/share/ember/ports-get-pc/
+	install -m644 boxes/*.png $(WIN_OUT)/share/ember/boxes/
 	cat $(OVL)/etc/ember/systems.cfg systems-desktop.cfg > $(WIN_OUT)/share/ember/systems.cfg
 	install -m644 emulators.cfg $(WIN_OUT)/share/ember/
 	install -m644 ember.exe ember-players.exe ember-scrape.exe ember-romcheck.exe $(WIN_SDL)/bin/SDL2.dll $(WIN_SDL)/bin/SDL2_ttf.dll $(WIN_SDL)/bin/SDL2_image.dll $(WIN_OUT)/bin/
@@ -78,6 +79,8 @@ install-desktop: ember-desktop ember-players ember-scrape ember-romcheck ember-c
 	install -m644 icons/png/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/
 	install -d $(DESTDIR)$(PREFIX)/share/ember/icons/hd
 	install -m644 icons/png-hd/*.png $(DESTDIR)$(PREFIX)/share/ember/icons/hd/
+	install -d $(DESTDIR)$(PREFIX)/share/ember/boxes
+	install -m644 boxes/*.png $(DESTDIR)$(PREFIX)/share/ember/boxes/
 	install -m644 lang/*.txt $(DESTDIR)$(PREFIX)/share/ember/lang/
 	install -m644 sounds/*.wav $(DESTDIR)$(PREFIX)/share/ember/sounds/
 	cp -r themes/. $(DESTDIR)$(PREFIX)/share/ember/themes/

@@ -734,6 +734,9 @@ int main(int argc, char **argv) {
 
     update_status("players %d/%d %d %d", total, total, found, new_n);
     system("ember-players --online");
+#ifndef _WIN32
+    system("ember-ports art --quiet >/dev/null 2>&1");
+#endif
     update_status("done %d/%d %d %d", total, total, found, new_n);
 
     free(g_jobs);
