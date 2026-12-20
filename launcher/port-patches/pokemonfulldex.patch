@@ -1,0 +1,16 @@
+# Ember's changes to Pokemon Fulldex on handhelds (see gen1recomp.patch).
+# Its world and 3D on the graphics chip use OpenGL ES 3.2 features that
+# Ember's Mali driver (panfrost) doesn't have, and those parts came out black.
+# A new install starts with both drawn by the processor; WORLD ON GPU and
+# 3D ON GPU in the pause menu still turn them back on. (default.cfg is only
+# copied to settings.cfg the first time, so settings someone changed stay.)
+
+@@ pokemonfulldex/default.cfg
+<<<
+busy_detail=1
+===
+busy_detail=1
+wide_gpu=0
+ds3d_gpu=0
+gpu3d_test=0
+>>>
