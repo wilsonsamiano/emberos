@@ -14,12 +14,29 @@ export POKEPORT_PORTMASTER=1
 export POKEPORT_PORTMASTER_MANAGED=1
 >>>
 
+# An earlier Ember change here made the whole game treat the handheld like an
+# Xbox ("focus" mode). Its popups (sync, confirmations) then took no buttons,
+# so mods couldn't be installed or switched off. This puts the line back.
 @@ gen1recomp-sbc/lovegame/src/core/Platform.lua
 <<<
-    padNavigation = (nx and "pointer") or ((uwp or ps4) and "focus") or nil,
-===
     padNavigation = (nx and "pointer") or ((uwp or ps4) and "focus")
       or (os.getenv("POKEPORT_HANDHELD") == "1" and "focus") or nil,  -- Ember: D-pad moves between buttons
+===
+    padNavigation = (nx and "pointer") or ((uwp or ps4) and "focus") or nil,
+>>>
+
+# Instead the launcher starts in the game's own button mode (what Y switches
+# to), so the D-pad moves between buttons and Y still gives the pointer.
+@@ gen1recomp-sbc/lovegame/src/import/RomImporter.lua
+<<<
+    _padCursorActive = false,
+    _padAxis = { leftx = 0, lefty = 0, righty = 0 },
+===
+    _padCursorActive = false,
+    -- Ember: on a handheld the D-pad starts out moving between buttons (Y
+    -- still switches to the pointer, as everywhere else)
+    _padNavChosen = os.getenv("POKEPORT_HANDHELD") == "1" or nil,
+    _padAxis = { leftx = 0, lefty = 0, righty = 0 },
 >>>
 
 @@ gen1recomp-sbc/lovegame/src/ui/kit/Kit.lua
