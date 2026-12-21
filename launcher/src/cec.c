@@ -258,12 +258,12 @@ static void on_message(struct cec_msg *in) {
         cec_msg_menu_status(&m, CEC_OP_MENU_STATE_ACTIVATED);
         send(&m);
         break;
-    case CEC_MSG_USER_CONTROL_PRESSED:        /* the kernel makes these key events */
-    case CEC_MSG_USER_CONTROL_RELEASED:
-    case CEC_MSG_FEATURE_ABORT:
     case CEC_MSG_STANDBY:
         lg_ready = 0;
         break;
+    case CEC_MSG_USER_CONTROL_PRESSED:        /* the kernel makes these key events */
+    case CEC_MSG_USER_CONTROL_RELEASED:
+    case CEC_MSG_FEATURE_ABORT:
     case CEC_MSG_ROUTING_CHANGE:              /* (and answers to questions: never aborted) */
     case CEC_MSG_REPORT_POWER_STATUS:
     case CEC_MSG_SET_OSD_NAME:
