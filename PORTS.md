@@ -68,11 +68,11 @@ checked against GitHub's sha256) and unpacks it into `ports/` like any other.
   the cartridge header, any language, also inside .zip) and copies every one
   it takes into `ports/pokemonfulldex/roms/`, unzipped. A game added later is
   copied the next time it starts (a DS game takes a moment and uses its size
-  again on the card). Handhelds only. A new install starts with the world and the
-  3D drawn by the processor (WORLD ON GPU and 3D ON GPU off in the pause
-  menu): on the graphics chip they need OpenGL ES 3.2, which Ember's Mali
-  driver doesn't have, and came out black. An install from before that is
-  switched over once, the first time it starts after the update.
+  again on the card). Handhelds only. A new install starts with the widescreen
+  world drawn by the processor (WORLD ON GPU off in the pause menu): on the
+  graphics chip it needs OpenGL ES 3.2, which Ember's Mali driver doesn't have,
+  and came out black. An install from before that is switched over once, the
+  first time it starts after the update.
 
 ## Computers (Linux now; the list already has room for Windows and macOS)
 

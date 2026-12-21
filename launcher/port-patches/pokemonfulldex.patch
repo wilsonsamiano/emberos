@@ -1,9 +1,13 @@
 # Ember's changes to Pokemon Fulldex on handhelds (see gen1recomp.patch).
-# Its world and 3D on the graphics chip use OpenGL ES 3.2 features that
-# Ember's Mali driver (panfrost) doesn't have, and those parts came out black.
-# A new install starts with both drawn by the processor; WORLD ON GPU and
-# 3D ON GPU in the pause menu still turn them back on. (default.cfg is only
-# copied to settings.cfg the first time, so settings someone changed stay.)
+# Its widescreen world on the graphics chip (WORLD ON GPU) uses OpenGL ES 3.2
+# features that Ember's Mali driver (panfrost) doesn't have, and the world
+# came out black. Turning WORLD ON GPU off fixed it on an RG34XX, so a new
+# install starts with it off; the pause menu still turns it back on.
+# (default.cfg is only copied to settings.cfg the first time.)
+#
+# An earlier version also set ds3d_gpu=0 and gpu3d_test=0. Those were never
+# tested and Fulldex then showed only black, game list too, so the start
+# script takes them out again (from default.cfg too), once.
 
 @@ pokemonfulldex/default.cfg
 <<<
@@ -11,23 +15,38 @@ busy_detail=1
 ===
 busy_detail=1
 wide_gpu=0
-ds3d_gpu=0
-gpu3d_test=0
 >>>
 
-# Installs from before that fix kept their settings.cfg, and with it the 3D on
-# the graphics chip (the professor at the start came out as a dark shadow).
-# Once per install the start script turns both off there too; a marker file
-# says it was done, so a later choice in the pause menu is kept.
 @@ Pokemon Fulldex.sh
 <<<
-[ -f settings.cfg ] || cp default.cfg settings.cfg
-===
-[ -f settings.cfg ] || cp default.cfg settings.cfg
 # Ember: once, the world and 3D drawn by the processor in older settings too
 if [ ! -e .ember-cpu-3d ]; then
   sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=/d' -e '/^gpu3d_test=/d' settings.cfg
   printf 'wide_gpu=0\nds3d_gpu=0\ngpu3d_test=0\n' >> settings.cfg
   touch .ember-cpu-3d
+fi
+===
+# Ember: once, the world drawn by the processor in older settings too, and the
+# two untested lines an earlier Ember added taken out again
+if [ ! -e .ember-world-cpu ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' settings.cfg
+  sed -i -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' default.cfg
+  echo 'wide_gpu=0' >> settings.cfg
+  touch .ember-world-cpu
+fi
+>>>
+
+@@ Pokemon Fulldex.sh
+<<<
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+===
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+# Ember: once, the world drawn by the processor in older settings too, and the
+# two untested lines an earlier Ember added taken out again
+if [ ! -e .ember-world-cpu ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' settings.cfg
+  sed -i -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' default.cfg
+  echo 'wide_gpu=0' >> settings.cfg
+  touch .ember-world-cpu
 fi
 >>>
