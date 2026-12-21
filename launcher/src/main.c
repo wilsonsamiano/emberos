@@ -8055,7 +8055,11 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
        for every kind of pad alike: the button RetroArch's own pad profiles give
        it (most of them do) is moved out of reach, or the menu would open and
        close again on the same press */
-    if (DESKTOP) fprintf(f, "input_menu_toggle_btn = \"999\"\ninput_menu_toggle_axis = \"nul\"\nquit_press_twice = \"false\"\n");
+    if (DESKTOP) fprintf(f, "input_menu_toggle_btn = \"999\"\ninput_menu_toggle_axis = \"nul\"\n");
+    /* Ember's one QUIT (M's menu, the manual, M + START, the TV unplugged) ends
+       the game: RetroArch would only say "press again to quit", unseen when its
+       screen is the one that is gone */
+    fprintf(f, "quit_press_twice = \"false\"\n");
     write_binds(f, sys, rom);
     if (!strcmp(G.systems[sys].core, "desmume2015")) {
         /* the stylus: an on-screen pointer moved by the (d-pad driven) right stick */
@@ -8176,6 +8180,24 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 #endif
     snprintf(s->core, sizeof s->core, "%s", keep);
 }
+static void resume_path(const char *rom, char *out, size_t n);
+static int qm_ra_send(const char *cmd);
+
+/* The TV plugged in or unplugged while a RetroArch game runs: the game keeps
+   drawing where it started (unplugged: a black screen with sound). Once the
+   change has lasted 2 s the game is closed, which saves its resume point, and
+   the caller starts it again from there on the screen in use now. Not where
+   it couldn't pick up again: ports, netplay, achievements' hardcore mode.
+   Returns the time the game was asked to close, 0 = not (yet). */
+static time_t screen_moved(const System *s, const Net *net, int was_tv, Uint32 *since) {
+    if (DESKTOP || net || !strcmp(s->core, "port") || !strncmp(s->core, "app:", 4) || (G.ra_on && G.ra_hardcore)) return 0;
+    if (hdmi_active() == was_tv) { *since = 0; return 0; }
+    if (!*since) { *since = SDL_GetTicks() | 1; return 0; }
+    if (SDL_GetTicks() - *since < 2000 || qm_ra_send("QUIT") != 0) return 0;
+    fprintf(stderr, "ember: the TV was %s: moving the game to the other screen\n", was_tv ? "unplugged" : "connected");
+    return time(NULL);
+}
+
 static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
     navsnd_close();                       /* the sound card is the game's */
@@ -8309,6 +8331,9 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
 #ifndef _WIN32
     if (chk_pid > 0) kill(chk_pid, SIGSTOP);  /* the game check waits while you play (check.h) */
 #endif
+    int was_tv = hdmi_active();
+    Uint32 moved_since = 0;
+    time_t moved = 0;                     /* closed to go to the other screen (screen_moved) */
     pf_pid pid = pf_spawn_game(&game);
     int code = -1;
 #ifdef EMBER_DESKTOP
@@ -8327,7 +8352,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
         while (!pf_done(pid, &code)) {
-            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); music_tick(); next_clk = SDL_GetTicks() + 250; }
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); music_tick(); if (!moved) moved = screen_moved(s, net, was_tv, &moved_since); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
 #endif
@@ -8368,7 +8393,13 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* M in the game: Ember's in-game menu, and the game isn't over yet */
     int to_qm = qm_game_end() && pid > 0 && code != 127;
     music_game_end();
-    if (!to_qm) cloud_auto();              /* the game's new saves to the cloud (if on) */
+    if (moved && !to_qm && pid > 0) {      /* on the other screen from its resume point, if it made one */
+        char rp[PATH_LEN];
+        struct stat st;
+        resume_path(rom, rp, sizeof rp);
+        if (stat(rp, &st) != 0 || st.st_mtime < moved - 2) moved = 0;
+    } else moved = 0;
+    if (!to_qm && !moved) cloud_auto();              /* the game's new saves to the cloud (if on) */
 
 #ifdef EMBER_DESKTOP
     if (!G.running) return;
@@ -8381,6 +8412,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     if (emu) { dk_emu_done(emu, closed, pid > 0 ? code : 127); return; }
 #endif
     if (to_qm) { qm_open(sys_idx, rom, G.screen); return; }
+    if (moved) { pads_skip_once = 1; launch_net(sys_idx, rom, NULL); return; }
     /* (code -1: it didn't end by itself, as before no message then) */
     if (pid < 0 || code == 127)
         toast("Could not start the emulator");
