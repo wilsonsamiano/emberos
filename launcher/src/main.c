@@ -8309,15 +8309,18 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     /* on the TV the game goes in a widescreen mode, with its own shape
        (0 = the screen's current mode) */
     fprintf(f, "video_fullscreen_x = \"%d\"\nvideo_fullscreen_y = \"%d\"\n", tvw, tvh);
+    int custom = 0;
     if (fit == 2 && !hdmi_active()) {
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"24\"\n");
     } else if (bezel_overlay(sys, rom, ovl, sizeof ovl, &bz)) {
+        custom = 1;
         fprintf(f, "video_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
                    "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n"
                    "input_overlay_enable = \"true\"\ninput_overlay = \"%s\"\ninput_overlay_opacity = \"1.000000\"\n"
                    "input_overlay_hide_in_menu = \"true\"\ninput_overlay_auto_scale = \"false\"\ninput_overlay_show_inputs = \"0\"\n",
                 bz.x, bz.y, bz.w, bz.h, ovl);
     } else if (tv_game_viewport(sys, tvw, tvh, &bz)) {     /* Settings > TV > Picture size (tv.h) */
+        custom = 1;
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_scale_integer = \"false\"\nvideo_aspect_ratio_auto = \"false\"\naspect_ratio_index = \"23\"\n"
                    "custom_viewport_x = \"%d\"\ncustom_viewport_y = \"%d\"\ncustom_viewport_width = \"%d\"\ncustom_viewport_height = \"%d\"\n",
                 bz.x, bz.y, bz.w, bz.h);
@@ -8325,6 +8328,11 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         fprintf(f, "input_overlay_enable = \"false\"\nvideo_aspect_ratio_auto = \"true\"\naspect_ratio_index = \"22\"\nvideo_scale_integer = \"%s\"\n",
                 fit == 1 ? "true" : "false");
     }
+    /* RetroArch adds its own centring (bias 0.5) to a custom viewport's place,
+       which is centred already: it ended up twice as far to the right. 0: the
+       place as given, from the top left. Always written, as it is kept */
+    const char *bias = custom ? "0.000000" : "0.500000";
+    fprintf(f, "video_viewport_bias_x = \"%s\"\nvideo_viewport_bias_y = \"%s\"\n", bias, bias);
     fclose(f);
 }
 
