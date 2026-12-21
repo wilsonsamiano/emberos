@@ -113,6 +113,21 @@ if [ "$sticks" = 0 ]; then
 		fi
 		rm -f "$cfg.ember-new"
 	fi
+	# The other N64 ports (Star Fox 64, Ocarina of Time, Majora's Mask, Super
+	# Mario 64 in Ghostship, Mario Kart 64, Banjo-Kazooie, Perfect Dark) also
+	# move only with the stick and put the D-pad on the N64 D-pad (or the C
+	# buttons). Once per port ember-port-dpad sets the D-pad to move you in the
+	# game's own control settings (see it for each game's layout); the same
+	# .ember-dpad file says it was done, so changes made in the game's
+	# Controls menu after that stay. A copy of the settings before is kept
+	# as <file>.ember-before.
+	if [ -n "$gd" ] && [ -d "$gd" ] && [ ! -e "$gd/.ember-dpad" ]; then
+		for c in starship.cfg.json spaghettify.cfg.json shipofharkinian.json 2ship2harkinian.json \
+		         ghostship.cfg.json lighthouse.cfg.json pd.ini conf/pd.ini; do
+			[ -f "$gd/$c" ] && cp "$gd/$c" "$gd/$c.ember-before"
+		done
+		/usr/bin/ember-port-dpad "$gd" && touch "$gd/.ember-dpad"
+	fi
 fi
 setsid unshare -m --propagation private sh -c '
 	PM=$1 PDIR=$2 NAME=$3
