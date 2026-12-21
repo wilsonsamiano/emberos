@@ -6,15 +6,51 @@
 # Flycast (Dreamcast, NAOMI, Atomiswave) reads bios/dc/ only.
 # Names are made lower case (the core asks for dc_boot.bin). A file already
 # in its subfolder is never overwritten.
+# Other known BIOS files get the exact name their emulator asks for
+# (SCPH5501.BIN -> scph5501.bin, GBA_BIOS.BIN -> gba_bios.bin). The exFAT card
+# doesn't mind the case, but the PC launchers and other cards do, and the
+# companion app's BIOS list shows the names as they should be. The names are
+# the ones in launcher/src/bios.h.
 B="${1:-/roms/bios}"
 [ -d "$B" ] || exit 0
+# the exact name an emulator wants, for a name in lower case
+known_name() {
+	case "$1" in
+	gb_bios.bin|gbc_bios.bin|gba_bios.bin|disksys.rom|bios.sms|bios.gg|bios7.bin|bios9.bin|firmware.bin|\
+	neogeo.zip|pgm.zip|syscard3.pce|gexpress.pce|lynxboot.img|\
+	scph5500.bin|scph5501.bin|scph5502.bin|scph1000.bin|scph1001.bin|scph1002.bin|scph101.bin|\
+	scph3000.bin|scph3500.bin|scph7001.bin|scph7002.bin|scph7502.bin|scph5552.bin)
+		echo "$1" ;;
+	bios_md.bin) echo bios_MD.bin ;;
+	bios_u.sms) echo bios_U.sms ;;
+	bios_e.sms) echo bios_E.sms ;;
+	bios_j.sms) echo bios_J.sms ;;
+	bios_cd_u.bin) echo bios_CD_U.bin ;;
+	bios_cd_e.bin) echo bios_CD_E.bin ;;
+	bios_cd_j.bin) echo bios_CD_J.bin ;;
+	32x_m_bios.bin) echo 32X_M_BIOS.bin ;;
+	32x_s_bios.bin) echo 32X_S_BIOS.bin ;;
+	32x_g_bios.bin) echo 32X_G_BIOS.bin ;;
+	"7800 bios (u).rom") echo "7800 BIOS (U).rom" ;;
+	"7800 bios (e).rom") echo "7800 BIOS (E).rom" ;;
+	esac
+}
 for f in "$B"/*; do
 	[ -f "$f" ] || continue
 	n=$(basename "$f" | tr 'A-Z' 'a-z')
 	case "$n" in
 	dc_boot.bin|dc_flash.bin|dc_nvmem.bin|naomi.zip|naomi2.zip|awbios.zip|hod2bios.zip|f355bios.zip|f355dlx.zip|airlbios.zip)
 		sub=dc ;;
-	*) continue ;;
+	*)
+		want=$(known_name "$n")
+		cur=$(basename "$f")
+		if [ -n "$want" ] && [ "$cur" != "$want" ]; then
+			# case-only rename: through a temporary name (exFAT sees one file)
+			if [ ! -e "$B/$want" ] || [ "$(stat -c %i "$B/$want")" = "$(stat -c %i "$f")" ]; then
+				mv "$f" "$B/.biosfix.$$" && mv "$B/.biosfix.$$" "$B/$want"
+			fi
+		fi
+		continue ;;
 	esac
 	mkdir -p "$B/$sub"
 	[ -e "$B/$sub/$n" ] || mv "$f" "$B/$sub/$n"

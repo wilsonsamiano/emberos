@@ -181,30 +181,28 @@ async function renderBios() {
   box.hidden = dir !== 'bios' || st !== 'internal' || !want.length;
   if (box.hidden) return;
   const seq = ++biosSeq;
-  const here = new Map(files.map(f => [f.name, f]));
-  const lower = new Map(files.map(f => [f.name.toLowerCase(), f.name]));
+  /* by name in any letter case: the card is exFAT, and ember-biosfix gives each file its exact name */
+  const here = new Set(files.map(f => f.name.toLowerCase()));
   /* "@x": the console's games folders on every card */
   const games = {};
   for (const sys of new Set(want.filter(n => n.files.some(f => f[0] === '@')).map(n => n.sys))) {
     games[sys] = new Set();
     for (const s of info.storage)
-      try { (await api('/api/files?' + qs({ st: s.id, dir: sys }))).forEach(f => games[sys].add(f.name)); } catch { }
+      try { (await api('/api/files?' + qs({ st: s.id, dir: sys }))).forEach(f => games[sys].add(f.name.toLowerCase())); } catch { }
   }
   if (seq !== biosSeq || dir !== 'bios') return;
   const state = n => {
     for (const f of n.files) {
-      if (f[0] === '@') { if (games[n.sys] && games[n.sys].has(f.slice(1))) return { ok: 1, at: 'with the games' }; continue; }
+      if (f[0] === '@') { if (games[n.sys] && games[n.sys].has(f.slice(1).toLowerCase())) return { ok: 1, at: 'with the games' }; continue; }
       if (f.endsWith('*')) {
         const pre = f.slice(0, -1);
         const hit = files.find(x => x.name.startsWith(pre) && !x.name.slice(pre.length).includes('/') && x.size === n.size);
         if (hit) return { ok: 1, at: hit.name };
         continue;
       }
-      if (here.has(f)) return { ok: 1, at: f };
+      if (here.has(f.toLowerCase())) return { ok: 1, at: f };
     }
-    const named = n.files[0].replace(/^@/, '');
-    const other = !named.includes('*') && lower.get(named.toLowerCase());
-    return other ? { ok: 0, rename: other, want: named } : { ok: 0 };
+    return { ok: 0 };
   };
   let missing = 0, have = 0;
   const bySys = info.systems.map(s => ({ s, rows: want.filter(n => n.sys === s.id).map(n => ({ n, r: state(n) })) })).filter(g => g.rows.length);
@@ -216,7 +214,6 @@ async function renderBios() {
       if (r.ok) have++; else if (need === 'req') missing++;
       const name = n.files[0].includes('*') ? 'any name' : n.files[0].replace(/^@/, '').replace(/^dc\//, '');
       const status = r.ok ? `<span class="b-ok">✓ on the device</span>`
-        : r.rename ? `<span class="b-bad">Rename ${esc(r.rename)} to ${esc(r.want)}</span>`
         : `<a class="btn small" href="${esc(biosSearch(n))}" target="_blank" rel="noopener noreferrer">Search</a>`;
       return `<div class="bios-row${r.ok ? ' have' : ''}"><div class="b-file"><code>${esc(name)}</code>
           <span class="tag ${need}">${BIOS_NEED_LABEL[need]}</span><div class="dim small">${esc(n.what)}${n.md5 && !r.ok ? ` · MD5 <span class="md5">${n.md5}</span>` : ''}</div></div>
