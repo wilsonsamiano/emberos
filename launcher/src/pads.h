@@ -1,7 +1,8 @@
 /* ---------- Controllers: who plays as whom, Switch-style. Four player cards;
    A on any controller joins as the next player, B leaves (ember-padd does
    that while /run/ember-pads-join exists and lists the players in
-   /run/ember-pads). Y pairs a new controller right here: Bluetooth searches,
+   /run/ember-pads). A again from someone who has joined goes on, as START
+   does. Y pairs a new controller right here: Bluetooth searches,
    and the first controller found in pairing mode is paired by itself.
    Before a game for two or more it opens by itself ("Who's playing?") when
    other controllers are connected, and START starts the game.
@@ -52,6 +53,7 @@ static void pads_open(int sys, const char *rom) {
     pads_game_sys = sys;
     snprintf(pads_game_rom, sizeof pads_game_rom, "%s", rom ? rom : "");
     pads_pairing = 0;
+    unlink(RP("/run/ember-pads-picked"));
     write_int_file(RP("/run/ember-pads-join"), 1);
     pads_join_on = 1;
     pads_next_read = 0;
@@ -103,7 +105,8 @@ static void pads_pair_start(void) {
 
 static void draw_pads(void) {
     draw_header(pads_game_sys >= 0 ? "Who's playing?" : pads_tv ? "Playing on the TV" : "Controllers");
-    draw_text(G.f_small, pads_tv ? "Press A on each controller to join, the handheld too. B leaves."
+    if (!DESKTOP && file_exists(RP("/run/ember-pads-picked"))) draw_text(G.f_small, "Everyone in? Press A again to go on.", SCREEN_W / 2, 58, C_TEXT, 1, SCREEN_W - 40);
+    else draw_text(G.f_small, pads_tv ? "Press A on each controller to join, the handheld too. B leaves."
                                  : "Press A on each controller to join, in player order. B leaves.", SCREEN_W / 2, 58, C_DIM, 1, SCREEN_W - 40);
     int cw = (SCREEN_W - 32 - 3 * 10) / 4, ch = 220, y = 92;
     for (int p = 0; p < 4; p++) {
@@ -152,7 +155,7 @@ static void draw_pads(void) {
 
 static void launch_net(int sys_idx, const char *rom, const Net *net);
 static void pads_input(enum Action a) {
-    if (a == A_MENU) {                       /* START: done (or play) */
+    if (a == A_MENU || (a == A_OK && !DESKTOP)) {   /* START, or A from someone who has joined: done (or play) */
         int sys = pads_game_sys;
         char rom[PATH_LEN];
         snprintf(rom, sizeof rom, "%s", pads_game_rom);
@@ -160,7 +163,7 @@ static void pads_input(enum Action a) {
         if (sys >= 0 && rom[0]) { pads_skip_once = 1; launch_net(sys, rom, NULL); }
         return;
     }
-    if (a == A_X) { write_int_file(RP("/run/ember-pads-reset"), 1); pads_next_read = SDL_GetTicks() + 700;
+    if (a == A_X) { unlink(RP("/run/ember-pads-picked")); write_int_file(RP("/run/ember-pads-reset"), 1); pads_next_read = SDL_GetTicks() + 700;
                     toast("The usual order: the built-in first, then the others as they connected"); return; }
     if (a == A_Y) { pads_pair_start(); return; }
     if (a == A_BACK) { pads_close(); return; }

@@ -503,6 +503,7 @@ Every month	Chaque mois
 Every tile is hidden. Settings > Home screen shows them again.	Toutes les tuiles sont masquées. Réglages > Écran d'accueil les réaffiche.
 Every week	Chaque semaine
 Every year	Chaque année
+Everyone in? Press A again to go on.	Tout le monde est là ? Appuyez encore sur A pour continuer.
 Everyone's days in a row  ·  lit up: done today	Jours d'affilée de chacun  ·  en couleur : fait aujourd'hui
 Everything hidden. Settings stays at the bottom of Home	Tout est masqué. Réglages reste en bas de l'accueil
 Everything shown	Tout est affiché

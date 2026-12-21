@@ -980,6 +980,7 @@ T = {
 "Do nothing": ("No hacer nada", "Não fazer nada", "Ne rien faire", "Nichts tun"),
 "Playing on the TV": ("Jugando en la TV", "Jogando na TV", "On joue sur la télé", "Spielen am TV"),
 "Press A on each controller to join, the handheld too. B leaves.": ("Pulsa A en cada mando para unirte, también en la consola. B sale.", "Aperte A em cada controle para entrar, no portátil também. B sai.", "Appuyez sur A sur chaque manette pour rejoindre, la console aussi. B quitte.", "Drück A auf jedem Controller zum Mitspielen, auch am Handheld. B steigt aus."),
+"Everyone in? Press A again to go on.": ("¿Estáis todos? Pulsa A otra vez para seguir.", "Todos prontos? Aperte A de novo para continuar.", "Tout le monde est là ? Appuyez encore sur A pour continuer.", "Alle dabei? Drück noch einmal A, um weiterzumachen."),
 "Used when a TV is connected": ("Se usa cuando hay una TV conectada", "Usado quando uma TV está conectada", "Utilisé quand une télé est branchée", "Gilt, wenn ein TV verbunden ist"),
 'Colour filter': ('Filtro de color', 'Filtro de cor', 'Filtre de couleur', 'Farbfilter'),
 '< Normal >': ('< Normal >', '< Normal >', '< Normal >', '< Normal >'),

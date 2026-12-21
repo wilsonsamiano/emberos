@@ -3875,16 +3875,18 @@ static void draw_home(void) {
     int n = home_count(), kid = kid_on();
     if (kid) home_lv = 0;
     int tv = tv_big();                  /* the couch layout: bigger cards and buttons */
-    int sw = tv ? 230 : 196, nw = tv ? 180 : 150, gap = 16, dock = tv ? 60 : 54;
+    int nw = tv ? 180 : 150, gap = 16, dock = tv ? 60 : 54;
     int line = G.nvis == 0 || (song_on() && !(home_lv == 0 && n && G.tiles[G.home_sel].kind == T_MUSIC)
                                          && !(home_lv == 1 && nhome2 && home2[home2_sel].kind == T_MUSIC));
     int vt = 46, vb = SCREEN_H - 34;
-    int y_row = kid ? (vt + vb - sw) / 2 - 24 : line ? 60 : 66;   /* a little higher with the song line below */
+    /* on the TV: as large as leaves the round buttons' names above the bottom bar */
+    int sw = !tv ? 196 : kid ? 230 : line ? 204 : 222;
+    int y_row = kid ? (vt + vb - sw) / 2 - 24 : tv ? 54 : line ? 60 : 66;   /* a little higher with the song line below */
     static float pos;
     static Uint32 last;
     if (n == 0) draw_text(G.f_small, "Every tile is hidden. Settings > Home screen shows them again.", SCREEN_W / 2, y_row + sw / 2 - 10, C_DIM, 1, SCREEN_W - 40);
     else home_cards(G.tiles, n, G.home_sel, &pos, &last, y_row + sw / 2, sw, nw, gap, vt, vb);
-    if (!kid) home_dock(y_row + sw + 76, dock, vt, vb);
+    if (!kid) home_dock(y_row + sw + (tv ? 74 : 76), dock, vt, vb);
 
     draw_header(OS_NAME);
     if (!kid) home_header_search();

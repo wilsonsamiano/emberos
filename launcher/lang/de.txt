@@ -503,6 +503,7 @@ Every month	Jeden Monat
 Every tile is hidden. Settings > Home screen shows them again.	Alle Kacheln sind ausgeblendet. Einstellungen > Startbildschirm zeigt sie wieder.
 Every week	Jede Woche
 Every year	Jedes Jahr
+Everyone in? Press A again to go on.	Alle dabei? Drück noch einmal A, um weiterzumachen.
 Everyone's days in a row  ·  lit up: done today	Tage in Folge von allen  ·  hervorgehoben: heute geschafft
 Everything hidden. Settings stays at the bottom of Home	Alles ausgeblendet. Einstellungen bleibt unten auf dem Startbildschirm
 Everything shown	Alles eingeblendet

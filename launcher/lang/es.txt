@@ -503,6 +503,7 @@ Every month	Cada mes
 Every tile is hidden. Settings > Home screen shows them again.	Todas las fichas están ocultas. Ajustes > Pantalla de inicio las vuelve a mostrar.
 Every week	Cada semana
 Every year	Cada año
+Everyone in? Press A again to go on.	¿Estáis todos? Pulsa A otra vez para seguir.
 Everyone's days in a row  ·  lit up: done today	Días seguidos de todos  ·  resaltado: hecho hoy
 Everything hidden. Settings stays at the bottom of Home	Todo oculto. Ajustes sigue abajo del todo en el inicio
 Everything shown	Todo visible

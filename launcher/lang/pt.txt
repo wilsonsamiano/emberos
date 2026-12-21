@@ -503,6 +503,7 @@ Every month	Todo mês
 Every tile is hidden. Settings > Home screen shows them again.	Todos os blocos estão ocultos. Ajustes > Tela inicial mostra de novo.
 Every week	Toda semana
 Every year	Todo ano
+Everyone in? Press A again to go on.	Todos prontos? Aperte A de novo para continuar.
 Everyone's days in a row  ·  lit up: done today	Dias seguidos de todos  ·  destacado: feito hoje
 Everything hidden. Settings stays at the bottom of Home	Tudo oculto. Ajustes continua no fim da tela inicial
 Everything shown	Tudo visível

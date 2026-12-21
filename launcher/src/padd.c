@@ -1388,6 +1388,8 @@ static void join(const char *id) {
     for (int i = 0; i < norder; i++) if (!strcmp(order[i], id)) return;
     if (norder >= MAXP) return;
     snprintf(order[norder++], sizeof order[0], "%s", id);
+    FILE *f = fopen("/run/ember-pads-picked", "w");      /* the screen then says how to go on */
+    if (f) fclose(f);
     fprintf(stderr, "padd: %s joins as player %d\n", id, norder);
     players_changed();
 }
@@ -1412,7 +1414,8 @@ static void leave(const char *id) {
 }
 
 /* on the Controllers screen: A joins as the next player, B leaves; used up
-   here, their release too. which: 0 the built-in, 1 + i external pad i */
+   here, their release too. A from someone who has joined goes to the launcher,
+   which goes on (pads_input). which: 0 the built-in, 1 + i external pad i */
 static int confirm_b;
 static unsigned char join_held[1 + MAXEXT][2];
 static void sync_join_mode(void) {
@@ -1444,6 +1447,7 @@ static int join_key(int which, const char *id, int code, int v) {
            playing, or when only one player is left */
         if (join_fresh || !player_of(id) || (order_set && norder <= 1)) return 0;
     }
+    if (k == 0 && !join_fresh && order_set && player_of(id)) return 0;
     join_held[which][k] = 1;
     if (k == 0) join(id); else leave(id);
     if (pads_dirty) { pads_dirty = 0; players_write(); }
