@@ -11,6 +11,7 @@
  *   GET  /api/settings                 settings (ember-settings get)
  *   POST /api/settings?key=&value=     change one setting
  *   GET  /api/files?st=&dir=           files in a folder
+ *   POST /api/bios/free                free BIOS files into bios/ (ember-biosfree)
  *   GET  /api/download?st=&dir=&name=  one file
  *   PUT  /api/upload?st=&dir=&name=    raw file body (no multipart parsing);
  *                                      name may hold folders: Artist/Album/01.mp3
@@ -524,6 +525,20 @@ static void api_upload(int fd, const char *q, long long clen, const char *pre, s
     }
 }
 
+/* "Get my BIOS": the free BIOS files Ember ships go into the BIOS folder
+   (ember-biosfree), then loose files get their right names (ember-biosfix).
+   Replies with ember-biosfree's lines ("msx 12"), empty when all were there. */
+static void api_bios_free(int fd) {
+    char dir[1024];
+    if (!nst || resolve_dir(st[0].name, "bios", 1, dir, sizeof dir) != 0) { reply_text(fd, 500, "no BIOS folder"); return; }
+    char *fix[] = {"ember-biosfix", dir, NULL}, *out;
+    size_t ol;
+    run_capture(fix, &out, &ol);
+    free(out);
+    char *argv[] = {"ember-biosfree", dir, NULL};
+    reply_cmd(fd, argv, "text/plain; charset=utf-8");
+}
+
 static void api_delete(int fd, const char *q) {
     char path[2200];
     size_t dirlen;
@@ -674,6 +689,7 @@ static void serve(int fd) {
     else if (get && !strcmp(target, "/api/download")) api_download(fd, query);
     else if (put && !strcmp(target, "/api/upload")) api_upload(fd, query, clen, body, bodylen);
     else if (post && !strcmp(target, "/api/delete")) api_delete(fd, query);
+    else if (post && !strcmp(target, "/api/bios/free")) api_bios_free(fd);
     else if (get && !strcmp(target, "/api/version")) api_version(fd);
     else if (post && !strcmp(target, "/api/remote")) api_remote(fd, query);
     else if (get && !strcmp(target, "/api/update")) { char *a[] = {"ember-update", "status", NULL}; reply_cmd(fd, a, "application/json"); }

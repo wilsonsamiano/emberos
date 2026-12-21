@@ -191,3 +191,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
 .b-ok { color: var(--good); font-size: 13px; white-space: nowrap; }
 .tag { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 7px; margin-left: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
 .tag.req, .tag.one { color: var(--acc); border-color: var(--acc); }
+.bios-get { background: var(--panel2); border: 1px solid var(--acc); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+.bios-get p { margin: 4px 0 0; }
+.bios-get .row > div { flex: 1 1 280px; }
+.bios-result { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.bios-result ul { margin: 4px 0 8px; padding-left: 20px; }
+.bios-result .b-ok { color: var(--good); }

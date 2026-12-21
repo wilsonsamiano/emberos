@@ -11,7 +11,12 @@
 # doesn't mind the case, but the PC launchers and other cards do, and the
 # companion app's BIOS list shows the names as they should be. The names are
 # the ones in launcher/src/bios.h.
+# A file with any other name ("PSX BIOS (USA).bin", "[BIOS] Mega-CD (USA).bin")
+# is looked up by its MD5 in bios-md5.tsv (tools/gen-bios-md5.py, from
+# libretro's System.dat) and gets the name its emulator wants. Only files of a
+# size some BIOS has are read, so this costs nothing for other files.
 B="${1:-/roms/bios}"
+T="${EMBER_BIOS_MD5:-/usr/share/ember/web/bios-md5.tsv}"
 [ -d "$B" ] || exit 0
 # the exact name an emulator wants, for a name in lower case
 known_name() {
@@ -35,6 +40,27 @@ known_name() {
 	"7800 bios (e).rom") echo "7800 BIOS (E).rom" ;;
 	esac
 }
+# a file of unknown name: its MD5 says what it is. It goes to every place that
+# copy belongs (bios_U.sms and bios_E.sms are one file) that is still free;
+# returns 1 when it is no BIOS Ember knows.
+by_md5() {
+	[ -f "$T" ] || return 1
+	sz=$(stat -c %s "$1")
+	grep -q "	$sz	" "$T" || return 1
+	sum=$(md5sum "$1" | cut -d' ' -f1)
+	dests=$(awk -F'\t' -v m="$sum" '$1 == m {print $3}' "$T")
+	[ -n "$dests" ] || return 1
+	echo "$dests" | while IFS= read -r d; do
+		[ -e "$B/$d" ] && continue
+		mkdir -p "$(dirname "$B/$d")"
+		cp "$1" "$B/$d.biosfix.$$" && mv "$B/$d.biosfix.$$" "$B/$d"
+	done
+	# the odd name goes once the right name holds this very file (a different
+	# file already there under that name is kept, and so is this one)
+	first=$(echo "$dests" | head -n 1)
+	cmp -s "$1" "$B/$first" && rm -f "$1"
+	return 0
+}
 for f in "$B"/*; do
 	[ -f "$f" ] || continue
 	n=$(basename "$f" | tr 'A-Z' 'a-z')
@@ -44,6 +70,7 @@ for f in "$B"/*; do
 	*)
 		want=$(known_name "$n")
 		cur=$(basename "$f")
+		[ -z "$want" ] && by_md5 "$f" && continue
 		if [ -n "$want" ] && [ "$cur" != "$want" ]; then
 			# case-only rename: through a temporary name (exFAT sees one file)
 			if [ ! -e "$B/$want" ] || [ "$(stat -c %i "$B/$want")" = "$(stat -c %i "$f")" ]; then

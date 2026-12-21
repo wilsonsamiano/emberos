@@ -48,6 +48,7 @@ start)
 	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \
 		$(awk -F'|' '!/^#/ && NF > 1 { split($1, a, " "); if (a[1] != "") print "/roms/" a[1] }' /etc/ember/systems.cfg)
 	/usr/bin/ember-biosfix /roms/bios
+	/usr/bin/ember-biosfree /roms/bios >/dev/null
 	RA=/roms/.ember/retroarch/retroarch.cfg
 	# one-time: move to the Knulli-style save layout (only paths/sorting keys)
 	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-saves-v2 ]; then
