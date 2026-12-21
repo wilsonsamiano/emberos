@@ -8019,6 +8019,9 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         FILE *idf = fopen("/run/ember-pad-ids", "r");
         int have = idf && fscanf(idf, "%x %x", &vid, &pid) == 2;
         if (idf) fclose(idf);
+        /* player N on pad N to begin with: RetroArch keeps the numbers it
+           shuffled in the last game */
+        for (int k = 0; k < 5; k++) fprintf(f, "input_player%d_joypad_index = \"%d\"\n", k + 1, k);
         if (have)
             for (int k = 0; k < 4; k++)
                 fprintf(f, "input_player%d_device_reservation_type = \"2\"\ninput_player%d_reserved_device = \"%04x:%04x \"\n",

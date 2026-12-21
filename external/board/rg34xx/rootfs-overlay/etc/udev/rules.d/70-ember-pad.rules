@@ -2,3 +2,9 @@
 # it as a virtual device with the same name. Hide the real one from RetroArch
 # and other joystick users so it isn't seen twice.
 SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{phys}=="rocknix-singleadc-joypad*", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_KEY}="", ENV{ID_INPUT}=""
+
+# Other controllers too, USB or Bluetooth: ember-padd holds them and plays them
+# through its virtual pads (/devices/virtual/input). Left visible they send
+# nothing, but RetroArch still counts them, as its first pad if plugged in
+# before it started.
+SUBSYSTEM=="input", KERNEL=="event*|js*", ENV{ID_INPUT_JOYSTICK}=="1", DEVPATH!="/devices/virtual/input/*", ENV{ID_INPUT_JOYSTICK}=""
