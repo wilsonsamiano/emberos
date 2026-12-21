@@ -113,6 +113,15 @@ if [ "$sticks" = 0 ]; then
 		fi
 		rm -f "$cfg.ember-new"
 	fi
+	# Star Fox 64 (Starship): the ship only turns with the stick, and the game
+	# puts the D-pad on the N64 D-pad. Once per port the D-pad is added to the
+	# stick in the game's own config (ember-lus-dpad), so it flies the ship;
+	# the D-pad keeps its old job too. The same .ember-dpad file says it was
+	# done, so changes made in the game's Controls menu after that stay.
+	if [ -n "$gd" ] && [ -d "$gd" ] && [ ! -e "$gd/.ember-dpad" ] && grep -qi 'starship' "$S"; then
+		[ -f "$gd/starship.cfg.json" ] && cp "$gd/starship.cfg.json" "$gd/starship.cfg.json.ember-before"
+		/usr/bin/ember-lus-dpad "$gd/starship.cfg.json" && touch "$gd/.ember-dpad"
+	fi
 fi
 setsid unshare -m --propagation private sh -c '
 	PM=$1 PDIR=$2 NAME=$3

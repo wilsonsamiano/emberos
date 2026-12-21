@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""ember-lus-dpad CONFIG.json - the D-pad steers in a libultraship port.
+
+HarbourMasters ports (Starship = Star Fox 64, and the rest built on
+libultraship) move with the N64 analog stick. Their default controls put the
+D-pad on the N64 D-pad, which Star Fox 64 never uses for flying, so on a
+handheld with no stick (the RG34XX) the ship doesn't turn. This adds the D-pad
+to the left stick as well, in the game's own config (CVars.gControllers),
+the same as choosing it in the game's Controls menu:
+    D-pad left/right/up/down  ->  stick left/right/up/down (port 1)
+The D-pad keeps its N64 D-pad mapping too.
+
+A config the game hasn't written controls to yet (a fresh install: the game
+puts its defaults in on first start, and only when Port1.HasConfig isn't set)
+gets the game's default gamepad controls written here first, so they aren't
+lost: libultraship only adds defaults when the port has no config, and would
+otherwise replace our D-pad lines with them.
+
+Written for libultraship as Starship v2.0.0 uses it (mapping ids without a
+device index, e.g. P0-S0-D0-SDLB13). Exit status 0 when the config now has the
+D-pad on the stick (or already had), 1 when it couldn't be changed.
+"""
+import json
+import os
+import sys
+
+# SDL_GameControllerButton / SDL_GameControllerAxis numbers
+A, B, X, Y, START, LB, RB = 0, 1, 2, 3, 6, 9, 10
+DUP, DDOWN, DLEFT, DRIGHT = 11, 12, 13, 14
+LEFTX, LEFTY, RIGHTX, RIGHTY, TRIGL, TRIGR = 0, 1, 2, 3, 4, 5
+
+# libultraship: Direction LEFT, RIGHT, UP, DOWN; the names in the config
+DIRS = [(0, "Left", DLEFT), (1, "Right", DRIGHT), (2, "Up", DUP), (3, "Down", DDOWN)]
+
+# N64 buttons (bitmask, config name)
+N64 = {"A": 0x8000, "B": 0x4000, "Z": 0x2000, "Start": 0x1000, "DUp": 0x0800, "DDown": 0x0400,
+       "DLeft": 0x0200, "DRight": 0x0100, "L": 0x0020, "R": 0x0010, "CUp": 0x0008,
+       "CDown": 0x0004, "CLeft": 0x0002, "CRight": 0x0001}
+
+# Starship v2.0.0's default gamepad controls (src/port/Engine.cpp)
+DEF_BUTTONS = {"A": [A], "B": [X], "Start": [START], "CLeft": [Y], "CDown": [B],
+               "DUp": [DUP], "DDown": [DDOWN], "DLeft": [DLEFT], "DRight": [DRIGHT],
+               "R": [RB], "Z": [LB]}
+DEF_AXIS_BUTTONS = {"CLeft": [(TRIGR, 1)], "CDown": [(TRIGL, 1)], "CUp": [(RIGHTY, -1)],
+                    "CRight": [(RIGHTX, 1)]}
+
+
+def add_id(node, key, mid):
+    ids = [i for i in str(node.get(key, "")).split(",") if i]
+    if mid not in ids:
+        ids.append(mid)
+    node[key] = "".join(i + "," for i in ids)
+
+
+def defaults(gc, port):
+    bm = gc.setdefault("ButtonMappings", {})
+    am = gc.setdefault("AxisDirectionMappings", {})
+    buttons = port.setdefault("Buttons", {})
+    for name, sdl in DEF_BUTTONS.items():
+        for b in sdl:
+            mid = "P0-B%d-SDLB%d" % (N64[name], b)
+            bm[mid] = {"Bitmask": N64[name], "ButtonMappingClass": "SDLButtonToButtonMapping",
+                       "SDLControllerButton": b}
+            add_id(buttons, name + "ButtonMappingIds", mid)
+    for name, axes in DEF_AXIS_BUTTONS.items():
+        for axis, d in axes:
+            mid = "P0-B%d-SDLA%d-AD%s" % (N64[name], axis, "P" if d == 1 else "N")
+            bm[mid] = {"AxisDirection": d, "Bitmask": N64[name],
+                       "ButtonMappingClass": "SDLAxisDirectionToButtonMapping", "SDLControllerAxis": axis}
+            add_id(buttons, name + "ButtonMappingIds", mid)
+    for stick, sname, ax, ay in ((0, "LeftStick", LEFTX, LEFTY), (1, "RightStick", RIGHTX, RIGHTY)):
+        node = port.setdefault(sname, {})
+        for d, dname, _ in DIRS:
+            axis, sign = (ax, -1) if d == 0 else (ax, 1) if d == 1 else (ay, -1) if d == 2 else (ay, 1)
+            mid = "P0-S%d-D%d-SDLA%d-AD%s" % (stick, d, axis, "P" if sign == 1 else "N")
+            am[mid] = {"AxisDirection": sign, "AxisDirectionMappingClass": "SDLAxisDirectionToAxisDirectionMapping",
+                       "Direction": d, "SDLControllerAxis": axis, "Stick": stick}
+            add_id(node, dname + "AxisDirectionMappingIds", mid)
+    port["HasConfig"] = 1
+
+
+def main(path):
+    try:
+        with open(path) as f:
+            conf = json.load(f)
+    except FileNotFoundError:
+        conf = {}
+    except (OSError, ValueError) as e:
+        print("ember-lus-dpad: can't read %s: %s" % (path, e), file=sys.stderr)
+        return 1
+    if not isinstance(conf, dict):
+        return 1
+    cvars = conf.setdefault("CVars", {})
+    gc = cvars.get("gControllers")
+    if not isinstance(gc, dict):
+        gc = cvars["gControllers"] = {}
+    port = gc.setdefault("Port1", {})
+    if not isinstance(port, dict):
+        return 1
+    fresh = not port.get("HasConfig")
+    if fresh:
+        defaults(gc, port)
+    am = gc.setdefault("AxisDirectionMappings", {})
+    stick = port.setdefault("LeftStick", {})
+    for d, dname, button in DIRS:
+        mid = "P0-S0-D%d-SDLB%d" % (d, button)
+        am[mid] = {"AxisDirectionMappingClass": "SDLButtonToAxisDirectionMapping", "Direction": d,
+                   "SDLControllerButton": button, "Stick": 0}
+        add_id(stick, dname + "AxisDirectionMappingIds", mid)
+    tmp = path + ".ember-new"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(conf, f, indent=4)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError as e:
+        print("ember-lus-dpad: can't write %s: %s" % (path, e), file=sys.stderr)
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return 1
+    print("ember-lus-dpad: the D-pad steers in %s%s" % (path, " (with the game's default controls)" if fresh else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print("usage: ember-lus-dpad CONFIG.json", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(main(sys.argv[1]))
