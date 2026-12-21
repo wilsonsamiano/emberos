@@ -21,6 +21,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3778,8 +3779,8 @@ static void home_cards(const Tile *row, int n, int selected, float *pos, Uint32 
         if (centre != pass) continue;
         float e = 1.0f - fminf(ao, 1.0f);           /* 1 at the centre */
         int w = (int)lroundf(nw + (sw - nw) * e);
-        float far = ao > 1 ? (ao - 1) * (nw + gap) : 0;
-        int x = cx + (int)lroundf((off > 0 ? 1 : -1) * (fminf(ao, 1.0f) * step + far)) - w / 2;
+        float past = ao > 1 ? (ao - 1) * (nw + gap) : 0;
+        int x = cx + (int)lroundf((off > 0 ? 1 : -1) * (fminf(ao, 1.0f) * step + past)) - w / 2;
         int y = cy - w / 2;
         int sel = i == selected && foc, mark = i == selected && !foc;
         if (sel || mark) fill_round(x - 5, y - 5, w + 10, w + 10, 23, sel ? C_ACCENT : C_ACCENT_DIM);

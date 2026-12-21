@@ -2218,7 +2218,7 @@ static void mu_quick_save(void) {
     const char *root = mu_lib.roots[0];
     char dir[PATH_LEN], path[PATH_LEN], stamp[32];
     snprintf(dir, sizeof dir, "%s/Playlists", root);
-    mkdir(dir, 0755);
+    pf_mkdir(dir);
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
