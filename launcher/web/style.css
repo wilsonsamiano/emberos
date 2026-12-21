@@ -177,3 +177,18 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
 .tm-file b { grid-area: n; font-size: 14px; }
 .tm-file > span { grid-area: f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tm-warn { color: var(--bad); margin: 10px 0 0; }
+
+/* Files › BIOS files: which ones each console wants */
+.bios-need { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+.bios-need summary { cursor: pointer; }
+.bios-need h4 { margin: 14px 0 2px; }
+.bios-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+.bios-row.have { opacity: .75; }
+.bios-row .b-file { min-width: 0; }
+.bios-row .b-act { flex: none; text-align: right; }
+.bios-row .btn.small { padding: 4px 12px; font-size: 13px; text-decoration: none; }
+.bios-row .md5 { font-family: ui-monospace, monospace; font-size: 12px; user-select: all; word-break: break-all; }
+.b-ok { color: var(--good); font-size: 13px; white-space: nowrap; }
+.b-bad { color: var(--bad); font-size: 13px; }
+.tag { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 7px; margin-left: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+.tag.req, .tag.one { color: var(--acc); border-color: var(--acc); }
