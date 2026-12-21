@@ -9,6 +9,14 @@ endef
 
 define LIBRETRO_BLUEMSX_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/bluemsx_libretro.so $(TARGET_DIR)/usr/lib/libretro/bluemsx_libretro.so
+	# the free part of its system files, for ember-biosfree: the C-BIOS
+	# machines (C-BIOS is BSD licensed, see its cbios.txt) and the ROM
+	# databases. The other Machines need real MSX ROMs and are not shipped.
+	rm -rf $(TARGET_DIR)/usr/share/ember/free-bios/msx
+	mkdir -p $(TARGET_DIR)/usr/share/ember/free-bios/msx/Machines
+	cp -r $(@D)/system/bluemsx/Databases $(TARGET_DIR)/usr/share/ember/free-bios/msx/
+	cp -r "$(@D)/system/bluemsx/Machines/MSX - C-BIOS" "$(@D)/system/bluemsx/Machines/MSX2 - C-BIOS" \
+		"$(@D)/system/bluemsx/Machines/MSX2+ - C-BIOS" $(TARGET_DIR)/usr/share/ember/free-bios/msx/Machines/
 endef
 
 $(eval $(generic-package))

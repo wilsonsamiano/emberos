@@ -1,0 +1,35 @@
+#!/bin/sh
+# ember-biosfree [bios folder] - puts the free BIOS files Ember ships into
+# the BIOS folder: files whose licence lets anyone copy them, never a dump of
+# a console's own BIOS. Run at start-up (S05roms) and by "Get my BIOS" in the
+# companion app (ember-web). Prints one line per console it set up.
+#  - MSX: blueMSX's C-BIOS machines (BSD licence) and its ROM databases, so
+#    MSX cartridge games start without real MSX ROMs. Disk games still need a
+#    real machine's ROMs in Machines/.
+# Consoles whose emulator has a free BIOS built in need nothing here:
+# PlayStation (PCSX ReARMed), Game Boy Advance (mGBA), Nintendo DS (DeSmuME),
+# Dreamcast (Flycast).
+# A file already in the BIOS folder is never replaced.
+B="${1:-/roms/bios}"
+F="${EMBER_FREE_BIOS:-/usr/share/ember/free-bios}"
+[ -d "$B" ] || exit 0
+# copies the tree $1 into $B, file by file, keeping what's there; prints
+# how many files it added
+put() {
+	n=0
+	cd "$1" || { echo 0; return; }
+	find . -type f > /tmp/.biosfree.$$
+	while IFS= read -r f; do
+		f=${f#./}
+		[ -e "$B/$f" ] && continue
+		mkdir -p "$B/$(dirname "$f")"
+		cp "$f" "$B/$f.tmp.$$" && mv "$B/$f.tmp.$$" "$B/$f" && n=$((n + 1))
+	done < /tmp/.biosfree.$$
+	rm -f /tmp/.biosfree.$$
+	cd / && echo "$n"
+}
+if [ -d "$F/msx" ]; then
+	n=$(put "$F/msx")
+	[ "$n" -gt 0 ] && echo "msx $n"
+fi
+exit 0
