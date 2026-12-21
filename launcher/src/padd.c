@@ -183,6 +183,7 @@ typedef struct {
     int dbtn[NDIR];                   /* d-pad buttons */
     int dir[NDIR];                    /* combined direction state sent */
     int ff, fx_id, fx_s, fx_w;        /* rumble: has a motor; its effect (id + 1) and what it plays */
+    int heard;                        /* it has sent a press (said once in the log) */
     int lit;                          /* player lights last set for: player + 1, 0 = not yet */
     double fx_at;                     /* when that was last sent */
 } Ext;
@@ -801,6 +802,12 @@ static int pad_kind(int fd, const char *path) {
     ioctl(fd, EVIOCGID, &id);
     ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
     for (char *c = name; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+    /* the xpad driver reads Xbox pads only, whoever made them and whatever they
+       are called ("Afterglow Prismatic Wired Controller" and most other wired
+       ones don't say Xbox): the driver says it, not the name */
+    char drv[256];
+    pad_driver(path, drv, sizeof drv);
+    if (!strcmp(drv, "xpad")) return K_XBOX;
     /* 8BitDo (vendor 2dc8; older pads 3820 and 2810) in D-input mode, read by
        the generic HID driver. In X-input mode (xpad) they are Xbox pads, in
        Switch mode they say they are a Pro Controller. Their Sega, N64,
@@ -808,9 +815,6 @@ static int pad_kind(int fd, const char *path) {
     if ((id.vendor == 0x2dc8 || id.vendor == 0x3820 || id.vendor == 0x2810 || !strncmp(name, "8bitdo", 6)) &&
         !strstr(name, "m30") && !strstr(name, " 64") && !strstr(name, "n64") && !strstr(name, "neogeo") &&
         !strstr(name, "gamecube") && !strstr(name, "p30")) {
-        char drv[256];
-        pad_driver(path, drv, sizeof drv);
-        if (!strcmp(drv, "xpad")) return K_XBOX;
         if (drv[0] && strncmp(drv, "hid-", 4) && strcmp(drv, "hid")) return K_GENERIC;   /* another driver: leave as is */
         if (id.vendor != 0x045e && id.vendor != 0x057e) return K_8BITDO;
     }
@@ -1565,6 +1569,14 @@ static void ext_event(int i, const struct input_event *ev) {
     int bit = 2 << i;
     if (!e->grabbed) return;
     if (e->kind != K_REMOTE) {
+        /* its first press, once: the log then tells a pad that sends nothing from
+           one whose presses are dropped here */
+        if (!e->heard && ((ev->type == EV_KEY && ev->value == 1) ||
+                          (ev->type == EV_ABS && (ev->code == ABS_HAT0X || ev->code == ABS_HAT0Y) && ev->value))) {
+            e->heard = 1;
+            fprintf(stderr, "padd: %s \"%s\": first press (%s %d), plays as %d\n", e->path, e->name,
+                    ev->type == EV_KEY ? "button" : "d-pad", ev->code, route_player(e->id));
+        }
         /* a button we don't translate does nothing: say so, so it can be added */
         if (ev->type == EV_KEY && ev->value == 1 && map_key(e->kind, ev->code) < 0)
             fprintf(stderr, "padd: %s \"%s\": button code %d isn't mapped, ignored\n", e->path, e->name, ev->code);

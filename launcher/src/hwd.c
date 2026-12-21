@@ -1075,9 +1075,25 @@ static void perf_check(void) {
    from the hub instead; 1 the hub always has a charger: never power it. The
    kernel does the switching (linux patch 0166, phy-sun4i-usb host_vbus) ---- */
 #define HOST_VBUS "/sys/module/phy_sun4i_usb/parameters/host_vbus"
+/* what the USB-C port is doing with a hub on it, in the log whenever it
+   changes: who powers it, and whether the charging chip sees outside power */
+static void usbhub_log(void) {
+    static int last = -1;
+    int hp = read_int("/sys/module/phy_sun4i_usb/parameters/host_power", 0);
+    int in = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    int st = hp ? hp * 2 + in : 0;
+    if (st == last) return;
+    if (st || last > 0)
+        fprintf(stderr, "hwd: USB-C hub: %s, outside power %s, %d mV\n",
+                hp == 1 ? "powered by the console" : hp == 2 ? "powered by its charger" : hp == 3 ? "not powered" : "gone",
+                in ? "seen" : "not seen", read_int("/sys/class/power_supply/axp20x-usb/voltage_now", 0) / 1000);
+    last = st;
+}
+
 static void usbhub_check(void) {
     static int applied = -1;
     char p[256];
+    usbhub_log();
     snprintf(p, sizeof p, "%s/usb_hub_power", DATA);
     int want = read_int(p, 0) == 1 ? 0 : 1;
     if (want == applied || access(HOST_VBUS, W_OK) != 0) return;
