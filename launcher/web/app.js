@@ -111,6 +111,7 @@ async function loadFiles() {
   try { files = await api('/api/files?' + qs({ st, dir })); } catch { files = []; }
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   renderFiles();
+  renderBios();
 }
 function renderFiles() {
   const q = $('f-search').value.trim().toLowerCase();
@@ -126,6 +127,108 @@ function renderFiles() {
     : `<tr><td class="s" style="text-align:left">${q ? 'No matching files' : 'Nothing here yet – drop files above'}</td></tr>`;
 }
 $('f-search').addEventListener('input', renderFiles);
+/* ---------- BIOS files: which ones each console wants, a web search for missing ones ----------
+   Mirrors BIOS_NEEDS in launcher/src/bios.h (the device's BIOS & game check), general entries only.
+   [consoles, files ("a|b": any of these, relative to the BIOS folder; "@x": in the console's games
+   folder; "x/*": any file of `size` bytes there), need, what it is for, MD5 of the usual dump,
+   games that need it (file type), size]. Ember never downloads BIOS files: it only links a search. */
+const BIOS_NEEDS = [
+  ['gb', 'gb_bios.bin', 'opt', 'Game Boy start-up logo', '32fbbd84168d3482956eb3c5051637f5'],
+  ['gbc', 'gbc_bios.bin', 'opt', 'Game Boy Color start-up logo', 'dbfce9db9deaa2567f6a84fde55f9680'],
+  ['gba', 'gba_bios.bin', 'opt', 'Start-up logo, a few games run better', 'a860e8c0b6d573d191e4ec7db1b1e4f6'],
+  ['nes', 'disksys.rom', 'some', 'Famicom Disk System (.fds) games', 'ca30b50f880eb660a320674ed365ef7a', 'fds'],
+  ['md', 'bios_MD.bin', 'opt', 'The SEGA start-up screen', 'd3293ebaaa7f4eb2a6766b68a0fb4609'],
+  ['sms', 'bios_U.sms|bios.sms', 'opt', 'Master System start-up (USA)', '840481177270d5642a14ca71ee72844c'],
+  ['sms', 'bios_E.sms', 'opt', 'Master System start-up (Europe)', '840481177270d5642a14ca71ee72844c'],
+  ['sms', 'bios_J.sms', 'opt', 'Master System start-up (Japan)', '24a519c53f67b00640d0048ef7089105'],
+  ['gg', 'bios.gg', 'opt', 'Game Gear start-up screen', '672e104c3be3a238301aceffc3b23fd6'],
+  ['segacd', 'bios_CD_U.bin', 'one', 'Sega CD, for USA games', '2efd74e3232ff260e371b99f84024f7f'],
+  ['segacd', 'bios_CD_E.bin', 'one', 'Mega-CD, for European games', 'e66fa1dc5820d254611fdcdba0662372'],
+  ['segacd', 'bios_CD_J.bin', 'one', 'Mega-CD, for Japanese games', '278a9397d192149e84e820ac621a8edd'],
+  ['sega32x', '32X_M_BIOS.bin', 'opt', '32X master CPU (more accurate)', 'f88354ec482be09aeccd76a97bb75868'],
+  ['sega32x', '32X_S_BIOS.bin', 'opt', '32X slave CPU (more accurate)', '7f041b6a55cd7423a6c08a219335269e'],
+  ['sega32x', '32X_G_BIOS.bin', 'opt', '32X Genesis side (more accurate)', '6a5433f6a132a2b683635819a6dcf085'],
+  ['psx', 'scph5501.bin|scph1001.bin|scph7001.bin|scph101.bin', 'opt', 'Real BIOS, USA games (better compatibility)', '490f666e1afb15b7362b406ed1cea246'],
+  ['psx', 'scph5500.bin|scph1000.bin|scph3000.bin|scph3500.bin', 'opt', 'Real BIOS, Japanese games', '8dd7d5296a650fac7319bce665a6a53c'],
+  ['psx', 'scph5502.bin|scph1002.bin|scph7002.bin|scph7502.bin|scph5552.bin', 'opt', 'Real BIOS, European games', '32736f17079d0b2b7024407c39bd3050'],
+  ['nds', 'bios7.bin', 'opt', 'ARM7 BIOS (a few games)', 'df692a80a5b1bc90728bc3dfc76cd948'],
+  ['nds', 'bios9.bin', 'opt', 'ARM9 BIOS (a few games)', 'a392174eb3e572fed6447e956bde4b25'],
+  ['nds', 'firmware.bin', 'opt', 'DS firmware (the DS menu, your settings)', 'e45033d9b0fa6b0de071292bba7c9d13'],
+  ['dreamcast', 'dc/dc_boot.bin|dc_boot.bin', 'opt', 'Real Dreamcast BIOS (some games need it)', 'e10c53c2f8b90bab96ead2d368858623'],
+  ['dreamcast', 'dc/dc_flash.bin|dc/flash.bin|dc_flash.bin', 'opt', 'Dreamcast settings memory', '0a93f7940c455905bea6e392dfde92a4'],
+  ['naomi', 'dc/naomi.zip|naomi.zip|@naomi.zip', 'some', 'NAOMI games', '526eda1e2a7920c92c88178789d71d84'],
+  ['naomi', 'dc/awbios.zip|awbios.zip|@awbios.zip', 'some', 'Atomiswave games', '85254fbe320ca82a768ec2c26bb08def'],
+  ['neogeo', 'neogeo.zip|fbneo/neogeo.zip|@neogeo.zip', 'req', 'Neo Geo system BIOS', '00dad01abdbf8ea9e79ad2fe11bdb182'],
+  ['fbneo', 'neogeo.zip|fbneo/neogeo.zip|@neogeo.zip', 'some', 'Neo Geo games', '00dad01abdbf8ea9e79ad2fe11bdb182'],
+  ['fbneo', 'fbneo/pgm.zip|pgm.zip|@pgm.zip', 'some', 'IGS PolyGame Master games', '87cc944eef4c671aa2629a8ba48a08e0'],
+  ['mame', '@neogeo.zip|mame2003-plus/neogeo.zip', 'some', 'Neo Geo games', ''],
+  ['pcenginecd', 'syscard3.pce', 'req', 'System Card 3 (every CD game)', '38179df8f4ac870017db21ebcbf53114'],
+  ['pcenginecd', 'gexpress.pce', 'opt', 'Games Express CD games', '6d2cb14fc3e1f65ceb135633d1694122'],
+  ['atari7800', '7800 BIOS (U).rom', 'opt', 'Atari start-up screen (USA)', '0763f1ffb006ddbe32e52d497ee848ae'],
+  ['atari7800', '7800 BIOS (E).rom', 'opt', 'Atari start-up screen (Europe)', '397bb566584be7b9764e7a68974c4263'],
+  ['lynx', 'lynxboot.img', 'req', 'Lynx boot ROM (every game)', 'fcd403db69f54290b51035d82f835e7b'],
+  ['msx', 'Machines/Shared Roms/MSX.rom|Machines/Shared Roms/MSX.ROM', 'req', 'blueMSX "Machines" folder (drop it whole)', '', '', 0, 'blueMSX Machines Databases folders libretro'],
+  ['msx', 'Databases/msxromdb.xml', 'req', 'blueMSX "Databases" folder (drop it whole)', '', '', 0, 'blueMSX Machines Databases folders libretro'],
+  ['ps2', '*|ps2/*|pcsx2/bios/*', 'req', 'Any PlayStation 2 BIOS (PCSX2)', '', '', 4194304, 'PlayStation 2 BIOS PCSX2 dump'],
+].map(([sys, files, need, what, md5, ext, size, query]) => ({ sys, files: files.split('|'), need, what, md5, ext, size, query }));
+const BIOS_NEED_LABEL = { req: 'Needed', one: 'Need one of these', some: 'Some games', opt: 'Optional' };
+const biosSearch = n => 'https://www.google.com/search?q=' + encodeURIComponent(n.query || `"${n.files[0].replace(/^@|^.*\//, '')}" ${n.md5}`.trim());
+
+let biosSeq = 0;
+async function renderBios() {
+  const box = $('bios-need');
+  const want = BIOS_NEEDS.filter(n => info.systems.some(s => s.id === n.sys));
+  box.hidden = dir !== 'bios' || st !== 'internal' || !want.length;
+  if (box.hidden) return;
+  const seq = ++biosSeq;
+  const here = new Map(files.map(f => [f.name, f]));
+  const lower = new Map(files.map(f => [f.name.toLowerCase(), f.name]));
+  /* "@x": the console's games folders on every card */
+  const games = {};
+  for (const sys of new Set(want.filter(n => n.files.some(f => f[0] === '@')).map(n => n.sys))) {
+    games[sys] = new Set();
+    for (const s of info.storage)
+      try { (await api('/api/files?' + qs({ st: s.id, dir: sys }))).forEach(f => games[sys].add(f.name)); } catch { }
+  }
+  if (seq !== biosSeq || dir !== 'bios') return;
+  const state = n => {
+    for (const f of n.files) {
+      if (f[0] === '@') { if (games[n.sys] && games[n.sys].has(f.slice(1))) return { ok: 1, at: 'with the games' }; continue; }
+      if (f.endsWith('*')) {
+        const pre = f.slice(0, -1);
+        const hit = files.find(x => x.name.startsWith(pre) && !x.name.slice(pre.length).includes('/') && x.size === n.size);
+        if (hit) return { ok: 1, at: hit.name };
+        continue;
+      }
+      if (here.has(f)) return { ok: 1, at: f };
+    }
+    const named = n.files[0].replace(/^@/, '');
+    const other = !named.includes('*') && lower.get(named.toLowerCase());
+    return other ? { ok: 0, rename: other, want: named } : { ok: 0 };
+  };
+  let missing = 0, have = 0;
+  const bySys = info.systems.map(s => ({ s, rows: want.filter(n => n.sys === s.id).map(n => ({ n, r: state(n) })) })).filter(g => g.rows.length);
+  const html = bySys.map(({ s, rows }) => {
+    const oneDone = rows.some(x => x.n.need === 'one' && x.r.ok);
+    if (!oneDone && rows.some(x => x.n.need === 'one')) missing++;   /* a "one of these" group counts once */
+    return `<div class="bios-sys"><h4>${esc(s.name)}</h4>` + rows.map(({ n, r }) => {
+      const need = n.need === 'one' && oneDone ? 'opt' : n.need;
+      if (r.ok) have++; else if (need === 'req') missing++;
+      const name = n.files[0].includes('*') ? 'any name' : n.files[0].replace(/^@/, '').replace(/^dc\//, '');
+      const status = r.ok ? `<span class="b-ok">✓ on the device</span>`
+        : r.rename ? `<span class="b-bad">Rename ${esc(r.rename)} to ${esc(r.want)}</span>`
+        : `<a class="btn small" href="${esc(biosSearch(n))}" target="_blank" rel="noopener noreferrer">Search</a>`;
+      return `<div class="bios-row${r.ok ? ' have' : ''}"><div class="b-file"><code>${esc(name)}</code>
+          <span class="tag ${need}">${BIOS_NEED_LABEL[need]}</span><div class="dim small">${esc(n.what)}${n.md5 && !r.ok ? ` · MD5 <span class="md5">${n.md5}</span>` : ''}</div></div>
+        <div class="b-act">${status}</div></div>`;
+    }).join('') + '</div>';
+  }).join('');
+  $('bios-list').innerHTML = html;
+  if (seq === 1) box.open = missing > 0;   /* first look: open only when something needed is missing */
+  $('bios-sum').textContent = missing ? `${missing} needed file${missing === 1 ? '' : 's'} missing · ${have} on the device`
+    : `nothing needed is missing · ${have} on the device`;
+}
+
 $('f-table').addEventListener('click', async e => {
   const b = e.target.closest('button[data-n]');
   if (!b || !confirm('Delete ' + b.dataset.n + ' from the device?')) return;
