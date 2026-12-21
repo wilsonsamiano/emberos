@@ -72,7 +72,8 @@ checked against GitHub's sha256) and unpacks it into `ports/` like any other.
   again on the card). Handhelds only. A new install starts with the world and the
   3D drawn by the processor (WORLD ON GPU and 3D ON GPU off in the pause
   menu): on the graphics chip they need OpenGL ES 3.2, which Ember's Mali
-  driver doesn't have, and came out black.
+  driver doesn't have, and came out black. An install from before that is
+  switched over once, the first time it starts after the update.
 
 ## Computers (Linux now; the list already has room for Windows and macOS)
 

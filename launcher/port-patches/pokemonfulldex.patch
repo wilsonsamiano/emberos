@@ -14,3 +14,20 @@ wide_gpu=0
 ds3d_gpu=0
 gpu3d_test=0
 >>>
+
+# Installs from before that fix kept their settings.cfg, and with it the 3D on
+# the graphics chip (the professor at the start came out as a dark shadow).
+# Once per install the start script turns both off there too; a marker file
+# says it was done, so a later choice in the pause menu is kept.
+@@ Pokemon Fulldex.sh
+<<<
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+===
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+# Ember: once, the world and 3D drawn by the processor in older settings too
+if [ ! -e .ember-cpu-3d ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=/d' -e '/^gpu3d_test=/d' settings.cfg
+  printf 'wide_gpu=0\nds3d_gpu=0\ngpu3d_test=0\n' >> settings.cfg
+  touch .ember-cpu-3d
+fi
+>>>
