@@ -197,6 +197,7 @@ typedef struct {
     char path[PATH_LEN];
 } Recent;
 
+enum { COLL_ALL = 1, COLL_LISTS = 2 };          /* what coll_counts has to count again */
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
               SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
@@ -225,7 +226,7 @@ static struct {
     Tile tiles[MAX_SYSTEMS + T_SETTINGS + 1 + MAX_COLLS];   /* every console, every list tile, your collections, Settings */
     int ntiles;
     int coll_count[T_SETTINGS + 1];
-    int coll_dirty;
+    int coll_dirty;                                     /* COLL_* */
     int home_flags[18];         /* Favorites, Recent, 2 Players, 3-4 Players, Discover, Search, Genres, Clock, Calendar, Photos, Most played, Today's game, Music & videos, Shelves, My shelf, Collections, Who's playing, Nearby tiles shown */
     char genres[64][40];        /* the Genres list: main genre names */
     int genre_n[64], ngenres, genre_sel, genre_top;
@@ -557,6 +558,48 @@ static int media_dir(const char *n) {
     return 0;
 }
 
+/* every game the last scan saw, as hashes of their paths. Home counts the
+   favourites and most played each time you come back to it: asked of the card,
+   each one is a search through a big exFAT folder (up to 10 ms, far more while
+   something else reads the card). known_clear: a game was deleted. */
+static Uint64 *known;
+static size_t known_n, known_cap;        /* (a power of two; 0 = empty place) */
+static Uint64 known_hash(const char *p) {
+    Uint64 h = 14695981039346656037ull;
+    for (; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211ull;
+    return h ? h : 1;
+}
+static size_t known_at(const Uint64 *t, size_t cap, Uint64 h) {
+    size_t i = (size_t)(h ^ h >> 32) & (cap - 1);
+    while (t[i] && t[i] != h) i = (i + 1) & (cap - 1);
+    return i;
+}
+static void known_add(const char *path) {
+    if (known_n * 2 >= known_cap) {
+        size_t nc = known_cap ? known_cap * 2 : 4096;
+        Uint64 *t = calloc(nc, sizeof *t);
+        if (!t) return;
+        for (size_t i = 0; i < known_cap; i++) if (known[i]) t[known_at(t, nc, known[i])] = known[i];
+        free(known);
+        known = t;
+        known_cap = nc;
+    }
+    Uint64 h = known_hash(path);
+    size_t i = known_at(known, known_cap, h);
+    if (!known[i]) { known[i] = h; known_n++; }
+}
+static void known_clear(void) {
+    if (known) memset(known, 0, known_cap * sizeof *known);
+    known_n = 0;
+}
+/* for counting: the scan saw it, or it is there */
+static int file_known(const char *path) {
+    if (known_n && known[known_at(known, known_cap, known_hash(path))]) return 1;
+    if (!file_exists(path)) return 0;
+    known_add(path);
+    return 1;
+}
+
 /* games in dir, and in two levels of folders below it (a PlayStation game in a
    folder of its own, "Final Fantasy VII/... (Disc 1).cue", or a whole dropped
    folder of them, "My PS1 games/Final Fantasy VII/..."). Scripts (Ports) stay
@@ -579,6 +622,7 @@ static int scan_dir(const System *s, const char *dir, int depth, Rom *out, int n
             out[n].fav = 0;
             out[n].players = 0;
             out[n].base = (short)scan_base_len;
+            known_add(p);
             n++;
         } else if (depth < 2 && !scripts && !media_dir(e->d_name)) {
             struct stat st;
@@ -727,11 +771,12 @@ static void build_tiles(void);
 
 static void refresh_systems(void) {
     G.nvis = 0;
+    known_clear();
     for (int i = 0; i < G.nsys; i++) {
         G.systems[i].rom_count = scan_system(&G.systems[i], NULL, MAX_ROMS);
         if (G.systems[i].rom_count > 0) G.vis[G.nvis++] = i;
     }
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     build_tiles();
 }
 
@@ -1223,7 +1268,7 @@ static void players_check(void) {
     if (m == G.players_mtime) return;
     G.players_mtime = m;
     for (int i = 0; i < G.nsys; i++) G.ptab[i].loaded = 0;
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
 }
 
 /* ---------- game media index (ember-media): pictures, videos and info that
@@ -1246,13 +1291,16 @@ static void unesc(char *s) {           /* "\\n" -> newline, "\\\\" -> "\\" (in p
 
 static int cmp_ment(const void *a, const void *b) { return strcmp(((const MEnt *)a)->path, ((const MEnt *)b)->path); }
 
-static void media_load(int sys) {
-    if (sys < 0 || sys >= G.nsys || mtab[sys].loaded) return;
-    mtab[sys].loaded = 1;
+/* one console's index file, sorted by path; the number of games. Touches
+   nothing shared: the warm-up thread below uses it too. */
+static int media_read(const char *id, MEnt **out) {
+    MEnt *e = NULL;
+    int n = 0;
+    *out = NULL;
     char p[PATH_LEN + 64];
-    snprintf(p, sizeof p, "%s/media/%s.tsv", G.data_dir, G.systems[sys].id);
+    snprintf(p, sizeof p, "%s/media/%s.tsv", G.data_dir, id);
     FILE *f = fopen(p, "r");
-    if (!f) return;
+    if (!f) return 0;
     size_t cap = 0;
     char *line = NULL;
     ssize_t len;
@@ -1278,12 +1326,78 @@ static void media_load(int sys) {
             t = nx + 1;
         }
         (void)save;
-        if (mtab[sys].n == ncap) { ncap = ncap ? ncap * 2 : 256; mtab[sys].e = realloc(mtab[sys].e, (size_t)ncap * sizeof(MEnt)); }
-        mtab[sys].e[mtab[sys].n++] = m;
+        if (n == ncap) {
+            MEnt *ne = realloc(e, (size_t)(ncap ? ncap * 2 : 256) * sizeof(MEnt));
+            if (!ne) { free(buf); break; }
+            e = ne;
+            ncap = ncap ? ncap * 2 : 256;
+        }
+        e[n++] = m;
     }
     free(line);
     fclose(f);
-    qsort(mtab[sys].e, (size_t)mtab[sys].n, sizeof(MEnt), cmp_ment);
+    if (n) qsort(e, (size_t)n, sizeof(MEnt), cmp_ment);
+    *out = e;
+    return n;
+}
+
+static void media_load(int sys) {
+    if (sys < 0 || sys >= G.nsys || mtab[sys].loaded) return;
+    mtab[sys].loaded = 1;
+    mtab[sys].n = media_read(G.systems[sys].id, &mtab[sys].e);
+}
+
+/* Home counts "Most played" over every console's index. Reading them all
+   takes seconds with a big scraped library, so a thread reads them after
+   start-up and after each new index; Home counts again once they are in. A
+   screen that needs one console's index sooner still reads it itself. */
+static struct {
+    SDL_Thread *t;
+    SDL_atomic_t done;
+    unsigned gen;                        /* the index it is reading */
+    int nsys, n[MAX_SYSTEMS], want[MAX_SYSTEMS];
+    char id[MAX_SYSTEMS][sizeof ((System *)0)->id];
+    MEnt *e[MAX_SYSTEMS];
+} mwarm;
+static unsigned media_gen = 1, mwarm_gen;   /* the index in use, and the last one read ahead */
+static int mwarm_thread(void *arg) {
+    (void)arg;
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    for (int i = 0; i < mwarm.nsys; i++) if (mwarm.want[i]) mwarm.n[i] = media_read(mwarm.id[i], &mwarm.e[i]);
+    SDL_AtomicSet(&mwarm.done, 1);
+    return 0;
+}
+/* every index in memory, or being read here (0: read by the thread, wait) */
+static int media_ready(void) { return !mwarm.t && mwarm_gen == media_gen; }
+static void media_warm_tick(void) {
+    if (mwarm.t) {
+        if (!SDL_AtomicGet(&mwarm.done)) return;
+        SDL_WaitThread(mwarm.t, NULL);
+        mwarm.t = NULL;
+        for (int i = 0; i < mwarm.nsys; i++) {
+            if (!mwarm.want[i]) continue;
+            if (mwarm.gen == media_gen && i < G.nsys && !mtab[i].loaded && !strcmp(G.systems[i].id, mwarm.id[i])) {
+                mtab[i].e = mwarm.e[i]; mtab[i].n = mwarm.n[i]; mtab[i].loaded = 1;
+            } else {                     /* read meanwhile, or an old index */
+                for (int k = 0; k < mwarm.n[i]; k++) free(mwarm.e[i][k].path);
+                free(mwarm.e[i]);
+            }
+            mwarm.e[i] = NULL; mwarm.n[i] = 0;
+        }
+        if (mwarm.gen == media_gen) G.coll_dirty |= COLL_LISTS;
+        return;
+    }
+    if (mwarm_gen == media_gen) return;
+    mwarm_gen = mwarm.gen = media_gen;
+    mwarm.nsys = G.nsys;
+    SDL_AtomicSet(&mwarm.done, 0);
+    for (int i = 0; i < G.nsys; i++) {
+        mwarm.want[i] = !mtab[i].loaded && G.systems[i].rom_count > 0;
+        mwarm.n[i] = 0; mwarm.e[i] = NULL;
+        snprintf(mwarm.id[i], sizeof mwarm.id[i], "%s", G.systems[i].id);
+    }
+    mwarm.t = SDL_CreateThread(mwarm_thread, "media", NULL);
+    if (!mwarm.t) G.coll_dirty |= COLL_LISTS;          /* Home reads them itself, as before */
 }
 
 static MEnt *media_get(int sys, const char *path) {
@@ -1302,6 +1416,7 @@ static void media_index_check(void) {
     time_t m = stat(p, &st) == 0 ? st.st_mtime : 0;
     if (m == media_mtime) return;
     media_mtime = m;
+    media_gen++;
     for (int i = 0; i < MAX_SYSTEMS; i++) {
         for (int k = 0; k < mtab[i].n; k++) free(mtab[i].e[k].path);
         free(mtab[i].e);
@@ -1312,7 +1427,7 @@ static void media_index_check(void) {
 /* play time: Ember's own, plus what another system on the card counted
    (Knulli/Batocera's gamelist.xml, through the media index) */
 static long play_total(int sys, const char *path) {
-    MEnt *m = media_get(sys, path);
+    MEnt *m = media_get(sys, path);      /* (reads the console's index the first time) */
     long t = play_secs(path);
     if (m && m->f[MF_GAMETIME] && atol(m->f[MF_GAMETIME]) > 0) t += atol(m->f[MF_GAMETIME]);
     return t;
@@ -1378,7 +1493,7 @@ static void build_tiles(void) {
     G.ntiles = nhome2 = 0;
     if (kid_on()) {                        /* Kid mode: the games you picked for kids (kidgames.h) */
         kg_load();
-        G.coll_dirty = 1;
+        G.coll_dirty |= COLL_ALL;
         if (kg_active_count() > 0) { G.tiles[G.ntiles++] = (Tile){T_KIDS, -1}; goto keep_sel; }
         /* none picked: Favorites and your collections, as before */
         G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
@@ -1535,7 +1650,11 @@ static int most_build(Rom *out, int max) {
                 if (strcmp(G.gopts[i].key, "ptime")) continue;
                 const char *sid = gopt_get(G.gopts[i].path, "psys");
                 if (!sid || (sys = find_system(sid)) < 0) continue;
-            } else { sys = G.vis[i]; media_load(sys); ne = mtab[sys].n; }
+            } else {
+                sys = G.vis[i];
+                if (out || media_ready()) media_load(sys);     /* (only a count: not before the thread has them) */
+                ne = mtab[sys].n;
+            }
             for (int k = 0; k < ne; k++) {
                 const char *path = pass == 0 ? G.gopts[i].path : mtab[sys].e[k].path;
                 if (pass == 1 && (!mtab[sys].e[k].f[MF_GAMETIME] || atol(mtab[sys].e[k].f[MF_GAMETIME]) <= 0 || gopt_get(path, "ptime"))) continue;
@@ -1554,7 +1673,7 @@ static int most_build(Rom *out, int max) {
     if (n) qsort(v, (size_t)n, sizeof *v, cmp_most);
     int k = 0;
     for (int i = 0; i < n && k < max && k < 50; i++) {
-        if (!file_exists(v[i].path) || hidden_skip(v[i].path)) continue;
+        if (!(out ? file_exists(v[i].path) : file_known(v[i].path)) || hidden_skip(v[i].path)) continue;
         if (out) {
             Rom *r = &out[k];
             snprintf(r->path, sizeof r->path, "%s", v[i].path);
@@ -1656,7 +1775,7 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
         for (int i = 0; i < G.ngopts && n < max; i++) {
             if (strcmp(G.gopts[i].key, "fav")) continue;
             int sys = find_system(G.gopts[i].val);
-            if (sys < 0 || !file_exists(G.gopts[i].path) || hidden_skip(G.gopts[i].path)) continue;
+            if (sys < 0 || !(out ? file_exists(G.gopts[i].path) : file_known(G.gopts[i].path)) || hidden_skip(G.gopts[i].path)) continue;
             if (out) {
                 Rom *r = &out[n];
                 snprintf(r->path, sizeof r->path, "%s", G.gopts[i].path);
@@ -1748,14 +1867,37 @@ static int coll_build(enum TileKind kind, Rom *out, int max) {
     return n;
 }
 
+/* games for 2 or more and for 3 or more: every console's folders are read, so
+   both are counted in one go (a big library takes seconds) */
+static void coll_count_players(void) {
+    int multi = 0, party = 0;
+    if (!G.scratch) G.scratch = calloc(MAX_ROMS, sizeof(Rom));
+    if ((G.home_flags[2] || G.home_flags[3]) && G.scratch)
+        for (int v = 0; v < G.nvis; v++) {
+            int got = scan_system(&G.systems[G.vis[v]], G.scratch, MAX_ROMS);
+            for (int i = 0; i < got; i++) {
+                int pl = game_players(G.vis[v], G.scratch[i].path);
+                multi += pl >= 2;
+                party += pl >= 3;
+            }
+        }
+    G.coll_count[T_MULTI] = SDL_min(multi, MAX_ROMS);
+    G.coll_count[T_PARTY] = G.home_flags[3] ? SDL_min(party, MAX_ROMS) : 0;
+}
+
+/* coll_dirty: COLL_LISTS (back from a list: favourites or play times may have
+   changed) is quick; COLL_ALL (the games, the player counts or what is hidden
+   changed) reads the cards again */
 static void coll_counts(void) {
     if (!G.coll_dirty) return;
+    int all = G.coll_dirty & COLL_ALL;
+    Uint32 t0 = SDL_GetTicks();
     G.coll_dirty = 0;
     G.coll_count[T_FAV] = coll_build(T_FAV, NULL, MAX_ROMS);
-    G.coll_count[T_MULTI] = G.home_flags[2] || G.home_flags[3] ? coll_build(T_MULTI, NULL, MAX_ROMS) : 0;
-    G.coll_count[T_PARTY] = G.home_flags[3] ? coll_build(T_PARTY, NULL, MAX_ROMS) : 0;
+    if (all) coll_count_players();
     G.coll_count[T_MOST] = G.home_flags[10] ? coll_build(T_MOST, NULL, MAX_ROMS) : 0;
     G.coll_count[T_KIDS] = kid_on() ? coll_build(T_KIDS, NULL, MAX_ROMS) : 0;
+    if (SDL_GetTicks() - t0 > 100) fprintf(stderr, "ember: counting the lists took %u ms (%s)\n", SDL_GetTicks() - t0, all ? "all" : "lists");
 }
 
 /* ---------- content checksum (matches what RetroArch's netplay lobby shows) ---------- */
@@ -4382,7 +4524,7 @@ static void settings_check(void) {
     ra_load();
     home_flags_load();
     build_tiles();
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     G.osd_kind = 0;
 }
 
@@ -4698,7 +4840,9 @@ static void draw_cheevos(void) {
 }
 
 /* ---------- box art ---------- */
+static void art_unwant(void);
 static void art_clear(void) {
+    art_unwant();
     if (G.art) SDL_DestroyTexture(G.art);
     G.art = NULL;
     G.art_for[0] = 0;
@@ -4714,35 +4858,64 @@ static int art_max(void) {
     int m = (int)(ui_scale * 360);
     return m < 400 ? 400 : m > 1600 ? 1600 : (m + 99) / 100 * 100;
 }
-static SDL_Surface *load_art_cached(const char *path) {
+/* the folders art_find_files looks in, read once from the drawing thread */
+static char ad_get[PATH_LEN], ad_builtin[PATH_LEN], ad_boxes[PATH_LEN];
+static void art_dirs(void) {
+    if (ad_boxes[0]) return;
+    snprintf(ad_get, sizeof ad_get, "%s", env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")));
+    snprintf(ad_builtin, sizeof ad_builtin, "%s", env_or("EMBER_BUILTIN_PORTS", SHARE("ports")));
+    snprintf(ad_boxes, sizeof ad_boxes, "%s", SHARE("boxes"));
+}
+
+/* the small copy, else the picture itself made small. keep: where the copy
+   should go (art_keep) when it isn't there yet, else "". Used from the
+   picture thread too (picload.h): nothing here may touch the renderer. */
+static SDL_Surface *art_load(const char *path, int max, char *keep, size_t kn) {
     struct stat st;
+    keep[0] = 0;
     if (stat(path, &st) != 0) return NULL;
     unsigned long h = 2166136261u;
     for (const char *c = path; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
-    h ^= (unsigned long)st.st_mtime * 31 + (unsigned long)st.st_size;
-    if (ART_MAX != 400) h ^= (unsigned long)ART_MAX * 2654435761u;   /* each size cached apart */
+    /* Ember's own pictures get a new date with every update: their size tells
+       them apart, or every update would make all the Ports boxes again */
+    size_t lb = strlen(ad_boxes), lp = strlen(ad_builtin);
+    int own = (lb && !strncmp(path, ad_boxes, lb)) || (lp && !strncmp(path, ad_builtin, lp));
+    h ^= (own ? 0 : (unsigned long)st.st_mtime * 31) + (unsigned long)st.st_size;
+    if (max != 400) h ^= (unsigned long)max * 2654435761u;   /* each size cached apart */
     char cp[PATH_LEN + 64];
     snprintf(cp, sizeof cp, "%s/cache/art/%08lx.png", G.data_dir, h & 0xffffffffu);
     SDL_Surface *sf = file_exists(cp) ? IMG_Load(cp) : NULL;
     if (sf) return sf;
     sf = IMG_Load(path);
-    if (!sf || (sf->w <= ART_MAX && sf->h <= ART_MAX)) return sf;
-    double k = (double)ART_MAX / (sf->w > sf->h ? sf->w : sf->h);
+    if (!sf || (sf->w <= max && sf->h <= max)) return sf;
+    double k = (double)max / (sf->w > sf->h ? sf->w : sf->h);
     SDL_Surface *src = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_ARGB8888, 0);
-    SDL_Surface *small = SDL_CreateRGBSurfaceWithFormat(0, (int)(sf->w * k), (int)(sf->h * k), 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface *small = SDL_CreateRGBSurfaceWithFormat(0, SDL_max(1, (int)(sf->w * k)), SDL_max(1, (int)(sf->h * k)), 32, SDL_PIXELFORMAT_ARGB8888);
     if (src && small && SDL_SoftStretchLinear(src, NULL, small, NULL) == 0) {
-        char dir[PATH_LEN + 32];
-        snprintf(dir, sizeof dir, "%s/cache", G.data_dir);
-        pf_mkdir(dir);
-        snprintf(dir, sizeof dir, "%s/cache/art", G.data_dir);
-        pf_mkdir(dir);
-        IMG_SavePNG(small, cp);
+        snprintf(keep, kn, "%s", cp);
         SDL_FreeSurface(src);
         SDL_FreeSurface(sf);
         return small;
     }
     if (src) SDL_FreeSurface(src);
     if (small) SDL_FreeSurface(small);
+    return sf;
+}
+/* written beside it first, so a half-written copy is never read */
+static void art_keep(SDL_Surface *small, const char *cp) {
+    char t[PATH_LEN + 96];
+    snprintf(t, sizeof t, "%s/cache", G.data_dir);
+    pf_mkdir(t);
+    snprintf(t, sizeof t, "%s/cache/art", G.data_dir);
+    pf_mkdir(t);
+    snprintf(t, sizeof t, "%s.%lx", cp, (unsigned long)SDL_ThreadID());
+    if (IMG_SavePNG(small, t) != 0 || rename(t, cp) != 0) unlink(t);
+}
+/* at once, for the few screens that show a single picture */
+static SDL_Surface *load_art_cached(const char *path) {
+    char keep[PATH_LEN + 64];
+    SDL_Surface *sf = art_load(path, ART_MAX, keep, sizeof keep);
+    if (sf && keep[0]) art_keep(sf, keep);
     return sf;
 }
 
@@ -4752,28 +4925,6 @@ static MEnt *media_get(int sys, const char *path);
 /* texture for a ROM: the media index (other frontends' art), our own
    DATA/boxart/<system>/<name>.png, or Batocera-named files beside the game */
 static int art_find(const char *sys, const char *rom, char *p, size_t pn);
-static int is_dir(enum Action a);
-static SDL_Texture *art_for(const char *sys, const char *rom) {
-    if (!strcmp(G.art_for, rom)) return G.art;
-    /* while a direction is held and the list flies by, the card isn't asked
-       for each game's picture: the last one stays until it pauses (150 ms) */
-    static char want[PATH_LEN];
-    static Uint32 want_at;
-    if (G.held && is_dir(G.held)) {
-        if (strcmp(want, rom)) { snprintf(want, sizeof want, "%s", rom); want_at = SDL_GetTicks(); }
-        if (SDL_GetTicks() - want_at < 150) return G.art;
-    }
-    art_clear();
-    snprintf(G.art_for, sizeof G.art_for, "%s", rom);
-    char p[PATH_LEN + 600];
-    if (!art_find(sys, rom, p, sizeof p)) return NULL;
-    SDL_Surface *sf = load_art_cached(p);
-    if (!sf) return NULL;
-    G.art = SDL_CreateTextureFromSurface(G.ren, sf);
-    SDL_FreeSurface(sf);
-    return G.art;
-}
-
 /* read and validate the port id stored on the first line of a .eport file */
 static int read_eport_id(const char *path, char *out, size_t n) {
     if (!path || !out || n < 2) return 0;
@@ -4791,8 +4942,10 @@ static int read_eport_id(const char *path, char *out, size_t n) {
     return 1;
 }
 
-/* where a ROM's picture is (into p), 0 when it has none */
-static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
+/* where a ROM's picture is (into p), 0 when it has none. pic: the one the
+   media index names, or "". Only looks at files: the picture thread uses it
+   (picload.h). */
+static int art_find_files(const char *sys, const char *rom, const char *pic, char *p, size_t pn) {
     const char *base = strrchr(rom, '/');
     base = base ? base + 1 : rom;
     char name[512];
@@ -4802,7 +4955,7 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
     /* Ember's own bundled covers take priority for PortMaster, catalog ports,
        and built-in Ports games (ahead of PortMaster downloads/screenshots). */
     if (!strcasecmp(base, "PortMaster.sh")) {
-        snprintf(p, pn, "%s", SHARE("boxes/portmaster.png"));
+        snprintf(p, pn, "%s/portmaster.png", ad_boxes);
         if (file_exists(p)) return 1;
     }
     if (!strcmp(sys, "ports") || !strcmp(sys, "pcports")) {
@@ -4810,21 +4963,19 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
         char ep[PATH_LEN + 520], id[64];
         const char *epath = ep;
         if (ext && !strcasecmp(ext, ".eport")) epath = rom;
-        else snprintf(ep, sizeof ep, "%s/%s.eport",
-                      env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), name);
+        else snprintf(ep, sizeof ep, "%s/%s.eport", ad_get, name);
         if (read_eport_id(epath, id, sizeof id)) {
-            snprintf(p, pn, "%s/%s.png", SHARE("boxes"), id);
+            snprintf(p, pn, "%s/%s.png", ad_boxes, id);
             if (file_exists(p)) return 1;
         }
         if (!strcmp(sys, "ports")) {
-            snprintf(p, pn, "%s/images/%s-image.png", env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), name);
+            snprintf(p, pn, "%s/images/%s-image.png", ad_builtin, name);
             if (file_exists(p)) return 1;
         }
     }
-    MEnt *m = media_get(find_system(sys), rom);
     int found = 0;
-    if (m && (m->f[MF_IMAGE] || m->f[MF_THUMB])) {
-        snprintf(p, pn, "%s", m->f[MF_IMAGE] ? m->f[MF_IMAGE] : m->f[MF_THUMB]);
+    if (pic[0]) {
+        snprintf(p, pn, "%s", pic);
         found = file_exists(p);
     }
     if (!found) {
@@ -4857,6 +5008,60 @@ static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
         }
     }
     return found;
+}
+
+/* the picture the media index has for a game, "" when none */
+static const char *art_media(const char *sys, const char *rom) {
+    MEnt *m = media_get(find_system(sys), rom);
+    return !m ? "" : m->f[MF_IMAGE] ? m->f[MF_IMAGE] : m->f[MF_THUMB] ? m->f[MF_THUMB] : "";
+}
+static int art_find(const char *sys, const char *rom, char *p, size_t pn) {
+    art_dirs();
+    return art_find_files(sys, rom, art_media(sys, rom), p, pn);
+}
+
+#include "picload.h"             /* pictures loaded beside the drawing */
+
+/* the picture beside a list, or on a game's page. It loads beside the drawing:
+   until it is there the last one stays (for 0.4 s at most) */
+static int art_job;                      /* asked for, not here yet */
+static char art_want[PATH_LEN];
+static void art_unwant(void) {
+    pic_cancel(art_job);
+    art_job = 0;
+    art_want[0] = 0;
+}
+static SDL_Texture *art_for(const char *sys, const char *rom) {
+    if (!strcmp(G.art_for, rom)) return G.art;
+    /* while a direction is held and the list flies by, the card isn't asked
+       for each game's picture: the last one stays until it pauses (150 ms) */
+    static char want[PATH_LEN];
+    static Uint32 want_at, asked_at;
+    if (G.held && is_dir(G.held)) {
+        if (strcmp(want, rom)) { snprintf(want, sizeof want, "%s", rom); want_at = SDL_GetTicks(); }
+        if (SDL_GetTicks() - want_at < 150) return G.art;
+    }
+    SDL_Surface *sf = NULL;
+    if (pic_start()) {
+        if (strcmp(art_want, rom)) {
+            art_unwant();
+            snprintf(art_want, sizeof art_want, "%s", rom);
+            asked_at = SDL_GetTicks();
+        }
+        int r = pic_take(art_job, 0, 1, &sf);
+        if (r < 0) art_job = pic_ask(sys, rom, art_media(sys, rom), 0);
+        if (r <= 0) return SDL_GetTicks() - asked_at < 400 ? G.art : NULL;
+        art_job = 0;
+    } else {
+        char p[PATH_LEN + 600];
+        if (art_find(sys, rom, p, sizeof p)) sf = load_art_cached(p);
+    }
+    art_clear();
+    snprintf(G.art_for, sizeof G.art_for, "%s", rom);
+    if (!sf) return NULL;
+    G.art = SDL_CreateTextureFromSurface(G.ren, sf);
+    SDL_FreeSurface(sf);
+    return G.art;
 }
 
 static void draw_art(SDL_Texture *t, int x, int y, int w, int h) {
@@ -7395,6 +7600,7 @@ static int video_up(void) {
 static void video_down(void) {
     tcache_clear();
     art_clear();
+    pic_drop_all();
     icons_clear();
     glass_clear();
     if (G.wall) SDL_DestroyTexture(G.wall);
@@ -8432,6 +8638,10 @@ static void open_system(int sys) {
     G.list_kind = T_SYS;
     if (!G.roms) G.roms = calloc(MAX_ROMS, sizeof(Rom));
     G.nroms = scan_system(&G.systems[G.cur_sys], G.roms, MAX_ROMS);
+    if (G.nroms != G.systems[sys].rom_count) {           /* games came or went since the last look */
+        G.systems[sys].rom_count = G.nroms;
+        G.coll_dirty |= COLL_ALL;
+    }
     lib_take(0);
     G.game_sel = G.game_top = 0;
     G.screen = SCR_GAMES;
@@ -8777,7 +8987,7 @@ static void gm_change(int item, int d) {
         if (o > 8) o = 0;
         snprintf(v, sizeof v, "%d", o);
         gopt_set(G.gm_path, "players", o ? v : NULL);
-        G.coll_dirty = 1;
+        G.coll_dirty |= COLL_ALL;
     } else if (item == GM_DPAD) {
         int m = gopt_int(G.gm_path, "dpad", -1) + d;        /* -1 = default, 0..3 */
         if (m < -1) m = 3;
@@ -9014,6 +9224,7 @@ static int delete_game(int sys, const char *path) {
     if (l > 4 && (!strcasecmp(path + l - 4, ".cue") || !strcasecmp(path + l - 4, ".m3u"))) n += del_listed(path, 0);
     n += del_file(path);
     if (!n) return 0;
+    known_clear();
     int media = delete_media(sys, path), saves = delete_saves(path);
     if (media || saves) fprintf(stderr, "ember: deleted %d picture/video and %d save file(s) of %s\n", media, saves, path);
     /* the folder the game had to itself (not the console's own folder) */
@@ -9047,7 +9258,7 @@ static int delete_game(int sys, const char *path) {
     for (int i = 0; i < G.nroms; i++) if (strcmp(G.roms[i].path, path)) G.roms[j++] = G.roms[i];
     G.nroms = j;
     if (G.game_sel >= G.nroms) G.game_sel = G.nroms ? G.nroms - 1 : 0;
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     return n;
 }
 
@@ -9066,7 +9277,7 @@ static void list_mark_hidden(const char *path, int on) {
 static void hide_toggle(int sys, const char *path) {
     int on = !is_hidden(path);
     gopt_set(path, "hide", on ? "1" : NULL);
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     if (!on) { list_mark_hidden(path, 0); toast("Back in the lists"); return; }
     if (hidden_shown()) { list_mark_hidden(path, 1); toast("Hidden. It still shows while Settings > Library > Hidden games is Shown"); return; }
     /* out of the lists on screen, and the menu closes (its game is gone) */
@@ -9431,7 +9642,7 @@ static void homeset_toggle(int r) {
     int k = homeset_row(r);
     homeset_set(k, !homeset_shown(k));
     if (k >= HS_SYS) home_sys_save();
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     build_tiles();
 }
 
@@ -9441,7 +9652,7 @@ static void homeset_all(void) {
     for (int r = 0; r < n; r++) any |= homeset_shown(homeset_row(r));
     for (int r = 0; r < n; r++) homeset_set(homeset_row(r), !any);
     home_sys_save();
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     build_tiles();
     toast(any ? "Everything hidden. Settings stays at the bottom of Home" : "Everything shown");
 }
@@ -11332,7 +11543,7 @@ static int kid_on(void) { return !DESKTOP && pref_int("ember/kid_mode", 0) != 0;
 
 static void kid_start(void) {
     if (kid_on()) return;
-    G.coll_dirty = 1;
+    G.coll_dirty |= COLL_ALL;
     coll_counts();
     kg_load();
     if (kg_active_count() <= 0 && G.coll_count[T_FAV] <= 0 && ncolls == 0) {
@@ -11490,7 +11701,7 @@ static void handle(enum Action a) {
         if (G.nroms > 0 && lib_is_folder(&G.roms[G.game_sel])) {     /* a folder (library.h) */
             if (a == A_OK) lib_enter(&G.roms[G.game_sel]);
             else if (a == A_BACK && lib_up()) {}
-            else if (a == A_BACK) { G.screen = SCR_HOME; G.coll_dirty = 1; }
+            else if (a == A_BACK) { G.screen = SCR_HOME; G.coll_dirty |= COLL_LISTS; }
             break;
         }
         if (a == A_OK && G.nroms > 0) {
@@ -11504,7 +11715,7 @@ static void handle(enum Action a) {
         if (a == A_BACK) {
             G.screen = G.list_kind == T_GENRE ? SCR_GENRES : sh_games_ret && G.list_kind == T_SYS ? SCR_SHELVES : SCR_HOME;
             sh_games_ret = 0;
-            G.coll_dirty = 1;
+            G.coll_dirty |= COLL_LISTS;
         }
         break;
     case SCR_INTRO:
@@ -11775,6 +11986,7 @@ static void draw_letter(void) {
 
 static void render(void) {
     nhot = 0;
+    pic_now++;
     Uint64 t_draw = SDL_GetPerformanceCounter();
     glass_over = 0;
     SDL_SetRenderDrawColor(G.ren, C_BG.r, C_BG.g, C_BG.b, 255);
@@ -12223,6 +12435,7 @@ int main(int argc, char **argv) {
         music_power_poll();
         eupd_tick();
         eart_tick();
+        media_warm_tick();
         get_reap();
         players_reap();
         lobby_reap();
@@ -12271,7 +12484,7 @@ int main(int argc, char **argv) {
            videos, the screensaver, the photo frame and anything right after a
            button keep the full rate */
         else if (!DESKTOP && SDL_GetTicks() - G.last_input > 3000 && pv.pid <= 0 && G.screen != SCR_SAVER &&
-                 !(G.screen == SCR_PHOTOS && ph_frame) && !ring_kind && SDL_GetTicks() > G.toast_until && SDL_GetTicks() > G.osd_until)
+                 !(G.screen == SCR_PHOTOS && ph_frame) && !ring_kind && !pic_busy() && SDL_GetTicks() > G.toast_until && SDL_GetTicks() > G.osd_until)
         {
             /* waits up to 90 ms, but a button wakes it at once */
 #ifdef _WIN32
@@ -12287,6 +12500,8 @@ int main(int argc, char **argv) {
 
     close_pads();
     video_down();
+    pic_stop();
+    if (mwarm.t) SDL_WaitThread(mwarm.t, NULL);
     TTF_CloseFont(G.f_big);
     TTF_CloseFont(G.f_med);
     TTF_CloseFont(G.f_small);
