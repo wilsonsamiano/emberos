@@ -138,6 +138,17 @@ listed by PortMaster for H700 devices; how well each runs with 1 GB of memory
 is untested. Since Dec 19 2026 also Gen1Recomp and Pokemon Fulldex (above),
 from their own releases; neither has been tried on an RG34XX yet.
 
+On handhelds without sticks (RG34XX, RG35XX Plus/SP/2024, RG28XX) these N64
+ports move with the analog stick only, so the first time each one starts
+`ember-port` sets the D-pad to move you in the game's own control settings
+(`ember-port-dpad`; Super Mario 64 Co-op DX in `ember-port` itself). Star Fox,
+Ocarina of Time, Majora's Mask and Mario Kart: the D-pad also moves the
+stick. Ghostship: that, plus the camera on L1/R1 and X/Y as in Co-op DX.
+Lighthouse: the game's own Pocket layout. Perfect Dark: the D-pad moves and
+turns instead of being the C buttons. `.ember-dpad` in the port's folder marks
+it done (delete it to do it again), and the settings before are kept as
+`<file>.ember-before`. Not tried on a device yet.
+
 Not yet: Windows and macOS (the list has room; `ember-ports` needs Python),
 Android, updates without starting the port, and ports that need files a ROM
 can't give (Sonic's Data.rsdk). The N64 recompilations have no ARM handheld
