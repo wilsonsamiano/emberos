@@ -430,10 +430,12 @@ static void qm_keep_session(void) {
     snprintf(a, sizeof a, "%s.png", rp);
     snprintf(b, sizeof b, "%s.png", dst);
     if (file_exists(a)) qm_copy(a, b); else remove(b);
+#ifndef _WIN32                          /* the Windows app never gets here (qw.on is 0 on a computer) */
     /* the copies get the time the game was left, not the time of the copy */
     struct utimbuf ut = {st.st_mtime, st.st_mtime};
     utime(dst, &ut);
     if (file_exists(b)) utime(b, &ut);
+#endif
 }
 
 /* Save state: a new save every time, never over an old one */
