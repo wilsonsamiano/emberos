@@ -12,7 +12,12 @@ enum { TIP_HOME, TIP_GAMES, TIP_GMENU, TIP_SETTINGS, TIP_MUSIC, TIP_QMENU, TIP_M
 static const struct { const char *title, *lines[3]; } TIPS[TIP_N] = {
     {"Welcome to Ember", {"LEFT/RIGHT goes through your lists and consoles, A opens one.",
                           "UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.",
+#if defined(EMBER_DESKTOP) && !defined(__ANDROID__)
+                          /* (no M button: desktop.h's shortcuts) */
+                          "In a game, Home opens the menu; SELECT + START quits."}},
+#else
                           "In a game, M opens the in-game menu; M + START quits."}},
+#endif
     {"Your games", {"A plays.  X: this game's options.  Y: favorite.",
                     "L/R jumps a page, R2 searches.",
                     "Games pick up where you left off."}},

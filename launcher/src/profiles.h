@@ -200,7 +200,7 @@ static void prof_switch(int i) {
     prof_saves_dir(d, sizeof d);
     pf_mkdirs(d);
     if (profs[i].kid) {
-        G.coll_dirty = 1;
+        G.coll_dirty |= COLL_ALL;
         coll_counts();
         kg_load();
         if (kg_active_count() > 0 || G.coll_count[T_FAV] > 0 || ncolls > 0) {
