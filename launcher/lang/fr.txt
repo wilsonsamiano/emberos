@@ -587,7 +587,7 @@ Hidden: A shows it again	Masquée : A la réaffiche
 Hide	Masquer
 Highest rated	Mieux notés
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Maintenez L2 en jeu pour revenir en arrière, R2 pour accélérer (consoles 8/16 bits)
-Hold M + B for a second to stop	Maintenez M + B une seconde pour arrêter
+Hold M + B to stop, or M + START for 3 seconds	Maintenez M + B pour arrêter, ou M + START 3 secondes
 Hold R2 / L2	Maintenir R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. SELECT+START quitter, Home menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Maintenez R2 pour accélérer, L2 pour revenir en arrière. START+M quitter, M menu, SELECT+R1/L1 sauver/charger, SELECT+X capture.
