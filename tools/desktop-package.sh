@@ -8,6 +8,7 @@
 # whose glibc is at least the build's: "make package-desktop" builds it in
 # Debian 12 (tools/desktop-container.sh) for that reason.
 #   EMBER_DESKTOP_DIR   an app already built (default: build output/desktop)
+#   RCLONE              no: leave rclone out (cloud saves then need the computer's)
 #   APPIMAGE            no: only the tarball; required: fail if the AppImage fails
 #   APPIMAGETOOL        the appimagetool to use (default: the PATH's, else downloaded)
 set -e
@@ -42,6 +43,37 @@ if [ -d "$DESKTOP"/lib/ember ]; then
     cp -a "$DESKTOP"/lib/ember "$APPDIR"/usr/lib/
 fi
 
+# rclone for cloud saves (launcher/src/cloud.h), so there is nothing to install:
+# its own static build, the version the handheld has. Downloaded once.
+RCLONE_VERSION=1.76.0
+add_rclone() {
+    local arch sum zip dir
+    case $(uname -m) in
+    x86_64) arch=amd64 sum=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7 ;;
+    aarch64) arch=arm64 sum=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78 ;;
+    *) echo "no rclone build known for $(uname -m)"; return 1 ;;
+    esac
+    dir=rclone-v$RCLONE_VERSION-linux-$arch
+    zip=$OUT/tools/$dir.zip
+    mkdir -p "$OUT/tools"
+    if ! echo "$sum  $zip" | sha256sum -c --status 2>/dev/null; then
+        curl -fsSL --retry 3 -o "$zip.part" \
+            "https://github.com/rclone/rclone/releases/download/v$RCLONE_VERSION/$dir.zip" || return 1
+        echo "$sum  $zip.part" | sha256sum -c --quiet || { rm -f "$zip.part"; return 1; }
+        mv "$zip.part" "$zip"
+    fi
+    python3 - "$zip" "$dir/rclone" "$APPDIR/usr/bin/rclone" <<'PY'
+import shutil, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z, z.open(sys.argv[2]) as src, open(sys.argv[3], "wb") as dst:
+    shutil.copyfileobj(src, dst)
+PY
+    chmod 755 "$APPDIR/usr/bin/rclone"
+}
+if [ "${RCLONE:-yes}" != no ]; then
+    echo "==> Adding rclone $RCLONE_VERSION..."
+    add_rclone || { echo "rclone couldn't be added (RCLONE=no builds without it)"; exit 1; }
+fi
+
 # Libraries: everything the binaries need, followed through the libraries
 # they bring, but not through the system's own (left to the computer)
 SYSTEM='^(ld-linux.*|libc|libm|libmvec|libdl|libpthread|librt|libresolv|libutil|libanl|libnsl|libBrokenLocale'
@@ -64,7 +96,7 @@ bundle() {          # file: copies the libraries it needs into usr/lib
     done < <(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
 }
 echo "==> Bundling libraries..."
-mapfile -t ELFS < <(find "$APPDIR/usr/bin" "$APPDIR/usr/lib/ember" -type f 2>/dev/null | while read -r f; do is_elf "$f" && echo "$f"; done)
+mapfile -t ELFS < <(find "$APPDIR/usr/bin" "$APPDIR/usr/lib/ember" -type f 2>/dev/null | while read -r f; do [ "${f##*/}" != rclone ] && is_elf "$f" && echo "$f"; done)
 for f in "${ELFS[@]}"; do bundle "$f"; done
 echo "    ${#bundled[@]} libraries: $(printf '%s ' "${!bundled[@]}" | tr ' ' '\n' | sort | tr '\n' ' ')"
 # each binary finds them through its RUNPATH (no LD_LIBRARY_PATH, which the
@@ -78,7 +110,7 @@ echo "    needs ${GLIBC/_/ } or newer"
 
 # Desktop metadata
 cp "$APPDIR"/usr/share/applications/ember.desktop "$APPDIR"/
-cp "$APPDIR"/usr/share/pixmaps/ember.png "$APPDIR"/
+cp "$TOP"/branding/png/ember-os-icon-512.png "$APPDIR"/ember.png
 
 # AppRun launcher script
 cat > "$APPDIR"/AppRun << 'EOF'
@@ -91,6 +123,9 @@ export EMBER_LIB="${HERE}/usr/lib/ember"
 exec "${HERE}/usr/bin/ember" "$@"
 EOF
 chmod +x "$APPDIR"/AppRun
+
+# install.sh: puts the unpacked app in the user's home and in the app menu
+install -m755 "$TOP/tools/desktop-install.sh" "$APPDIR/install.sh"
 
 # Create portable tar.gz
 ARCH=$(uname -m)

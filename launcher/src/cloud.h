@@ -35,9 +35,12 @@
 
 #include <time.h>
 
-/* the clouds "Sign in" can set up on a PC (rclone backend names) */
+/* the clouds "Sign in" can set up on a PC (rclone backend names). Dropbox is
+   first: rclone's shared Google sign-in is being shut down during 2026
+   (rclone.org/drive, "Making your own client_id"), and a Box login can't be
+   copied to a second device (each use replaces it). */
 static const char *CLOUD_KINDS[][2] = {
-    {"drive", "Google Drive"}, {"dropbox", "Dropbox"}, {"onedrive", "OneDrive"}, {"pcloud", "pCloud"}, {"box", "Box"},
+    {"dropbox", "Dropbox"}, {"drive", "Google Drive"}, {"onedrive", "OneDrive"}, {"pcloud", "pCloud"}, {"box", "Box"},
 };
 #define NCLOUD_KINDS ((int)(sizeof CLOUD_KINDS / sizeof CLOUD_KINDS[0]))
 
