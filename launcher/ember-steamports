@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+# ember-steamports - the player's own Steam games on an Ember handheld.
+#
+# Steam and most PC games can't run on an H700 handheld, but PortMaster has
+# versions of a few hundred lighter ones that can: the port brings the
+# program, the game's pictures, sound and levels come from the player's own
+# copy. This looks through the games Steam has on this computer, says which
+# of them have such a port, and puts the port's package and the right game
+# files together, to send over Wi-Fi (send.h) or copy to the handheld's card.
+#
+# Nothing of a game is downloaded by Ember: only the files Steam installed
+# (or its own console downloaded) are used. The list is steam-ports.cfg.
+#
+#   ember-steamports list            the matching games, to $EMBER_STEAMPORTS_LIST:
+#                                    id, state, title, bytes, Steam console command,
+#                                    beta, build, app, note, picture (tabs between)
+#        states: ready     its files are here and right
+#                build     installed, but not the build or version the port takes
+#                version   the port takes a version only Steam's console has
+#                busy      Steam is still downloading it
+#                absent    in the library, not installed on this computer
+#   ember-steamports prepare ID      get its port and write what to send to
+#                                    $EMBER_STEAMPORTS_PLAN
+#   ember-steamports cards           cards of an Ember handheld in this computer
+#   ember-steamports copy ID CARD    prepare it and copy it to that card
+#   ember-steamports verify          check steam-ports.cfg against PortMaster's
+#                                    own list (when changing it)
+#
+# Progress goes to $EMBER_STEAMPORTS_STATUS as with ember-ports: "running ...",
+# "done ..." or "failed ...".
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+import configparser, fnmatch, glob, hashlib, importlib.machinery, importlib.util, json, os, re, shutil, signal, sys, time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+
+
+def _ember_ports():
+    """ember-ports beside this one: PortMaster's lists, and what an H700 can run"""
+    sys.dont_write_bytecode = True
+    path = os.path.join(HERE, "ember-ports")
+    spec = importlib.util.spec_from_loader("ember_ports", importlib.machinery.SourceFileLoader("ember_ports", path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ep = _ember_ports()
+Fail = ep.Fail
+HOME = os.path.expanduser("~")
+STATUS = os.environ.get("EMBER_STEAMPORTS_STATUS", "/tmp/ember-steamports.status")
+LIST = os.environ.get("EMBER_STEAMPORTS_LIST", "/tmp/ember-steamports.tsv")
+PLAN = os.environ.get("EMBER_STEAMPORTS_PLAN", "/tmp/ember-steamports.plan")
+MAX_FILES = 5900                         # send.h takes 6000 in one send
+MAX_REL = 380                            # and paths this long
+ep.STATUS = STATUS
+status = ep.status
+
+
+# ---------- the list ----------
+def catalog():
+    c = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",), comment_prefixes=("#",))
+    c.optionxform = str
+    for t in (os.environ.get("EMBER_STEAMPORTS_CFG"), os.path.join(HERE, "steam-ports.cfg"),
+              os.path.join(HERE, "..", "steam-ports.cfg"), "/usr/share/ember/steam-ports.cfg"):
+        if t and os.path.isfile(t):
+            c.read(t, encoding="utf-8")
+            break
+    return c
+
+
+def entry(c, pid):
+    if pid not in c:
+        raise Fail(f"Ember doesn't know the port {pid}")
+    e = dict(c[pid], id=pid)
+    e.setdefault("folder", pid)
+    e.setdefault("build", "windows")
+    e.setdefault("copy", "*")
+    return e
+
+
+def split(s):
+    return [x.strip() for x in (s or "").split(";") if x.strip()]
+
+
+def depots(e):
+    """[(app, depot, version or "")] of Steam's console"""
+    return [tuple((d.split() + [""])[:3]) for d in split(e.get("depot"))]
+
+
+# ---------- Steam on this computer ----------
+def steam_roots():
+    env = os.environ.get("EMBER_STEAM_ROOTS")               # (tests)
+    roots = env.split(os.pathsep) if env else [os.path.join(HOME, p) for p in (
+        ".local/share/Steam", ".steam/steam", ".steam/root", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        "snap/steam/common/.local/share/Steam", "Library/Application Support/Steam")]
+    out = []
+    for r in roots:
+        r = os.path.realpath(r)
+        if os.path.isdir(os.path.join(r, "steamapps")) and r not in out:
+            out.append(r)
+    return out
+
+
+def vdf(path):
+    """one of Valve's text files as dicts, its keys in small letters"""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return {}
+    top, stack, key = {}, [], None
+    cur = top
+    for m in re.finditer(r'"((?:[^"\\]|\\.)*)"|([{}])|//[^\n]*', text):
+        if m.group(2) == "{":
+            stack.append(cur)
+            new = {}
+            if key is not None:
+                cur[key] = new
+            cur, key = new, None
+        elif m.group(2) == "}":
+            if stack:
+                cur = stack.pop()
+            key = None
+        elif m.group(1) is not None:
+            s = re.sub(r"\\(.)", r"\1", m.group(1))
+            if key is None:
+                key = s.lower()
+            else:
+                cur[key], key = s, None
+    return top
+
+
+def sub(d, *keys):
+    for k in keys:
+        d = d.get(k) if isinstance(d, dict) else None
+    return d if isinstance(d, dict) else {}
+
+
+def libraries():
+    out = []
+    for r in steam_roots():
+        libs = [r]
+        for v in sub(vdf(os.path.join(r, "steamapps", "libraryfolders.vdf")), "libraryfolders").values():
+            p = v.get("path") if isinstance(v, dict) else v     # (older Steam: the path alone)
+            if isinstance(p, str) and os.path.isdir(os.path.join(p, "steamapps")):
+                libs.append(os.path.realpath(p))
+        out += [x for x in libs if x not in out]
+    return out
+
+
+def installed():
+    """{app number: {dir, done, beta}} for every game Steam has here"""
+    out = {}
+    for lib in libraries():
+        for acf in glob.glob(os.path.join(glob.escape(lib), "steamapps", "appmanifest_*.acf")):
+            a = sub(vdf(acf), "appstate")
+            app, d = a.get("appid"), a.get("installdir")
+            if not isinstance(app, str) or not isinstance(d, str) or not d:
+                continue
+            path = os.path.join(lib, "steamapps", "common", d)
+            flags = a.get("stateflags", "0")
+            if os.path.isdir(path):
+                out[app] = {"dir": path, "done": flags.isdigit() and int(flags) & 4 != 0,
+                            "beta": sub(a, "userconfig").get("betakey") or sub(a, "mountedconfig").get("betakey") or ""}
+    return out
+
+
+def library_apps():
+    """the games Steam's own settings know for the people who use it here"""
+    out = set()
+    for r in steam_roots():
+        for f in glob.glob(os.path.join(glob.escape(r), "userdata", "*", "config", "localconfig.vdf")):
+            out |= set(sub(vdf(f), "userlocalconfigstore", "software", "valve", "steam", "apps"))
+    return out
+
+
+def depot_dir(app, depot):
+    """where Steam's console put a depot (steamapps/content/app_N/depot_N), if it did"""
+    for r in dict.fromkeys(steam_roots() + libraries()):
+        for mid in ("ubuntu12_32/steamapps", "ubuntu12_64/steamapps", "linux64/steamapps", "steamapps"):
+            d = os.path.join(r, mid, "content", f"app_{app}", f"depot_{depot}")
+            if os.path.isdir(d) and any(os.scandir(d)):
+                return d
+    return None
+
+
+def picture(app):
+    for r in steam_roots():
+        c = os.path.join(r, "appcache", "librarycache")
+        for n in ("library_600x900.jpg", "header.jpg"):
+            hits = [os.path.join(c, app, n), os.path.join(c, f"{app}_{n}")] + sorted(
+                glob.glob(os.path.join(glob.escape(c), app, "*", n)))
+            for p in hits:
+                if os.path.isfile(p):
+                    return p
+    return ""
+
+
+# ---------- a game's files ----------
+class Files:
+    """the files under a folder: rel path, size; hidden ones and names a card can't hold left out"""
+
+    def __init__(self, root):
+        self.root, self.all, self.odd, self.newest = root, [], 0, 0.0
+        for d, dirs, files in os.walk(root):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for n in sorted(files):
+                p = os.path.join(d, n)
+                if n.startswith("."):
+                    continue
+                rel = os.path.relpath(p, root).replace(os.sep, "/")
+                if re.search(r'[\x00-\x1f\\:*?"<>|]', rel):
+                    self.odd += 1
+                    continue
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                self.newest = max(self.newest, st.st_mtime)
+                self.all.append((rel, st.st_size))
+
+    def folder(self, want):
+        """the folder whose path ends in want (any letter case), the nearest to the top"""
+        w = want.lower().split("/")
+        best = None
+        for rel, _ in self.all:
+            parts = rel.split("/")[:-1]
+            low = [p.lower() for p in parts]
+            for i in range(len(parts) - len(w) + 1):
+                if all(fnmatch.fnmatchcase(a, b) for a, b in zip(low[i:i + len(w)], w)):
+                    if best is None or i < best[0]:
+                        best = (i, "/".join(parts[:i + len(w)]))
+                    break
+        return best[1] if best else None
+
+    def pick(self, item):
+        """[(rel, name to give it)] for one entry of copy or need (see steam-ports.cfg)"""
+        if item == "*":
+            return [(r, r) for r, _ in self.all]
+        where, _, last = item.rpartition("/")
+        if last in ("", "*"):
+            f = self.folder(where)
+            if f is None:
+                return []
+            pre = "" if last else where.rsplit("/", 1)[-1] + "/"
+            return [(r, pre + r[len(f) + 1:]) for r, _ in self.all if r.startswith(f + "/")]
+        base = None
+        if where:
+            base = self.folder(where)
+            if base is None:
+                return []
+        hits = [r for r, _ in self.all if fnmatch.fnmatchcase(r.rsplit("/", 1)[-1].lower(), last.lower())
+                and (base is None or r.rpartition("/")[0] == base)]
+        if not hits:
+            return []
+        top = min(hits, key=lambda r: (r.count("/"), r)).rpartition("/")[0]
+        hits = [r for r in hits if r.rpartition("/")[0] == top]
+        wild = any(c in last for c in "*?[")
+        return [(r, r.rsplit("/", 1)[-1] if wild else last) for r in hits]
+
+    def has_linux_program(self):
+        for rel, size in self.all:
+            n = rel.rsplit("/", 1)[-1]
+            if size > 4096 and ("." not in n or re.search(r"\.(so|x86|x86_64|x64|amd64|bin|bin64)(\.|$)", n, re.I)):
+                try:
+                    with open(os.path.join(self.root, rel), "rb") as f:
+                        if f.read(4) == b"\x7fELF":
+                            return True
+                except OSError:
+                    pass
+        return False
+
+
+def optional(item):
+    return (item[:-1].strip(), True) if item.endswith(" ?") else (item, False)
+
+
+def complete(e, files):
+    """has this copy (one Files, or one per depot) what the port needs?"""
+    if e.get("need"):
+        want = [[a.strip() for a in n.split("|")] for n in split(e["need"])]
+    else:
+        want = [[i] for i, opt in map(optional, split(e["copy"])) if not opt and i != "*"]
+    return any(f.all for f in files) and all(any(f.pick(a) for a in alts for f in files) for alts in want)
+
+
+def look(e, inst):
+    """(state, [(Files, depot folder name or None)]) for one game"""
+    deps = depots(e)
+    here = next((inst[a] for a in e["app"].split() if a in inst), None)
+    if here and e.get("only-depot") != "yes":
+        f = Files(here["dir"])
+        ok = complete(e, [f]) and (e["build"] != "linux" or f.has_linux_program())
+        if ok and e.get("beta") and not here["beta"]:
+            ok = False                                       # today's version, not the beta the port wants
+        if ok:
+            return ("ready" if here["done"] else "busy"), [(f, None)]
+    dirs = [depot_dir(a, d) for a, d, _ in deps]
+    if deps and all(dirs):
+        fs = [Files(d) for d in dirs]
+        if complete(e, fs):
+            if time.time() - max(f.newest for f in fs) < 15:
+                return "busy", []
+            return "ready", [(f, os.path.basename(d)) for f, d in zip(fs, dirs)]
+    if here and not here["done"]:
+        return "busy", []
+    if e.get("only-depot") == "yes":
+        return "version", []
+    return ("build" if here else "absent"), []
+
+
+def next_command(e):
+    """what to type in Steam's console: the first depot that isn't here yet"""
+    for a, d, v in depots(e):
+        if not depot_dir(a, d):
+            return " ".join(("download_depot", a, d, v)).strip()
+    return ""
+
+
+def chosen(e, sources):
+    """[(full path, path under ports/, bytes)] of the game files that go"""
+    out, seen = [], set()
+    skip = split(e.get("skip"))
+    for f, depot in sources:
+        left = {r for s in skip for r, _ in f.pick(s)}
+        size = dict(f.all)
+        to = e.get("to", ".").replace("{depot}", depot or "")
+        for item in split(e["copy"]):
+            for rel, name in f.pick(optional(item)[0]):
+                if rel in left:
+                    continue
+                dest = os.path.normpath(os.path.join(e["folder"], to, name)).replace(os.sep, "/")
+                if dest.lower() in seen or dest.startswith(("/", "..")):
+                    continue
+                seen.add(dest.lower())
+                out.append((os.path.join(f.root, rel), dest, size[rel]))
+    return out
+
+
+# ---------- list ----------
+def listing():
+    c, inst, lib = catalog(), installed(), library_apps()
+    rows = []
+    if not steam_roots():
+        raise Fail("Steam isn't on this computer")
+    for pid in c.sections():
+        e = entry(c, pid)
+        apps = e["app"].split()
+        known = [a for a in apps if a in inst or a in lib]
+        if not known and not any(depot_dir(a, d) for a, d, _ in depots(e)):
+            continue
+        state, src = look(e, inst)
+        size = sum(x[2] for x in chosen(e, src)) if src else 0
+        app = (known or apps)[0]
+        cmd = next_command(e) if state in ("build", "version") else ""
+        rows.append((pid, state, e.get("title", pid), str(size), cmd, e.get("beta", ""), e["build"], app,
+                     e.get("note", ""), picture(app)))
+    order = {"ready": 0, "busy": 1, "build": 2, "version": 3, "absent": 4}
+    rows.sort(key=lambda r: (order[r[1]], r[2].lower()))
+    with open(LIST + ".tmp", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write("\t".join(re.sub(r"[\t\r\n]", " ", x) for x in r) + "\n")
+    os.replace(LIST + ".tmp", LIST)
+    n = sum(r[1] == "ready" for r in rows)
+    return f"{n} ready, {len(rows)} in all"
+
+
+# ---------- the port's package, and what goes with it ----------
+def info_ports():
+    """PortMaster's list of every port with the devices it is for"""
+    os.makedirs(cache_dir(), exist_ok=True)
+    path = os.path.join(cache_dir(), "ports.json")
+    if not os.path.isfile(path) or time.time() - os.path.getmtime(path) > 6 * 3600:
+        try:
+            ep.curl(ep.PM_INFO_URL, path, 300)
+        except Fail:
+            if not os.path.isfile(path):
+                raise
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)["ports"]
+
+
+def cache_dir():
+    return os.path.join(ep.data_dir(), "ember", "steamports")
+
+
+def md5_of(path):
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def package(e):
+    """the port's package from PortMaster, checked: (path, the devices it is for)"""
+    title = e.get("title", e["id"])
+    status("running", f"Looking up {title}...")
+    p = info_ports().get(e["id"] + ".zip")
+    if not p:
+        raise Fail(f"PortMaster no longer has {title}")
+    why = ep.why_not(p, set(ep.RG34XX_CAPS.split()), "")
+    if why or not ep.listed_for_device(p):
+        raise Fail(f"{title} doesn't run on this kind of handheld" + (f": {why}" if why else ""))
+    src = p.get("source") or {}
+    if not src.get("url") or not src.get("md5"):
+        raise Fail(f"PortMaster has no download for {title}")
+    path = os.path.join(cache_dir(), e["id"] + ".zip")
+    if not (os.path.isfile(path) and md5_of(path) == src["md5"].lower()):
+        size = src.get("size") or 0
+        status("running", f"Getting the handheld version of {title}" + (f" ({size // 1048576} MB)..." if size > 1 << 20 else "..."))
+        ep.curl(src["url"], path)
+        if md5_of(path) != src["md5"].lower():
+            os.unlink(path)
+            raise Fail("the download was damaged, try again")
+    return path, [d.split(":")[0] for d in p["attr"].get("avail") or [] if d.endswith(":ALL")]
+
+
+def plan(pid):
+    """what goes to the handheld's ports/: the game files, then the package.
+    Ember on the handheld installs a package in ports/autoinstall by itself,
+    after checking it against what that device can run"""
+    e = entry(catalog(), pid)
+    title = e.get("title", pid)
+    state, src = look(e, installed())
+    if state != "ready":
+        raise Fail({"busy": f"Steam is still downloading {title}", "absent": f"{title} isn't installed on this computer"}
+                   .get(state, f"{title}: the port needs another version of the game"))
+    odd = sum(f.odd for f, _ in src)
+    if odd:
+        print(f"{title}: {odd} file(s) with names a card can't hold were left out", file=sys.stderr)
+    files = chosen(e, src)
+    if any(len(d.encode()) > MAX_REL for _, d, _ in files):
+        raise Fail(f"{title} has file names too long to send")
+    zpath, devices = package(e)
+    files.append((zpath, f"autoinstall/{pid}.zip", os.path.getsize(zpath)))
+    return e, files, devices
+
+
+def prepare(pid):
+    e, files, devices = plan(pid)
+    if len(files) > MAX_FILES:
+        raise Fail(f"{e.get('title', pid)} has too many files to send over Wi-Fi: put the handheld's card in this computer")
+    with open(PLAN + ".tmp", "w", encoding="utf-8") as f:
+        f.write(f"title\t{e.get('title', pid)}\nfolder\t{e['folder']}\ndevices\t{' '.join(devices)}\nfiles\t{len(files)}\n")
+        for s, d, _ in files:
+            f.write(f"file\t{d}\t{s}\n")
+    os.replace(PLAN + ".tmp", PLAN)
+    return f"{e.get('title', pid)} is ready to send"
+
+
+# ---------- the handheld's card in this computer ----------
+def cards():
+    env = os.environ.get("EMBER_CARDS")                      # (tests)
+    if env:
+        places = env.split(os.pathsep)
+    else:
+        user = os.path.basename(HOME)
+        places = [p for g in (f"/run/media/{user}/*", f"/media/{user}/*", "/media/*", "/mnt/*", "/Volumes/*")
+                  for p in sorted(glob.glob(g)) if os.path.ismount(p)]
+    return [p for p in places if os.path.isdir(os.path.join(p, ".ember")) and os.access(p, os.W_OK)]
+
+
+def copy(pid, card):
+    if card not in cards():
+        raise Fail("That isn't an Ember card, or it was taken out")
+    e, files, _ = plan(pid)
+    title = e.get("title", pid)
+    ports = next((os.path.join(card, n) for n in sorted(os.listdir(card)) if n.lower() == "ports"), os.path.join(card, "ports"))
+    todo = []
+    for s, d, size in files:
+        dest = os.path.join(ports, d)
+        try:
+            a, b = os.stat(s), os.stat(dest)
+            if a.st_size == b.st_size and abs(a.st_mtime - b.st_mtime) <= 2:
+                continue
+        except OSError:
+            pass
+        todo.append((s, dest, size))
+    total, done, said = sum(t[2] for t in todo), 0, 0.0
+    free = shutil.disk_usage(card).free
+    if total + (64 << 20) > free:
+        raise Fail(f"{title} needs {total // 1048576 + 64} MB and the card has {free // 1048576} MB free")
+    part = None
+
+    def stop(*_):
+        raise Fail("You stopped it")
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        for s, dest, _ in todo:
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            part = dest + ".part"
+            with open(s, "rb") as i, open(part, "wb") as o:
+                for b in iter(lambda: i.read(1 << 20), b""):
+                    o.write(b)
+                    done += len(b)
+                    if time.time() - said > 0.5:
+                        said = time.time()
+                        status("running", f"Copying {title}: {done * 100 // max(total, 1)}%")
+            st = os.stat(s)
+            os.utime(part, (st.st_mtime, st.st_mtime))
+            os.replace(part, dest)
+            part = None
+        status("running", "Finishing the card...")
+        os.sync()
+    except OSError as x:
+        raise Fail(f"Could not write to the card: {x.strerror}")
+    finally:
+        if part and os.path.exists(part):
+            try:
+                os.unlink(part)
+            except OSError:
+                pass
+    return f"{title} is on the card. Eject it, put it in the handheld, and it installs by itself"
+
+
+# ---------- verify ----------
+def verify():
+    bad = 0
+    ports, c = info_ports(), catalog()
+    for pid in c.sections():
+        e = entry(c, pid)
+        p = ports.get(pid + ".zip")
+        why = []
+        if not p:
+            why.append("not on PortMaster's list")
+        else:
+            w = ep.why_not(p, set(ep.RG34XX_CAPS.split()), "")
+            if w:
+                why.append(w)
+            if not ep.listed_for_device(p):
+                why.append("not listed for the RG34XX")
+            if e["folder"] not in [i.strip("/") for i in p.get("items") or []]:
+                why.append(f"its folder isn't {e['folder']}")
+        if not re.fullmatch(r"\d+( \d+)*", e.get("app", "")):
+            why.append("no app number")
+        if e["build"] not in ("windows", "linux", "mac", "any"):
+            why.append("unknown build")
+        if any(not re.fullmatch(r"\d+", x) for d in depots(e) for x in d if x) or (e.get("only-depot") == "yes" and not depots(e)):
+            why.append("depot")
+        if why:
+            bad += 1
+            print(f"{pid}: {'; '.join(why)}")
+    print(f"{len(c.sections())} games, {bad} to look at")
+    return 1 if bad else 0
+
+
+def main(argv):
+    cmd, args = (argv[1] if len(argv) > 1 else ""), argv[2:]
+    try:
+        if cmd == "list" and not args:
+            status("done", listing())
+        elif cmd == "prepare" and len(args) == 1:
+            status("done", prepare(args[0]))
+        elif cmd == "cards" and not args:
+            print("\n".join(cards()))
+        elif cmd == "copy" and len(args) == 2:
+            status("done", copy(*args))
+        elif cmd == "verify" and not args:
+            return verify()
+        else:
+            print("usage: ember-steamports list | prepare ID | cards | copy ID CARD | verify", file=sys.stderr)
+            return 2
+    except Fail as x:
+        status("failed", str(x))
+        return 1
+    except OSError as x:
+        status("failed", f"{x.strerror or x}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

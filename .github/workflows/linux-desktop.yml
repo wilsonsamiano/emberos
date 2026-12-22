@@ -29,7 +29,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential pkg-config git ca-certificates patchelf file xz-utils \
-            libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libqrencode-dev
+            libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libqrencode-dev python3
 
       - uses: actions/checkout@v4
         with:
@@ -39,6 +39,9 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make desktop EMULATORS=no
+
+      - name: Test the Steam games list
+        run: tools/test-ember-steamports.sh
 
       - name: Package it
         run: |
