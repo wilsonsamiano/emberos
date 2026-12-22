@@ -623,6 +623,7 @@ IP address	IP-Adresse
 Idle sleep on battery	Ruhezustand bei Inaktivität (Akku)
 Idle sleep plugged in	Ruhezustand bei Inaktivität (Netz)
 In Steam: the game's Properties, then Betas, and choose "%s".	In Steam: Eigenschaften des Spiels, dann Betas, und "%s" wählen.
+In a game, Home opens the menu; SELECT + START quits.	Im Spiel öffnet Home das Menü; SELECT + START beendet.
 In a game, M opens the in-game menu; M + START quits.	Im Spiel öffnet M das Menü; M + START beendet.
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	Im Spiel macht SELECT + X einen. Sie liegen im Ordner screenshots auf der Spielekarte.
 In games, from the next one started. Ember's own screens keep their theme.	In Spielen, ab dem nächsten Start. Embers eigene Bildschirme behalten ihr Design.
