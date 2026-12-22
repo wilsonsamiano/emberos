@@ -7906,6 +7906,16 @@ static void rumble_prepare(int sys, const char *rom) {
     fprintf(stderr, "ember: rumble added from %s (%s)\n", prof, key);
 }
 
+/* NES Arkanoid: FCEUmm plugs in its paddle by itself (port 2, or the
+   Famicom's expansion port), which only a mouse moves, and then the game
+   ignores the controller. No mouse on a handheld: a plain gamepad and an empty
+   port. (On the command line: RetroArch reads input_libretro_device_pN only
+   from .rmp files, not from its settings or the launch cfg.) */
+static int nes_paddle_game(int sys, const char *rom) {
+    const char *b = strrchr(rom, '/');
+    return !DESKTOP && !strcmp(G.systems[sys].core, "fceumm") && strcasestr(b ? b + 1 : rom, "arkanoid");
+}
+
 static void write_launch_cfg(int sys, const char *rom, const Net *net, const char *cfg) {
     int tap = tap_mode(sys, rom), kind = tap_kind(sys);
     int rmb = rumble_eff(rom) != RUMBLE_OFF;
@@ -7913,14 +7923,6 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     /* PlayStation DualShock (517) starts in digital mode so older PS1 games stay
        happy while DualShock games get native vibration */
     int p1 = is_psx ? 517 : 1, p2 = is_psx ? 517 : 1;     /* RETRO_DEVICE_JOYPAD or DualShock */
-    int p5 = 1;
-    /* NES Arkanoid: FCEUmm plugs in its paddle by itself (port 2, or the
-       Famicom's expansion port), which only a mouse moves, and then the game
-       ignores the controller. No mouse on a handheld: plain gamepads there */
-    if (!DESKTOP && !strcmp(G.systems[sys].core, "fceumm")) {
-        const char *b = strrchr(rom, '/');
-        if (strcasestr(b ? b + 1 : rom, "arkanoid")) { p2 = (2 << 8) | 1; p5 = 0; }
-    }
     if (kind == 1 && tap) p2 = (1 << 8) | 1;               /* SNES Multitap in port 2 */
     if (kind == 2 && tap == 1) p1 = (6 << 8) | 1;          /* Team Player in port 1 */
     if (kind == 2 && tap == 2) p1 = (4 << 8) | 1;          /* EA 4-Way Play */
@@ -8039,12 +8041,11 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
     }
     fprintf(f, "input_libretro_device_p1 = \"%d\"\ninput_libretro_device_p2 = \"%d\"\n"
                "input_libretro_device_p3 = \"%d\"\ninput_libretro_device_p4 = \"%d\"\n"
-               "input_libretro_device_p5 = \"%d\"\n"
                "menu_swap_ok_cancel_buttons = \"%s\"\n"     /* same confirm button as the launcher */
                "netplay_nickname = \"%s\"\n"
                "netplay_public_announce = \"%s\"\n"
                "netplay_use_mitm_server = \"%s\"\n",
-            p1, p2, is_psx ? 517 : 1, is_psx ? 517 : 1, p5,
+            p1, p2, is_psx ? 517 : 1, is_psx ? 517 : 1,
             confirm_b ? "true" : "false", nick, net && net->mode == NET_HOST_INTERNET ? "true" : "false",
             net && net->mode == NET_HOST_INTERNET ? "true" : "false");
     write_menu_cfg(f);
@@ -8313,7 +8314,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     video_down();
     close_pads();
 
-    char *argv[20];
+    char *argv[24];
     int ac = 0;
     char port[16];
     argv[ac++] = G.run_cmd;
@@ -8324,6 +8325,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     argv[ac++] = (char *)cfg;
     char shader[PATH_LEN * 2];
     if (filter_path(sys_idx, rom, shader, sizeof shader)) { argv[ac++] = "--set-shader"; argv[ac++] = shader; }
+    if (nes_paddle_game(sys_idx, rom)) { argv[ac++] = "-d"; argv[ac++] = "2:513"; argv[ac++] = "-d"; argv[ac++] = "5:0"; }
     if (net && (net->mode == NET_HOST_INTERNET || net->mode == NET_HOST_LAN)) argv[ac++] = "--host";
     if (net && net->mode == NET_JOIN) {
         argv[ac++] = "--connect";
