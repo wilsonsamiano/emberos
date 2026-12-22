@@ -5,5 +5,6 @@ config BR2_PACKAGE_EMBER_LAUNCHER
 	select BR2_PACKAGE_SDL2_IMAGE
 	select BR2_PACKAGE_LIBPNG
 	select BR2_PACKAGE_LIBQRENCODE
+	select BR2_PACKAGE_LIBGLIB2 # ember-gamepadd (Bluetooth)
 	help
 	  The EmberOS front end: lists systems and games and starts RetroArch.

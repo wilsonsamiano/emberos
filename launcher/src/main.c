@@ -199,7 +199,7 @@ typedef struct {
 
 enum { COLL_ALL = 1, COLL_LISTS = 2 };          /* what coll_counts has to count again */
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS, SCR_PADLINK };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -1018,6 +1018,7 @@ static void usbdrive_open(void);      /* netextra.h */
 static void hotspot_open(void);
 static const char *hotspot_value(void);
 static void netinfo_open(void);
+static void padlink_open(void);      /* padlink.h */
 static void devname_open(void);
 static void devname_value(char *out, size_t n);
 static void devname_save(const char *in);
@@ -6771,7 +6772,7 @@ enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SE
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_PADLINK, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6831,7 +6832,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_NAVSND, SET_CHANNELS, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_QMROWS, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
+     {SET_CTRLS, SET_PADLINK, SET_CONFIRM, SET_QMENU, SET_QMROWS, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, SET_LIGHTS, SET_STICKCAL, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_MYGAMES, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -7053,7 +7054,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips", "Use as a PC controller"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -7240,6 +7241,7 @@ static void draw_settings(void) {
         case SET_STICKCAL: stickcal_value(val, sizeof val); break;
         case SET_HOTSPOT: snprintf(val, sizeof val, "%s", hotspot_value()); break;
         case SET_DEVNAME: devname_value(val, sizeof val); break;
+        case SET_PADLINK: snprintf(val, sizeof val, "%s", tr("USB-C cable or Bluetooth")); break;
         case SET_UPDCHAN: snprintf(val, sizeof val, "< %s >", tr(upd_channel_test() ? "Test" : "Stable")); break;
 #endif
         case SET_CHANNELS: snprintf(val, sizeof val, "%s", CHANNEL_NAMES[channels_mode()]); break;
@@ -10076,6 +10078,7 @@ static void settings_select(void) {
     case SET_USBDRIVE: usbdrive_open(); break;
     case SET_HOTSPOT: hotspot_open(); break;
     case SET_NETINFO: netinfo_open(); break;
+    case SET_PADLINK: padlink_open(); break;
     case SET_DEVNAME: devname_open(); break;
     case SET_UPDCHAN: upd_channel_set(!upd_channel_test()); break;
 #endif
@@ -10231,6 +10234,7 @@ static void switch_input(enum Action a) {
 #ifndef EMBER_DESKTOP
 #include "devcare.h"             /* card check, reset settings, stick calibration (handhelds) */
 #include "netextra.h"            /* USB drive, play without a router, network details */
+#include "padlink.h"             /* the handheld as a controller for a computer */
 #endif
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
@@ -11805,8 +11809,9 @@ static void handle(enum Action a) {
     case SCR_USBDRIVE: usbdrive_input(a); break;
     case SCR_HOTSPOT: hotspot_input(a); break;
     case SCR_NETINFO: netinfo_input(a); break;
+    case SCR_PADLINK: padlink_input(a); break;
 #else
-    case SCR_STICKCAL: case SCR_USBDRIVE: case SCR_HOTSPOT: case SCR_NETINFO: G.screen = SCR_SETTINGS; break;
+    case SCR_STICKCAL: case SCR_USBDRIVE: case SCR_HOTSPOT: case SCR_NETINFO: case SCR_PADLINK: G.screen = SCR_SETTINGS; break;
 #endif
     case SCR_BATHIST:
         if (a == A_LEFT) bathist_sel = (bathist_sel + NBATHIST - 1) % NBATHIST;
@@ -12067,6 +12072,7 @@ static void render(void) {
     case SCR_USBDRIVE: draw_usbdrive(); break;
     case SCR_HOTSPOT: draw_hotspot(); break;
     case SCR_NETINFO: draw_netinfo(); break;
+    case SCR_PADLINK: draw_padlink(); break;
 #endif
     case SCR_WEBQR: draw_webqr(); break;
     case SCR_SHARE: draw_share(); break;
@@ -12355,6 +12361,7 @@ int main(int argc, char **argv) {
     G.shot = getenv("EMBER_SHOT");
 #ifndef EMBER_DESKTOP
     usbdrive_boot();                      /* the card is on a computer: only that screen */
+    padlink_boot();                       /* it is a computer's controller: only that screen */
 #endif
     if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
     if (getenv("EMBER_STARTUP")) intro_end();               /* dev aid: what follows the start-up animation */
