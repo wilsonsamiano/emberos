@@ -17,7 +17,7 @@
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
 
 ### Ember for Linux computers
-`ember-desktop-*-linux-x86_64.tar.gz` is the same launcher for a Linux PC, with its emulators included. Unpack it and run `./install.sh`: it goes in your home folder and app menu, with no password needed. Cloud saves (Settings › Saves) keep the PC and the handheld in step, with everything needed included; Dropbox is the easiest sign-in. Syncing with a real handheld is still being tested. This is an early preview.
+`ember-desktop-*-linux-x86_64.tar.gz` is the same launcher for a Linux PC, with its emulators included. Unpack it and run `./install.sh`: it goes in your home folder and app menu, with no password needed. `Ember-*-x86_64.AppImage` is the same thing as a single file you can just run. Both need a distribution with glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 and later, Arch). Cloud saves (Settings › Saves) keep the PC and the handheld in step, with everything needed included; Dropbox is the easiest sign-in. Syncing with a real handheld is still being tested. This is an early preview.
 
 ### New since the last test build (December 19)
 - **Use the handheld as a PC controller**: Settings › Controls › Use as a PC controller, with a USB-C cable or over Bluetooth. The computer sees an Xbox controller, and the D-pad can act as the left stick. Hold M + B for a second to stop. *Tested in a virtual machine only, not on a handheld yet.*
