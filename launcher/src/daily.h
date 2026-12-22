@@ -280,10 +280,24 @@ static SDL_Texture *daily_art(void) {
     if (!strcmp(dly.art_for, dly.path)) return dly.art;
     if (dly.art) SDL_DestroyTexture(dly.art);
     dly.art = NULL;
+    static int job;                       /* it loads beside the drawing (picload.h) */
+    SDL_Surface *sf = NULL;
+    const char *id = G.systems[dly.sys].id;
+    if (pic_start()) {
+        static char job_for[PATH_LEN];
+        int r = strcmp(job_for, dly.path) ? -1 : pic_take(job, 0, 1, &sf);
+        if (r < 0) {
+            pic_cancel(job);
+            job = pic_ask(id, dly.path, art_media(id, dly.path), 0);
+            snprintf(job_for, sizeof job_for, "%s", dly.path);
+        }
+        if (r <= 0) return NULL;
+        job = 0;
+    } else {
+        char p[PATH_LEN + 600];
+        if (art_find(id, dly.path, p, sizeof p)) sf = load_art_cached(p);
+    }
     snprintf(dly.art_for, sizeof dly.art_for, "%s", dly.path);
-    char p[PATH_LEN + 600];
-    if (!art_find(G.systems[dly.sys].id, dly.path, p, sizeof p)) return NULL;
-    SDL_Surface *sf = load_art_cached(p);
     if (!sf) return NULL;
     dly.art = SDL_CreateTextureFromSurface(G.ren, sf);
     SDL_FreeSurface(sf);

@@ -189,7 +189,7 @@ static void myshelf_input(enum Action a) {
     case A_DOWN: ms_sel = ms_sel + cols < slots ? ms_sel + cols : (ms_sel / cols < (slots - 1) / cols ? slots - 1 : ms_sel); break;
     case A_PGUP: ms_sel = ms_sel >= cols * 2 ? ms_sel - cols * 2 : 0; break;
     case A_PGDN: ms_sel = ms_sel + cols * 2 < slots ? ms_sel + cols * 2 : slots - 1; break;
-    case A_BACK: G.screen = SCR_HOME; G.coll_dirty = 1; build_tiles(); break;
+    case A_BACK: G.screen = SCR_HOME; G.coll_dirty |= COLL_LISTS; build_tiles(); break;
     case A_OK:
         if (ms_sel >= ms_n) { ms_stale = 1; minepick_open_from(SCR_MYSHELF); break; }
         {

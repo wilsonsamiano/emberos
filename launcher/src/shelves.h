@@ -453,7 +453,7 @@ static void sh_step(int d) {                     /* to the next shelf that is se
 
 static void shelves_input(enum Action a) {
     if (sh_stale) shelves_build();
-    if (a == A_BACK && !sh_arrange) { G.screen = SCR_HOME; G.coll_dirty = 1; return; }
+    if (a == A_BACK && !sh_arrange) { G.screen = SCR_HOME; G.coll_dirty |= COLL_LISTS; return; }
     if (!nshv) return;
     Shelf *s = &shv[sh_cur];
     sh_load(s);
