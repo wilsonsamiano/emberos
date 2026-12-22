@@ -401,6 +401,43 @@ static void qm_when(time_t t, char *out, size_t n) {
     snprintf(out, n, "%s %s", day, hm);
 }
 
+/* Every play session is kept: when a game is closed (M + START, Quit game,
+   RetroArch's Close Content...) its resume point, which RetroArch overwrites
+   each time, is also copied to a new numbered save with its picture, so
+   "Your saves" holds one per session until they're deleted (Y). Sessions under
+   a minute (a quick look) only update the resume point. */
+#ifndef QM_KEEP_MIN_SECS
+#define QM_KEEP_MIN_SECS 60
+#endif
+static time_t qm_sess_t0;               /* when the game of this session started */
+static time_t qm_sess_saved;            /* resume point already copied by Save state */
+static char qm_sess_rom[PATH_LEN];
+static void qm_keep_session(void) {
+    if (!qm_sess_rom[0]) return;
+    char rom[PATH_LEN];
+    snprintf(rom, sizeof rom, "%s", qm_sess_rom);
+    qm_sess_rom[0] = 0;
+    if (time(NULL) - qm_sess_t0 < QM_KEEP_MIN_SECS) return;
+    char rp[PATH_LEN + 600], dst[PATH_LEN + 640], a[PATH_LEN + 700], b[PATH_LEN + 700];
+    resume_path(rom, rp, sizeof rp);
+    struct stat st;
+    if (stat(rp, &st) != 0 || st.st_mtime < qm_sess_t0) return;  /* not saved in this session */
+    if (st.st_mtime == qm_sess_saved) return;                      /* Save state just kept it */
+    int slot = qm_next_slot(rom);
+    if (slot < 0) return;
+    qm_slot_path(rom, slot, dst, sizeof dst);
+    if (qm_copy(rp, dst) != 0) return;
+    snprintf(a, sizeof a, "%s.png", rp);
+    snprintf(b, sizeof b, "%s.png", dst);
+    if (file_exists(a)) qm_copy(a, b); else remove(b);
+#ifndef _WIN32                          /* the Windows app never gets here (qw.on is 0 on a computer) */
+    /* the copies get the time the game was left, not the time of the copy */
+    struct utimbuf ut = {st.st_mtime, st.st_mtime};
+    utime(dst, &ut);
+    if (file_exists(b)) utime(b, &ut);
+#endif
+}
+
 /* Save state: a new save every time, never over an old one */
 static void qm_save_new(void) {
     char rp[PATH_LEN + 600], dst[PATH_LEN + 640], a[PATH_LEN + 700], b[PATH_LEN + 700];
@@ -413,6 +450,8 @@ static void qm_save_new(void) {
     snprintf(a, sizeof a, "%s.png", rp);
     snprintf(b, sizeof b, "%s.png", dst);
     if (file_exists(a)) qm_copy(a, b); else remove(b);
+    struct stat rs;
+    if (stat(rp, &rs) == 0) qm_sess_saved = rs.st_mtime;
     char m[96];
     snprintf(m, sizeof m, "%s %d", tr("Saved as Save"), slot);
     toast(m);
@@ -649,7 +688,7 @@ static void qm_input(enum Action a) {
     case QM_RESTART: qm_play(1, 0); break;
     case QM_OPTIONS: gmenu_open(qm.sys, qm.path); break;     /* B there comes back here */
     case QM_RAMENU: qm_play(0, 1); break;
-    case QM_QUIT: qm_close(); cloud_auto(); break;
+    case QM_QUIT: qm_keep_session(); qm_close(); cloud_auto(); break;
     case QM_MANUAL: mn_open_view(MN_BACK_MENU); break;
     }
 }
@@ -730,6 +769,11 @@ static void qm_watch_start(const System *s, const char *rom) {
     QwNew b = {-1, 0};
     qm_each_state(rom, qw_newest, &b);
     qw.t0 = time(NULL);
+    if (strcmp(qm_sess_rom, rom)) {     /* a new session (Resume from the menu carries on the old one) */
+        qm_keep_session();              /* one left from the menu without Quit game */
+        snprintf(qm_sess_rom, sizeof qm_sess_rom, "%s", rom);
+        qm_sess_t0 = qw.t0;
+    }
     qw.seen = b.mtime;                  /* saves already there say nothing */
     qw.seen_slot = b.slot;
     qw.next = 0;
@@ -773,7 +817,7 @@ static int qm_game_end(void) {
     remove(qm_flag_run());
     qm_ra_menu_once = 0;
     qm_boot_ok();
-    if (!file_exists(qm_open_run())) return 0;
+    if (!file_exists(qm_open_run())) { qm_keep_session(); return 0; }
     /* "manual": M was held (ember-padd), the manual opens over the menu */
     char w[16] = "";
     FILE *f = fopen(qm_open_run(), "r");
