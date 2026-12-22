@@ -64,8 +64,12 @@ jobs:
           iconutil -c icns icon.iconset -o "$app/Resources/vesperwold.icns"
           codesign --force --deep -s - out/Vesperwold.app
           lipo -archs "$app/MacOS/vesperwold"
-          EG_SIZE=720x480 SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" EG_SCRIPT="wait:30 a wait:10 shot:title.png" "$app/MacOS/vesperwold"
+          # a picture without a screen (SDL's offscreen driver needs EGL, which macOS lacks)
+          SDL_VIDEODRIVER=dummy EG_SIZE=720x480 SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" EG_SCRIPT="wait:30 a wait:10 shot:title.png" "$app/MacOS/vesperwold"
           test -s title.png
+          # and in a real window: it has to stay up
+          SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" "$app/MacOS/vesperwold" & pid=$!
+          sleep 10; kill -0 $pid; kill $pid
           hdiutil create -volname Vesperwold -srcfolder out -ov -format UDZO vesperwold-macos.dmg
       - uses: actions/upload-artifact@v4
         with: { name: vesperwold-macos, path: vesperwold-macos.dmg, if-no-files-found: error }
