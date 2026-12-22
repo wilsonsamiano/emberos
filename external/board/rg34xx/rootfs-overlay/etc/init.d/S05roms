@@ -44,8 +44,10 @@ start)
 		[ -n "$N" ] && hostname "$N"
 	fi
 	# a folder for each console: one mkdir for all of them (a program start
-	# for each folder was a noticeable part of the boot on this chip)
+	# for each folder was a noticeable part of the boot on this chip), and
+	# music, videos and photos for your own files, copied over USB or the network
 	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \
+		/roms/music /roms/videos /roms/photos \
 		$(awk -F'|' '!/^#/ && NF > 1 { split($1, a, " "); if (a[1] != "") print "/roms/" a[1] }' /etc/ember/systems.cfg)
 	/usr/bin/ember-biosfix /roms/bios
 	/usr/bin/ember-biosfree /roms/bios >/dev/null

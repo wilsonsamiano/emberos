@@ -1460,6 +1460,10 @@ T = {
 "Bluetooth can't act as a controller": ("Bluetooth no puede actuar como mando", "O Bluetooth não pode agir como controle", "Bluetooth ne peut pas servir de manette", "Bluetooth kann kein Controller sein"),
 "The controls stopped answering": ("Los controles dejaron de responder", "Os controles pararam de responder", "Les commandes ne répondent plus", "Die Steuerung antwortet nicht mehr"),
 "The controls aren't available": ("Los controles no están disponibles", "Os controles não estão disponíveis", "Les commandes ne sont pas disponibles", "Die Steuerung ist nicht verfügbar"),
+"Your music": ("Tu música", "Suas músicas", "Ta musique", "Deine Musik"),
+"Movies and videos": ("Películas y vídeos", "Filmes e vídeos", "Films et vidéos", "Filme und Videos"),
+"Your pictures": ("Tus fotos", "Suas fotos", "Tes photos", "Deine Bilder"),
+"Besides games, it has folders for your own files:": ("Además de juegos, tiene carpetas para tus archivos:", "Além de jogos, tem pastas para seus arquivos:", "En plus des jeux, elle a des dossiers pour tes fichiers :", "Neben Spielen hat sie Ordner für eigene Dateien:"),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):

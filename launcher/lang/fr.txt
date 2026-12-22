@@ -334,6 +334,7 @@ Battery saver: CPU capped at 1 GHz	Économie : processeur limité à 1 GHz
 Beat'em Up	Beat'em all
 Beeps	Bips
 Below 50%: charging to your limit first, then running from the charger	Sous 50 % : charge jusqu'à votre limite, puis fonctionne sur secteur
+Besides games, it has folders for your own files:	En plus des jeux, elle a des dossiers pour tes fichiers :
 Best: %d days  ·  %d done in all	Record : %d jours  ·  %d réussis en tout
 Best: 1 day  ·  %d done in all	Record : 1 jour  ·  %d réussis en tout
 Bezel	Habillage
@@ -735,6 +736,7 @@ Most played	Les plus écoutés
 Most players	Plus de joueurs
 Mouse	Souris
 Move it with the d-pad, A puts it down here	Déplace-le avec la croix, A le pose ici
+Movies and videos	Films et vidéos
 Moving: %s	Déplacement : %s
 Music	Musique
 Music keeps playing while you browse, and in games if you like.	La musique continue pendant la navigation, et en jeu si tu veux.
@@ -1340,9 +1342,11 @@ Your games	Tes jeux
 Your games as shelves of boxes: Favorites, collections, each console.	Vos jeux en étagères de boîtes : favoris, collections, chaque console.
 Your games card is on the computer	Ta carte de jeux est sur l'ordinateur
 Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.	Vos jeux voient une manette Xbox. M est le bouton Xbox. L'écran s'assombrit pendant que vous jouez.
+Your music	Ta musique
 Your name in netplay	Votre nom en ligne
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Vos photos, et un cadre photo pour la maison. Ajoutez-les depuis la page Photos de l'appli compagnon.
 Your picture	Votre image
+Your pictures	Tes photos
 Your sessions last over an hour on average.	Vos sessions durent plus d'une heure en moyenne.
 Your shelf is empty	Ton étagère est vide
 a wide game	jeu horizontal

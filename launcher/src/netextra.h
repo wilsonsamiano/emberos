@@ -47,6 +47,18 @@ static void usbdrive_boot(void) {
     if (m[0]) { toast(m); G.toast_until = SDL_GetTicks() + 6000; }
 }
 
+/* where your own files go: folders at the top of the card (S05roms makes them) */
+static void usb_folders(int y) {
+    static const char *const F[][2] = {
+        {"music", "Your music"}, {"videos", "Movies and videos"}, {"photos", "Your pictures"},
+    };
+    int x = SCREEN_W / 2 - 150;
+    for (int i = 0; i < 3; i++) {
+        draw_text(G.f_small, F[i][0], x, y + i * 26, C_ACCENT2, 0, 100);
+        draw_text(G.f_small, F[i][1], x + 110, y + i * 26, C_TEXT, 0, SCREEN_W - x - 140);
+    }
+}
+
 static void draw_usbdrive(void) {
     draw_header("Use the card on a computer");
     int cx = SCREEN_W / 2, w = SCREEN_W - 60;
@@ -70,12 +82,15 @@ static void draw_usbdrive(void) {
         draw_text(G.f_med, "Your games card is on the computer", cx, 176, C_TEXT, 1, w);
         draw_wrapped(G.f_small, tr("Copy games, BIOS files and saves to it like any USB drive. When you're done, eject it on the computer (Safely remove / Eject), then press B here."),
                      30, 214, w, 26, 0, 4, C_DIM);
+        usb_folders(332);
         draw_footer("B  done: give the card back to Ember");
     } else {
         draw_wrapped(G.f_small, tr("Connect the handheld to a computer with a USB-C cable that carries data. The games card then shows up there as a USB drive."),
                      30, 74, w, 26, 0, 3, C_TEXT);
         draw_wrapped(G.f_small, tr("Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too."),
-                     30, 170, w, 26, 0, 3, C_DIM);
+                     30, 160, w, 26, 0, 4, C_DIM);
+        draw_text(G.f_small, "Besides games, it has folders for your own files:", cx, 288, C_TEXT, 1, w);
+        usb_folders(322);
         draw_footer("A  start     B  back");
     }
     wrap_center = 0;

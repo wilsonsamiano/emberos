@@ -195,6 +195,9 @@ photo of Settings › System › About.
 - [ ] Box art download (`ember-scrape`) for a full console; missing art shows a fallback.
 - [ ] Every built-in theme, all 3 styles (Flat, Glass, Gloss), RGUI themes, frame-style themes.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
+- [ ] Settings > Network > Use the card on a computer: the drive has music, videos and photos folders,
+      and the screen names them. Copy a song, a movie and a picture in, eject, press B: they show in
+      Music, Videos and Photos.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
 - [ ] Music library by tags: with a few hundred songs copied in, open Music. Artists and
