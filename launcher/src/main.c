@@ -199,7 +199,7 @@ typedef struct {
 
 enum { COLL_ALL = 1, COLL_LISTS = 2 };          /* what coll_counts has to count again */
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS, SCR_PADLINK };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE, SCR_GET, SCR_QMENU, SCR_CHECK, SCR_PROFILES, SCR_LIGHTS, SCR_DAILY, SCR_STATS, SCR_STICKCAL, SCR_ACHIEVE, SCR_USBDRIVE, SCR_HOTSPOT, SCR_NETINFO, SCR_KIDPICK, SCR_KIDFOR, SCR_SHELVES, SCR_SEND, SCR_RECV, SCR_MYSHELF, SCR_QMROWS, SCR_PADLINK, SCR_STEAMPORT };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN, KB_PLAYER, KB_DEVNAME };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -6766,13 +6766,17 @@ static void snd_open_game(int sys, const char *rom);   /* send.h */
 static void snd_open_all(void);
 static void rcv_toggle(void);
 static int snd_receive_on(void);
+static void steamport_open(void);      /* steamport.h */
+static void steamport_open_game(const char *path);
+static void steamport_row(char *out, size_t n);
+static void steamport_reap(void);
 #include "qmrows.h"              /* Settings > Controls > In-game menu rows */
 #include "tips.h"                /* first-time tips on each screen */
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
        SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_GET, SET_BZGET, SET_SETUP, SET_QMENU, SET_BOOTRESUME, SET_CHECK, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_PROFILES, SET_PROFASK, SET_LIGHTS, SET_RECEIVE, SET_SENDSAVES,
-       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_PADLINK, SET_COUNT };
+       SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_STATS, SET_COLOR, SET_BATOSD, SET_CHANNELS, SET_NAVSND, SET_CARDCHECK, SET_RESET, SET_STICKCAL, SET_USBDRIVE, SET_HOTSPOT, SET_NETINFO, SET_DEVNAME, SET_UPDCHAN, SET_THEMERAND, SET_KIDGAMES, SET_MYGAMES, SET_USBPOWER, SET_TATE, SET_TEXTSIZE, SET_FONT, SET_QMROWS, SET_PWRHOLD, SET_TIPS, SET_PADLINK, SET_STEAMPORT, SET_COUNT };
 static void kidpick_open(void);       /* Settings > System > Kids' games (kidgames.h) */
 static void minepick_open(void);      /* Settings > Library > My shelf (kidgames.h) */
 static void myshelf_open(void);       /* the My shelf tile (myshelf.h) */
@@ -6790,8 +6794,10 @@ static int qm_mode(void);             /* M in a game (quickmenu.h) */
    (get.h) needs ember-get, a Python program: not on Windows */
 #ifdef _WIN32
 #define SET_GET_ROW
+#define SET_STEAMPORT_ROW
 #else
 #define SET_GET_ROW SET_GET,
+#define SET_STEAMPORT_ROW SET_STEAMPORT,
 #endif
 static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS[] = {
 #ifdef __ANDROID__
@@ -6817,7 +6823,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET_ROW SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_STATS, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_CHECK, SET_GET_ROW SET_RA, SET_STEAMPORT_ROW SET_PORTUPD, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_SENDSAVES, SET_RECEIVE, -1}},
     {"System", "Language, netplay name, about", "system",
@@ -7054,7 +7060,7 @@ static void draw_settings(void) {
                                     "Couch layout", "Picture size on the TV", "When the TV connects", "Play stats",
                                     "Colour filter", "Battery in games", "Sound channels", "Menu sounds",
                                     "Check the games card", "Reset settings", "Calibrate sticks",
-                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips", "Use as a PC controller"};
+                                    "Use the card on a computer", "Play without a router", "Network details", "Device name", "Update channel", "Theme at start-up", "Kids' games", "My shelf", "USB-C hub power", "Upright arcade games", "Text size", "Font", "In-game menu rows", "Hold power to turn off", "First-time tips", "Use as a PC controller", "Steam games for your handheld"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -7227,6 +7233,7 @@ static void draw_settings(void) {
         case SET_PORTUPD: eupd_value(val, sizeof val); break;
         case SET_NETSHARE: share_value(val, sizeof val); break;
         case SET_GET: get_row_status(val, sizeof val); break;
+        case SET_STEAMPORT: steamport_row(val, sizeof val); break;
         case SET_SHAREART: snprintf(val, sizeof val, "%s", G.players_pid > 0 ? "Working..." : ""); break;
         case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
         case SET_CONFIRM: snprintf(val, sizeof val, "%s", confirm_b ? "< B confirms, A cancels >" : "< A confirms, B cancels >"); break;
@@ -7303,6 +7310,7 @@ static void draw_settings(void) {
              : hp == 3 ? "Nothing powers the hub: plug a charger into it     LEFT/RIGHT  change     B  back"
              : "Auto: powers a hub, or charges from a charger in it     LEFT/RIGHT  change     B  back";
     }
+    else if (G.set_sel == SET_STEAMPORT) hint = "A  your Steam games that can run on an Ember handheld     B  back";
     else if (G.set_sel == SET_RECEIVE) hint = "A  on/off: other Ember devices on this Wi-Fi can offer you games and saves     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -8946,7 +8954,7 @@ static const char *gm_name(int item) {
     case GM_BEZEL: return "Bezel";
     case GM_FRESH: return "Start over";
     case GM_STATES: return "Save states";
-    case GM_SEND: return "Send to another Ember";
+    case GM_SEND: return strcmp(G.systems[G.gm_sys].id, "steam") ? "Send to another Ember" : "Put it on your handheld";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
     return "";
@@ -9439,7 +9447,10 @@ static void gm_select(void) {
     case GM_MINE: mine_gm_select(); break;
     case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
-    case GM_SEND: snd_open_game(G.gm_sys, path); break;
+    case GM_SEND:
+        if (!strcmp(G.systems[G.gm_sys].id, "steam")) steamport_open_game(path);
+        else snd_open_game(G.gm_sys, path);
+        break;
     case GM_HOST_NET: case GM_HOST_LAN: {
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
         Net net = {it == GM_HOST_NET ? NET_HOST_INTERNET : NET_HOST_LAN, "", 0, ""};
@@ -10091,6 +10102,7 @@ static void settings_select(void) {
     case SET_PORTUPD: eupd_select(); break;
     case SET_NETSHARE: share_open(); break;
     case SET_GET: get_open(); break;
+    case SET_STEAMPORT: steamport_open(); break;
     case SET_SHAREART:
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
            so Knulli/Batocera/ES-DE on the same card see it too */
@@ -11497,6 +11509,7 @@ static void draw_chg(void) {
 #include "tv.h"             /* TV mode: couch layout, picture size, controllers when the TV connects */
 #include "netnear.h"
 #include "send.h"            /* Send to another Ember: games and saves between devices */
+#include "steamport.h"       /* the player's Steam games that have a handheld version (ember-steamports) */
 
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
    or "ember/auto_sleep_ac" with a charger connected (default 0 = never), the
@@ -11791,6 +11804,7 @@ static void handle(enum Action a) {
     case SCR_PADS: pads_input(a); break;
     case SCR_NEARBY: nearby_input(a); break;
     case SCR_SEND: send_input(a); break;
+    case SCR_STEAMPORT: steamport_input(a); break;
     case SCR_RECV: recv_input(a); break;
     case SCR_SHARE: share_input(a); break;
     case SCR_WEBQR:
@@ -12079,6 +12093,7 @@ static void render(void) {
     case SCR_PADS: draw_pads(); break;
     case SCR_NEARBY: draw_nearby(); break;
     case SCR_SEND: draw_send(); break;
+    case SCR_STEAMPORT: draw_steamport(); break;
     case SCR_RECV: draw_recv(); break;
     case SCR_STREAM: draw_stream(); break;
     case SCR_MUSIC: draw_music(); break;
@@ -12466,6 +12481,7 @@ int main(int argc, char **argv) {
         eart_tick();
         media_warm_tick();
         get_reap();
+        steamport_reap();
         players_reap();
         lobby_reap();
         wifi_poll();

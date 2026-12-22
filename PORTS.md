@@ -95,6 +95,29 @@ Ports on computers: the 8 above, Zelda 64 Recompiled, Banjo Recompiled and Gen1R
 The download names for each project are a best guess from their release
 pages and installers (Lutris); a port whose download isn't found says so.
 
+## Steam games for your handheld
+
+Settings › Library › Steam games for your handheld, in the computer app (not on
+Windows yet), or X on a Steam game. Steam itself doesn't run on the handheld:
+some games have a PortMaster port that runs there with the files of your own
+copy. Ember finds them in this computer's Steam library, copies only the files
+the port needs and sends them with the port's package to an Ember handheld on
+the same Wi-Fi (Send to another Ember), or to a handheld's card in this
+computer. The package goes last, into `ports/autoinstall`, so the handheld
+checks and installs it by itself. It needs PortMaster on the handheld.
+
+- **Only games the handheld can run.** `launcher/steam-ports.cfg` holds the
+  ports PortMaster lists for the RG34XX (`rg34xx-h:ALL`) that also pass Ember's
+  own checks: no analog-stick-only, 32-bit or 2 GB ports. Before sending, the
+  package is looked up again in PortMaster's list for the model that answers,
+  and a handheld that isn't listed is refused.
+- **The right version.** Some ports want the Windows files (Steam: Properties,
+  Compatibility, a Proton version) or an older version. Ember says which; for
+  one that only Steam's console has, it copies the line to paste there.
+- `ember-steamports verify` checks the list against PortMaster's current one;
+  run it before a release. `tools/test-ember-steamports.sh` tests the rest
+  without a network.
+
 ## Updates
 
 Settings › Library › Port updates. `ember-ports check` looks for newer builds
