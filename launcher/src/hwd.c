@@ -6,14 +6,29 @@
  *    never sometimes several). Works in games too. With M held it is the
  *    brightness instead: ember-padd does that, the volume stays as it is.
  *  - power button short press (axp20x-pek KEY_POWER): sleep / wake; on the
- *    clamshell models closing the lid sleeps and opening it wakes.
+ *    clamshell models closing the lid sleeps and opening it wakes. While
+ *    music plays in the launcher (/run/ember-music-on holds its pid), the
+ *    press goes to the launcher instead (SIGUSR2): it turns the screen off
+ *    and holds the buttons, like a music player's hold switch.
  *    SIGUSR1 does the same (the launcher's "Sleep" menu entry).
+ *  - power button held DATA/power_hold seconds (default 3, 0 = off; Settings >
+ *    Sleep > Hold power to turn off): the game saves its resume point and the
+ *    device powers off cleanly, before the power chip's own hard cut-off
+ *    (several seconds more) can cut a save short. Like spruceOS's quick
+ *    power-off hold time.
  *  - charge limit: stops charging at DATA/charge_limit percent (60-100) and
  *    resumes 5% below it, by toggling the AXP717 charger via sysfs.
  *  - run from charger (DATA/charge_bypass = 1, or chosen in the plug-in popup):
  *    below 50% it first charges to the charge limit (or 80%); otherwise charging
  *    stays off and the AXP717 powers the console straight from USB, so the
  *    battery rests where it is.
+ *  - low battery (awake, on battery): warns at DATA/low_battery percent
+ *    (default 15, then again every 5% below it) in the game and the launcher,
+ *    with the red LED blinking; at DATA/low_battery_off (default 4) it counts
+ *    down 30 s, then saves the game's resume point and powers off cleanly,
+ *    before the battery cuts out mid-write. Plugging in cancels it.
+ *  - USB-C hub power (DATA/usb_hub_power): whether the console powers a hub
+ *    in its USB-C port or charges from a charger plugged into the hub.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -175,6 +190,40 @@ static void ra_msg(const char *text) {
     close(fd);
 }
 
+/* Battery in games (Settings > Battery & charging), like muOS's battery
+   indicator: DATA/battery_osd 0 off, 1 each 10% the battery drops, 2 that and
+   the level and time when a game starts. Below the low-battery warning that
+   one speaks instead. A game is running while RetroArch reads its pipe. */
+static void battery_osd_check(int warn_at) {
+    static int in_game, last_shown = -1;
+    char p[256];
+    snprintf(p, sizeof p, "%s/battery_osd", DATA);
+    int mode = read_int(p, 1);
+    int game = access("/run/ember-ra.cmd", F_OK) == 0;
+    int cap = read_int("/sys/class/power_supply/battery/capacity", -1);
+    int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    if (!game || mode <= 0 || cap < 0) { in_game = game; last_shown = -1; return; }
+    char m[64];
+    if (!in_game) {                       /* a game has just started */
+        in_game = 1;
+        last_shown = cap;
+        if (mode == 2) {
+            time_t t = time(NULL);
+            struct tm tm;
+            localtime_r(&t, &tm);
+            snprintf(m, sizeof m, "Battery %d%%%s  -  %02d:%02d", cap, plugged ? " (charging)" : "", tm.tm_hour, tm.tm_min);
+            ra_msg(m);
+        }
+        return;
+    }
+    if (plugged) { last_shown = cap; return; }
+    if (cap / 10 < last_shown / 10 && cap > warn_at) {
+        snprintf(m, sizeof m, "Battery %d%%", cap);
+        ra_msg(m);
+    }
+    if (cap < last_shown || cap >= last_shown + 3) last_shown = cap;   /* (a gauge wobbling round a step says it once) */
+}
+
 static void volume_step(int d) {
     char p[256];
     snprintf(p, sizeof p, "%s/volume", DATA);
@@ -297,8 +346,8 @@ static void cpus_online(int on) {
     if (n) fprintf(stderr, "hwd: %d CPU core(s) %s\n", n, on ? "back on" : "off for sleep");
 }
 
-static void power_off_saving(void) {
-    fprintf(stderr, "hwd: asleep too long, saving and powering off\n");
+static void power_off_saving(const char *why) {
+    fprintf(stderr, "hwd: %s, saving and powering off\n", why);
     cpus_online(1);                          /* the game saves faster */
     signal_procs("retroarch", SIGCONT);
     signal_procs("retroarch", SIGTERM);      /* RetroArch writes its resume point on the way out */
@@ -467,6 +516,15 @@ static int alarm_charge_ok(int cap, int cap0, long slept_s, int wake_in) {
     return 1;
 }
 
+/* the stick lights (RG40XX H/V, CubeXX; ember-lights): dark while asleep.
+   Waited for, so the chip has its frame before the device sleeps. */
+static void lights_run(const char *what) {
+    if (access("/usr/bin/ember-lights", X_OK) != 0) return;
+    pid_t p = fork();
+    if (p == 0) { execl("/usr/bin/ember-lights", "ember-lights", what, (char *)NULL); _exit(127); }
+    if (p > 0) waitpid(p, NULL, 0);
+}
+
 static int history_force;
 static void history_log(void);
 static void go_to_sleep(void) {
@@ -491,6 +549,7 @@ static void go_to_sleep(void) {
         usleep(150 * 1000);
     }
     signal_procs("retroarch", SIGSTOP);     /* game pauses exactly where it was */
+    lights_run("sleep");                    /* the stick lights go dark too */
     radios_off();
     sync();
     cpus_online(0);
@@ -573,7 +632,7 @@ static void go_to_sleep(void) {
             if (still <= 0 || alarm_charge_ok(c, cap0, (long)(tn - bat_since), still)) continue;
             fprintf(stderr, "hwd: battery at %d%% won't last until the Clock's alarm in %d s\n", c, still);
         }
-        power_off_saving();
+        power_off_saving("asleep too long");
     }
     if (!ok) {
         /* no kernel sleep: screen stays off until the power key is pressed again */
@@ -588,7 +647,7 @@ static void go_to_sleep(void) {
             int r = mx < 0 ? -1 : select(mx + 1, &rf, NULL, NULL, &tv);
             if (r < 0) { if (errno == EINTR) continue; break; }
             if (read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1) slept_mono = now();   /* on battery only */
-            if (limit && now() - slept_mono >= limit) { signal_procs("ember", SIGCONT); power_off_saving(); }
+            if (limit && now() - slept_mono >= limit) { signal_procs("ember", SIGCONT); power_off_saving("asleep too long"); }
             if (r == 0) continue;
             struct input_event ev;
             int wake = 0;
@@ -653,6 +712,7 @@ static void go_to_sleep(void) {
     history_force = 1;
     history_log();
     radios_on();
+    lights_run("wake");
     signal_procs("retroarch", SIGCONT);
     drain_devices();                        /* the wake-up press must not re-sleep */
     resumed_at = now();
@@ -667,6 +727,12 @@ static void go_to_sleep(void) {
                   "sleep 12; wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=\\(COMPLETED\\|INTERFACE_DISABLED\\)' "
                   "|| { wpa_cli -i wlan0 status >/dev/null 2>&1 && echo 'hwd: Wi-Fi not back after waking, reconnecting' >&2 "
                   "&& wpa_cli -i wlan0 reassociate >/dev/null 2>&1; }", (char *)NULL);
+            _exit(127);
+        }
+        /* Bluetooth headphones: the link went down with the sleep and most
+           headphones wait to be called back (controllers call by themselves) */
+        if (fork() == 0) {
+            execl("/bin/sh", "sh", "-c", "sleep 3; ember-bt reconnect", (char *)NULL);
             _exit(127);
         }
         _exit(0);
@@ -787,13 +853,201 @@ static void history_log(void) {
     }
 }
 
-/* ---- performance mode: /run/ember-perf (one game's choice, set by the
-   launcher) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
+/* ---- low battery: warnings, then save and power off before it dies ----
+   The H700 consoles cut out at about 3.3 V with no warning of their own: the
+   game's unsaved progress is lost and a card mid-write can be damaged. So,
+   awake and on battery:
+   - at DATA/low_battery percent (default 15, 0 = no warnings) and every 5%
+     below it, a message in the game (RetroArch) and in the launcher
+     (/run/ember-lowbat), and the red LED blinks slowly where there is one;
+   - at DATA/low_battery_off percent (default 4, 0 = never) it counts down
+     LOWBAT_GRACE_S seconds (shown in both, LED blinking fast), then saves the
+     game's resume point and powers off, as after a long sleep.
+   A reading must hold for two checks (6 s) so a gauge hiccup does nothing,
+   and the power-off also wants the cell below 3.6 V when the voltage can be
+   read: a gauge that has just started and says 0% on a full battery must not
+   turn the console off. Plugging in at any point cancels it. ---- */
+#define LOWBAT_GRACE_S 30
+#define LOWBAT_FILE "/run/ember-lowbat"
+static int lowbat_off_pending;     /* counting down to power off */
+static char lowbat_led[128];       /* /sys/class/leds/<red one>, "" = none */
+static void lowbat_led_find(void) {
+    static int looked;
+    if (looked) return;
+    looked = 1;
+    glob_t g;
+    if (glob("/sys/class/leds/*", 0, NULL, &g) != 0) return;
+    for (size_t i = 0; i < g.gl_pathc && !lowbat_led[0]; i++)
+        if (strstr(g.gl_pathv[i], "red") && !strstr(g.gl_pathv[i], "mmc") && strlen(g.gl_pathv[i]) < sizeof lowbat_led)
+            snprintf(lowbat_led, sizeof lowbat_led, "%s", g.gl_pathv[i]);
+    globfree(&g);
+    if (lowbat_led[0]) fprintf(stderr, "hwd: low battery light: %s\n", lowbat_led);
+}
+
+/* 0 off, 1 slow blink (low), 2 fast blink (turning off) */
+static void lowbat_led_set(int mode) {
+    static int cur;
+    if (mode == cur) return;
+    lowbat_led_find();
+    cur = mode;
+    if (!lowbat_led[0]) return;
+    char p[200];
+    snprintf(p, sizeof p, "%s/trigger", lowbat_led);
+    if (!mode) {
+        write_str(p, "none");
+        snprintf(p, sizeof p, "%s/brightness", lowbat_led);
+        write_str(p, "0");
+        return;
+    }
+    write_str(p, "timer");
+    snprintf(p, sizeof p, "%s/delay_on", lowbat_led);
+    write_str(p, mode == 1 ? "150" : "120");
+    snprintf(p, sizeof p, "%s/delay_off", lowbat_led);
+    write_str(p, mode == 1 ? "2850" : "380");
+}
+
+static void lowbat_state(const char *s) {
+    static char last[48] = "?";         /* first call always writes (or clears a stale file) */
+    if (!strcmp(s, last)) return;
+    snprintf(last, sizeof last, "%s", s);
+    if (!s[0]) { unlink(LOWBAT_FILE); return; }
+    FILE *f = fopen(LOWBAT_FILE ".tmp", "w");
+    if (!f) return;
+    fprintf(f, "%s\n", s);
+    fclose(f);
+    rename(LOWBAT_FILE ".tmp", LOWBAT_FILE);
+}
+
+/* the setting, clamped: warn 5-50 (0 off), off 2-10 (0 never) */
+static int lowbat_pref(const char *name, int def, int lo, int hi) {
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s", DATA, name);
+    int v = read_int(p, def);
+    if (v <= 0) return 0;
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static void lowbat_check(void) {
+    static int warned_at = 101;     /* lowest level already warned about */
+    static int low_count, crit_count;
+    static double off_at = -1, next_msg;
+    int cap = read_int("/sys/class/power_supply/battery/capacity", -1);
+    int plugged = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    int uv = read_int("/sys/class/power_supply/battery/voltage_now", -1);
+    int warn = lowbat_pref("low_battery", 15, 5, 50);
+    int off = lowbat_pref("low_battery_off", 4, 2, 10);
+    if (warn && off >= warn) warn = off + 1;
+    battery_osd_check(warn);
+
+    if (cap < 0 || plugged) {
+        if (off_at > 0) {
+            fprintf(stderr, "hwd: charger plugged in, not turning off\n");
+            ra_msg("Charging - carrying on");
+        }
+        off_at = -1;
+        lowbat_off_pending = 0;
+        low_count = crit_count = 0;
+        if (plugged) warned_at = 101;        /* unplugged again later: warn afresh */
+        lowbat_state("");
+        lowbat_led_set(0);
+        return;
+    }
+    /* back above the warning (a gauge correction): forget it */
+    if ((cap > warn + 2 || !warn) && off_at < 0) { warned_at = 101; lowbat_state(""); lowbat_led_set(0); }
+
+    int volt_low = uv <= 0 || uv < 3600000;
+    crit_count = off && cap <= off && volt_low ? crit_count + 1 : 0;
+    low_count = warn && cap <= warn ? low_count + 1 : 0;
+    double t = now();
+
+    if (crit_count >= 2 || off_at > 0) {
+        lowbat_off_pending = 1;
+        if (off_at < 0) {
+            off_at = t + LOWBAT_GRACE_S;
+            next_msg = 0;
+            fprintf(stderr, "hwd: battery at %d%% (%.2f V): saving and turning off in %d s unless plugged in\n",
+                    cap, uv > 0 ? uv / 1e6 : 0.0, LOWBAT_GRACE_S);
+        }
+        int left = (int)(off_at - t + 0.99);
+        if (left < 0) left = 0;
+        char s[48];
+        snprintf(s, sizeof s, "off %d %d", cap, left);
+        lowbat_state(s);
+        lowbat_led_set(2);
+        if (t >= next_msg) {
+            char m[140];
+            snprintf(m, sizeof m, "Battery empty: saving your game and turning off in %d s. Plug in to keep playing.", left);
+            ra_msg(m);
+            next_msg = t + 10;
+        }
+        if (t >= off_at) {
+            ra_msg("Battery empty: saving and turning off");
+            lowbat_led_set(0);
+            history_force = 1;
+            history_log();
+            power_off_saving("battery empty");
+        }
+        return;
+    }
+    if (low_count >= 2) {
+        /* warn at the setting, then at every 5% step below it */
+        int level = warn - 5 * ((warn - cap) / 5);
+        if (level < warned_at) {
+            warned_at = level;
+            char m[120];
+            snprintf(m, sizeof m, "Battery low: %d%%. Plug in soon, or save your game.", cap);
+            ra_msg(m);
+            fprintf(stderr, "hwd: battery low, %d%%\n", cap);
+        }
+        char s[48];
+        snprintf(s, sizeof s, "warn %d %d", cap, warned_at);
+        lowbat_state(s);
+        lowbat_led_set(1);
+    }
+}
+
+/* the launcher playing music (not in a game): its pid from /run/ember-music-on,
+   if that process is still the launcher; else 0 */
+static pid_t music_launcher(void) {
+    int pid = read_int("/run/ember-music-on", 0);
+    if (pid <= 1) return 0;
+    char p[64], comm[32] = "";
+    snprintf(p, sizeof p, "/proc/%d/comm", pid);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    if (!fgets(comm, sizeof comm, f)) comm[0] = 0;
+    fclose(f);
+    comm[strcspn(comm, "\n")] = 0;
+    return strcmp(comm, "ember") ? 0 : pid;
+}
+
+/* ---- performance mode: /run/ember-perf (one game's choice, or Auto's for
+   its console, set by the launcher; 4 = light console) or DATA/perf_mode: 0 balanced, 1 battery saver, 2 maximum,
    3 auto (maximum while plugged in, balanced on battery; the default) ---- */
+/* The GPU (Mali-G31, Panfrost) follows the same mode. Its speeds come from
+   the device tree: 420, 456, 504, 552, 600 and 648 MHz. Maximum pins it at the
+   top speed (no ramp-up stutter when a heavy scene starts); Balanced lets
+   the kernel pick by load (simple_ondemand) up to the top; Battery saver does
+   the same but stops at 504 MHz, plenty for the light consoles it is used for.
+   0 written to max_freq means "no limit". */
+static void gpu_perf(int m) {
+    glob_t g;
+    if (glob("/sys/class/devfreq/*.gpu", 0, NULL, &g) != 0 || !g.gl_pathc) { globfree(&g); return; }
+    char p[256];
+    snprintf(p, sizeof p, "%s/max_freq", g.gl_pathv[0]);
+    write_str(p, m == 1 ? "504000000" : "0");
+    snprintf(p, sizeof p, "%s/governor", g.gl_pathv[0]);
+    write_str(p, m == 2 ? "performance" : "simple_ondemand");
+    globfree(&g);
+}
+
 static void perf_check(void) {
     static int applied = -1;
     char p[256];
     int m = read_int("/run/ember-perf", -1);
+    /* 4: a light console's game (the launcher's Auto): Battery saver on
+       battery, Balanced when plugged in */
+    if (m == 4) m = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1 ? 0 : 1;
     if (m < 0 || m > 2) {
         snprintf(p, sizeof p, "%s/perf_mode", DATA);
         m = read_int(p, 3);
@@ -812,7 +1066,40 @@ static void perf_check(void) {
     write_str(p, m == 2 ? "1" : "0");
     snprintf(p, sizeof p, "%s/scaling_max_freq", pol);   /* again: boost must be on for 1.5 GHz */
     write_str(p, m == 1 ? "1008000" : m == 2 ? "1512000" : "1416000");
+    gpu_perf(m);
     fprintf(stderr, "hwd: performance mode %d\n", m);
+}
+
+/* ---- USB-C hub ("dongle") power: DATA/usb_hub_power 0 auto (default): the
+   console powers the hub unless a charger is plugged into it, then it charges
+   from the hub instead; 1 the hub always has a charger: never power it. The
+   kernel does the switching (linux patch 0166, phy-sun4i-usb host_vbus) ---- */
+#define HOST_VBUS "/sys/module/phy_sun4i_usb/parameters/host_vbus"
+/* what the USB-C port is doing with a hub on it, in the log whenever it
+   changes: who powers it, and whether the charging chip sees outside power */
+static void usbhub_log(void) {
+    static int last = -1;
+    int hp = read_int("/sys/module/phy_sun4i_usb/parameters/host_power", 0);
+    int in = read_int("/sys/class/power_supply/axp20x-usb/online", 0) == 1;
+    int st = hp ? hp * 2 + in : 0;
+    if (st == last) return;
+    if (st || last > 0)
+        fprintf(stderr, "hwd: USB-C hub: %s, outside power %s, %d mV\n",
+                hp == 1 ? "powered by the console" : hp == 2 ? "powered by its charger" : hp == 3 ? "not powered" : "gone",
+                in ? "seen" : "not seen", read_int("/sys/class/power_supply/axp20x-usb/voltage_now", 0) / 1000);
+    last = st;
+}
+
+static void usbhub_check(void) {
+    static int applied = -1;
+    char p[256];
+    usbhub_log();
+    snprintf(p, sizeof p, "%s/usb_hub_power", DATA);
+    int want = read_int(p, 0) == 1 ? 0 : 1;
+    if (want == applied || access(HOST_VBUS, W_OK) != 0) return;
+    write_str(HOST_VBUS, want ? "1" : "0");
+    if (applied >= 0 || !want) fprintf(stderr, "hwd: USB-C hub power: %s\n", want ? "auto" : "the hub has a charger");
+    applied = want;
 }
 
 /* ---- TV out: when an HDMI cable is connected (and DATA/tv_out isn't 0)
@@ -858,13 +1145,16 @@ int main(int argc, char **argv) {
     open_devices();
     fprintf(stderr, "hwd: watching %d input device(s)\n", ndevs);
     double next_charge = 0, next_rescan = now() + 10, power_down_at = -1;
+    int power_hold = 0;                      /* seconds, read when the button goes down */
     resumed_at = -10;
 
     for (;;) {
         reap();
-        if (want_sleep) { want_sleep = 0; go_to_sleep(); }
+        /* asked to sleep with the battery empty: the console would die asleep
+           and lose the game, so save and power off instead */
+        if (want_sleep) { want_sleep = 0; if (lowbat_off_pending) power_off_saving("battery empty, sleep asked"); else go_to_sleep(); }
         double t = now();
-        if (t >= next_charge) { charge_check(); history_log(); perf_check(); hdmi_check(); next_charge = t + 3; }
+        if (t >= next_charge) { charge_check(); history_log(); lowbat_check(); perf_check(); hdmi_check(); usbhub_check(); next_charge = t + 3; }
         if (t >= next_rescan && ndevs == 0) { open_devices(); next_rescan = t + 10; }
 
         fd_set rf;
@@ -878,7 +1168,12 @@ int main(int argc, char **argv) {
             vol_msg_at = -1;
             vol_msg_last = now();
         }
-        struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 ? 50000 : 500000};
+        if (power_down_at > 0 && power_hold > 0 && now() - power_down_at >= power_hold) {
+            power_down_at = -1;
+            ra_msg("Saving and turning off...");
+            power_off_saving("power button held");
+        }
+        struct timeval tv = {0, vol_child > 0 || vol_msg_at > 0 || power_down_at > 0 ? 50000 : 500000};
         int n = select(mx + 1, &rf, NULL, NULL, &tv);
         if (n <= 0) continue;
         for (int i = 0; i < ndevs; i++) {
@@ -893,11 +1188,21 @@ int main(int argc, char **argv) {
                     if (!m_held()) volume_step(ev.code == KEY_VOLUMEUP ? +1 : -1);   /* M + rocker: brightness, in ember-padd */
                 }
                 else if (ev.code == KEY_POWER) {
-                    if (ev.value == 1) power_down_at = now();
+                    if (ev.value == 1) {
+                        power_down_at = now();
+                        char p[256];
+                        snprintf(p, sizeof p, "%s/power_hold", DATA);
+                        power_hold = read_int(p, 3);
+                        if (power_hold < 0 || power_hold > 30) power_hold = 0;
+                    }
                     else if (ev.value == 0 && power_down_at > 0) {
                         double held = now() - power_down_at;
                         power_down_at = -1;
-                        if (held < 2.0 && now() - resumed_at > 1.5) want_sleep = 1;
+                        if (held < 2.0 && now() - resumed_at > 1.5) {
+                            pid_t m = music_launcher();
+                            if (m > 0) kill(m, SIGUSR2);    /* the screen off, not sleep */
+                            else want_sleep = 1;
+                        }
                     }
                 }
             }

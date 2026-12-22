@@ -14,7 +14,7 @@ Settings > **Saves**:
 
 | Row | What it does |
 | --- | --- |
-| **Cloud saves** | On: saves sync with the cloud when Ember starts and after each game. Left/right picks the cloud login when there are several. Before you sign in (PC app), left/right picks Google Drive, Dropbox, OneDrive, pCloud or Box and A opens the browser to sign in. |
+| **Cloud saves** | On: saves sync with the cloud when Ember starts and after each game. Left/right picks the cloud login when there are several. Before you sign in (PC app), left/right picks Dropbox, Google Drive, OneDrive, pCloud or Box and A opens the browser to sign in. |
 | **Sync saves now** | The same sync, now. |
 | **Back up saves** | A copy of this device's saves. Earlier backups are kept by date. |
 | **Restore last backup** | This device's last backup (on a new device: the newest backup of any device). Saves it replaces are kept in `.ember/cloud/undo/<date>`. |
@@ -41,7 +41,21 @@ rclone keeps the login in a config file. Ember uses, in this order:
 
 **Handheld**: put the card in your PC, start Ember with that card as its games folder
 (it finds a card labelled ROMS by itself), and sign in under Settings > Saves. The login is
-now on the card. Or copy an `rclone.conf` to the top of the card with the companion app.
+now on the card. Or, with the card in the handheld: turn on Settings > Network > **Network
+share**, open its address in the PC's file browser, and copy the PC's
+`~/Ember/.ember/rclone.conf` to the top of the **Games** share. Ember moves it into place.
+
+**Which cloud**: Dropbox is the simplest. rclone's shared Google sign-in
+[is being shut down](https://rclone.org/drive/#making-your-own-client-id) during 2026;
+Google Drive then needs a client ID of your own in `rclone.conf`. A Box login can't be
+copied to a second device (each use replaces it): sign in separately on each.
+
+**What carries over**: in-game saves work between the handheld and the PC for consoles
+whose emulators keep them alike (Game Boy, GBA, NES, SNES, Mega Drive, PlayStation...).
+Save states only load in the same emulator, and the PC uses a better one for SNES,
+PlayStation and Nintendo DS. Nintendo DS in-game saves are in different files too
+(DeSmuME's `.dsv`, melonDS's `.sav`): pick DeSmuME 2015 under the game's X menu >
+Emulator on the PC to share them. The game files need the same name on both devices.
 
 **Android**: copy `rclone.conf` from your PC into the phone's Download folder.
 
@@ -49,7 +63,8 @@ now on the card. Or copy an `rclone.conf` to the top of the card with the compan
 
 - Handheld: built in (Buildroot package `rclone-bin`, about 78 MB). A build without it
   also finds `<card>/.ember/bin/rclone`.
-- Linux: `sudo pacman -S rclone`, `sudo apt install rclone` or `sudo dnf install rclone`
+- Linux: in the AppImage and the tarball (`make package-desktop`). For an app you built
+  yourself: `sudo pacman -S rclone`, `sudo apt install rclone` or `sudo dnf install rclone`
   (1.66 or newer for bisync's `--resync-mode`).
 - macOS / Windows: from rclone.org, in PATH or next to Ember.
 - Android: built into the APK as `lib/arm64-v8a/librclone.so` when built with

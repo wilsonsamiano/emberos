@@ -1,0 +1,259 @@
+From 6fdadf5b49eaf9bd91f238d0b654f1754730dcd3 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Wed, 16 Dec 2026 08:21:18 +0000
+Subject: [PATCH] phy: sun4i-usb: let a USB-C hub's charger charge the console
+ in host mode
+
+In host mode the console's 5 V boost powered the port as soon as a hub
+went in, and while it is on the AXP717 neither charges nor sees a charger
+that the hub passes through, so a charger plugged into the hub never
+charged the console.
+
+Now, in host mode: wait 1.5 s before turning our 5 V on, so a charger
+already in the hub shows up first; keep it off while there is outside
+power on VBUS; turn it back on when that goes away. Module parameters:
+host_vbus (1 auto, 0 never power the port), host_vbus_check (write 1:
+turn our 5 V off for a moment to look for a charger plugged into the hub
+later) and host_power (0 not host, 1 console powers the port, 2 hub's
+charger does, 3 nothing does).
+---
+ drivers/phy/allwinner/phy-sun4i-usb.c | 171 ++++++++++++++++++++++++--
+ 1 file changed, 158 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/phy/allwinner/phy-sun4i-usb.c b/drivers/phy/allwinner/phy-sun4i-usb.c
+index 5e826a3..95c3c8c 100644
+--- a/drivers/phy/allwinner/phy-sun4i-usb.c
++++ b/drivers/phy/allwinner/phy-sun4i-usb.c
+@@ -30,6 +30,7 @@
+ #include <linux/regulator/consumer.h>
+ #include <linux/reset.h>
+ #include <linux/spinlock.h>
++#include <linux/sysfs.h>
+ #include <linux/usb/of.h>
+ #include <linux/workqueue.h>
+ 
+@@ -139,8 +140,87 @@ struct sun4i_usb_phy_data {
+ 	int id_det;
+ 	int vbus_det;
+ 	struct delayed_work detect;
++	/* host mode: who powers VBUS (see sun4i_usb_phy0_host_vbus) */
++	unsigned long host_vbus_after;
++	unsigned long host_vbus_on_at;
++	bool host_vbus_check;
++	bool vbus_det_untrusted;
+ };
+ 
++/*
++ * Host mode on a USB-C port that is also the charging port (the H700
++ * handhelds). The console's own 5 V boost powers whatever is plugged in, but
++ * while it does, the PMIC cannot charge, and it doesn't see a charger that a
++ * USB-C hub ("dongle") passes through either: the console then keeps powering
++ * the hub and never charges. So in host mode:
++ *  - when the dongle goes in, wait a moment before turning our 5 V on, so a
++ *    charger already plugged into the dongle shows up first;
++ *  - while there is outside power on VBUS, keep our 5 V off: the dongle's
++ *    charger powers its ports and charges the console;
++ *  - when that power goes away (charger unplugged), turn our 5 V back on.
++ * host_vbus (writable): 1 auto (above, default), 0 never power the port (the
++ * dongle has a charger). Writing 1 to host_vbus_check turns our 5 V off for a
++ * moment to look for a charger plugged into the dongle after it went in.
++ * host_power (read only): 0 not in host mode, 1 the console powers the port,
++ * 2 a charger in the dongle does (charging), 3 nothing does (yet).
++ */
++#define HOST_VBUS_WAIT			msecs_to_jiffies(1500)
++static int host_vbus = 1;
++static struct sun4i_usb_phy_data *host_vbus_data;
++
++static int host_vbus_set(const char *val, const struct kernel_param *kp)
++{
++	int ret = param_set_int(val, kp);
++
++	if (ret == 0 && host_vbus_data)
++		mod_delayed_work(system_percpu_wq, &host_vbus_data->detect, 0);
++	return ret;
++}
++
++static const struct kernel_param_ops host_vbus_ops = {
++	.set = host_vbus_set,
++	.get = param_get_int,
++};
++module_param_cb(host_vbus, &host_vbus_ops, &host_vbus, 0644);
++MODULE_PARM_DESC(host_vbus, "USB-C host mode: 1 power the port unless a charger is on it, 0 never");
++
++static int host_vbus_check_set(const char *val, const struct kernel_param *kp)
++{
++	struct sun4i_usb_phy_data *data = host_vbus_data;
++
++	if (!data)
++		return -ENODEV;
++	data->host_vbus_check = true;
++	mod_delayed_work(system_percpu_wq, &data->detect, 0);
++	return 0;
++}
++
++static int host_vbus_check_get(char *buf, const struct kernel_param *kp)
++{
++	return sysfs_emit(buf, "0\n");
++}
++
++static const struct kernel_param_ops host_vbus_check_ops = {
++	.set = host_vbus_check_set,
++	.get = host_vbus_check_get,
++};
++module_param_cb(host_vbus_check, &host_vbus_check_ops, NULL, 0200);
++
++static int host_power_get(char *buf, const struct kernel_param *kp)
++{
++	struct sun4i_usb_phy_data *data = host_vbus_data;
++	int v = 0;
++
++	if (data && data->id_det == 0)
++		v = data->phys[0].regulator_on ? 1 : data->vbus_det ? 2 : 3;
++	return sysfs_emit(buf, "%d\n", v);
++}
++
++static const struct kernel_param_ops host_power_ops = {
++	.get = host_power_get,
++};
++module_param_cb(host_power, &host_power_ops, NULL, 0444);
++
+ #define to_sun4i_usb_phy_data(phy) \
+ 	container_of((phy), struct sun4i_usb_phy_data, phys[(phy)->index])
+ 
+@@ -596,14 +676,10 @@ static void sun4i_usb_phy0_reroute(struct sun4i_usb_phy_data *data, int id_det)
+ 	phy = phy_get_drvdata(phy0);
+ 	regval = readl(data->base + REG_PHY_OTGCTL);
+ 	if (id_det == 0) {
+-		/* Host mode. Route phy0 to EHCI/OHCI */
++		/* Host mode. Route phy0 to EHCI/OHCI. VBUS: see
++		   sun4i_usb_phy0_host_vbus, after a short wait */
+ 		regval &= ~OTGCTL_ROUTE_MUSB;
+-
+-		/* Enable VBUS reg */
+-		if (phy->vbus && !phy->regulator_on) {
+-			regulator_enable(phy->vbus);
+-			phy->regulator_on = true;
+-		}
++		data->host_vbus_after = jiffies + HOST_VBUS_WAIT;
+ 	} else {
+ 		/* Peripheral mode. Route phy0 to MUSB */
+ 		regval |= OTGCTL_ROUTE_MUSB;
+@@ -617,6 +693,65 @@ static void sun4i_usb_phy0_reroute(struct sun4i_usb_phy_data *data, int id_det)
+ 	writel(regval, data->base + REG_PHY_OTGCTL);
+ }
+ 
++/* Host mode: our 5 V on VBUS, or not. Returns jiffies to look again in, or 0. */
++static unsigned long sun4i_usb_phy0_host_vbus(struct sun4i_usb_phy_data *data,
++					      struct sun4i_usb_phy *phy)
++{
++	struct device *dev = &phy->phy->dev;
++	unsigned long again = 0;
++	bool want;
++
++	if (data->id_det != 0) {
++		want = false;
++	} else if (data->vbus_det_untrusted || !sun4i_usb_phy0_have_vbus_det(data)) {
++		want = host_vbus != 0;
++	} else if (data->host_vbus_check) {
++		want = false;
++		data->host_vbus_check = false;
++		if (phy->regulator_on) {
++			dev_info(dev, "usb0: looking for a charger in the hub\n");
++			data->host_vbus_after = jiffies + HOST_VBUS_WAIT;
++			again = HOST_VBUS_WAIT;
++		}
++	} else if (data->vbus_det) {
++		/*
++		 * Outside power. Just after we turned our 5 V on, that is most
++		 * likely our own 5 V showing as outside power on this PMIC: go
++		 * back to powering the port always rather than flip on and off.
++		 */
++		if (phy->regulator_on &&
++		    time_before(jiffies, data->host_vbus_on_at + msecs_to_jiffies(2000))) {
++			dev_warn(dev, "usb0: our own 5 V reads as outside power, not checking for a charger in the hub\n");
++			data->vbus_det_untrusted = true;
++			want = host_vbus != 0;
++		} else {
++			want = false;
++		}
++	} else if (host_vbus == 0) {
++		want = false;
++	} else if (time_before(jiffies, data->host_vbus_after)) {
++		want = phy->regulator_on;
++		again = data->host_vbus_after - jiffies;
++	} else {
++		want = true;
++	}
++
++	if (want && !phy->regulator_on) {
++		if (regulator_enable(phy->vbus) == 0) {
++			phy->regulator_on = true;
++			data->host_vbus_on_at = jiffies;
++			dev_info(dev, "usb0: host mode, the console powers the port\n");
++		}
++	} else if (!want && phy->regulator_on) {
++		regulator_disable(phy->vbus);
++		phy->regulator_on = false;
++		if (data->id_det == 0)
++			dev_info(dev, "usb0: host mode, %s\n", data->vbus_det ?
++				 "charging from the hub" : "the console's 5 V is off");
++	}
++	return again;
++}
++
+ static void sun4i_usb_phy0_id_vbus_det_scan(struct work_struct *work)
+ {
+ 	struct sun4i_usb_phy_data *data =
+@@ -640,12 +775,6 @@ static void sun4i_usb_phy0_id_vbus_det_scan(struct work_struct *work)
+ 		return;
+ 	}
+ 
+-	/* Disable internal VBUS reg if there is an external VBUS */
+-	if (vbus_det != 0 && phy->vbus && phy->regulator_on) {
+-		regulator_disable(phy->vbus);
+-		phy->regulator_on = false;
+-	}
+-
+ 	force_session_end = data->force_session_end;
+ 	data->force_session_end = false;
+ 
+@@ -697,6 +826,18 @@ static void sun4i_usb_phy0_id_vbus_det_scan(struct work_struct *work)
+ 	if (vbus_notify)
+ 		extcon_set_state_sync(data->extcon, EXTCON_USB, vbus_det);
+ 
++	if (data->cfg->phy0_dual_route && phy->vbus) {
++		unsigned long again;
++
++		mutex_lock(&phy0->mutex);
++		again = sun4i_usb_phy0_host_vbus(data, phy);
++		mutex_unlock(&phy0->mutex);
++		if (again) {
++			queue_delayed_work(system_percpu_wq, &data->detect, again);
++			return;
++		}
++	}
++
+ 	if (sun4i_usb_phy0_poll(data))
+ 		queue_delayed_work(system_percpu_wq, &data->detect, POLL_TIME);
+ }
+@@ -751,6 +892,8 @@ static void sun4i_usb_phy_remove(struct platform_device *pdev)
+ 	if (data->vbus_det_irq > 0)
+ 		devm_free_irq(dev, data->vbus_det_irq, data);
+ 
++	if (host_vbus_data == data)
++		host_vbus_data = NULL;
+ 	cancel_delayed_work_sync(&data->detect);
+ }
+ 
+@@ -778,6 +921,8 @@ static int sun4i_usb_phy_probe(struct platform_device *pdev)
+ 	data->cfg = of_device_get_match_data(dev);
+ 	if (!data->cfg)
+ 		return -EINVAL;
++	if (data->cfg->phy0_dual_route)
++		host_vbus_data = data;
+ 
+ 	data->base = devm_platform_ioremap_resource_byname(pdev, "phy_ctrl");
+ 	if (IS_ERR(data->base))
+-- 
+2.43.0
+

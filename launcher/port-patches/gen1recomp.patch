@@ -1,0 +1,66 @@
+# Ember's changes to Gen1Recomp on handhelds, applied by ember-ports after
+# every install or update (and checked before every start). Each block: the
+# file (from ports/), the text that is there, and what it becomes. A block
+# whose new text is already there is skipped; one whose old text isn't found
+# is left alone (a newer Gen1Recomp may have changed that part).
+
+@@ Gen1Recomp.sh
+<<<
+export POKEPORT_PORTMASTER=1
+===
+export POKEPORT_PORTMASTER=1
+# Ember: Ember updates the port (Settings > Library > Port updates), so the
+# game's own updater stays off and Ember's changes below stay in place
+export POKEPORT_PORTMASTER_MANAGED=1
+>>>
+
+# An earlier Ember change here made the whole game treat the handheld like an
+# Xbox ("focus" mode). Its popups (sync, confirmations) then took no buttons,
+# so mods couldn't be installed or switched off. This puts the line back.
+@@ gen1recomp-sbc/lovegame/src/core/Platform.lua
+<<<
+    padNavigation = (nx and "pointer") or ((uwp or ps4) and "focus")
+      or (os.getenv("POKEPORT_HANDHELD") == "1" and "focus") or nil,  -- Ember: D-pad moves between buttons
+===
+    padNavigation = (nx and "pointer") or ((uwp or ps4) and "focus") or nil,
+>>>
+
+# Instead the launcher starts in the game's own button mode (what Y switches
+# to), so the D-pad moves between buttons and Y still gives the pointer.
+@@ gen1recomp-sbc/lovegame/src/import/RomImporter.lua
+<<<
+    _padCursorActive = false,
+    _padAxis = { leftx = 0, lefty = 0, righty = 0 },
+===
+    _padCursorActive = false,
+    -- Ember: on a handheld the D-pad starts out moving between buttons (Y
+    -- still switches to the pointer, as everywhere else)
+    _padNavChosen = os.getenv("POKEPORT_HANDHELD") == "1" or nil,
+    _padAxis = { leftx = 0, lefty = 0, righty = 0 },
+>>>
+
+@@ gen1recomp-sbc/lovegame/src/ui/kit/Kit.lua
+<<<
+  local s = Theme.clamp(math.min(width / 640, height / 768), 0.9, 1.6) * UI_SCALE
+===
+  -- Ember: on a handheld's small screen (720x480) a smaller floor lets each
+  -- page fit, two columns side by side, instead of running off the bottom
+  local floor = (os.getenv("POKEPORT_HANDHELD") == "1" and height <= 600) and 0.75 or 0.9
+  local s = Theme.clamp(math.min(width / 640, height / 768), floor, 1.6) * UI_SCALE
+>>>
+
+@@ gen1recomp-sbc/lovegame/src/import/LauncherView.lua
+<<<
+    local hot = Kit.hover(x, ry, w, rowH)
+    Kit.card(x, ry, w, rowH, hot)
+    if entry.featured then
+===
+    -- Ember: the row takes the D-pad's focus too, so a mod can be picked with buttons
+    local rowFocused = Kit.focusable(rowKey, x, ry, w, rowH)
+    local hot = Kit.hover(x, ry, w, rowH) or rowFocused
+    Kit.card(x, ry, w, rowH, hot)
+    if rowFocused then
+      Theme.strokeRounded(x, ry, w, rowH, PAL.ink, 1, math.max(2, math.floor(2 * m.s)), Theme.radius())
+    end
+    if entry.featured then
+>>>

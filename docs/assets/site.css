@@ -152,3 +152,6 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--d
 footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
 footer img { height: 26px; width: auto; }
 footer nav { margin-left: auto; display: flex; gap: 20px; flex-wrap: wrap; }
+
+/* long file names wrap on phones */
+td code { overflow-wrap: anywhere; }

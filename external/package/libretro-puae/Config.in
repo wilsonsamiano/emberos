@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_PUAE
+	bool "libretro-puae"
+	help
+	  PUAE: Commodore Amiga (built-in AROS Kickstart; a real one is better) (libretro core).

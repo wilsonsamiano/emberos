@@ -88,7 +88,8 @@ set)
 	save_sync) case "$v" in 1) ember-sync on >/dev/null 2>&1 ;; 0) ember-sync off ;; *) exit 2 ;; esac ;;
 	game_menu) case "$v" in [0-9]|1[01]) mkdir -p $DATA/ember; echo "$v" > $DATA/ember/game_menu ;; *) exit 2 ;; esac ;;
 	timezone)
-		[ -f "/usr/share/zoneinfo/$v" ] && ! echo "$v" | grep -q '\.\.' || exit 2
+		# "auto": looked up from the internet (ember-clock zone)
+		[ "$v" = auto ] || { [ -f "/usr/share/zoneinfo/$v" ] && ! echo "$v" | grep -q '\.\.'; } || exit 2
 		mkdir -p $DATA/ember; echo "$v" > $DATA/ember/timezone ;;
 	charge_limit) case "$v" in 60|70|80|90|100) echo "$v" > $DATA/charge_limit ;; *) exit 2 ;; esac ;;
 	charge_bypass) case "$v" in 0|1|2) echo "$v" > $DATA/charge_bypass ;; *) exit 2 ;; esac ;;

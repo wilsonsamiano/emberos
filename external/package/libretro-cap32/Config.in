@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_CAP32
+	bool "libretro-cap32"
+	help
+	  Caprice32: Amstrad CPC (libretro core).

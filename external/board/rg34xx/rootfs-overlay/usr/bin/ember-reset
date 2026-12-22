@@ -1,0 +1,30 @@
+#!/bin/sh
+# ember-reset - Settings > System > Reset settings: Ember's settings back to
+# how they came (theme, Wi-Fi, controls, RetroArch's settings, cloud and
+# share settings...), then a restart.
+# Kept: games, saves and states, BIOS files, screenshots (none of them are in
+# ROMS/.ember), and from ROMS/.ember the player's own things: favourites,
+# play time and stats, collections, recent games, players, box art and game
+# info. Nothing is deleted: the old folder is moved to
+# ROMS/.ember-before-reset-<date>, so it can be put back by hand.
+#   ember-reset            reset and restart
+#   ember-reset --no-reboot (for testing; ROMS taken from $EMBER_ROMS)
+set -e
+ROMS=${EMBER_ROMS:-/roms}
+D=$ROMS/.ember
+[ -d "$D" ] || { echo "nothing to reset" >&2; exit 0; }
+OLD=$ROMS/.ember-before-reset-$(date +%Y%m%d-%H%M%S)
+sync
+mv "$D" "$OLD"
+mkdir -p "$D/ember" "$D/logs"
+for k in ember/games.txt ember/recent.txt ember/collections.txt ember/profiles.txt ember/profiles \
+         ember/play-log.txt ember/daily-pick.txt ember/daily.txt ember/cheevos ember/player \
+         boxart media players battery-history.csv logs; do
+	[ -e "$OLD/$k" ] || continue
+	mkdir -p "$(dirname "$D/$k")"
+	cp -a "$OLD/$k" "$D/$k"
+done
+echo "$OLD" > "$D/logs/reset-from.txt" 2>/dev/null || true
+sync
+logger -t ember-reset "settings reset; the old ones are in $OLD" 2>/dev/null || true
+[ "$1" = --no-reboot ] || reboot

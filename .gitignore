@@ -11,6 +11,10 @@
 /launcher/ember-cec
 /launcher/ember-players
 /launcher/ember-scrape
+/launcher/ember-romcheck
+/launcher/ember-cheevos
+/launcher/ember-glinfo
+/launcher/ember-gamepadd
 /android/sdl/
 /android/.gradle/
 /android/build/
@@ -25,6 +29,7 @@
 /launcher/Ember-windows-x64.zip
 /launcher/ember-players.exe
 /launcher/ember-scrape.exe
+/launcher/ember-romcheck.exe
 build.log
 release.log
 cores*.log

@@ -1,0 +1,112 @@
+#!/bin/sh
+# ember-share enabled | on | off | start | stop | status | newpass
+# Network share (Settings > Network > Network share): the games card as a
+# network drive over SMB (ksmbd, the kernel's own SMB server: Windows, Mac and
+# Linux file browsers) and over SFTP (dropbear + gesftpserver: FileZilla,
+# WinSCP, phone file managers). Off by default. One account, "ember", with a
+# password made at random on this device the first time (newpass: a new one);
+# the launcher shows it. The account can only move files: its login shell is
+# ember-share-shell, which runs the SFTP server and nothing else.
+D=${EMBER_DATA:-/roms/.ember}
+F=$D/netshare
+PW=$D/netshare-pass
+S=$D/share
+CONF=$S/ksmbd.conf
+DB=$S/ksmbdpwd.db
+AVAHI=/etc/avahi/services/ember-share.service
+
+pass() {
+	if [ ! -s "$PW" ]; then
+		mkdir -p "$D"
+		# 8 letters and digits that can't be mixed up (no 0/O, 1/l/I)
+		tr -dc 'abcdefghijkmnpqrstuvwxyz23456789' </dev/urandom 2>/dev/null | head -c 8 > "$PW.tmp"
+		[ -s "$PW.tmp" ] && mv "$PW.tmp" "$PW"
+	fi
+	cat "$PW" 2>/dev/null
+}
+
+# the account's password, as dropbear checks it (/etc/shadow) and as SMB does
+setpass() {
+	p=$(pass)
+	[ -n "$p" ] || return 1
+	echo "ember:$p" | chpasswd -c sha512 >/dev/null 2>&1
+	mkdir -p "$S"
+	{
+		printf '[global]\n'
+		printf '\tnetbios name = %s\n' "$(hostname | tr a-z A-Z | cut -c1-15)"
+		printf '\tserver string = Ember OS\n\tworkgroup = WORKGROUP\n'
+		printf '\tmap to guest = never\n\tserver min protocol = SMB2_10\n'
+		for share in "Games /roms" "SD2 /sd2"; do
+			set -- $share
+			printf '\n[%s]\n\tpath = %s\n\tread only = no\n\tbrowseable = yes\n' "$1" "$2"
+			printf '\tvalid users = ember\n\tforce user = root\n\tforce group = root\n'
+		done
+	} > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
+	rm -f "$DB"
+	ksmbd.adduser -C "$CONF" -P "$DB" -p "$p" -a ember >/dev/null 2>&1
+}
+
+smb_start() {
+	command -v ksmbd.mountd >/dev/null || return 0
+	modprobe ksmbd 2>/dev/null
+	pidof ksmbd.mountd >/dev/null && ksmbd.control -s >/dev/null 2>&1
+	ksmbd.mountd -C "$CONF" -P "$DB" >/dev/null 2>&1
+}
+
+smb_stop() {
+	command -v ksmbd.control >/dev/null || return 0
+	ksmbd.control -s >/dev/null 2>&1
+	killall ksmbd.mountd 2>/dev/null
+}
+
+announce() {
+	[ -d /etc/avahi/services ] || return 0
+	if [ "$1" = on ]; then
+		cat > "$AVAHI" <<'XML'
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">Ember OS (%h)</name>
+  <service><type>_smb._tcp</type><port>445</port></service>
+  <service><type>_sftp-ssh._tcp</type><port>22</port></service>
+</service-group>
+XML
+	else
+		rm -f "$AVAHI"
+	fi
+	avahi-daemon --reload >/dev/null 2>&1
+}
+
+start() {
+	setpass
+	smb_start
+	[ "$1" = boot ] || /etc/init.d/S50sshd restart >/dev/null 2>&1   # (at boot S50sshd comes next)
+	announce on
+}
+
+stop() {
+	smb_stop
+	/etc/init.d/S50sshd restart >/dev/null 2>&1
+	announce off
+}
+
+case "$1" in
+enabled) cat "$F" 2>/dev/null || echo 0 ;;
+on) echo 1 > "$F"; start ;;
+off) echo 0 > "$F"; stop ;;
+start) [ "$(cat "$F" 2>/dev/null)" = 1 ] && start boot ;;   # at boot, if it was left on
+stop) stop ;;
+newpass)
+	rm -f "$PW"
+	pass >/dev/null
+	[ "$(cat "$F" 2>/dev/null)" = 1 ] && { setpass; smb_start; }
+	;;
+status)
+	echo "enabled=$(cat "$F" 2>/dev/null || echo 0)"
+	echo "smb=$(pidof ksmbd.mountd >/dev/null && echo on || echo off)"
+	echo "sftp=$(pidof dropbear >/dev/null && echo on || echo off)"
+	echo "user=ember"
+	echo "password=$(cat "$PW" 2>/dev/null)"
+	;;
+*) echo "usage: ember-share enabled|on|off|start|stop|status|newpass" >&2; exit 2 ;;
+esac

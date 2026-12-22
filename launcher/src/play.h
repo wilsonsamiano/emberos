@@ -40,6 +40,13 @@ static const char *const PL_CORES[][4] = {
     {"mednafen_ngp", "mednafen_ngp"}, {"mednafen_wswan", "mednafen_wswan"}, {"mednafen_vb", "mednafen_vb"},
     {"stella2014", "stella2014"}, {"prosystem", "prosystem"}, {"handy", "handy"}, {"bluemsx", "bluemsx"},
     {"fbneo", "fbneo"}, {"mame2003_plus", "mame2003_plus"},
+    /* more consoles and computers (Dec 2026) */
+    {"mednafen_supergrafx", "mednafen_supergrafx"}, {"neocd", "neocd"}, {"pokemini", "pokemini"}, {"gw", "gw"},
+    {"potator", "potator"}, {"gearcoleco", "gearcoleco"}, {"freeintv", "freeintv"}, {"vecx", "vecx"},
+    {"o2em", "o2em"}, {"freechaf", "freechaf"}, {"atari800", "atari800"}, {"opera", "opera"},
+    {"vice_x64", "vice_x64"}, {"puae", "puae"}, {"cap32", "cap32"}, {"fuse", "fuse"}, {"px68k", "px68k"},
+    {"dosbox_pure", "dosbox_pure"}, {"fake08", "fake08", "retro8"}, {"prboom", "prboom"}, {"tyrquake", "tyrquake"},
+    {"ecwolf", "ecwolf"},
     /* heavier: N64, DS, PSP, Dreamcast, GameCube/Wii, PS2, 3DS */
 #ifdef __ANDROID__
     {"mupen64plus_next", "mupen64plus_next_gles3"},
@@ -98,6 +105,9 @@ static struct {
        finger or the mouse on it */
     SDL_Rect dst;
     int ptr_x, ptr_y, ptr_down;
+    /* the bezel (bezels.h), drawn over the game, and the game's place in it */
+    SDL_Texture *bz_tex;
+    SDL_Rect bz_game;
     /* OpenGL ES cores: their context, and the framebuffer they draw into */
     struct retro_hw_render_callback hw;
     int hw_on;
@@ -800,7 +810,9 @@ static void pl_paths(const char *rom) {
     char *fs = strrchr(folder, '/');
     char *dot = strrchr(name, '.');
     if (dot) *dot = 0;
-    snprintf(PL.savedir, sizeof PL.savedir, "%s/saves/%s", G.roms_dir, fs ? fs + 1 : "games");
+    char sd[PATH_LEN];
+    prof_saves_dir(sd, sizeof sd);         /* this player's (profiles.h) */
+    snprintf(PL.savedir, sizeof PL.savedir, "%s/%s", sd, fs ? fs + 1 : "games");
     pf_mkdirs(PL.savedir);
     snprintf(PL.base, sizeof PL.base, "%s/%s", PL.savedir, name);
     snprintf(PL.sysdir, sizeof PL.sysdir, "%s/bios", G.roms_dir);
@@ -874,6 +886,7 @@ static void pl_close(void) {
     }
     pl_hw_free();
     if (PL.tex) SDL_DestroyTexture(PL.tex);
+    if (PL.bz_tex) SDL_DestroyTexture(PL.bz_tex);
     if (PL.audio) SDL_CloseAudioDevice(PL.audio);
     for (int i = 0; i < 4; i++) if (PL.pad[i]) SDL_GameControllerClose(PL.pad[i]);
     free(PL.rom_data);
@@ -979,6 +992,17 @@ static int pl_open(const System *s, const char *rom, char *why, size_t wn) {
     if (PL.audio) SDL_PauseAudioDevice(PL.audio, 0);
     else fprintf(stderr, "ember: sound: %s\n", SDL_GetError());
 
+    /* the bezel: made at twice the screen's size (its picture stays sharp
+       when the screen has more pixels than Ember's layout) */
+    SDL_Rect g;
+    SDL_Surface *bz = bezel_compose((int)(s - G.systems), rom, SCREEN_W * 2, SCREEN_H * 2, &g);
+    if (bz) {
+        PL.bz_tex = SDL_CreateTextureFromSurface(G.ren, bz);
+        if (PL.bz_tex) SDL_SetTextureBlendMode(PL.bz_tex, SDL_BLENDMODE_BLEND);
+        PL.bz_game = (SDL_Rect){g.x / 2, g.y / 2, g.w / 2, g.h / 2};
+        SDL_FreeSurface(bz);
+    }
+
     pl_sram(0);
     if (pref_int("ember/play_resume", 1) && pl_state(0, ".auto")) pl_message("Back where you left off");
     pl_pads_open();
@@ -998,7 +1022,9 @@ static void pl_draw(void) {
         int h = SCREEN_H, w = (int)lroundf(h * a);
         if (w > SCREEN_W) { w = SCREEN_W; h = (int)lroundf(w / a); }
         SDL_Rect src = {0, 0, PL.frame_w, PL.frame_h}, dst = {(SCREEN_W - w) / 2, (SCREEN_H - h) / 2, w, h};
+        if (PL.bz_tex) dst = PL.bz_game;                  /* in the bezel's hole */
         SDL_RenderCopy(G.ren, PL.tex, &src, &dst);
+        if (PL.bz_tex) SDL_RenderCopy(G.ren, PL.bz_tex, NULL, NULL);
         PL.dst = dst;
     }
     if (PL.touch_seen && !PL.menu) pl_draw_touch(pl_held[0] | PL.touch_bits);
@@ -1093,7 +1119,12 @@ static int play_game(const System *s, const char *rom, char *why, size_t wn) {
         unsigned ff = (PL.touch_bits & 1u << PL_FF_BIT) != 0;
         for (int p = 0; p < 4; p++)
             if ((pl_held[p] & (1u << PB_SELECT | 1u << PB_R2)) == (1u << PB_SELECT | 1u << PB_R2)) { ff = 1; pl_held[p] &= ~(1u << PB_R2); }
-        if (ff && !prev_ff && !PL.menu) {
+        /* one step per press: a trigger or finger that wavers on the line
+           within 0.15 s is the same press */
+        static Uint32 ff_at;
+        if (ff && !prev_ff && !PL.menu && SDL_GetTicks() - ff_at < 150) ff_at = SDL_GetTicks();
+        else if (ff && !prev_ff && !PL.menu) {
+            ff_at = SDL_GetTicks();
             int n;
             const int *st = pl_ff_steps(&n);
             PL.ff_step = PL.ff_step + 1 >= n ? -1 : PL.ff_step + 1;

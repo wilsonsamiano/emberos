@@ -1,0 +1,86 @@
+Ember: achievements tested less often while fast-forwarding
+
+With RetroAchievements on, every game frame tests the whole achievement set
+(rc_client_do_frame). Fast-forward runs several game frames per normal
+frame, so that work grows with the speed and held fast-forward back badly,
+even at the top setting. While fast-forwarding in softcore, the set is now
+tested about as often per second as at normal speed (once per 1/fps of real
+time, and at least every 8th frame), so it costs the same at 4x as at 1x.
+Normal speed and hardcore still test every frame.
+
+Trade-off: during fast-forward a condition that lasts only a frame or two can
+be missed, and "for N frames" counts go by tested frames.
+
+diff --git a/cheevos/cheevos.c b/cheevos/cheevos.c
+index fd4aabb..34b5a2b 100644
+--- a/cheevos/cheevos.c
++++ b/cheevos/cheevos.c
+@@ -989,6 +989,56 @@ void rcheevos_validate_config_settings(void)
+    }
+ }
+ 
++/* Ember: while fast-forwarding (softcore only), the achievements are tested
++   about as often per second as at normal speed instead of on every frame, so
++   they cost the same at 4x as at 1x and fast-forward isn't held back by them.
++   A test is due once a normal frame's worth of time (1/fps) has gone by since
++   the last one, and at least every EMBER_CHEEVOS_FF_MAX_SKIP + 1 frames, so
++   the spacing follows the speed the game really reaches (a heavy game held
++   near 2x skips about every other frame, a light one at 6x five of six).
++   Normal speed and hardcore still test every frame (hardcore counts on
++   every frame being tested, so it keeps the cost). The trade-off: during
++   fast-forward a condition that lasts only a frame or two can be missed, and
++   "for N frames" counts run in tested frames. */
++#define EMBER_CHEEVOS_FF_MAX_SKIP 7
++static bool ember_cheevos_ff_skip(void)
++{
++   static retro_time_t last_usec = 0;
++   static unsigned skipped       = 0;
++   runloop_state_t *runloop_st   = runloop_state_get_ptr();
++   video_driver_state_t *video_st;
++   retro_time_t now, frame_usec;
++   double fps;
++
++   if (     !(runloop_st->flags & RUNLOOP_FLAG_FASTMOTION)
++         || rcheevos_hardcore_active())
++   {
++      last_usec = 0;
++      skipped   = 0;
++      return false;
++   }
++
++   video_st   = video_state_get_ptr();
++   fps        = video_st->av_info.timing.fps;
++   frame_usec = (fps > 1.0) ? (retro_time_t)(1000000.0 / fps) : 16667;
++   now        = cpu_features_get_time_usec();
++
++   if (     last_usec
++         && skipped < EMBER_CHEEVOS_FF_MAX_SKIP
++         && now - last_usec < frame_usec)
++   {
++      skipped++;
++      return true;
++   }
++
++   /* keep to the beat (a test every 1/fps on average), but don't run to
++      catch up after a slow stretch */
++   last_usec = (last_usec && now - last_usec < 2 * frame_usec)
++         ? last_usec + frame_usec : now;
++   skipped   = 0;
++   return false;
++}
++
+ /*****************************************************************************
+ Test all the achievements (call once per frame).
+ *****************************************************************************/
+@@ -1007,7 +1057,10 @@ void rcheevos_test(void)
+ #endif
+ 
+    if (rcheevos_locals.memory.count != 0)
+-      rc_client_do_frame(rcheevos_locals.client);
++   {
++      if (!ember_cheevos_ff_skip())         /* Ember */
++         rc_client_do_frame(rcheevos_locals.client);
++   }
+    else
+       rc_client_idle(rcheevos_locals.client);
+ }

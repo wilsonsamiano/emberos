@@ -1,14 +1,33 @@
 #!/bin/sh
 # ember-volume get | set <0-100> | up [n] | down [n] | init | route tv|speaker
+#              | route bt MAC [name] | route nobt | mix | channels stereo|swap|mono
+#
+# channels (Settings > Sound > Sound channels): left and right swapped, or
+# both sides the same (mono, for one ear or one earbud). Kept in
+# /roms/.ember/audio_channels; applies to games and songs started after it.
 #
 # route: where the sound goes. ember-hwd sends it to the TV's HDMI sound card
 # while the picture is on the TV, and back to the built-in codec (speaker and
 # headphone jack) after. Programs started afterwards (each game, each song)
 # use the new place; the volume control stays the same.
+# Bluetooth headphones/speakers (route bt, from ember-bt's watcher) come before
+# both while they are connected: /run/ember-audio-bt holds their address and
+# name; "route nobt" (they went) puts the sound back on the speaker or the TV.
 # Volume goes through an ALSA "softvol" control (101 even steps, dB-scaled so
 # each step sounds alike); the codec's own control stays at full. If softvol
 # can't be set up, the codec control is used with amixer's mapped (-M) scale.
 # The level is stored as a number so 1% steps never get "stuck" on rounding.
+# Music in games (the launcher's Settings > Sound, DATA/ember/music_games not
+# 0): ALSA's dmix mixer goes in front of the speaker or TV, so the music player
+# and the game can both play. "mix" writes the setup again after a change.
+# Bluetooth gets no dmix (BlueALSA's plugin isn't a sound card), so there the
+# music waits while a game plays.
+# A USB sound card (a USB-C DAC, USB headphones, a dongle with a jack) comes
+# before the speaker and the TV while it is plugged in (Bluetooth still comes
+# first): /run/ember-audio-usb holds its card number and name. udev runs
+# "route keep" when a sound card comes or goes (70-ember-sound.rules). It gets
+# no dmix either (not every DAC takes 48 kHz 16-bit); the volume control
+# stays on the built-in card's softvol, so the volume keys work the same.
 STATE=/roms/.ember/volume
 SOFT=Master
 
@@ -44,31 +63,97 @@ get) get ;;
 set) set_vol "${2:-60}" ;;
 up)   set_vol $(( $(get) + ${2:-1} )) ;;
 down) set_vol $(( $(get) - ${2:-1} )) ;;
-init|route)
+channels)
+	case "$2" in stereo|swap|mono) ;; *) echo "usage: ember-volume channels stereo|swap|mono" >&2; exit 2 ;; esac
+	echo "$2" > /roms/.ember/audio_channels.tmp && mv /roms/.ember/audio_channels.tmp /roms/.ember/audio_channels
+	exec "$0" route keep ;;
+init|route|mix)
 	# find the built-in codec (not HDMI) and put softvol in front of it
-	CARD=$(grep -i -m1 -E 'codec|audio-?codec' /proc/asound/cards | awk '{print $1}')
+	CARD=$(grep -v ': USB-Audio' /proc/asound/cards | grep -i -m1 -E 'codec|audio-?codec' | awk '{print $1}')
 	[ -n "$CARD" ] || CARD=0
 	ROUTE=/run/ember-audio-out
-	[ "$1" = route ] && echo "${2:-speaker}" > "$ROUTE"
+	BT=/run/ember-audio-bt
+	[ "$1" = init ] && rm -f "$BT"
+	if [ "$1" = route ]; then
+		case "$2" in
+		bt)
+			echo "$3" | grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
+			printf '%s\n%s\n' "$3" "${4:-Bluetooth}" > "$BT.tmp" && mv "$BT.tmp" "$BT" ;;
+		nobt) [ -f "$BT" ] || exit 0; rm -f "$BT" ;;
+		keep) ;;
+		*) echo "${2:-speaker}" > "$ROUTE" ;;
+		esac
+	fi
 	OUT=$CARD
 	HDMI=$(grep -m1 '\[HDMI ' /proc/asound/cards | awk '{print $1}')
 	[ "$(cat "$ROUTE" 2>/dev/null)" = tv ] && [ -n "$HDMI" ] && OUT=$HDMI
+	USBF=/run/ember-audio-usb
+	USB=$(grep -m1 ': USB-Audio' /proc/asound/cards | awk '{print $1}')
+	if [ -n "$USB" ]; then
+		OUT=$USB
+		name=$(grep -m1 ': USB-Audio' /proc/asound/cards | sed 's/.*: USB-Audio - *//')
+		printf '%s\n%s\n' "$USB" "${name:-USB audio}" > "$USBF.tmp" && mv "$USBF.tmp" "$USBF"
+	else
+		rm -f "$USBF"
+	fi
+	SLAVE="\"hw:$OUT,0\""
+	BTMAC=$(head -n 1 "$BT" 2>/dev/null)
+	MIX=$(cat /roms/.ember/ember/music_games 2>/dev/null)
+	MIXDEF=
+	if [ -z "$BTMAC" ] && [ -z "$USB" ] && [ -n "$MIX" ] && [ "$MIX" != 0 ]; then
+		MIXDEF="pcm.ember_mix { type dmix; ipc_key 5150; ipc_perm 0666; slave { pcm $SLAVE; rate 48000; channels 2; format S16_LE; period_size 512; buffer_size 4096 } }"
+		SLAVE='"ember_mix"'
+	fi
+	# BlueALSA's own plugin, sent the headphones' address
+	[ -n "$BTMAC" ] && SLAVE="{ type bluealsa; service \"org.bluealsa\"; device \"$BTMAC\"; profile \"a2dp\"; delay 0 }"
+	# left/right swapped or mono: a route step before the volume (ember_chan;
+	# ember_mix is the dmix for music in games, after the volume)
+	FIRST=ember_vol; CHMAP=
+	case "$(cat /roms/.ember/audio_channels 2>/dev/null)" in
+	swap) FIRST=ember_chan; CHMAP='ttable.0.1 1
+	ttable.1.0 1' ;;
+	mono) FIRST=ember_chan; CHMAP='ttable.0.0 0.5
+	ttable.1.0 0.5
+	ttable.0.1 0.5
+	ttable.1.1 0.5' ;;
+	esac
 	cat > /etc/asound.conf.tmp <<EOC
 # written by ember-volume at boot
-pcm.!default { type plug; slave.pcm "ember_vol" }
+pcm.!default { type plug; slave.pcm "$FIRST" }
+EOC
+	[ -n "$CHMAP" ] && cat >> /etc/asound.conf.tmp <<EOC
+pcm.ember_chan {
+	type route
+	slave { pcm "ember_vol"; channels 2 }
+	$CHMAP
+}
+EOC
+	cat >> /etc/asound.conf.tmp <<EOC
 pcm.ember_vol {
 	type softvol
-	slave.pcm "hw:$OUT,0"
+	slave.pcm $SLAVE
 	control { name "$SOFT"; card $CARD }
 	min_dB -45.0
 	max_dB 0.0
 	resolution 101
 }
 ctl.!default { type hw; card $CARD }
+$MIXDEF
 EOC
 	mv /etc/asound.conf.tmp /etc/asound.conf
+	[ "$1" = mix ] && { logger -t ember-volume "music in games: ${MIXDEF:+on}${MIXDEF:-off}" 2>/dev/null; exit 0; }
 	if [ "$1" = route ]; then
-		logger -t ember-volume "sound to the $( [ "$OUT" = "$CARD" ] && echo built-in speaker || echo TV )" 2>/dev/null
+		if [ -n "$BTMAC" ]; then W="Bluetooth $BTMAC"; elif [ -n "$USB" ]; then W="USB sound card $USB"; elif [ "$OUT" = "$CARD" ]; then W="built-in speaker"; else W=TV; fi
+		logger -t ember-volume "sound to the $W" 2>/dev/null
+		# a game running: it opens the sound device again and follows
+		# (AUDIO_REINIT, an Ember patch to RetroArch; Bluetooth gets a bigger
+		# buffer, see ember-run). Its command pipe has a reader only while
+		# RetroArch runs, so check first; timeout in case it just quit.
+		FIFO=/run/ember-ra.cmd
+		if [ -p "$FIFO" ] && pidof retroarch >/dev/null; then
+			L=64; [ -n "$BTMAC" ] && L=128
+			timeout 2 sh -c "echo 'AUDIO_REINIT $L' > $FIFO" 2>/dev/null
+		fi
 		exit 0
 	fi
 	# the softvol control only appears once the device has been opened
@@ -81,5 +166,5 @@ EOC
 		for s in "Line Out" "DAC" "Speaker" "Headphone"; do amixer -q sset "$s" unmute 2>/dev/null; done
 	fi
 	apply "$(get)" ;;
-*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker" >&2; exit 2 ;;
+*) echo "usage: ember-volume get|set N|up [n]|down [n]|init|route tv|speaker|nobt|bt MAC [name]|mix" >&2; exit 2 ;;
 esac

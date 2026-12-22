@@ -7,9 +7,11 @@ CFLAGS  ?= -O2
 WARN     = -std=gnu11 -Wall -Wextra -Wno-format-truncation
 SDLFLAGS = $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 SDLLIBS  = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
-GAMES    = tictactoe solitaire aetherwake honeyace
+GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion
 
 all: $(addprefix ember-,$(GAMES))
+
+ember-bastion: bastion/scene.h bastion/draw.h
 
 ember-%: %/main.c common/eg.h
 	$(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
@@ -19,6 +21,9 @@ TITLE_tictactoe = Tic Tac Toe
 TITLE_solitaire = Felt Solitaire
 TITLE_aetherwake = Aetherwake
 TITLE_honeyace = Honey Ace
+TITLE_emberling = Emberling
+TITLE_snake = Snake
+TITLE_bastion = Bastion
 
 install: all
 	install -d $(DESTDIR)/usr/bin $(DESTDIR)/usr/share/ember/ports/images

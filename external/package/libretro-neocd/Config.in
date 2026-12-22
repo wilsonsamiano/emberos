@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIBRETRO_NEOCD
+	bool "libretro-neocd"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  NeoCD: Neo Geo CD (needs a Neo Geo CD BIOS) (libretro core).

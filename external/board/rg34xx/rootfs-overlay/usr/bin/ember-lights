@@ -1,0 +1,224 @@
+#!/bin/sh
+# ember-lights - the RGB lights round the sticks of the RG40XX H, RG40XX V and
+# RG CubeXX (Settings > Controls > Stick lights).
+#
+#   ember-lights has       exit 0 when this handheld has stick lights
+#   ember-lights apply     light them as the settings say, now
+#   ember-lights watch     keep them in step (battery, charger, player, game):
+#                          started by /etc/init.d/S23lights
+#   ember-lights sleep     dark, until "wake" (ember-hwd, going to sleep)
+#   ember-lights wake      back on after sleep
+#   ember-lights off       dark and the light chip's power off (power-off)
+#   ember-lights show R G B [EFFECT]
+#                          one colour for a few seconds (a preview)
+#
+# The lights are run by a small chip (MCU) on the 5th serial port (uart5,
+# 0x5001400), 115200 8N1. Its power comes from a GPIO, which the device tree
+# names rgb:kbd_backlight (the stock Anbernic kernel has axp2202 mcu_pwr
+# instead). Each frame is
+#     <mode> <brightness 0-255> <payload...> <checksum = sum of the rest & 255>
+#     mode 1       steady: 8 x R G B for the right stick, then 8 for the left
+#     mode 2/3/4   breathe fast/medium/slow: 16 x R G B, one colour
+#     mode 5/6     rainbow (all one colour / every light its own): 1 1 <speed>
+# and the chip animates by itself, so nothing here runs to make an effect.
+# (Protocol as muOS and the NextUI H700 port drive it.)
+#
+# Settings, one value per file in DATA/lights/ (the launcher writes them):
+#   mode      0 off, 1 one colour, 2 the player's colour (Who's playing),
+#             3 the theme's colour, 4 battery level, 5 rainbow (all lights
+#             one colour at a time), 6 rainbow (every light its own) (default 2)
+#   color     the colour for mode 1, 0-11 (COLORS below)
+#   effect    0 steady, 1 breathe (modes 1-4)
+#   speed     0 slow, 1 medium, 2 fast                        (default 1)
+#   bright    10-100 percent                                  (default 60)
+#   lowbat    1: breathe red, fast, when the battery is low   (default 1)
+#             (at DATA/low_battery percent, default 15, the launcher's warning)
+#   charging  1: while charging, breathe slowly in the battery's colour,
+#             steady green once full                          (default 1)
+#   ingame    1: on while a game runs, 0: dark                (default 1)
+#   theme_rgb "R G B" of the launcher's theme (it keeps this up to date)
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+DATA=${EMBER_DATA:-/roms/.ember}
+SYS=${EMBER_LIGHTS_SYS:-/sys}          # tests point these somewhere else
+RUN=${EMBER_LIGHTS_RUN:-/run}
+L=$DATA/lights
+LAST=$RUN/ember-lights.last            # the frame on the wire now
+HUSH=$RUN/ember-lights.asleep          # "sleep" until "wake"
+SHOW=$RUN/ember-lights.show            # a preview, until this time
+
+# the palette for "One colour" (same order as the launcher's list)
+COLORS="255,90,30 230,30,30 255,60,140 170,60,255 60,90,255 40,170,255 0,200,180 40,220,60 170,240,20 255,200,0 255,255,255 255,140,80"
+# Who's playing colours: profiles.h PROF_COLS, same order
+PCOLORS="255,122,69 80,160,255 120,200,90 235,90,160 170,120,255 250,200,60 60,200,200 230,70,70"
+
+val() {   # val NAME DEFAULT - one setting, a number
+	v=
+	[ -r "$L/$1" ] && read -r v < "$L/$1" 2>/dev/null
+	case "$v" in ''|*[!0-9]*) v=$2 ;; esac
+	echo "$v"
+}
+nth() {   # nth N LIST - the Nth (from 0) word of LIST
+	n=$1; shift
+	set -- $1
+	[ "$n" -lt $# ] 2>/dev/null || n=0
+	shift "$n"
+	echo "$1"
+}
+
+# ---- the hardware ----
+
+has_lights() {
+	if [ -n "$EMBER_LIGHTS_TTY" ]; then return 0; fi
+	dev=$(tr -d '\0' < "$SYS/firmware/devicetree/base/rocknix-dt-id" 2>/dev/null)
+	case "$dev" in
+	*rg40xx-h*|*rg40xx-v*|*rgcubexx*) ;;
+	*) return 1 ;;
+	esac
+	[ -n "$(tty_dev)" ]
+}
+
+tty_dev() {
+	if [ -n "$EMBER_LIGHTS_TTY" ]; then echo "$EMBER_LIGHTS_TTY"; return; fi
+	for t in "$SYS"/class/tty/ttyS*; do
+		case "$(readlink -f "$t/device" 2>/dev/null)" in
+		*5001400.serial) echo "/dev/${t##*/}"; return ;;
+		esac
+	done
+	[ -e "$SYS/class/power_supply/axp2202-battery/mcu_pwr" ] && [ -e /dev/ttyS5 ] && echo /dev/ttyS5
+}
+
+power() {   # power 1|0 - the light chip's supply
+	for d in "$SYS"/class/leds/*kbd_backlight* "$SYS/class/power_supply/axp2202-battery"; do
+		if [ -w "$d/brightness" ]; then p=$d/brightness; m=1; [ -r "$d/max_brightness" ] && read -r m < "$d/max_brightness"
+		elif [ -w "$d/mcu_pwr" ]; then p=$d/mcu_pwr; m=1
+		else continue; fi
+		[ "$1" = 1 ] || m=0
+		cur=; read -r cur < "$p" 2>/dev/null
+		[ "$cur" = "$m" ] && continue
+		echo "$m" > "$p"
+		# just powered: let the chip start, and send the next frame whatever
+		[ "$m" = 0 ] || { sleep 0.1; rm -f "$LAST"; FORCE=1; }
+	done
+}
+
+# send MODE BRIGHT(0-255) PAYLOAD... - one frame, unless it is on the wire already
+send() {
+	key="$*"
+	if [ -z "$FORCE" ] && [ -r "$LAST" ]; then read -r was < "$LAST"; [ "$was" = "$key" ] && return 0; fi
+	t=$(tty_dev); [ -n "$t" ] || return 1
+	power 1
+	sum=0 fmt=
+	for b in "$@"; do
+		sum=$((sum + b))
+		fmt="$fmt\\$(printf '%03o' "$b")"
+	done
+	fmt="$fmt\\$(printf '%03o' $((sum & 255)))"
+	[ -c "$t" ] && stty -F "$t" 115200 raw -echo cs8 -parenb -cstopb clocal 2>/dev/null
+	printf "$fmt" > "$t" 2>/dev/null || return 1
+	echo "$key" > "$LAST"
+}
+
+rgbx() {   # rgbx R,G,B COUNT - the colour COUNT times, as "R G B R G B ..."
+	c=$(echo "$1" | tr , ' '); o=
+	i=0; while [ $i -lt "$2" ]; do o="$o $c"; i=$((i + 1)); done
+	echo "$o"
+}
+steady() { send 1 "$2" $(rgbx "$1" 16); }                 # steady COLOUR BRIGHT
+breathe() { send "$3" "$2" $(rgbx "$1" 16); }             # breathe COLOUR BRIGHT MODE(2-4)
+rainbow() { send "$1" "$2" 1 1 "$3"; }                    # rainbow MODE(5-6) BRIGHT SPEED
+dark() { send 1 0 $(rgbx 0,0,0 16); }
+
+# ---- what to show ----
+
+battery() {   # sets pct, chg (Charging/Full/Discharging...)
+	pct=100 chg=
+	B=$SYS/class/power_supply/battery
+	[ -r "$B/capacity" ] && read -r pct < "$B/capacity"
+	[ -r "$B/status" ] && read -r chg < "$B/status"
+	case "$pct" in ''|*[!0-9]*) pct=100 ;; esac
+}
+bat_color() {   # red at 0%, yellow at 50%, green from 100%
+	p=$1; [ "$p" -gt 100 ] && p=100
+	if [ "$p" -ge 50 ]; then r=$((255 * (100 - p) / 50)); g=220; else r=255; g=$((220 * p / 50)); fi
+	echo "$r,$g,0"
+}
+player_color() {
+	cur=-; [ -r "$DATA/ember/player" ] && read -r cur < "$DATA/ember/player"
+	[ -n "$cur" ] || cur=-
+	i=0
+	if [ -r "$DATA/ember/profiles.txt" ]; then
+		tab=$(printf '\t')
+		while IFS="$tab" read -r dir _name col _kid; do
+			if [ "$dir" = "$cur" ]; then case "$col" in ''|*[!0-9]*) col=0 ;; esac; i=$((col % 8)); break; fi
+		done < "$DATA/ember/profiles.txt"
+	fi
+	nth "$i" "$PCOLORS"
+}
+theme_color() {
+	t=; [ -r "$L/theme_rgb" ] && read -r t < "$L/theme_rgb"
+	set -- $t
+	case "$1$2$3" in ''|*[!0-9]*) echo 255,122,69 ;; *) echo "$1,$2,$3" ;; esac
+}
+in_game() { pidof retroarch >/dev/null 2>&1 || { [ -r "$RUN/ember-port.pid" ] && read -r pp < "$RUN/ember-port.pid" && [ -d "/proc/$pp" ]; }; }
+
+# light them as the settings, the battery and the player say
+update() {
+	[ -e "$HUSH" ] && return 0
+	if [ -r "$SHOW" ]; then
+		read -r until < "$SHOW"
+		[ "$(date +%s)" -lt "${until:-0}" ] 2>/dev/null && return 0
+		rm -f "$SHOW"
+	fi
+	mode=$(val mode 2)
+	pct_b=$(val bright 60); [ "$pct_b" -gt 100 ] && pct_b=100; [ "$pct_b" -lt 5 ] && pct_b=5
+	br=$((pct_b * 255 / 100))
+	speed=$(val speed 1); [ "$speed" -gt 2 ] && speed=1
+	bmode=$((4 - speed))                         # breathe: slow 4, medium 3, fast 2
+	rspeed=$(nth "$speed" "200 110 30")          # rainbow: the chip's step time
+	effect=$(val effect 0)
+	battery
+	plugged=0; case "$chg" in Charging|Full) plugged=1 ;; esac
+	if [ "$mode" = 0 ]; then dark; return; fi
+	if [ "$(val ingame 1)" = 0 ] && in_game; then dark; return; fi
+	low=15; [ -r "$DATA/low_battery" ] && read -r low < "$DATA/low_battery"
+	case "$low" in ''|*[!0-9]*) low=15 ;; esac
+	if [ "$plugged" = 0 ] && [ "$(val lowbat 1)" = 1 ] && [ "$low" -gt 0 ] && [ "$pct" -le "$low" ]; then
+		breathe 255,0,0 "$br" 2; return
+	fi
+	if [ "$plugged" = 1 ] && [ "$(val charging 1)" = 1 ]; then
+		if [ "$chg" = Full ] || [ "$pct" -ge 100 ]; then steady 0,220,0 "$br"; else breathe "$(bat_color "$pct")" "$br" 4; fi
+		return
+	fi
+	case "$mode" in
+	1) c=$(nth "$(val color 0)" "$COLORS") ;;
+	3) c=$(theme_color) ;;
+	4) c=$(bat_color "$pct") ;;
+	5|6) rainbow "$mode" "$br" "$rspeed"; return ;;
+	*) c=$(player_color) ;;
+	esac
+	if [ "$effect" = 1 ]; then breathe "$c" "$br" "$bmode"; else steady "$c" "$br"; fi
+}
+
+case "$1" in
+has) has_lights ;;
+apply) has_lights || exit 1; FORCE=1 update ;;
+watch)
+	has_lights || exit 0
+	FORCE=1 update
+	# every few seconds: battery, charger, player, theme and game, read from
+	# files (no programs started unless "dark in games" is on); the chip is
+	# only written to when what it shows changes
+	while :; do sleep 3; update; done ;;
+sleep) has_lights || exit 0; : > "$HUSH"; FORCE=1 dark ;;
+wake) rm -f "$HUSH"; has_lights || exit 0; rm -f "$LAST"; power 1; FORCE=1 update ;;
+off) has_lights || exit 0; : > "$HUSH"; FORCE=1 dark; sleep 0.1; power 0; rm -f "$LAST" ;;
+show)
+	has_lights || exit 1
+	[ $# -ge 4 ] || { echo "usage: ember-lights show R G B [steady|breathe]" >&2; exit 2; }
+	echo $(( $(date +%s) + 4 )) > "$SHOW"
+	br=$(( $(val bright 60) * 255 / 100 ))
+	if [ "$5" = breathe ]; then FORCE=1 breathe "$2,$3,$4" "$br" 3; else FORCE=1 steady "$2,$3,$4" "$br"; fi ;;
+*) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

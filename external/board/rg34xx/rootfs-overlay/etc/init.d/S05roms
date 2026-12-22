@@ -12,15 +12,43 @@ first_boot() {
 	mkfs.exfat -L ROMS "$PART" >/dev/null
 }
 
+# Card check (Settings > System > Check the games card, like Knulli's Disk
+# Check): asked for, it runs here before the card is mounted, repairing what
+# it finds. It also runs on its own when the card won't mount. The result is
+# kept in ROMS/.ember/logs/card-check.log for the launcher to show.
+FSCK_FLAG=/var/lib/ember/card-check
+card_check() {
+	echo "EmberOS: checking the games card ($1)..." > /dev/tty1
+	fsck.exfat -y "$PART" > /tmp/card-check.out 2>&1
+	rc=$?
+	# 0 clean, 1 errors fixed, anything else: errors left
+	{ date '+%Y-%m-%d %H:%M'; echo "why: $1"; echo "result: $rc"; cat /tmp/card-check.out; } > /tmp/card-check.log
+	rm -f "$FSCK_FLAG"
+}
+
 case "$1" in
 start)
 	[ -b "$PART" ] || first_boot
 	mkdir -p /roms
-	mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
-	for d in $(grep -v '^#' /etc/ember/systems.cfg | cut -d'|' -f1 | awk 'NF {print $1}'); do
-		mkdir -p "/roms/$d"
-	done
-	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch
+	[ -f "$FSCK_FLAG" ] && card_check asked
+	if ! mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms; then
+		card_check "would not mount"
+		mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
+	fi
+	if [ -f /tmp/card-check.log ]; then
+		mkdir -p /roms/.ember/logs && mv /tmp/card-check.log /roms/.ember/logs/card-check.log
+	fi
+	# the device name chosen in Settings > Network (shown on routers, PCs, Play together)
+	if [ -s /roms/.ember/hostname ]; then
+		N=$(tr -cd 'A-Za-z0-9-' < /roms/.ember/hostname | head -c 32)
+		[ -n "$N" ] && hostname "$N"
+	fi
+	# a folder for each console: one mkdir for all of them (a program start
+	# for each folder was a noticeable part of the boot on this chip)
+	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \
+		$(awk -F'|' '!/^#/ && NF > 1 { split($1, a, " "); if (a[1] != "") print "/roms/" a[1] }' /etc/ember/systems.cfg)
+	/usr/bin/ember-biosfix /roms/bios
+	/usr/bin/ember-biosfree /roms/bios >/dev/null
 	RA=/roms/.ember/retroarch/retroarch.cfg
 	# one-time: move to the Knulli-style save layout (only paths/sorting keys)
 	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-saves-v2 ]; then
@@ -36,11 +64,20 @@ start)
 		sed -i 's/^input_exit_emulator_btn = "9"$/input_exit_emulator_btn = "nul"/' $RA
 		: > /roms/.ember/.cfg-exit-m
 	fi
+	# one-time: in-game saves are written every 10 s when they change, not only
+	# when the game closes (RetroArch wrote autosave_interval = "0" into the
+	# file on exit, so the new default below would never be added)
+	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-autosave ]; then
+		sed -i 's/^autosave_interval = "0"$/autosave_interval = "10"/' $RA
+		: > /roms/.ember/.cfg-autosave
+	fi
 	if [ -f $RA ]; then
 		# add settings that newer EmberOS versions introduced, keep the user's values
-		grep -E '^[a-z_0-9]+ = ' /etc/ember/retroarch.cfg | while read -r k rest; do
-			grep -q "^$k = " $RA || echo "$k $rest" >> $RA
-		done
+		# (one pass over both files, not a grep for each setting)
+		awk 'NR == FNR { if (match($0, /^[a-z_0-9]+ = /)) have[substr($0, 1, RLENGTH)] = 1; next }
+		     match($0, /^[a-z_0-9]+ = /) && !(substr($0, 1, RLENGTH) in have)' $RA /etc/ember/retroarch.cfg > $RA.new
+		[ -s $RA.new ] && cat $RA.new >> $RA
+		rm -f $RA.new
 	else
 		cp /etc/ember/retroarch.cfg $RA
 	fi

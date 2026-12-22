@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""ember-port-dpad PORTDIR - the D-pad moves you in a port, on handhelds
+without sticks (the RG34XX, RG35XX Plus/SP/2024, RG28XX).
+
+The N64 decomp ports walk, drive and fly with the analog stick, and their
+default controls put the D-pad on the N64 D-pad, which these games hardly use.
+On a handheld with no stick nothing moves. ember-port runs this once per port
+(the file .ember-dpad in the port's folder says it was done) and it changes
+the game's own control settings, the same as setting them in the game's
+Controls menu, so changes made there afterwards are kept:
+
+  Starship (Star Fox 64), Ship of Harkinian (Ocarina of Time),
+  2 Ship 2 Harkinian (Majora's Mask), SpaghettiKart (Mario Kart 64):
+      D-pad also moves the stick; it keeps its N64 D-pad job too.
+  Ghostship (Super Mario 64): the D-pad also moves the stick, and the camera
+      goes where Ember puts it for Super Mario 64 Co-op DX: L1 / R1 C-left /
+      C-right (turn the camera), X / Y C-up / C-down. L moves off L1.
+  Lighthouse (Banjo-Kazooie): the game's own Pocket layout, made for
+      handhelds with only a D-pad (Settings > Controls > Control Scheme):
+      D-pad moves, X attacks, Y C-up, L1 / R1 C-left / C-right, B C-down,
+      L2 crouch, R2 tip-toe.
+  Perfect Dark: the D-pad moves and turns (it was the C buttons: look and
+      strafe, which the right stick does on a full pad).
+
+libultraship ports (all but Perfect Dark) keep their controls in a JSON file
+under CVars (<prefix>.Port1, <prefix>.ButtonMappings, ...). A file the game
+hasn't put controls in yet (Port1.HasConfig unset: a fresh install) gets the
+game's default gamepad controls first: libultraship adds its defaults only
+when HasConfig isn't set, and would then replace Ember's lines.
+
+Exit status: 0 done, 1 couldn't, 3 not a port this knows (nothing changed).
+"""
+import json
+import os
+import sys
+
+# SDL_GameControllerButton / SDL_GameControllerAxis numbers
+A, B, X, Y, START, LB, RB = 0, 1, 2, 3, 6, 9, 10
+DUP, DDOWN, DLEFT, DRIGHT = 11, 12, 13, 14
+LEFTX, LEFTY, RIGHTX, RIGHTY, TRIGL, TRIGR = 0, 1, 2, 3, 4, 5
+
+# libultraship's Direction (LEFT, RIGHT, UP, DOWN), its name in the config,
+# and the D-pad button for it
+DIRS = [(0, "Left", DLEFT), (1, "Right", DRIGHT), (2, "Up", DUP), (3, "Down", DDOWN)]
+
+N64 = {"A": 0x8000, "B": 0x4000, "Z": 0x2000, "Start": 0x1000, "DUp": 0x0800, "DDown": 0x0400,
+       "DLeft": 0x0200, "DRight": 0x0100, "L": 0x0020, "R": 0x0010, "CUp": 0x0008,
+       "CDown": 0x0004, "CLeft": 0x0002, "CRight": 0x0001}
+
+# default gamepad controls: buttons, axes as buttons (axis, +1/-1)
+LUS_N64 = ({"A": [A], "B": [B], "L": [LB], "Start": [START],
+            "DUp": [DUP], "DDown": [DDOWN], "DLeft": [DLEFT], "DRight": [DRIGHT]},
+           {"R": [(TRIGR, 1)], "Z": [(TRIGL, 1)], "CUp": [(RIGHTY, -1)], "CDown": [(RIGHTY, 1)],
+            "CLeft": [(RIGHTX, -1)], "CRight": [(RIGHTX, 1)]})
+STARSHIP = ({"A": [A], "B": [X], "Start": [START], "CLeft": [Y], "CDown": [B],
+             "DUp": [DUP], "DDown": [DDOWN], "DLeft": [DLEFT], "DRight": [DRIGHT],
+             "R": [RB], "Z": [LB]},
+            {"CLeft": [(TRIGR, 1)], "CDown": [(TRIGL, 1)], "CUp": [(RIGHTY, -1)], "CRight": [(RIGHTX, 1)]})
+KART = ({"A": [A], "B": [X], "Start": [START], "CLeft": [Y], "CDown": [B],
+         "DUp": [DUP], "DDown": [DDOWN], "DLeft": [DLEFT], "DRight": [DRIGHT],
+         "R": [RB], "L": [LB]},
+        {"R": [(TRIGR, 1)], "Z": [(TRIGL, 1)], "CUp": [(RIGHTY, -1)], "CRight": [(RIGHTX, 1)]})
+
+STICKPAD = [("stickpad",)]
+# port folder: (config file, CVar prefix, defaults, changes, other CVars).
+# Defaults as in the versions PortMaster builds (Starship 2.0.0, Shipwright
+# 9.3.1, 2ship2harkinian 5.0.1, Ghostship 3.0.0, SpaghettiKart ce0f935,
+# Lighthouse 1.2.2): their own, or libultraship's N64 defaults.
+LUS_PORTS = {
+    "starship": ("starship.cfg.json", "gControllers", STARSHIP, STICKPAD, {}),
+    "spaghettikart": ("spaghettify.cfg.json", "gControllers", KART, STICKPAD, {}),
+    "soh": ("shipofharkinian.json", "gSettings.Controllers", LUS_N64, STICKPAD, {}),
+    "soh2": ("2ship2harkinian.json", "gSettings.Controllers", LUS_N64, STICKPAD, {}),
+    "ghostship": ("ghostship.cfg.json", "gSettings.Controllers", LUS_N64, STICKPAD + [
+        ("bind", "CUp", X), ("bind", "CDown", Y), ("bind", "CLeft", LB), ("bind", "CRight", RB),
+        ("unbind", "L", LB)], {}),
+    # as ControlSchemes_Apply(CONTROL_SCHEME_POCKET) in Lighthouse's
+    # src/port/Controller/ControlSchemes.cpp
+    "lighthouse": ("lighthouse.cfg.json", "gSettings.Controllers", LUS_N64, [
+        ("reset",),
+        ("clear", "DUp"), ("clear", "DDown"), ("clear", "DLeft"), ("clear", "DRight"),
+        ("clearstick", 0), ("stickpad",),
+        ("clear", "CUp"), ("bind", "CUp", Y),
+        ("clear", "CLeft"), ("bind", "CLeft", LB),
+        ("clear", "CRight"), ("bind", "CRight", RB),
+        ("clear", "CDown"), ("bind", "CDown", B),
+        ("clear", "R"), ("bindaxis", "R", TRIGR, 1),
+        ("clear", "Z"), ("bindaxis", "Z", TRIGL, 1),
+        ("clear", "B"), ("bind", "B", X)], {"gSettings.Controls.Scheme": 2}),
+}
+
+
+def node(root, dotted):
+    for k in dotted.split("."):
+        nxt = root.get(k)
+        if not isinstance(nxt, dict):
+            nxt = root[k] = {}
+        root = nxt
+    return root
+
+
+def ids_of(n, key):
+    return [i for i in str(n.get(key, "")).split(",") if i]
+
+
+def set_ids(n, key, ids):
+    if ids:
+        n[key] = "".join(i + "," for i in ids)
+    else:
+        n.pop(key, None)
+
+
+class Lus:
+    def __init__(self, cvars, prefix):
+        self.gc = node(cvars, prefix)
+        self.port = node(self.gc, "Port1")
+        self.bm = node(self.gc, "ButtonMappings")
+        self.am = node(self.gc, "AxisDirectionMappings")
+
+    def buttons(self):
+        return node(self.port, "Buttons")
+
+    def stick(self, s):
+        return node(self.port, "LeftStick" if s == 0 else "RightStick")
+
+    def _add_button(self, name, mid, entry):
+        self.bm[mid] = entry
+        b = self.buttons()
+        ids = ids_of(b, name + "ButtonMappingIds")
+        if mid not in ids:
+            ids.append(mid)
+        set_ids(b, name + "ButtonMappingIds", ids)
+
+    def bind(self, name, button):
+        self._add_button(name, "P0-B%d-SDLB%d" % (N64[name], button),
+                         {"Bitmask": N64[name], "ButtonMappingClass": "SDLButtonToButtonMapping",
+                          "SDLControllerButton": button})
+
+    def bindaxis(self, name, axis, d):
+        self._add_button(name, "P0-B%d-SDLA%d-AD%s" % (N64[name], axis, "P" if d == 1 else "N"),
+                         {"AxisDirection": d, "Bitmask": N64[name],
+                          "ButtonMappingClass": "SDLAxisDirectionToButtonMapping", "SDLControllerAxis": axis})
+
+    def unbind(self, name, button):
+        mid = "P0-B%d-SDLB%d" % (N64[name], button)
+        b = self.buttons()
+        set_ids(b, name + "ButtonMappingIds", [i for i in ids_of(b, name + "ButtonMappingIds") if i != mid])
+        self.bm.pop(mid, None)
+
+    # a gamepad mapping's id has "-SDL" in it (keyboard -KB, mouse -MOUSE / -WHEEL)
+    def clear(self, name):
+        b = self.buttons()
+        key = name + "ButtonMappingIds"
+        ids = ids_of(b, key)
+        for i in ids:
+            if "-SDL" in i:
+                self.bm.pop(i, None)
+        set_ids(b, key, [i for i in ids if "-SDL" not in i])
+
+    def clearstick(self, s):
+        n = self.stick(s)
+        for _, dname, _ in DIRS:
+            key = dname + "AxisDirectionMappingIds"
+            ids = ids_of(n, key)
+            for i in ids:
+                if "-SDL" in i:
+                    self.am.pop(i, None)
+            set_ids(n, key, [i for i in ids if "-SDL" not in i])
+
+    def _stick_id(self, s, d, mid):
+        n = self.stick(s)
+        key = DIRS[d][1] + "AxisDirectionMappingIds"
+        ids = ids_of(n, key)
+        if mid not in ids:
+            ids.append(mid)
+        set_ids(n, key, ids)
+
+    def stickaxis(self, s, d, axis, sign):
+        mid = "P0-S%d-D%d-SDLA%d-AD%s" % (s, d, axis, "P" if sign == 1 else "N")
+        self.am[mid] = {"AxisDirection": sign, "AxisDirectionMappingClass": "SDLAxisDirectionToAxisDirectionMapping",
+                        "Direction": d, "SDLControllerAxis": axis, "Stick": s}
+        self._stick_id(s, d, mid)
+
+    def stickbutton(self, s, d, button):
+        mid = "P0-S%d-D%d-SDLB%d" % (s, d, button)
+        self.am[mid] = {"AxisDirectionMappingClass": "SDLButtonToAxisDirectionMapping", "Direction": d,
+                        "SDLControllerButton": button, "Stick": s}
+        self._stick_id(s, d, mid)
+
+    def defaults(self, defs):
+        """as the game's AddDefaultMappings(SDLGamepad): buttons and both sticks"""
+        buttons, axes = defs
+        for name, bl in buttons.items():
+            for b in bl:
+                self.bind(name, b)
+        for name, al in axes.items():
+            for axis, d in al:
+                self.bindaxis(name, axis, d)
+        for s, ax, ay in ((0, LEFTX, LEFTY), (1, RIGHTX, RIGHTY)):
+            for d, axis, sign in ((0, ax, -1), (1, ax, 1), (2, ay, -1), (3, ay, 1)):
+                self.stickaxis(s, d, axis, sign)
+
+    def reset(self, defs):
+        """as ClearAllMappingsForDeviceType(SDLGamepad) + AddDefaultMappings(SDLGamepad)"""
+        for name in N64:
+            self.clear(name)
+        self.clearstick(0)
+        self.clearstick(1)
+        self.defaults(defs)
+
+
+def write_atomic(path, text):
+    tmp = path + ".ember-new"
+    try:
+        with open(tmp, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+        return True
+    except OSError as e:
+        print("ember-port-dpad: can't write %s: %s" % (path, e), file=sys.stderr)
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def lus_port(path, prefix, defs, changes, extra):
+    try:
+        with open(path) as f:
+            conf = json.load(f)
+    except FileNotFoundError:
+        conf = {}
+    except (OSError, ValueError) as e:
+        print("ember-port-dpad: can't read %s: %s" % (path, e), file=sys.stderr)
+        return 1
+    if not isinstance(conf, dict):
+        return 1
+    cvars = node(conf, "CVars")
+    lus = Lus(cvars, prefix)
+    fresh = not lus.port.get("HasConfig")
+    if fresh:
+        lus.defaults(defs)
+        lus.port["HasConfig"] = 1
+    for op in changes:
+        if op[0] == "stickpad":
+            for d, _, button in DIRS:
+                lus.stickbutton(0, d, button)
+        elif op[0] == "reset":
+            lus.reset(defs)
+        else:
+            getattr(lus, op[0])(*op[1:])
+    for k, v in extra.items():
+        parent, _, leaf = k.rpartition(".")
+        node(cvars, parent)[leaf] = v
+    if not write_atomic(path, json.dumps(conf, indent=4) + "\n"):
+        return 1
+    print("ember-port-dpad: the D-pad moves you in %s%s" % (path, " (with the game's default controls)" if fresh else ""))
+    return 0
+
+
+# Perfect Dark (fgsfdsfgs's port): conf/pd.ini, [Input.Player1.Binds],
+# CK_<key>=a comma list of keys; missing or empty means the game's default
+# (port/src/input.c, inputSetDefaultKeyBinds, PC mode): the D-pad is the C
+# buttons, as are the keyboard's W/S/A/D, and the arrow keys are the stick.
+PD_SECTION = "Input.Player1.Binds"
+PD_KEYS = [  # key, its keyboard default, the D-pad button, whether it gets it
+    ("CK_C_U", "W", "JOY1_DPAD_UP", False), ("CK_C_D", "S", "JOY1_DPAD_DOWN", False),
+    ("CK_C_L", "A", "JOY1_DPAD_LEFT", False), ("CK_C_R", "D", "JOY1_DPAD_RIGHT", False),
+    ("CK_STICK_YPOS", "Up", "JOY1_DPAD_UP", True), ("CK_STICK_YNEG", "Down", "JOY1_DPAD_DOWN", True),
+    ("CK_STICK_XNEG", "Left", "JOY1_DPAD_LEFT", True), ("CK_STICK_XPOS", "Right", "JOY1_DPAD_RIGHT", True),
+]
+
+
+def perfect_dark(path):
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+    except OSError as e:
+        print("ember-port-dpad: can't read %s: %s" % (path, e), file=sys.stderr)
+        return 1
+    start = end = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if start is not None and end is None:
+                end = i
+            if s[1:-1].strip() == PD_SECTION:
+                start, end = i, None
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append("[%s]" % PD_SECTION)
+        start = len(lines) - 1
+    if end is None:
+        end = len(lines)
+    found = {}
+    for i in range(start + 1, end):
+        k, eq, v = lines[i].partition("=")
+        if eq:
+            found[k.strip()] = (i, v.strip())
+    adds = []
+    for key, kb, dpad, gets in PD_KEYS:
+        i, v = found.get(key, (None, ""))
+        if not v:
+            toks = [kb] + ([] if gets else [dpad])      # the game's default
+        elif v.upper() == "NONE":
+            toks = []
+        else:
+            toks = [t for t in v.replace(",", " ").split() if t]
+        toks = [t for t in toks if t != dpad] + ([dpad] if gets else [])
+        val = ", ".join(toks) if toks else "NONE"
+        if i is None:
+            adds.append("%s=%s" % (key, val))
+        else:
+            lines[i] = "%s=%s" % (key, val)
+    at = end              # new keys go after the section's last line that isn't blank
+    while at > start + 1 and not lines[at - 1].strip():
+        at -= 1
+    lines[at:at] = adds
+    if not write_atomic(path, "\n".join(lines) + "\n"):
+        return 1
+    print("ember-port-dpad: the D-pad moves you in %s" % path)
+    return 0
+
+
+def main(portdir):
+    name = os.path.basename(os.path.normpath(portdir))
+    if name in LUS_PORTS:
+        cfg, prefix, defs, changes, extra = LUS_PORTS[name]
+        return lus_port(os.path.join(portdir, cfg), prefix, defs, changes, extra)
+    if name == "perfectdark":
+        # the game keeps it next to itself when there is one there (it starts
+        # in the port's folder), else in its home folder, which PortMaster's
+        # script points at conf/
+        if os.path.isfile(os.path.join(portdir, "pd.ini")):
+            return perfect_dark(os.path.join(portdir, "pd.ini"))
+        try:
+            os.makedirs(os.path.join(portdir, "conf"), exist_ok=True)
+        except OSError:
+            return 1
+        return perfect_dark(os.path.join(portdir, "conf", "pd.ini"))
+    return 3
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print("usage: ember-port-dpad PORTDIR", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(main(sys.argv[1]))

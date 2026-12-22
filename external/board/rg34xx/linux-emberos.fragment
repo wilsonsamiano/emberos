@@ -14,6 +14,14 @@ CONFIG_RTW88_8821CS=m
 CONFIG_BT_RTL=m
 CONFIG_BT_HCIUART=m
 # CONFIG_LOGO is not set
+# Input lag: a 1000 Hz timer (ROCKNIX's config has 300 Hz). Timers, sleeps and
+# the scheduler's time slices get 1 ms steps instead of 3.3 ms, so a game's
+# frame pacing and the pad driver's polling land closer to when they should.
+# Full preemption (CONFIG_PREEMPT) is already on. The tick stops while the
+# CPU is idle (NO_HZ_IDLE), so this costs little battery.
+# CONFIG_HZ_300 is not set
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
 # Bluetooth LE (most modern pads) + userspace HID
 CONFIG_BT_LE=y
 CONFIG_UHID=y
@@ -68,3 +76,24 @@ CONFIG_MEDIA_CEC_RC=y
 # CONFIG_RC_MAP is not set
 # CONFIG_RC_DECODERS is not set
 # CONFIG_RC_DEVICES is not set
+# Network share (ember-share): the kernel's own SMB3 server, as a module that
+# loads only when the share is turned on
+CONFIG_SMB_SERVER=m
+# USB Wi-Fi dongles (OTG adapter): for devices without built-in Wi-Fi, or a
+# stronger/5 GHz radio. Modules, so they only load when a dongle is plugged in.
+CONFIG_RTW88_USB=m
+CONFIG_RTW88_8821CU=m
+CONFIG_RTW88_8822BU=m
+CONFIG_RTW88_8822CU=m
+CONFIG_RTW88_8821AU=m
+CONFIG_RTW88_8812AU=m
+CONFIG_RTL8XXXU=m
+CONFIG_RTL8XXXU_UNTESTED=y
+CONFIG_MT7601U=m
+CONFIG_RT2X00=m
+CONFIG_RT2800USB=m
+CONFIG_RT2800USB_RT33XX=y
+CONFIG_RT2800USB_RT35XX=y
+CONFIG_RT2800USB_RT3573=y
+CONFIG_RT2800USB_RT53XX=y
+CONFIG_RT2800USB_RT55XX=y

@@ -7,10 +7,13 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
   scan    writes /roms/.ember/media/<system>.tsv from, in this order of trust:
             gamelist.xml next to the games (Knulli, Batocera, ROCKNIX, ES)
-            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia}
+            ES-DE's downloaded_media/<system>/{covers,screenshots,videos,marquees,physicalmedia,manuals}
             muOS's MUOS/info/catalogue/<System>/{box,preview,text}
             ScreenScraper info and media EmberOS downloaded (ember-ss:
             DATA/screenscraper/<system>/gamelist.xml)
+            for Ports: each PortMaster port's own gameinfo.xml or port.json
+            (ports/<port>/cover.png, screenshot.png), and Ember's own box for
+            PortMaster itself (/usr/share/ember/boxes/portmaster.png)
             EmberOS's own downloaded box art (DATA/boxart/<system>) and
             cartridge pictures (DATA/cartart/<system>)
   export  the other way round: box art EmberOS downloaded is copied to
@@ -20,11 +23,14 @@ moved: the cards stay usable by Knulli, Batocera, ES-DE, ROCKNIX and muOS.
 
 Index columns (tab-separated, one game per line, \\n and \\t escaped):
   path name image thumbnail marquee video desc year genre developer publisher
-  players rating playcount gametime lastplayed favorite cartridge fanart manual
-  (cartridge: a picture of the cartridge or disc itself, for the Cartridges view;
+  players rating playcount gametime lastplayed favorite cartridge fanart manual map
+  (manual: a PDF, or a folder of page pictures; map: a picture. Besides the
+  gamelists, manuals/<game>.pdf, manuals/<game>-manual.pdf, manuals/<game>/
+  and maps/<game>.png|jpg or images/<game>-map.png|jpg beside the games count;
+  cartridge: a picture of the cartridge or disc itself, for the Cartridges view;
   marquee: the game's logo)
 """
-import hashlib, os, sys, re, shutil, time
+import hashlib, json, os, sys, re, shutil, time
 import xml.etree.ElementTree as ET
 
 CFG = os.environ.get("EMBER_SYSTEMS", "/etc/ember/systems.cfg")
@@ -34,9 +40,25 @@ OUT = os.path.join(DATA, "media")
 STATUS = os.environ.get("EMBER_MEDIA_STATUS", "/tmp/ember-media.status")
 COLS = ["name", "image", "thumbnail", "marquee", "video", "desc", "year", "genre", "developer",
         "publisher", "players", "rating", "playcount", "gametime", "lastplayed", "favorite", "cartridge",
-        "fanart", "manual"]
-INDEX_VERSION = "3"   # (changing it rescans every system once: new columns)
+        "fanart", "manual", "map"]
+INDEX_VERSION = "5"   # (changing it rescans every system once: new columns)
 IMG = (".png", ".jpg", ".jpeg")
+BOXES = os.environ.get("EMBER_BOXES", "/usr/share/ember/boxes")
+PORTS_GET = os.environ.get("EMBER_PORTS_GET", "/usr/share/ember/ports-get")
+BUILTIN_PORTS = os.environ.get("EMBER_BUILTIN_PORTS", "/usr/share/ember/ports")
+
+
+def bundled_port_box(name):
+    """Ember's bundled box art for a catalog port (matched via ports-get/<name>.eport)"""
+    ep = os.path.join(PORTS_GET, name + ".eport")
+    try:
+        with open(ep, encoding="utf-8", errors="replace") as f:
+            pid = f.readline().strip()
+    except OSError:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", pid):
+        return None
+    return find_named(BOXES, pid, IMG)
 
 
 def status(s):
@@ -125,9 +147,10 @@ def tidy(p):
     return os.path.normpath(p)
 
 
-def read_gamelist(d):
-    """{absolute game path: {field: value}} from d/gamelist.xml"""
-    gl = os.path.join(d, "gamelist.xml")
+def read_gamelist(d, gl=None):
+    """{absolute game path: {field: value}} from d/gamelist.xml (or the file
+    gl, whose paths are also relative to d)"""
+    gl = gl or os.path.join(d, "gamelist.xml")
     res = {}
     if not os.path.isfile(gl):
         return res
@@ -155,13 +178,83 @@ def read_gamelist(d):
         rd = (g.findtext("releasedate") or "").strip()
         if len(rd) >= 4 and rd[:4].isdigit():
             info["year"] = rd[:4]
-        for k in ("image", "thumbnail", "marquee", "video", "cartridge", "fanart", "manual"):
+        for k in ("image", "thumbnail", "marquee", "video", "cartridge", "fanart", "manual", "map"):
             v = (g.findtext(k) or "").strip()
             if v:
                 mp = tidy(os.path.join(d, v))
                 if os.path.isfile(mp):
                     info[k] = mp
         res[ap] = info
+    return res
+
+
+def read_portmaster(d):
+    """{script path: info} from the ports PortMaster installed in d: every
+    port folder has a gameinfo.xml (paths relative to the ports folder:
+    ./Game.sh, ./game/cover.png) and a port.json (items: the script and the
+    folder; attr: title, desc, genres, image.covers/screenshot). The cover is
+    the box; the screenshot, when there is one too, the in-game picture."""
+    res = {}
+    try:
+        subs = [e for e in os.scandir(d) if e.is_dir() and not e.name.startswith(".")]
+    except OSError:
+        return res
+    for sub in subs:
+        info_by = read_gamelist(d, os.path.join(sub.path, "gameinfo.xml"))
+        pj = os.path.join(sub.path, "port.json")
+        if os.path.isfile(pj):
+            try:
+                with open(pj, encoding="utf-8", errors="replace") as f:
+                    j = json.load(f)
+                items = [i for i in (j.get("items") or []) if isinstance(i, str)]
+                attr = j.get("attr") or {}
+                img = attr.get("image") or {}
+                scripts = [i for i in items if i.lower().endswith(".sh")]
+                if scripts:
+                    sp = tidy(os.path.join(d, scripts[0]))
+                    info = info_by.setdefault(sp, {})
+                    covers = img.get("covers") or []
+                    if isinstance(covers, str):
+                        covers = [covers]
+                    for c in covers + [img.get("cover")]:
+                        cp = os.path.join(sub.path, c) if isinstance(c, str) and c else None
+                        if cp and os.path.isfile(cp) and not info.get("image"):
+                            info["image"] = tidy(cp)
+                    shot = img.get("screenshot")
+                    shot = os.path.join(sub.path, shot) if isinstance(shot, str) and shot else None
+                    if shot and os.path.isfile(shot):
+                        if not info.get("image"):
+                            info["image"] = tidy(shot)
+                            info["_shot_only"] = True
+                        elif tidy(shot) != info["image"] and not info.get("thumbnail"):
+                            info["thumbnail"] = tidy(shot)
+                    if attr.get("title") and not info.get("name"):
+                        info["name"] = str(attr["title"]).strip()
+                    if attr.get("desc") and not info.get("desc"):
+                        info["desc"] = str(attr["desc"]).strip()
+                    g = attr.get("genres")
+                    if g and isinstance(g, list) and not info.get("genre"):
+                        info["genre"] = ", ".join(str(x).title() for x in g[:2])
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass
+        # ports packed before port.json listed pictures: the usual names
+        for sp, info in info_by.items():
+            if not info.get("image"):
+                p = find_named(sub.path, "cover", IMG)
+                if p:
+                    info["image"] = p
+                else:
+                    p = find_named(sub.path, "screenshot", IMG)
+                    if p:
+                        info["image"] = p
+                        info["_shot_only"] = True
+            if not info.get("thumbnail"):
+                p = find_named(sub.path, "screenshot", IMG)
+                if p and p != info.get("image"):
+                    info["thumbnail"] = p
+        for sp, info in info_by.items():
+            if sp not in res:
+                res[sp] = info
     return res
 
 
@@ -213,10 +306,15 @@ def signature(sysd, dirs):
         except OSError:
             pass
     parts.append("index:" + INDEX_VERSION)
-    extras = [os.path.join(e, "physicalmedia") for e in esde_dirs(sysd)]
+    extras = [os.path.join(e, sub) for e in esde_dirs(sysd) for sub in ("physicalmedia", "manuals")]
     for d in dirs:
         extras.append(os.path.join(d, "images"))
     extras.append(os.path.join(DATA, "screenscraper", sysd["id"], "gamelist.xml"))
+    if "sh" in sysd["exts"]:
+        extras.append(os.path.join(BOXES, "portmaster.png"))   # a new Ember build's box
+        extras.append(BOXES)
+        extras.append(PORTS_GET)
+        extras.append(os.path.join(BUILTIN_PORTS, "images"))
     for extra in esde_dirs(sysd) + muos_dirs(sysd) + extras + [os.path.join(DATA, "boxart", sysd["id"]), os.path.join(DATA, "cartart", sysd["id"])]:
         try:
             parts.append(f"{extra}:{os.stat(extra).st_mtime_ns}")
@@ -250,10 +348,12 @@ def scan(force=False):
         if not force and sig == old and (os.path.exists(os.path.join(OUT, sysd["id"] + ".tsv")) or not dirs):
             continue                    # nothing changed since the last scan
         changed += 1
-        games, gl = [], {}
+        games, gl, pm = [], {}, {}
         for d in dirs:
             games += games_in(d, sysd)
             gl.update(read_gamelist(d))
+            if "sh" in sysd["exts"]:
+                pm.update(read_portmaster(d))
         ed, md = esde_dirs(sysd), muos_dirs(sysd)
         own = os.path.join(DATA, "boxart", sysd["id"])
         ssgl = read_gamelist(os.path.join(DATA, "screenscraper", sysd["id"]))
@@ -274,6 +374,17 @@ def scan(force=False):
                     p = find_named(os.path.join(sub, "videos"), n + "-video", (".mp4", ".mkv", ".avi"))
                     if p:
                         info["video"] = p
+                if "manual" not in info:
+                    md_ = os.path.join(sub, "manuals")
+                    p = find_named(md_, n + "-manual", (".pdf",)) or find_named(md_, n, (".pdf",))
+                    if not p and os.path.isdir(os.path.join(md_, n)):
+                        p = os.path.join(md_, n)        # a folder of page pictures
+                    if p:
+                        info["manual"] = p
+                if "map" not in info:
+                    p = find_named(os.path.join(sub, "images"), n + "-map", IMG) or find_named(os.path.join(sub, "maps"), n, IMG)
+                    if p:
+                        info["map"] = p
             def put(k, v):
                 if v and not info.get(k):
                     info[k] = v
@@ -283,6 +394,7 @@ def scan(force=False):
                 put("marquee", find_named(os.path.join(e, "marquees"), n, IMG))
                 put("cartridge", find_named(os.path.join(e, "physicalmedia"), n, IMG))
                 put("video", find_named(os.path.join(e, "videos"), n, (".mp4", ".mkv")))
+                put("manual", find_named(os.path.join(e, "manuals"), n, (".pdf",)))
             for m in md:
                 put("image", find_named(os.path.join(m, "box"), n, IMG))
                 put("thumbnail", find_named(os.path.join(m, "preview"), n, IMG))
@@ -293,6 +405,19 @@ def scan(force=False):
                             put("desc", open(t, encoding="utf-8", errors="replace").read().strip())
                         except OSError:
                             pass
+            # a PortMaster port's own cover and info, after any gamelist
+            pm_info = pm.get(g, {})
+            for k, v in pm_info.items():
+                if not k.startswith("_"):
+                    put(k, v)
+            # PortMaster itself: Ember's box (its own picture is a menu screenshot)
+            if "sh" in sysd["exts"] and os.path.basename(g).lower() == "portmaster.sh":
+                box = find_named(BOXES, "portmaster", IMG)
+                if box:
+                    old = info.get("image")
+                    info["image"] = box
+                    if old and old != box and not info.get("thumbnail"):
+                        info["thumbnail"] = old
             # ScreenScraper (ember-ss) fills what the cards didn't have
             for k, v in ssgl.get(g, {}).items():
                 put(k, v)
@@ -300,6 +425,15 @@ def scan(force=False):
                 p = find_named(own, n, IMG)
                 if p:
                     info["image"] = p
+            # Ember's bundled covers take priority for catalog ports and built-in games
+            # (keeps any previous PortMaster cover/screenshot as the in-game thumbnail)
+            if "sh" in sysd["exts"]:
+                box = bundled_port_box(n) or find_named(os.path.join(BUILTIN_PORTS, "images"), n + "-image", IMG)
+                if box:
+                    old = info.get("image")
+                    info["image"] = box
+                    if old and old != box and not info.get("thumbnail"):
+                        info["thumbnail"] = old
             if not info.get("cartridge"):
                 p = find_named(os.path.join(DATA, "cartart", sysd["id"]), n, IMG)
                 if p:

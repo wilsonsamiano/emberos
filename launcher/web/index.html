@@ -32,6 +32,7 @@
       <article class="card" id="c-storage"><h3>Storage</h3><div id="storage-list"></div></article>
       <article class="card"><h3>Connections</h3><dl id="conn" class="kv"></dl></article>
       <article class="card"><h3>System</h3><dl id="sys" class="kv"></dl></article>
+      <article class="card"><h3>BIOS files</h3><p class="dim small">Some consoles need one. Get them all in one go: Ember sets up the free ones and finds the rest in a folder you pick.</p><button class="btn primary bios-get-go" type="button">Get my BIOS</button></article>
     </div>
     <article class="card" id="c-hist">
       <div class="row between">
@@ -52,8 +53,8 @@
     <div class="files">
       <aside>
         <label class="field">Card <select id="st"></select></label>
+        <h4>BIOS, saves &amp; more</h4><div id="nav-other" class="nav"></div>
         <h4>Games</h4><div id="nav-sys" class="nav"></div>
-        <h4>Other</h4><div id="nav-other" class="nav"></div>
       </aside>
       <div class="panel">
         <div class="row between">
@@ -68,6 +69,22 @@
         <input id="pick-dir" type="file" webkitdirectory multiple hidden>
         <p class="small"><button id="pick-dir-go" class="btn" type="button">Choose a folder</button></p>
         <div id="queue"></div>
+        <div id="bios-get" class="bios-get" hidden>
+          <div class="row between">
+            <div><b>Get my BIOS</b>
+              <p class="dim small">One tap: sets up the free BIOS files Ember can give you, then looks through a folder you pick (your Downloads, an old SD card, a BIOS pack .zip) and puts every BIOS file this device can use in the right place, with the right name.</p></div>
+            <button class="btn primary bios-get-go" type="button">Get my BIOS</button>
+          </div>
+          <p class="small dim"><a href="#" id="bios-other-pick">Pick files instead</a></p>
+          <div id="bios-result" class="bios-result" hidden></div>
+        </div>
+        <input id="bios-pick" type="file" multiple hidden>
+        <input id="bios-pick-dir" type="file" webkitdirectory multiple hidden>
+        <details id="bios-need" class="bios-need" open hidden>
+          <summary><b>Which BIOS files do I need?</b> <span id="bios-sum" class="dim small"></span></summary>
+          <p class="dim small">What the consoles on this device use, and whether each file is here yet. <i>Get my BIOS</i> above fills in all it can find. For one still missing, tap <i>Search</i> to look it up on the web by its name and MD5 (the MD5 tells you it is the right copy). Ember never downloads console BIOS files itself.</p>
+          <div id="bios-list"></div>
+        </details>
         <div id="f-summary" class="dim small"></div>
         <table id="f-table"><tbody></tbody></table>
         <div class="boxart row between">
@@ -245,7 +262,7 @@
             <button id="tm-del" class="btn" type="button" hidden>Delete this theme</button>
           </div>
           <div id="tm-queue"></div>
-          <p class="dim small">Saved in <i>Games &amp; files › Other › Themes</i>, in a folder of its own: copy that folder to share the theme.</p>
+          <p class="dim small">Saved in <i>Games &amp; files › Themes</i>, in a folder of its own: copy that folder to share the theme.</p>
         </div>
       </div>
     </div>
@@ -257,7 +274,7 @@
       <article class="card">
         <h3>Look</h3>
         <div id="themes" role="radiogroup" aria-label="Theme"></div>
-        <p class="dim small">Make your own in the <a href="#themes" data-go="themes">Themes</a> tab. RetroArch RGUI themes (.cfg) dropped in <i>Other › Themes</i> work as they are.</p>
+        <p class="dim small">Make your own in the <a href="#themes" data-go="themes">Themes</a> tab. RetroArch RGUI themes (.cfg) dropped in <i>Games &amp; files › Themes</i> work as they are.</p>
         <label class="field">In-game menu <select id="s-gmenu">
           <option value="0">Matches theme (classic RetroArch menu)</option>
           <option value="1">Ozone dark</option><option value="2">Ozone light</option><option value="3">Nord</option>
@@ -355,10 +372,10 @@
         <h3>Where things go</h3>
         <ul class="tips">
           <li><b>Games</b> go in their system's folder. Zip files work for cartridge systems; PlayStation needs <code>.cue</code>/<code>.chd</code>/<code>.pbp</code>.</li>
-          <li><b>BIOS files</b> go in <i>Other › BIOS files</i>. PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one.</li>
+          <li><b>BIOS files:</b> the quickest way is <i>Get my BIOS</i> on the Overview page: pick the folder (or .zip) your BIOS files are in and Ember puts each one it recognises in the right place with the right name, only for consoles this device runs. MSX gets the free C-BIOS by itself. To do it by hand, open <i>Games &amp; files</i>, keep <i>Card</i> on the main card and pick <i>BIOS files</i> at the top of the list. Drop them all loose, no folders needed: PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one. Dreamcast files (<code>dc_boot.bin</code>, <code>naomi.zip</code>…) are moved into the <code>dc</code> folder Flycast reads by themselves, and a name in the wrong case (<code>SCPH5501.BIN</code>) is fixed by itself too. MSX is the one exception: drop blueMSX's <code>Machines</code> and <code>Databases</code> folders whole. Not sure which you need? <i>Which BIOS files do I need?</i> on that page lists them for your consoles, with a <i>Search</i> button for each missing one.</li>
           <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
           <li><b>In a game:</b> START + M quits, M opens the RetroArch menu, SELECT + R1/L1 save/load a state. M + the volume rocker sets the brightness anywhere.</li>
-          <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Other › Themes</i> with a <code>theme.ini</code> you can also edit by hand:
+          <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Games &amp; files › Themes</i> with a <code>theme.ini</code> you can also edit by hand:
             <pre>name = Midnight
 background = #101018
 panel = #1c1c2a

@@ -84,13 +84,14 @@ async function loadInfo() {
 function renderNav() {
   const btn = x => `<button data-id="${esc(x.id)}" class="${x.id === dir ? 'on' : ''}">${esc(x.name)}</button>`;
   $('nav-sys').innerHTML = info.systems.map(btn).join('');
-  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : '<p class="dim small">Only on the main card</p>';
+  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : '<p class="dim small">BIOS files, saves, themes and music live on the main card. Pick it under <i>Card</i> above.</p>';
   const cur = info.systems.find(s => s.id === dir) || info.folders.find(f => f.id === dir);
   $('f-title').textContent = cur ? cur.name : '';
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
-    : dir === 'bios' ? 'BIOS files: e.g. scph5501.bin for PlayStation.'
+    : dir === 'bios' ? 'Drop every BIOS file here as it is, e.g. scph5501.bin for PlayStation. Any name works: Ember knows each BIOS by its contents and renames it. Dreamcast files go into their dc folder by themselves.'
     : dir === 'saves' ? 'Game saves and resume points, one folder per system.'
-    : dir === 'music' ? 'MP3, OGG or FLAC files for Settings › Music on the device.'
+    : dir === 'music' ? 'MP3, OGG, FLAC or M4A files for Music on the Home screen. Folders are fine: Artist/Album/01 Song.mp3.'
+    : dir === 'videos' ? 'MP4, MKV, AVI or WEBM files for Videos on the Home screen (720p or smaller plays best).'
     : dir === 'themes' ? 'Theme files: an Ember OS .ini theme (with its wallpaper/font next to it) or any RetroArch RGUI .cfg theme. See Help.' : '';
 }
 ['nav-sys', 'nav-other'].forEach(id => $(id).addEventListener('click', e => {
@@ -110,6 +111,7 @@ async function loadFiles() {
   try { files = await api('/api/files?' + qs({ st, dir })); } catch { files = []; }
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   renderFiles();
+  await renderBios();
 }
 function renderFiles() {
   const q = $('f-search').value.trim().toLowerCase();
@@ -125,6 +127,308 @@ function renderFiles() {
     : `<tr><td class="s" style="text-align:left">${q ? 'No matching files' : 'Nothing here yet – drop files above'}</td></tr>`;
 }
 $('f-search').addEventListener('input', renderFiles);
+/* ---------- BIOS files: which ones each console wants, a web search for missing ones ----------
+   Mirrors BIOS_NEEDS in launcher/src/bios.h (the device's BIOS & game check), general entries only.
+   [consoles, files ("a|b": any of these, relative to the BIOS folder; "@x": in the console's games
+   folder; "x/*": any file of `size` bytes there), need, what it is for, MD5 of the usual dump,
+   games that need it (file type), size]. Ember never downloads BIOS files: it only links a search. */
+const BIOS_NEEDS = [
+  ['gb', 'gb_bios.bin', 'opt', 'Game Boy start-up logo', '32fbbd84168d3482956eb3c5051637f5'],
+  ['gbc', 'gbc_bios.bin', 'opt', 'Game Boy Color start-up logo', 'dbfce9db9deaa2567f6a84fde55f9680'],
+  ['gba', 'gba_bios.bin', 'opt', 'Start-up logo, a few games run better', 'a860e8c0b6d573d191e4ec7db1b1e4f6'],
+  ['nes', 'disksys.rom', 'some', 'Famicom Disk System (.fds) games', 'ca30b50f880eb660a320674ed365ef7a', 'fds'],
+  ['md', 'bios_MD.bin', 'opt', 'The SEGA start-up screen', 'd3293ebaaa7f4eb2a6766b68a0fb4609'],
+  ['sms', 'bios_U.sms|bios.sms', 'opt', 'Master System start-up (USA)', '840481177270d5642a14ca71ee72844c'],
+  ['sms', 'bios_E.sms', 'opt', 'Master System start-up (Europe)', '840481177270d5642a14ca71ee72844c'],
+  ['sms', 'bios_J.sms', 'opt', 'Master System start-up (Japan)', '24a519c53f67b00640d0048ef7089105'],
+  ['gg', 'bios.gg', 'opt', 'Game Gear start-up screen', '672e104c3be3a238301aceffc3b23fd6'],
+  ['segacd', 'bios_CD_U.bin', 'one', 'Sega CD, for USA games', '2efd74e3232ff260e371b99f84024f7f'],
+  ['segacd', 'bios_CD_E.bin', 'one', 'Mega-CD, for European games', 'e66fa1dc5820d254611fdcdba0662372'],
+  ['segacd', 'bios_CD_J.bin', 'one', 'Mega-CD, for Japanese games', '278a9397d192149e84e820ac621a8edd'],
+  ['sega32x', '32X_M_BIOS.bin', 'opt', '32X master CPU (more accurate)', 'f88354ec482be09aeccd76a97bb75868'],
+  ['sega32x', '32X_S_BIOS.bin', 'opt', '32X slave CPU (more accurate)', '7f041b6a55cd7423a6c08a219335269e'],
+  ['sega32x', '32X_G_BIOS.bin', 'opt', '32X Genesis side (more accurate)', '6a5433f6a132a2b683635819a6dcf085'],
+  ['psx', 'scph5501.bin|scph1001.bin|scph7001.bin|scph101.bin', 'opt', 'Real BIOS, USA games (better compatibility)', '490f666e1afb15b7362b406ed1cea246'],
+  ['psx', 'scph5500.bin|scph1000.bin|scph3000.bin|scph3500.bin', 'opt', 'Real BIOS, Japanese games', '8dd7d5296a650fac7319bce665a6a53c'],
+  ['psx', 'scph5502.bin|scph1002.bin|scph7002.bin|scph7502.bin|scph5552.bin', 'opt', 'Real BIOS, European games', '32736f17079d0b2b7024407c39bd3050'],
+  ['nds', 'bios7.bin', 'opt', 'ARM7 BIOS (a few games)', 'df692a80a5b1bc90728bc3dfc76cd948'],
+  ['nds', 'bios9.bin', 'opt', 'ARM9 BIOS (a few games)', 'a392174eb3e572fed6447e956bde4b25'],
+  ['nds', 'firmware.bin', 'opt', 'DS firmware (the DS menu, your settings)', 'e45033d9b0fa6b0de071292bba7c9d13'],
+  ['dreamcast', 'dc/dc_boot.bin|dc_boot.bin', 'opt', 'Real Dreamcast BIOS (some games need it)', 'e10c53c2f8b90bab96ead2d368858623'],
+  ['dreamcast', 'dc/dc_flash.bin|dc/flash.bin|dc_flash.bin', 'opt', 'Dreamcast settings memory', '0a93f7940c455905bea6e392dfde92a4'],
+  ['naomi', 'dc/naomi.zip|naomi.zip|@naomi.zip', 'some', 'NAOMI games', '526eda1e2a7920c92c88178789d71d84'],
+  ['naomi', 'dc/awbios.zip|awbios.zip|@awbios.zip', 'some', 'Atomiswave games', '85254fbe320ca82a768ec2c26bb08def'],
+  ['neogeo', 'neogeo.zip|fbneo/neogeo.zip|@neogeo.zip', 'req', 'Neo Geo system BIOS', '00dad01abdbf8ea9e79ad2fe11bdb182'],
+  ['fbneo', 'neogeo.zip|fbneo/neogeo.zip|@neogeo.zip', 'some', 'Neo Geo games', '00dad01abdbf8ea9e79ad2fe11bdb182'],
+  ['fbneo', 'fbneo/pgm.zip|pgm.zip|@pgm.zip', 'some', 'IGS PolyGame Master games', '87cc944eef4c671aa2629a8ba48a08e0'],
+  ['mame', '@neogeo.zip|mame2003-plus/neogeo.zip', 'some', 'Neo Geo games', ''],
+  ['pcenginecd', 'syscard3.pce', 'req', 'System Card 3 (every CD game)', '38179df8f4ac870017db21ebcbf53114'],
+  ['pcenginecd', 'gexpress.pce', 'opt', 'Games Express CD games', '6d2cb14fc3e1f65ceb135633d1694122'],
+  ['atari7800', '7800 BIOS (U).rom', 'opt', 'Atari start-up screen (USA)', '0763f1ffb006ddbe32e52d497ee848ae'],
+  ['atari7800', '7800 BIOS (E).rom', 'opt', 'Atari start-up screen (Europe)', '397bb566584be7b9764e7a68974c4263'],
+  ['lynx', 'lynxboot.img', 'req', 'Lynx boot ROM (every game)', 'fcd403db69f54290b51035d82f835e7b'],
+  ['msx', 'Machines/MSX2+ - C-BIOS/cbios_main_msx2+.rom|Machines/Shared Roms/MSX.rom|Machines/Shared Roms/MSX.ROM', 'req', 'MSX system ROMs: the free C-BIOS (set up by itself) runs cartridge games; disk games need a real machine\'s "Machines" folder', '', '', 0, 'blueMSX Machines Databases folders libretro'],
+  ['msx', 'Databases/msxromdb.xml', 'req', 'blueMSX "Databases" folder (drop it whole)', '', '', 0, 'blueMSX Machines Databases folders libretro'],
+  ['ps2', '*|ps2/*|pcsx2/bios/*', 'req', 'Any PlayStation 2 BIOS (PCSX2)', '', '', 4194304, 'PlayStation 2 BIOS PCSX2 dump'],
+].map(([sys, files, need, what, md5, ext, size, query]) => ({ sys, files: files.split('|'), need, what, md5, ext, size, query }));
+/* consoles whose emulator on the handheld has a free BIOS of its own */
+const BIOS_BUILTIN = { psx: 'PCSX ReARMed', gba: 'mGBA', nds: 'DeSmuME', dreamcast: 'Flycast' };
+const BIOS_NEED_LABEL = { req: 'Needed', one: 'Need one of these', some: 'Some games', opt: 'Optional' };
+const biosSearch = n => 'https://www.google.com/search?q=' + encodeURIComponent(n.query || `"${n.files[0].replace(/^@|^.*\//, '')}" ${n.md5}`.trim());
+
+let biosSeq = 0;
+async function renderBios() {
+  const box = $('bios-need');
+  const want = BIOS_NEEDS.filter(n => info.systems.some(s => s.id === n.sys));
+  $('bios-get').hidden = dir !== 'bios' || st !== 'internal';
+  box.hidden = dir !== 'bios' || st !== 'internal' || !want.length;
+  if (box.hidden) return;
+  const seq = ++biosSeq;
+  /* by name in any letter case: the card is exFAT, and ember-biosfix gives each file its exact name */
+  const here = new Set(files.map(f => f.name.toLowerCase()));
+  /* "@x": the console's games folders on every card */
+  const games = {};
+  for (const sys of new Set(want.filter(n => n.files.some(f => f[0] === '@')).map(n => n.sys))) {
+    games[sys] = new Set();
+    for (const s of info.storage)
+      try { (await api('/api/files?' + qs({ st: s.id, dir: sys }))).forEach(f => games[sys].add(f.name.toLowerCase())); } catch { }
+  }
+  if (seq !== biosSeq || dir !== 'bios') return;
+  const state = n => {
+    for (const f of n.files) {
+      if (f[0] === '@') { if (games[n.sys] && games[n.sys].has(f.slice(1).toLowerCase())) return { ok: 1, at: 'with the games' }; continue; }
+      if (f.endsWith('*')) {
+        const pre = f.slice(0, -1);
+        const hit = files.find(x => x.name.startsWith(pre) && !x.name.slice(pre.length).includes('/') && x.size === n.size);
+        if (hit) return { ok: 1, at: hit.name };
+        continue;
+      }
+      if (here.has(f.toLowerCase())) return { ok: 1, at: f };
+    }
+    return { ok: 0 };
+  };
+  let missing = 0, have = 0;
+  const bySys = info.systems.map(s => ({ s, rows: want.filter(n => n.sys === s.id).map(n => ({ n, r: state(n) })) })).filter(g => g.rows.length);
+  const html = bySys.map(({ s, rows }) => {
+    const oneDone = rows.some(x => x.n.need === 'one' && x.r.ok);
+    if (!oneDone && rows.some(x => x.n.need === 'one')) missing++;   /* a "one of these" group counts once */
+    return `<div class="bios-sys"><h4>${esc(s.name)}</h4>` + rows.map(({ n, r }) => {
+      const need = n.need === 'one' && oneDone ? 'opt' : n.need;
+      if (r.ok) have++; else if (need === 'req') missing++;
+      const name = n.files[0].includes('*') ? 'any name' : /^(Machines|Databases)\//.test(n.files[0]) ? n.files[0].split('/')[0] + ' folder'
+        : n.files[0].replace(/^@/, '').replace(/^dc\//, '');
+      const status = r.ok ? `<span class="b-ok">✓ on the device</span>`
+        : `<a class="btn small" href="${esc(biosSearch(n))}" target="_blank" rel="noopener noreferrer">Search</a>`;
+      return `<div class="bios-row${r.ok ? ' have' : ''}"><div class="b-file"><code>${esc(name)}</code>
+          <span class="tag ${need}">${BIOS_NEED_LABEL[need]}</span><div class="dim small">${esc(n.what)}${!r.ok && need === 'opt' && BIOS_BUILTIN[n.sys] ? ` · plays without it: ${BIOS_BUILTIN[n.sys]} has a free one built in` : ''}${n.md5 && !r.ok ? ` · MD5 <span class="md5">${n.md5}</span>` : ''}</div></div>
+        <div class="b-act">${status}</div></div>`;
+    }).join('') + '</div>';
+  }).join('');
+  $('bios-list').innerHTML = html;
+  if (seq === 1) box.open = missing > 0;   /* first look: open only when something needed is missing */
+  $('bios-sum').textContent = missing ? `${missing} needed file${missing === 1 ? '' : 's'} missing · ${have} on the device`
+    : `nothing needed is missing · ${have} on the device`;
+}
+
+/* ---------- Get my BIOS: free BIOS files, then every BIOS in a picked folder ----------
+   One tap: the device sets up the free BIOS files it ships (ember-biosfree: MSX C-BIOS),
+   then the files the person picks (a folder, loose files, a BIOS pack .zip) are looked
+   through right here in the browser. Each one whose MD5 is a known good copy
+   (bios-md5.tsv, made from libretro's System.dat by tools/gen-bios-md5.py) goes to the
+   BIOS folder under the name and in the folder its emulator wants, but only for consoles
+   this device runs (its systems list already leaves out what it can't run). Nothing is
+   downloaded: Ember never fetches console BIOS files. */
+const MD5_K = new Int32Array(64).map((_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32));
+const MD5_S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+function md5(bytes) {
+  const n = bytes.length, len = ((n + 8) >>> 6 << 6) + 64;
+  const b = new Uint8Array(len);
+  b.set(bytes);
+  b[n] = 0x80;
+  const dv = new DataView(b.buffer);
+  dv.setUint32(len - 8, (n * 8) >>> 0, true);
+  dv.setUint32(len - 4, Math.floor(n / 0x20000000), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+  const M = new Int32Array(16);
+  for (let o = 0; o < len; o += 64) {
+    for (let i = 0; i < 16; i++) M[i] = dv.getInt32(o + i * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      F = (F + A + MD5_K[i] + M[g]) | 0;
+      A = D; D = C; C = B;
+      const sh = MD5_S[(i >> 4) * 4 + (i & 3)];
+      B = (B + ((F << sh) | (F >>> (32 - sh)))) | 0;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }
+  return [a0, b0, c0, d0].map(x => [0, 8, 16, 24].map(s => ((x >>> s) & 255).toString(16).padStart(2, '0')).join('')).join('');
+}
+/* the files in a .zip (no zip64, no encryption), read straight from the File */
+async function zipEntries(file) {
+  const tl = Math.min(file.size, 65557);
+  const tail = new DataView(await file.slice(file.size - tl).arrayBuffer());
+  let e = -1;
+  for (let i = tl - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) return [];
+  const count = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  if (cdOff === 0xffffffff || cdOff + cdSize > file.size) return [];
+  const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer());
+  const out = [], dec = new TextDecoder();
+  for (let k = 0, p = 0; k < count && p + 46 <= cd.byteLength && cd.getUint32(p, true) === 0x02014b50; k++) {
+    const nl = cd.getUint16(p + 28, true);
+    out.push({
+      flags: cd.getUint16(p + 8, true), method: cd.getUint16(p + 10, true), csize: cd.getUint32(p + 20, true),
+      usize: cd.getUint32(p + 24, true), lho: cd.getUint32(p + 42, true),
+      name: dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, Math.min(nl, cd.byteLength - p - 46))),
+    });
+    p += 46 + nl + cd.getUint16(p + 30, true) + cd.getUint16(p + 32, true);
+  }
+  return out;
+}
+async function zipRead(file, en) {
+  const lh = new DataView(await file.slice(en.lho, en.lho + 30).arrayBuffer());
+  const at = en.lho + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+  const raw = file.slice(at, at + en.csize);
+  if (en.method === 0) return new Uint8Array(await raw.arrayBuffer());
+  if (en.method !== 8 || typeof DecompressionStream === 'undefined') return null;
+  return new Uint8Array(await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+}
+let biosTable;
+async function loadBiosTable() {
+  if (biosTable) return biosTable;
+  const t = await (await fetch('bios-md5.tsv')).text();
+  const byMd5 = new Map(), sizes = new Set(), byName = new Map();
+  for (const l of t.split('\n')) {
+    if (!l || l[0] === '#') continue;
+    const [sum, size, path, cons] = l.split('\t');
+    const row = { path, sys: cons.split(',') };
+    if (!byMd5.has(sum)) byMd5.set(sum, []);
+    byMd5.get(sum).push(row);
+    sizes.add(+size);
+    /* zipped arcade BIOS sets (neogeo.zip, naomi.zip) are zipped many ways: by name too */
+    const base = path.split('/').pop().toLowerCase();
+    if (base.endsWith('.zip') && !byName.has(base)) byName.set(base, row);
+  }
+  return biosTable = { byMd5, sizes, byName };
+}
+/* [{ file, path }] -> { hits: [{ blob, path (where it goes), sys, from }], rest: [what isn't a BIOS] } */
+async function findBios(list, progress) {
+  const T = await loadBiosTable();
+  const hits = [], rest = [];
+  const look = async (blob, name, from) => {
+    let rows = T.sizes.has(blob.size) ? T.byMd5.get(md5(new Uint8Array(await blob.arrayBuffer()))) : null;
+    if (!rows) { const r = T.byName.get(name.split('/').pop().toLowerCase()); if (r) rows = [r]; }
+    if (!rows) return false;
+    for (const r of rows) hits.push({ blob, path: r.path, sys: r.sys, from });
+    return true;
+  };
+  for (let i = 0; i < list.length; i++) {
+    const { file, path } = list[i];
+    if (progress) progress(i, list.length);
+    let found = await look(file, path, path).catch(() => false);
+    if (!found && /\.zip$/i.test(path)) {
+      for (const en of await zipEntries(file).catch(() => [])) {
+        if (en.flags & 1 || en.name.endsWith('/')) continue;
+        if (!T.sizes.has(en.usize) && !T.byName.has(en.name.split('/').pop().toLowerCase())) continue;
+        const data = await zipRead(file, en).catch(() => null);
+        if (data && await look(new Blob([data]), en.name, path + ' › ' + en.name)) found = true;
+      }
+    }
+    if (!found) rest.push(list[i]);
+  }
+  return { hits, rest };
+}
+/* the picker's files, or [] when it is closed without picking */
+function pickFor(input) {
+  return new Promise(ok => {
+    let over = false;
+    const done = () => {
+      if (over) return;
+      over = true;
+      input.removeEventListener('change', done);
+      input.removeEventListener('cancel', done);
+      const l = picked(input);
+      input.value = '';
+      ok(l);
+    };
+    input.addEventListener('change', done);
+    input.addEventListener('cancel', done);
+    /* browsers without the cancel event: back on the page with nothing picked */
+    window.addEventListener('focus', () => setTimeout(() => { if (!input.files.length) done(); }, 1500), { once: true });
+    input.click();
+  });
+}
+const sysName = id => (info.systems.find(s => s.id === id) || { name: id }).name;
+let biosBusy = false;
+async function getMyBios(pick) {
+  if (biosBusy) return;
+  biosBusy = true;
+  const res = $('bios-result');
+  const say = h => { res.hidden = false; res.innerHTML = h; };
+  try {
+    if (!info) await loadInfo();
+    st = 'internal';
+    $('st').value = st;
+    dir = 'bios';
+    renderNav();
+    loadFiles();
+    say('Setting up the free BIOS files… then pick where your other BIOS files are.');
+    const freeP = api('/api/bios/free', { method: 'POST' }).catch(() => '');
+    const list = (await pick).filter(x => keep(x.path));
+    const free = String(await freeP).split('\n').filter(Boolean).map(l => l.split(' ')[0]);
+    const out = [];
+    if (free.includes('msx')) out.push('<p><span class="b-ok">✓</span> MSX: the free C-BIOS is set up, so cartridge games start without real MSX ROMs.</p>');
+    let added = [], already = 0, notHere = [];
+    if (list.length) {
+      const { hits } = await findBios(list, (i, n) => say(`Looking through your files… ${i + 1} of ${n}`));
+      const onDevice = new Set((await api('/api/files?' + qs({ st: 'internal', dir: 'bios' })).catch(() => [])).map(f => f.name.toLowerCase()));
+      const seen = new Set();
+      for (const h of hits) {
+        const key = h.path.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!h.sys.some(id => info.systems.some(s => s.id === id))) { notHere.push(h); continue; }
+        if (onDevice.has(key)) { already++; continue; }
+        say(`Sending ${esc(h.path)}…`);
+        if (await upload('/api/upload?' + qs({ st: 'internal', dir: 'bios', name: h.path }), h.blob, $('queue'), h.path)) added.push(h);
+      }
+      if (added.length) out.push(`<p><span class="b-ok">✓</span> Added ${added.length} BIOS file${added.length === 1 ? '' : 's'}:</p><ul>` +
+        added.map(h => `<li><code>${esc(h.path.replace(/^dc\//, ''))}</code> for ${esc(h.sys.filter(id => info.systems.some(s => s.id === id)).map(sysName).join(', '))} <span class="dim small">from ${esc(h.from)}</span></li>`).join('') + '</ul>');
+      else out.push(`<p>No new BIOS files in the ${list.length} file${list.length === 1 ? '' : 's'} you picked${already ? '' : ' that this device can use'}.</p>`);
+      if (already) out.push(`<p class="dim small">${already} you picked ${already === 1 ? 'was' : 'were'} already on the device.</p>`);
+      if (notHere.length) out.push(`<p class="dim small">Left out ${notHere.length} for consoles this device doesn't run: ${esc(notHere.map(h => h.path.split('/').pop()).join(', '))}.</p>`);
+    } else if (!free.length) out.push('<p>No folder picked, and the free BIOS files were already set up.</p>');
+    await loadFiles();
+    const missing = $('bios-sum').textContent;
+    out.push(/^nothing/.test(missing) ? '<p><span class="b-ok">✓</span> Nothing this device needs is missing now.</p>'
+      : `<p><b>Still missing:</b> ${esc(missing.split(' · ')[0].replace(/ missing$/, ''))}. Each one is in the list below with a <i>Search</i> button. Got them on another drive or a .zip? Tap <i>Get my BIOS</i> again and pick that.</p>`);
+    say(out.join(''));
+    $('bios-need').open = true;
+  } catch (err) {
+    say('Something went wrong: ' + esc(err.message || err));
+  } finally {
+    biosBusy = false;
+  }
+}
+/* a folder on a computer; loose files on a phone or where folders can't be picked */
+const folderPick = () => 'webkitdirectory' in $('bios-pick-dir') && !matchMedia('(pointer: coarse)').matches;
+document.querySelectorAll('.bios-get-go').forEach(b => b.addEventListener('click', () => {
+  if (biosBusy) return;
+  show('files');
+  getMyBios(pickFor(folderPick() ? $('bios-pick-dir') : $('bios-pick')));
+}));
+$('bios-other-pick').textContent = folderPick() ? 'Pick files or a .zip instead' : 'Pick a folder instead';
+if (!('webkitdirectory' in $('bios-pick-dir'))) $('bios-other-pick').parentNode.hidden = true;
+$('bios-other-pick').addEventListener('click', e => {
+  e.preventDefault();
+  if (!biosBusy) getMyBios(pickFor(folderPick() ? $('bios-pick') : $('bios-pick-dir')));
+});
+
 $('f-table').addEventListener('click', async e => {
   const b = e.target.closest('button[data-n]');
   if (!b || !confirm('Delete ' + b.dataset.n + ' from the device?')) return;
@@ -194,6 +498,18 @@ async function sendFiles(list) {
   list = list.filter(x => x.path.split('/').length <= MAX_FOLDERS + 1);
   if (!list.length && !deep.length) { toast(junk ? 'Only hidden or system files there – nothing to send' : 'Nothing to send – that looked like an empty folder'); return; }
   let ok = 0;
+  /* BIOS files: each one Ember knows (by MD5, also inside a .zip) gets the name and
+     folder its emulator wants; anything else goes in as it is */
+  if (dir === 'bios' && st === 'internal' && list.length) {
+    const { hits, rest } = await findBios(list).catch(() => ({ hits: [], rest: list }));
+    const seen = new Set();
+    for (const h of hits) {
+      if (seen.has(h.path.toLowerCase())) continue;
+      seen.add(h.path.toLowerCase());
+      ok += await upload('/api/upload?' + qs({ st, dir, name: h.path }), h.blob, $('queue'), h.from + ' → ' + h.path);
+    }
+    list = rest;
+  }
   for (const x of list) ok += await upload('/api/upload?' + qs({ st, dir, name: x.path }), x.file, $('queue'), x.path);
   if (ok) toast(`${ok} file${ok === 1 ? '' : 's'} sent – the device picks them up by itself`);
   if (deep.length) toast(`${deep.length} file${deep.length === 1 ? ' was' : 's were'} skipped: more than ${MAX_FOLDERS} folders deep`);
@@ -1125,7 +1441,7 @@ $('tm-del').addEventListener('click', async () => {
     for (const f of (await api('/api/files?' + qs(TH))).filter(f => f.name.startsWith(t.dir + '/')))
       await api('/api/delete?' + qs({ ...TH, name: f.name }), { method: 'POST' });
     toast(`"${t.name}" deleted`);
-  } catch { toast('Could not delete everything - see Games & files › Other › Themes'); }
+  } catch { toast('Could not delete everything - see Games & files › Themes'); }
   TM.dir = '';
   $('tm-from').value = '';
   await new Promise(r => setTimeout(r, 1500));

@@ -1,0 +1,52 @@
+# Ember's changes to Pokemon Fulldex on handhelds (see gen1recomp.patch).
+# Its widescreen world on the graphics chip (WORLD ON GPU) uses OpenGL ES 3.2
+# features that Ember's Mali driver (panfrost) doesn't have, and the world
+# came out black. Turning WORLD ON GPU off fixed it on an RG34XX, so a new
+# install starts with it off; the pause menu still turns it back on.
+# (default.cfg is only copied to settings.cfg the first time.)
+#
+# An earlier version also set ds3d_gpu=0 and gpu3d_test=0. Those were never
+# tested and Fulldex then showed only black, game list too, so the start
+# script takes them out again (from default.cfg too), once.
+
+@@ pokemonfulldex/default.cfg
+<<<
+busy_detail=1
+===
+busy_detail=1
+wide_gpu=0
+>>>
+
+@@ Pokemon Fulldex.sh
+<<<
+# Ember: once, the world and 3D drawn by the processor in older settings too
+if [ ! -e .ember-cpu-3d ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=/d' -e '/^gpu3d_test=/d' settings.cfg
+  printf 'wide_gpu=0\nds3d_gpu=0\ngpu3d_test=0\n' >> settings.cfg
+  touch .ember-cpu-3d
+fi
+===
+# Ember: once, the world drawn by the processor in older settings too, and the
+# two untested lines an earlier Ember added taken out again
+if [ ! -e .ember-world-cpu ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' settings.cfg
+  sed -i -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' default.cfg
+  echo 'wide_gpu=0' >> settings.cfg
+  touch .ember-world-cpu
+fi
+>>>
+
+@@ Pokemon Fulldex.sh
+<<<
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+===
+[ -f settings.cfg ] || cp default.cfg settings.cfg
+# Ember: once, the world drawn by the processor in older settings too, and the
+# two untested lines an earlier Ember added taken out again
+if [ ! -e .ember-world-cpu ]; then
+  sed -i -e '/^wide_gpu=/d' -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' settings.cfg
+  sed -i -e '/^ds3d_gpu=0$/d' -e '/^gpu3d_test=0$/d' default.cfg
+  echo 'wide_gpu=0' >> settings.cfg
+  touch .ember-world-cpu
+fi
+>>>

@@ -1,7 +1,8 @@
 /* ---------- Controllers: who plays as whom, Switch-style. Four player cards;
    A on any controller joins as the next player, B leaves (ember-padd does
    that while /run/ember-pads-join exists and lists the players in
-   /run/ember-pads). Y pairs a new controller right here: Bluetooth searches,
+   /run/ember-pads). A again from someone who has joined goes on, as START
+   does. Y pairs a new controller right here: Bluetooth searches,
    and the first controller found in pairing mode is paired by itself.
    Before a game for two or more it opens by itself ("Who's playing?") when
    other controllers are connected, and START starts the game.
@@ -16,6 +17,7 @@ static char pads_game_rom[PATH_LEN];
 static Uint32 pads_next_read, pads_pair_until, pads_pair_poll;
 static int pads_skip_once;                 /* the game asked for is starting now: don't ask again */
 static int pads_join_on;
+static int pads_tv;                        /* opened as the TV's welcome (tv.h) */
 
 static void pads_read(void) {
     npinfo = 0;
@@ -51,6 +53,7 @@ static void pads_open(int sys, const char *rom) {
     pads_game_sys = sys;
     snprintf(pads_game_rom, sizeof pads_game_rom, "%s", rom ? rom : "");
     pads_pairing = 0;
+    unlink(RP("/run/ember-pads-picked"));
     write_int_file(RP("/run/ember-pads-join"), 1);
     pads_join_on = 1;
     pads_next_read = 0;
@@ -61,6 +64,7 @@ static void pads_close(void) {
     unlink(RP("/run/ember-pads-join"));
     pads_join_on = 0;
     pads_pairing = 0;
+    pads_tv = 0;
     G.screen = pads_ret;
 }
 
@@ -100,8 +104,10 @@ static void pads_pair_start(void) {
 }
 
 static void draw_pads(void) {
-    draw_header(pads_game_sys >= 0 ? "Who's playing?" : "Controllers");
-    draw_text(G.f_small, "Press A on each controller to join, in player order. B leaves.", SCREEN_W / 2, 58, C_DIM, 1, SCREEN_W - 40);
+    draw_header(pads_game_sys >= 0 ? "Who's playing?" : pads_tv ? "Playing on the TV" : "Controllers");
+    if (!DESKTOP && file_exists(RP("/run/ember-pads-picked"))) draw_text(G.f_small, "Everyone in? Press A again to go on.", SCREEN_W / 2, 58, C_TEXT, 1, SCREEN_W - 40);
+    else draw_text(G.f_small, pads_tv ? "Press A on each controller to join, the handheld too. B leaves."
+                                 : "Press A on each controller to join, in player order. B leaves.", SCREEN_W / 2, 58, C_DIM, 1, SCREEN_W - 40);
     int cw = (SCREEN_W - 32 - 3 * 10) / 4, ch = 220, y = 92;
     for (int p = 0; p < 4; p++) {
         int x = 16 + p * (cw + 10);
@@ -121,7 +127,7 @@ static void draw_pads(void) {
         snprintf(t, sizeof t, "%s %d", tr("Player"), p + 1);
         draw_text(G.f_med, t, x + cw / 2, y + 7, who ? (Col){18, 16, 20, 255} : pc, 1, cw - 12);
         if (who) {
-            draw_text(G.f_med, pad_kind_name(who->kind), x + cw / 2, y + 86, C_TEXT, 1, cw - 16);
+            draw_text(G.f_med, !strncasecmp(who->name, "8bitdo", 6) ? "8BitDo" : pad_kind_name(who->kind), x + cw / 2, y + 86, C_TEXT, 1, cw - 16);
             wrap_center = 1;
             draw_wrapped(G.f_small, who->name, x + 8, y + 124, cw - 16, 22, 0, 3, C_DIM);
             wrap_center = 0;
@@ -149,7 +155,7 @@ static void draw_pads(void) {
 
 static void launch_net(int sys_idx, const char *rom, const Net *net);
 static void pads_input(enum Action a) {
-    if (a == A_MENU) {                       /* START: done (or play) */
+    if (a == A_MENU || (a == A_OK && !DESKTOP)) {   /* START, or A from someone who has joined: done (or play) */
         int sys = pads_game_sys;
         char rom[PATH_LEN];
         snprintf(rom, sizeof rom, "%s", pads_game_rom);
@@ -157,7 +163,7 @@ static void pads_input(enum Action a) {
         if (sys >= 0 && rom[0]) { pads_skip_once = 1; launch_net(sys, rom, NULL); }
         return;
     }
-    if (a == A_X) { write_int_file(RP("/run/ember-pads-reset"), 1); pads_next_read = SDL_GetTicks() + 700;
+    if (a == A_X) { unlink(RP("/run/ember-pads-picked")); write_int_file(RP("/run/ember-pads-reset"), 1); pads_next_read = SDL_GetTicks() + 700;
                     toast("The usual order: the built-in first, then the others as they connected"); return; }
     if (a == A_Y) { pads_pair_start(); return; }
     if (a == A_BACK) { pads_close(); return; }

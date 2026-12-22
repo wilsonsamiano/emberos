@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBRETRO_GW
+	bool "libretro-gw"
+	help
+	  Game & Watch (.mgw files) (libretro core).

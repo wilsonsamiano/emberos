@@ -8,61 +8,81 @@
 
 /* (VIEW_* and game_view() are in main.c, beside the other setting names) */
 
-/* -- many covers at once: a small cache, filled a couple per frame so moving
-   through a big list never waits on the card -- */
+/* -- many covers at once: a small cache. The pictures are read beside the
+   drawing (picload.h); a couple per frame become textures here -- */
 #define VA_N 48
-static struct { char path[PATH_LEN]; int kind; SDL_Texture *t; int none; Uint32 used; } va[VA_N];   /* kind 0 cover, 1 cartridge */
+static struct { char path[PATH_LEN]; int kind; SDL_Texture *t; int none; Uint32 used; int job; } va[VA_N];   /* kind 0 cover, 1 cartridge */
 static unsigned va_gen;
-static int va_loads;                    /* pictures loaded this frame */
+static int va_loads;                    /* pictures made into textures this frame */
+static int va_ahead;                    /* asking for pictures not on screen yet */
 
 static void va_frame(void) {
     va_loads = 0;
     if (va_gen != ren_gen) {            /* the renderer was remade (after a game): textures went with it */
+        for (int i = 0; i < VA_N; i++) pic_cancel(va[i].job);
         memset(va, 0, sizeof va);
         va_gen = ren_gen;
     }
 }
 
+/* a new media index (ember-media): games that had no picture may have one now */
+static void va_forget_none(void) {
+    for (int i = 0; i < VA_N; i++) if (va[i].path[0] && !va[i].t) { pic_cancel(va[i].job); memset(&va[i], 0, sizeof va[i]); }
+}
+
 /* the ROM's cover (kind 0) or a picture of its cartridge or disc (kind 1),
    NULL while it loads or when it has none (*none says which) */
-static SDL_Texture *view_pic(int ri, int kind, int *none) {
-    Rom *r = &G.roms[ri];
-    int slot = -1, old = 0;
+static SDL_Texture *view_pic_of(const char *path, int sys, int kind, int *none) {
+    int at = -1, slot = -1, old = 0;
     for (int i = 0; i < VA_N; i++) {
-        if (va[i].path[0] && va[i].kind == kind && !strcmp(va[i].path, r->path)) {
-            va[i].used = SDL_GetTicks();
-            if (none) *none = va[i].none;
-            return va[i].t;
-        }
+        if (va[i].path[0] && va[i].kind == kind && !strcmp(va[i].path, path)) { at = i; break; }
         if (slot < 0 && !va[i].path[0]) slot = i;
         if (va[i].used < va[old].used) old = i;
     }
     if (none) *none = 0;
-    if (va_loads >= (G.held ? 1 : 2)) return NULL;     /* the rest next frame (one a frame while scrolling) */
-    va_loads++;
-    if (slot < 0) {
-        slot = old;
-        if (va[slot].t) SDL_DestroyTexture(va[slot].t);
+    if (at >= 0) {
+        va[at].used = SDL_GetTicks();
+        if (va[at].t || va[at].none) { if (none) *none = va[at].none; return va[at].t; }
     }
-    memset(&va[slot], 0, sizeof va[slot]);
-    snprintf(va[slot].path, sizeof va[slot].path, "%s", r->path);
-    va[slot].kind = kind;
-    va[slot].used = SDL_GetTicks();
-    char p[PATH_LEN + 600];
+    int room = va_loads < (G.held ? 1 : 2);            /* the rest next frame (one a frame while scrolling) */
     SDL_Surface *sf = NULL;
-    if (kind == 0) sf = art_find(G.systems[r->sys].id, r->path, p, sizeof p) ? load_art_cached(p) : NULL;
-    else {
-        MEnt *m = media_get(r->sys, r->path);
-        if (m && m->f[MF_CART] && file_exists(m->f[MF_CART])) sf = load_art_cached(m->f[MF_CART]);
+    if (at < 0) {
+        at = slot >= 0 ? slot : old;
+        if (va[at].t) SDL_DestroyTexture(va[at].t);
+        pic_cancel(va[at].job);
+        memset(&va[at], 0, sizeof va[at]);
+        snprintf(va[at].path, sizeof va[at].path, "%s", path);
+        va[at].kind = kind;
+        va[at].used = SDL_GetTicks();
+    }
+    if (pic_start()) {
+        int r = pic_take(va[at].job, va_ahead, room, &sf);
+        if (r < 0) {
+            const char *id = G.systems[sys].id;
+            MEnt *m = kind ? media_get(sys, path) : NULL;
+            if (kind && (!m || !m->f[MF_CART])) r = 1;     /* no such picture */
+            else va[at].job = kind ? pic_ask(id, NULL, m->f[MF_CART], va_ahead) : pic_ask(id, path, art_media(id, path), va_ahead);
+        }
+        if (r <= 0) return NULL;
+        va[at].job = 0;
+    } else {                                           /* no thread: here and now */
+        if (!room) return NULL;
+        char p[PATH_LEN + 600];
+        MEnt *m = kind ? media_get(sys, path) : NULL;
+        if (kind == 0) sf = art_find(G.systems[sys].id, path, p, sizeof p) ? load_art_cached(p) : NULL;
+        else if (m && m->f[MF_CART]) sf = load_art_cached(m->f[MF_CART]);
+        if (!sf) va_loads++;                           /* looking for it took time too */
     }
     if (sf) {
-        va[slot].t = SDL_CreateTextureFromSurface(G.ren, sf);
+        va[at].t = SDL_CreateTextureFromSurface(G.ren, sf);
         SDL_FreeSurface(sf);
+        va_loads++;
     }
-    va[slot].none = !va[slot].t;
-    if (none) *none = va[slot].none;
-    return va[slot].t;
+    va[at].none = !va[at].t;
+    if (none) *none = va[at].none;
+    return va[at].t;
 }
+static SDL_Texture *view_pic(int ri, int kind, int *none) { return view_pic_of(G.roms[ri].path, G.roms[ri].sys, kind, none); }
 static SDL_Texture *view_art(int ri, int *none) { return view_pic(ri, 0, none); }
 
 
@@ -323,6 +343,13 @@ static void draw_grid(void) {
         if (G.roms[i].fav) fav_star(sx + sw - 26, sy + 4, 22, C_ACCENT2);
         if (sel) { sel_cx = x + cw / 2; sel_by = y + ch; }
     }
+    /* the rows above and below, so they are there when you move */
+    va_ahead = 1;
+    for (int c = 0; c < GRID_COLS; c++) {
+        if (top + GRID_COLS * GRID_ROWS + c < G.nroms) view_art(top + GRID_COLS * GRID_ROWS + c, NULL);
+        if (top - GRID_COLS + c >= 0) view_art(top - GRID_COLS + c, NULL);
+    }
+    va_ahead = 0;
     /* the video: a bigger window over the chosen cover, kept on screen */
     SDL_Texture *vid = sel_cx ? view_video() : NULL;
     if (vid) {
@@ -385,6 +412,12 @@ static void draw_shelf(void) {
         else draw_cart(CS_BOX, NULL, r->label, cx, floor_y - bh, bw, bh, dim);
         if (i == G.game_sel && ad < 0.05f) { front_x = cx; front_w = bw; front_h = bh; }
     }
+    va_ahead = 1;                                /* the next ones, so they are there when you move */
+    for (int d = 4; d <= 6; d++) {
+        if (G.game_sel + d < G.nroms) view_art(G.game_sel + d, NULL);
+        if (G.game_sel - d >= 0) view_art(G.game_sel - d, NULL);
+    }
+    va_ahead = 0;
     /* the video, in front of the chosen box once the shelf has stopped */
     SDL_Texture *vid = front_w ? view_video() : NULL;
     if (vid) draw_view_video(vid, front_x - 30, floor_y - front_h, front_w + 60, front_h);

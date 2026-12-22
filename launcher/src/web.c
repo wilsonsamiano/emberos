@@ -11,6 +11,7 @@
  *   GET  /api/settings                 settings (ember-settings get)
  *   POST /api/settings?key=&value=     change one setting
  *   GET  /api/files?st=&dir=           files in a folder
+ *   POST /api/bios/free                free BIOS files into bios/ (ember-biosfree)
  *   GET  /api/download?st=&dir=&name=  one file
  *   PUT  /api/upload?st=&dir=&name=    raw file body (no multipart parsing);
  *                                      name may hold folders: Artist/Album/01.mp3
@@ -62,8 +63,8 @@ static const char *webroot = "/usr/share/ember/web";
 #define UPDATE_DONE "/tmp/ember-update.received"
 
 /* folders that are not systems: only on the main card */
-static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music", "photos", "calendar"};
-#define NSPECIAL 8
+static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music", "videos", "photos", "calendar"};
+#define NSPECIAL 9
 
 /* ---------- HTTP helpers ---------- */
 static void sendall(int fd, const void *buf, size_t n) {
@@ -379,7 +380,7 @@ static void api_info(int fd) {
     }
     fprintf(f, "],\"folders\":[{\"id\":\"bios\",\"name\":\"BIOS files\"},{\"id\":\"saves\",\"name\":\"Game saves\"},"
                "{\"id\":\"states\",\"name\":\"Save states\"},{\"id\":\"screenshots\",\"name\":\"Screenshots\"},"
-               "{\"id\":\"themes\",\"name\":\"Themes\"},{\"id\":\"music\",\"name\":\"Music\"},"
+               "{\"id\":\"themes\",\"name\":\"Themes\"},{\"id\":\"music\",\"name\":\"Music\"},{\"id\":\"videos\",\"name\":\"Videos\"},"
                "{\"id\":\"photos\",\"name\":\"Photos\"},{\"id\":\"calendar\",\"name\":\"Calendar\"}]}");
     fclose(f);
     reply(fd, 200, "application/json", buf, len);
@@ -514,6 +515,28 @@ static void api_upload(int fd, const char *q, long long clen, const char *pre, s
     if (join_rel(dir, parts, np, 1, path, sizeof path) != 0) { reply_text(fd, 500, "cannot make folder"); return; }
     *strrchr(path, '/') = 0;
     receive_file(fd, path, parts[np - 1], clen, pre, prelen);
+    /* a BIOS file dropped loose that its core only finds in a subfolder
+       (Dreamcast: bios/dc) is moved there */
+    if (!strcmp(dn, "bios") && np == 1) {
+        char *argv[] = {"ember-biosfix", dir, NULL}, *out;
+        size_t ol;
+        run_capture(argv, &out, &ol);
+        free(out);
+    }
+}
+
+/* "Get my BIOS": the free BIOS files Ember ships go into the BIOS folder
+   (ember-biosfree), then loose files get their right names (ember-biosfix).
+   Replies with ember-biosfree's lines ("msx 12"), empty when all were there. */
+static void api_bios_free(int fd) {
+    char dir[1024];
+    if (!nst || resolve_dir(st[0].name, "bios", 1, dir, sizeof dir) != 0) { reply_text(fd, 500, "no BIOS folder"); return; }
+    char *fix[] = {"ember-biosfix", dir, NULL}, *out;
+    size_t ol;
+    run_capture(fix, &out, &ol);
+    free(out);
+    char *argv[] = {"ember-biosfree", dir, NULL};
+    reply_cmd(fd, argv, "text/plain; charset=utf-8");
 }
 
 static void api_delete(int fd, const char *q) {
@@ -666,6 +689,7 @@ static void serve(int fd) {
     else if (get && !strcmp(target, "/api/download")) api_download(fd, query);
     else if (put && !strcmp(target, "/api/upload")) api_upload(fd, query, clen, body, bodylen);
     else if (post && !strcmp(target, "/api/delete")) api_delete(fd, query);
+    else if (post && !strcmp(target, "/api/bios/free")) api_bios_free(fd);
     else if (get && !strcmp(target, "/api/version")) api_version(fd);
     else if (post && !strcmp(target, "/api/remote")) api_remote(fd, query);
     else if (get && !strcmp(target, "/api/update")) { char *a[] = {"ember-update", "status", NULL}; reply_cmd(fd, a, "application/json"); }

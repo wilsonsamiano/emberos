@@ -12,6 +12,12 @@ CORE="/usr/lib/libretro/${1}_libretro.so"
 if [ "$1" = ppsspp ] && [ ! -f /roms/bios/PPSSPP/ppge_atlas.zim ] && [ -d /usr/share/ppsspp ]; then
 	mkdir -p /roms/bios/PPSSPP && cp -r /usr/share/ppsspp/. /roms/bios/PPSSPP/
 fi
+# PrBoom (Doom) needs its own prboom.wad in the BIOS folder
+if [ "$1" = prboom ] && [ ! -f /roms/bios/prboom.wad ] && [ -f /usr/share/prboom/prboom.wad ]; then
+	mkdir -p /roms/bios && cp /usr/share/prboom/prboom.wad /roms/bios/
+fi
+# BIOS files dropped loose that a core looks for in a subfolder (Dreamcast: bios/dc)
+/usr/bin/ember-biosfix /roms/bios
 ROM="$2"
 CFG=/roms/.ember/retroarch/retroarch.cfg
 [ -f "$CORE" ] || { echo "missing core $CORE" >&2; exit 127; }
@@ -24,26 +30,50 @@ rm -f "$FIFO"; mkfifo -m 600 "$FIFO"
 LOG=/roms/.ember/logs/retroarch.log
 mkdir -p /roms/.ember/logs
 [ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
-# a panel on its side (RG28XX): the launcher turns its picture by
-# EMBER_LCD_ROTATE degrees clockwise; RetroArch's screen_orientation counts
-# quarter turns the other way. Added to any per-game --appendconfig.
+# Settings for this run only, added to any per-game --appendconfig:
+# - a panel on its side (RG28XX): the launcher turns its picture by
+#   EMBER_LCD_ROTATE degrees clockwise; RetroArch's screen_orientation counts
+#   quarter turns the other way.
+# - Bluetooth headphones (/run/ember-audio-bt, see ember-volume): a bigger
+#   sound buffer, as BlueALSA takes the sound in bursts and a small buffer
+#   crackles. Bluetooth itself adds about 0.15-0.25 s whatever is set here.
+#   When headphones come or go mid-game, ember-volume has RetroArch reopen
+#   its sound device with the other buffer size (AUDIO_REINIT).
+EXTRA=/run/ember-ra-extra.cfg
+: > "$EXTRA"
 case "$EMBER_LCD_ROTATE" in
-90) ORIENT=3 ;;
-270) ORIENT=1 ;;
-*) ORIENT= ;;
+90) echo 'screen_orientation = "3"' >> "$EXTRA" ;;
+270) echo 'screen_orientation = "1"' >> "$EXTRA" ;;
 esac
-if [ -n "$ORIENT" ]; then
-	ROT=/run/ember-ra-rotate.cfg
-	echo "screen_orientation = \"$ORIENT\"" > "$ROT"
+# always written: RetroArch saves its settings on exit, so a Bluetooth game's
+# 128 would otherwise stay for the next game on the speaker
+if [ -s /run/ember-audio-bt ]; then echo 'audio_latency = "128"' >> "$EXTRA"
+else echo 'audio_latency = "64"' >> "$EXTRA"; fi
+# RetroAchievements without Wi-Fi: RetroArch asks ember-raproxy, which goes
+# on to retroachievements.org when it can and answers from the card when it
+# can't (/run/ember-ra-offline: left by the launcher when achievements are on
+# and Settings > RetroAchievements > Play without Wi-Fi is on). It runs as
+# long as this game ($$ stays RetroArch's pid after exec). Only used once it
+# is listening; always written, as RetroArch keeps it in retroarch.cfg.
+RAP=/run/ember-raproxy.ready
+if [ -e /run/ember-ra-offline ] && [ -x /usr/bin/ember-raproxy ]; then
+	rm -f "$RAP"
+	nice -n 5 /usr/bin/ember-raproxy serve $$ > /roms/.ember/logs/raproxy.log 2>&1 &
+	i=0
+	while [ ! -e "$RAP" ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done
+fi
+if [ -e /run/ember-ra-offline ] && [ -e "$RAP" ]; then echo 'cheevos_custom_host = "http://127.0.0.1:8099"' >> "$EXTRA"
+else echo 'cheevos_custom_host = ""' >> "$EXTRA"; fi
+if [ -s "$EXTRA" ]; then
 	n=$#; found=
 	while [ "$n" -gt 0 ]; do
 		a=$1; shift; n=$((n - 1))
 		if [ "$a" = --appendconfig ] && [ "$n" -gt 0 ]; then
-			set -- "$@" "$a" "$1|$ROT"; shift; n=$((n - 1)); found=1
+			set -- "$@" "$a" "$1|$EXTRA"; shift; n=$((n - 1)); found=1
 		else
 			set -- "$@" "$a"
 		fi
 	done
-	[ -n "$found" ] || set -- "$@" --appendconfig "$ROT"
+	[ -n "$found" ] || set -- "$@" --appendconfig "$EXTRA"
 fi
 exec /usr/bin/retroarch --config "$CFG" "$@" -L "$CORE" "$ROM" <> "$FIFO" > "$LOG" 2>&1

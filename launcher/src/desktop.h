@@ -190,6 +190,7 @@ static void dk_init(int argc, char **argv) {
     setenv("EMBER_SCRAPE_STATUS", dk_rp("/tmp/ember-scrape.status"), 1);
     setenv("EMBER_MEDIA_STATUS", dk_rp("/tmp/ember-media.status"), 1);
     setenv("EMBER_SS_STATUS", dk_rp("/tmp/ember-ss.status"), 1);
+    setenv("EMBER_BEZELS_STATUS", dk_rp("/tmp/ember-bezels.status"), 1);
     setenv("AW_ASSETS", dk_share("games/aetherwake"), 0);
     setenv("HA_ASSETS", dk_share("games/honeyace"), 0);
     setenv("EG_FLAME", dk_share("icons/brand-mark.png"), 0);
@@ -476,7 +477,7 @@ static void dk_ra_setup(void) {
     fprintf(f, "rgui_config_directory = \"%s/retroarch/config\"\ninput_remapping_directory = \"%s/retroarch/config/remaps\"\n", dk_data_dir, dk_data_dir);
     fputs("sort_savefiles_enable = \"false\"\nsort_savestates_enable = \"false\"\n"
           "sort_savefiles_by_content_enable = \"true\"\nsort_savestates_by_content_enable = \"true\"\n"
-          "savestate_auto_index = \"true\"\nsavestate_auto_save = \"true\"\nsavestate_auto_load = \"true\"\n"
+          "savestate_auto_index = \"true\"\nsavestate_max_keep = \"0\"\nsavestate_auto_save = \"true\"\nsavestate_auto_load = \"true\"\n"
           "savestate_thumbnail_enable = \"true\"\nconfig_save_on_exit = \"true\"\npause_nonactive = \"true\"\n"
           "video_window_custom_size_enable = \"true\"\nvideo_windowed_position_width = \"1280\"\nvideo_windowed_position_height = \"720\"\n"
           "video_vsync = \"true\"\nvideo_smooth = \"false\"\naudio_latency = \"64\"\n"
@@ -536,8 +537,9 @@ static void dk_ppsspp_files(void) {
 /* written for each game, as the games folder can change */
 static void dk_write_dirs(FILE *f) {
     const char *r = dk_roms_dir;
-    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/saves\"\n"
-               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, r, r);
+    const char *sub = prof_saves_sub();     /* who's playing (profiles.h) */
+    fprintf(f, "system_directory = \"%s\"\nsavefile_directory = \"%s/saves%s\"\nsavestate_directory = \"%s/saves%s\"\n"
+               "screenshot_directory = \"%s/screenshots\"\n", dk_bios_dir(), r, sub, r, sub, r);
 }
 
 #include "emus.h"
@@ -773,22 +775,28 @@ static unsigned dk_game_buttons(void) {
     return b | trig;
 }
 
+/* Ember's RetroArch: fast-forward on at a speed (0 = Max) or off (-1),
+   said outright (SET_FAST_FORWARD). FAST_FORWARD only toggles, and two
+   toggles close together count as one, so the speed could end up off while
+   the message said 3x */
+static void dk_ff_set(int sp) {
+    char m[48];
+    if (sp < 0) snprintf(m, sizeof m, "SET_FAST_FORWARD OFF");
+    else snprintf(m, sizeof m, "SET_FAST_FORWARD %d", sp);
+    dk_cmd(m);
+}
 /* SELECT + R2 with Ember's RetroArch: the next speed, or off after Max */
 static void dk_ff_cycle(void) {
     char m[48];
-    if (dk_ff_held) { dk_cmd("FAST_FORWARD"); dk_ff_held = 0; }
+    dk_ff_held = 0;                      /* R2 held as well: the steps take over */
     dk_ff_step = dk_ff_step + 1 >= DK_NFF_STEPS ? -1 : dk_ff_step + 1;
     if (dk_ff_step < 0) {
-        dk_cmd("FAST_FORWARD");
-        snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", ff_speed_now());   /* holding R2: Settings' speed */
-        dk_cmd(m);
+        dk_ff_set(-1);
         dk_cmd("SHOW_MSG Fast-forward off");
         return;
     }
     int sp = DK_FF_STEPS[dk_ff_step];
-    snprintf(m, sizeof m, "SET_FASTFORWARD_RATIO %d", sp);
-    dk_cmd(m);
-    if (dk_ff_step == 0) dk_cmd("FAST_FORWARD");
+    dk_ff_set(sp);
     if (sp) snprintf(m, sizeof m, "SHOW_MSG Fast-forward %dx", sp);
     else snprintf(m, sizeof m, "SHOW_MSG Fast-forward max");
     dk_cmd(m);
@@ -823,13 +831,25 @@ static void dk_game_tick(int plain) {
         if (PRESSED(GB_RIGHT)) dk_cmd("STATE_SLOT_PLUS");
         if (PRESSED(GB_LEFT)) dk_cmd("STATE_SLOT_MINUS");
         if (PRESSED(GB_TOP)) dk_cmd("SCREENSHOT");
-        if (PRESSED(GB_R2) && dk_ff_steps_ok()) { dk_ff_cycle(); dk_r2_cycled = 1; }
+        if (PRESSED(GB_R2) && dk_ff_steps_ok()) {
+            /* one step per press: a trigger that wavers on the line within 0.15 s is the same press */
+            static Uint32 ff_at;
+            static int ff_any;
+            if (!ff_any || SDL_TICKS_PASSED(now, ff_at + 150)) dk_ff_cycle();
+            ff_any = 1;
+            ff_at = now;
+            dk_r2_cycled = 1;
+        }
         else if (!plain && PRESSED(GB_R2)) dk_cmd("FAST_FORWARD");
     }
     if (!ON(GB_R2)) dk_r2_cycled = 0;
     /* on while held (not while SELECT + R2's speed is on, nor for that press) */
     int hold = plain && ON(GB_R2) && !dk_r2_cycled && dk_ff_step < 0;
-    if (!hold != !dk_ff_held) { dk_ff_held = !dk_ff_held; dk_cmd("FAST_FORWARD"); }
+    if (!hold != !dk_ff_held) {
+        dk_ff_held = !dk_ff_held;
+        if (dk_ff_steps_ok()) dk_ff_set(dk_ff_held ? ff_speed_now() : -1);
+        else dk_cmd("FAST_FORWARD");
+    }
     /* rewind goes one step for each command: sent while it is held */
     if (ON(GB_L2) && (plain || ON(GB_SEL)) && SDL_TICKS_PASSED(now, dk_next_rw)) { dk_cmd("REWIND"); dk_next_rw = now + 8; }
 #undef ON
