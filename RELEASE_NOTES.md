@@ -1,4 +1,4 @@
-**Ember OS 0.2.5 test build**: a new Home layout, a full music player, save states you never lose, Snake and Emberling, and the Pokemon ports Gen1Recomp and Pokemon Fulldex. This is a test release: it's only offered on the Test update channel (Settings › System › Update channel). Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.5, third test build**: use your handheld as a PC controller, send Steam games to it from your computer, a save kept for every play session, a new Home, player profiles, Bluetooth headphones, 23 more consoles and a lot more. This is a test release, and the stable release is still 0.2.4. From this build on, you only get test builds if you choose Settings › System › Update channel › Test. **On 0.2.4 or older there is no such setting yet, so Settings › System › Update Ember OS offers this test build too.** Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -16,17 +16,68 @@
 
 **Experimental** means it should work but nobody has tried it on that device yet. Ember OS runs from the SD card, so if something's wrong, take the card out and your old system is untouched. Please tell us how it went in [Issues](https://github.com/wilsonsamiano/emberos/issues), with a photo of Settings › System › About if you can.
 
-### New in the 0.2.5 test build
-Still being tried on devices: please tell us in Issues how it goes.
-- **New Home layout**: everything fits on one screen. The main row is big square cards with the one you're on ringed and named below it. UP goes to Search in the middle of the top bar. DOWN goes to a row of round buttons (Calendar, Photos, Screenshots, Music, Videos, Clock) with Settings at its end. The hints along the bottom say where UP and DOWN go.
-- **Music player**: browse by Artists, Albums (as a grid of covers), Songs, Genres and Composers, with playlists, a quick list, gapless albums, volume leveling, a sleep timer, ratings and smart lists. A USB-C DAC takes over the sound while it's plugged in, and you can pick the Bluetooth codec (SBC, aptX, aptX HD). Pause now stops the sound at once, every button is shown in a small box beside what it does, and START › Buttons lists them all.
-- **Save states you never lose**: every save is kept (up to 999), newest first, each with its picture, number, date and time. A new save never overwrites an old one, Y deletes one, and a game shows "Saved: Save 15 at 3:42 PM".
-- **Three new built-in games** under Ports: **Snake**, with walls on or off, rising speed and three looks, **Emberling**, a side-scrolling platformer across four worlds and 12 levels, with a story, new powers and upgrades at the Hearth, and **Bastion**, a 3D tower defense with 20 waves, four bosses and eight towers to build and upgrade.
-- **Pokemon ports**: **Gen1Recomp** (Red, Blue and Yellow rebuilt to run natively) and **Pokemon Fulldex** (the DS and GBA games in widescreen) are listed under Ports. Press A and Ember gets the port from its own project, then uses your own games from the `gb`, `gba` and `nds` folders. No game is ever downloaded. Not tried on an RG34XX yet.
-- **The D-pad moves you in the N64 ports**: on handhelds without sticks, like the RG34XX, Star Fox 64 (Starship), Ocarina of Time, Majora's Mask, Super Mario 64 (Ghostship), Mario Kart 64, Banjo-Kazooie and Perfect Dark now move with the D-pad. Ember sets it up the first time each one starts. Super Mario 64 also gets the camera on L1/R1 and X/Y, and Banjo-Kazooie uses its own D-pad layout (Pocket). Anything you change in a game's Controls menu afterwards is kept.
-- **Play PC games with your handheld as the controller**: Settings › Controls › Use as a PC controller, with a USB-C cable or over Bluetooth. The computer sees an Xbox controller. The D-pad can act as the left stick, for handhelds without sticks. Hold M + B for a second to stop. Not tried on a handheld yet.
-- **Box art for ports**: every decomp port in Ports shows its picture from PortMaster, before and after it's installed.
-- **Fixes**: achievements now work for disc games that were renamed after dumping, and every save state gets its picture. Video previews keep showing after you've played a game. Ports see Wi-Fi that joined after start-up, so getting a port no longer asks you to connect when you already are. Super Mario 64 ports walk with the D-pad on handhelds without sticks. Fast-forward keeps its speed with achievements on (outside hardcore mode).
+### Ember for Linux computers
+`ember-desktop-*-linux-x86_64.tar.gz` is the same launcher for a Linux PC, with its emulators included. Unpack it and run `./install.sh`: it goes in your home folder and app menu, with no password needed. Cloud saves (Settings › Saves) keep the PC and the handheld in step, with everything needed included; Dropbox is the easiest sign-in. Syncing with a real handheld is still being tested. This is an early preview.
+
+### New since the last test build (December 19)
+- **Use the handheld as a PC controller**: Settings › Controls › Use as a PC controller, with a USB-C cable or over Bluetooth. The computer sees an Xbox controller, and the D-pad can act as the left stick. Hold M + B for a second to stop. *Tested in a virtual machine only, not on a handheld yet.*
+- **Steam games for your handheld**: Ember on a Linux computer lists the games in your Steam library that have a PortMaster port for the RG34XX (261 known today), prepares the files from your own installed copy and sends them over Wi-Fi or to the card. The handheld needs PortMaster. Steam itself doesn't run on the handheld. *Not tried with a real Steam library or on a handheld yet.*
+- **A save for every play session**: leave a game after a minute or more and that moment is kept as its own save, with its picture and date. Nothing is overwritten. They stay in X › Your saves until you delete them with Y.
+- **New Home look**: everything fits on one screen. The main row is big square cards with the one you're on ringed and named below it. UP goes to Search in the top bar. DOWN goes to a row of round buttons (Calendar, Photos, Screenshots, Music, Videos, Clock) with Settings at its end.
+- **Smoother menus**: covers load in the background, so Ports and the TV layout no longer stall while scrolling.
+- **TV**: a widescreen picture on TVs whose details can't be read, and games centered. A game should now follow when you plug in or unplug the TV, and LG remotes get LG's own greeting; those two still need testing.
+- **Controllers**: wired Xbox-type pads such as the Afterglow use Xbox buttons, and games see only the controllers Ember set up. NES Arkanoid is set to use a normal controller instead of its paddle.
+- **Bastion**, a new built-in game: a 3D tower defense with 20 waves, four bosses and eight towers to build and upgrade.
+- **The D-pad moves you in the N64 ports** on handhelds without sticks: Star Fox 64 (Starship), Ocarina of Time, Majora's Mask, Super Mario 64, Mario Kart 64, Banjo-Kazooie and Perfect Dark. Ember sets it up once, and changes you make in a game's Controls menu are kept.
+- **BIOS files in the companion app**: it lists what each console needs. Get my BIOS looks through a folder or .zip of yours, recognises each file by its checksum and puts it in the right place under the right name. Ember only brings free replacements, never copyrighted BIOS files.
+- **Pokemon ports**: Gen1Recomp's menus work with buttons and fit the screen, both ports start without waiting for the ROM search, and Pokemon Fulldex no longer draws a black world on the RG34XX.
+- **Fast-forward** keeps its speed with achievements on (outside hardcore mode).
+
+### Everything else new in 0.2.5
+**Playing**
+- **Ember's own in-game menu** on M: save and load with pictures, restart, controls, cheats, screenshot, manual and more. Choose its rows in Settings › Controls.
+- **Save states you never lose**: every save is kept (up to 999), newest first, each with its picture, date and time. In-game saves are written to the card every 10 seconds.
+- **Resume at start-up**: Settings › System › On start-up can go straight back into your last game.
+- **23 more consoles**, including Commodore 64, Amiga, DOS, ZX Spectrum, Amstrad CPC, 3DO, Neo Geo CD, ColecoVision, Intellivision, Vectrex, PICO-8, Doom and Quake.
+- **Achievements**: a page per game with badges, points and your progress. Achievements earned without Wi-Fi are kept and sent later (softcore). They also work for disc games renamed after dumping.
+- **Manuals and maps**: hold M in a game to open them.
+- **Upright arcade games** can be played with the handheld held sideways.
+- **Two more built-in games**: Snake, and Emberling, a platformer with four worlds and 12 levels.
+- **Pokemon ports**: Gen1Recomp (Red, Blue and Yellow) and Pokemon Fulldex (the DS and GBA games in widescreen), using your own games. No game is ever downloaded.
+
+**Your library**
+- **Player profiles**: each player has their own saves, favorites, recent games and play time.
+- **Kid mode**: only the games you pick, for all kids or per kid, with nothing to change by accident.
+- **Shelves and My shelf**: your library as a bookcase of game boxes, and a shelf of your own in any order.
+- **Today's game** picks a game each day and keeps a streak per player. **Play stats** show what you play and when.
+- **Screenshots gallery**, sort orders, folders in game lists, and any Home tile can be hidden.
+- **Get themes & games**: new themes and free homebrew, downloaded on the device.
+- **BIOS & game check**: which BIOS files are missing or bad, and which cartridge games don't match a good dump.
+- **PortMaster has its own box**, and ports show their covers and can be checked for updates.
+
+**Music and videos**
+- **A full music player**: artists, albums, genres, playlists, gapless albums, volume leveling, a sleep timer, ratings and internet radio. Music can keep playing in games.
+- **A video player** that carries on where you stopped.
+- **Bluetooth headphones and speakers**, and USB-C sound adapters.
+
+**Connected**
+- **Send to another Ember**: games and saves straight from one device to another on the same Wi-Fi.
+- **Network share**: reach the card from a computer (SMB or SFTP). It's off until you turn it on. Or **use the card on a computer** as a USB drive.
+- **Play without a router**: the handheld makes its own Wi-Fi for Play together.
+- **Updates on the device**: download and install from Settings, with smaller downloads when possible, and a Stable or Test channel.
+
+**The device**
+- **Low battery protection**: a warning, then Ember saves the game and turns off before the battery dies.
+- **TV mode**: a layout for the couch, controllers join when the TV connects, and a picture size for TVs that cut off the edges.
+- **Stick lights** on the RG40XX H, RG40XX V and RG CubeXX (not tried on one yet).
+- **Faster start-up**, and performance chosen per console.
+- **Easier to read and set up**: text size, fonts, colour filters, a setup wizard and first-time tips.
+- **Device care**: check and repair the card, calibrate sticks, reset settings, and hold power to turn off.
+
+### Known problems in this test build
+- The TV's remote doesn't work on every TV.
+- Charging through a USB-C dongle or hub doesn't work with every one. If yours doesn't charge, plug the charger straight into the handheld.
+- Save sync between a handheld and a computer is new and still being tested. Keep a copy of saves you care about.
 
 ### New in 0.2.4
 - **Cloud saves**: a new Settings › Saves keeps your saves in Google Drive, Dropbox, OneDrive, pCloud or Box, synced when Ember starts and after each game. If the same save changed on two devices, the newer one wins and the other is kept beside it. Back up saves keeps dated copies, and Restore last backup brings them back (anything it replaces is kept too). Sign in once from Ember on your PC with the card as its games folder, or copy an `rclone.conf` to the card with the companion app. Save sync (Syncthing) moves to the same page. How it works: [CLOUD-SAVES.md](CLOUD-SAVES.md).
@@ -93,7 +144,6 @@ Already on Ember OS? Open **Settings › System › Update Ember OS**, check for
 ### Known limits (beta)
 - Only tested on the RG34XX itself. More H700 handhelds are planned as experimental builds.
 - PSP saves aren't removed when you delete a PSP game.
-- Video files can't be played on their own yet (coming next).
 - Please report anything odd in Issues.
 
 Check `SHA256SUMS` to verify your downloads. If you enjoy Ember OS, you can [buy me a coffee](https://buymeacoffee.com/wilsonsamiano).
