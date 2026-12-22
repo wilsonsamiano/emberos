@@ -355,6 +355,7 @@ Board game	Juego de mesa
 Boot files	Archivos de arranque
 Boot logo	Logo de arranque
 Borders	Bordes
+Both cards are on the computer	Las dos tarjetas están en el ordenador
 Box art	Carátulas
 Box art & players	Carátulas y jugadores
 Box art updated	Carátulas actualizadas
@@ -503,6 +504,7 @@ Edit this event	Editar este evento
 Educational	Educativo
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS es gratis. Si te gusta, puedes invitarme a un café.
 Ember OS is up to date	Ember OS está al día
+Ember OS update (.img.xz file)	Actualización (archivo .img.xz)
 Ember doesn't know this console's emulator	Ember no conoce el emulador de esta consola
 Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too.	Ember se pausa mientras el ordenador tiene la tarjeta: los juegos, partidas y ajustes están en ella. Compartir por Wi-Fi y sincronizar también se pausan.
 Emulator exited with an error	El emulador se cerró con un error
@@ -552,6 +554,8 @@ First-time tips	Consejos de inicio
 Flat	Plano
 Folders	Carpetas
 Font	Fuente
+Found an update on the card	Actualización encontrada en la tarjeta
+Found an update on the card. Getting it ready...	Actualización encontrada en la tarjeta. Preparándola...
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Fri	Vie
 Friendly	Amigable
@@ -768,6 +772,7 @@ Night light on: warmer colours here and in games (not in ports)	Luz nocturna act
 Night light warmth	Calidez de la luz nocturna
 Night owl	Ave nocturna
 No	No
+No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder.	¿Sin Wi-Fi? Descarga en un ordenador el archivo .img.xz de tu consola, conéctala con Ajustes > Red > Usar la tarjeta en un ordenador y copia el archivo en la carpeta update.
 No battery messages in games (low battery warnings stay)	Sin mensajes de batería en los juegos (los avisos de batería baja siguen)
 No cable. Controllers and headphones connected to this handheld disconnect until you stop.	Sin cable. Los mandos y auriculares conectados a esta consola se desconectan hasta que pares.
 No description for this game	Este juego no tiene descripción
@@ -1178,6 +1183,7 @@ The second d-pad (vertical games) is on L1, R1, L2 and R2.	La segunda cruceta (j
 The system (the biggest part)	El sistema (la parte más grande)
 The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.	La hora en otras ciudades, alarmas (despiertan el dispositivo), un temporizador y un cronómetro.
 The update couldn't be used	No se pudo usar la actualización
+The update file can't be used: see Settings > Update Ember OS	El archivo de actualización no sirve: mira Ajustes > Actualizar
 The usual order: the built-in first, then the others as they connected	Orden habitual: primero el integrado, luego los demás según se conectaron
 Theme	Tema
 Theme at start-up	Tema al iniciar
@@ -1264,6 +1270,7 @@ Unknown	Desconocido
 Unknown album	Álbum desconocido
 Unknown artist	Artista desconocido
 Unknown genre	Género desconocido
+Unpacking and checking it. You can keep using Ember.	Descomprimiendo y comprobando. Puedes seguir usando Ember.
 Unpacking boot files	Descomprimiendo archivos de arranque
 Unpacking the system (about a minute)	Descomprimiendo el sistema (un minuto aprox.)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Desenchufado y sin usar, se suspende tras este tiempo. Las alarmas siguen sonando.

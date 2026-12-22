@@ -45,9 +45,10 @@ start)
 	fi
 	# a folder for each console: one mkdir for all of them (a program start
 	# for each folder was a noticeable part of the boot on this chip), and
-	# music, videos and photos for your own files, copied over USB or the network
+	# music, videos and photos for your own files, copied over USB or the network,
+	# and update for an Ember OS update file (ember-update card)
 	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \
-		/roms/music /roms/videos /roms/photos \
+		/roms/music /roms/videos /roms/photos /roms/update \
 		$(awk -F'|' '!/^#/ && NF > 1 { split($1, a, " "); if (a[1] != "") print "/roms/" a[1] }' /etc/ember/systems.cfg)
 	/usr/bin/ember-biosfix /roms/bios
 	/usr/bin/ember-biosfree /roms/bios >/dev/null
@@ -90,9 +91,14 @@ start)
 	mkdir -p /sd2
 	# an update that just got installed leaves its images behind
 	# in the background: checking a waiting update must not slow the boot
-	[ -f /roms/.ember/update/rootfs.ext4 ] && { setsid ember-update cleanup >/dev/null 2>&1 & }
+	# then an update file copied onto a card (the second card is mounted
+	# by udev, about now): card-stop ends it by its own process group
+	setsid sh -c 'echo $$ > /run/ember-update-card.pid
+		[ -f /roms/.ember/update/rootfs.ext4 ] && ember-update cleanup
+		sleep 3; exec ember-update card' >/dev/null 2>&1 </dev/null &
 	;;
 stop)
+	ember-update card-stop
 	sync
 	umount /roms 2>/dev/null
 	;;

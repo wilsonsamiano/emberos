@@ -132,7 +132,10 @@ controlled yet.
 - **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
   download saves; change settings; see the battery chart; install updates; and run
   diagnostics.
-- **Updates** over Wi-Fi from GitHub releases (Settings › Update). Installing always
+- **USB**: Settings › Network › Use the card on a computer shows both SD cards as USB drives. Your own
+  files go in the `music`, `videos` and `photos` folders.
+- **Updates** over Wi-Fi from GitHub releases (Settings › Update), or without Wi-Fi: copy the release's
+  `emberos-<device>-<version>.img.xz` into the `update` folder over USB. Installing always
   needs a press on the device itself.
 - **Problem reports**: a diagnostic log on the card survives freezes and resets. Settings ›
   System › Problem report (or the companion app) saves it as a text file without network names,

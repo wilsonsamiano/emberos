@@ -198,6 +198,12 @@ photo of Settings › System › About.
 - [ ] Settings > Network > Use the card on a computer: the drive has music, videos and photos folders,
       and the screen names them. Copy a song, a movie and a picture in, eject, press B: they show in
       Music, Videos and Photos.
+- [ ] The same with a second card in: the computer shows two drives, the screen says both cards are
+      there, and after B both are back (games from the second card in the lists).
+- [ ] Update from the drive: copy a newer emberos-<device>-<version>.img.xz into the update folder,
+      eject, press B. A message says it was found; Settings > Update Ember OS shows progress, then
+      "ready to install". Install it: the new version starts and the file is gone from the folder.
+      Also try another handheld's file and a file cut short: a clear message, nothing installed.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
 - [ ] Music library by tags: with a few hundred songs copied in, open Music. Artists and

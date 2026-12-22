@@ -1,7 +1,7 @@
 /* ---------- USB drive, play without a router, network details (handhelds) ----------
  *
  * - Settings > Network > Use the card on a computer: the games card shows up
- *   on a PC as a USB drive (ember-usbdrive, a configfs mass-storage gadget on
+ *   on a PC as a USB drive, a second card as another one (ember-usbdrive, a configfs mass-storage gadget on
  *   the USB-C port). The launcher writes /run/ember-usbdrive-want and quits so
  *   nothing of Ember has the card open; ember-session starts the drive and the
  *   launcher comes back on this screen only. B gives the card back and
@@ -29,6 +29,14 @@
 #define USB_ERR   "/run/ember-usbdrive.err"
 static Uint32 usb_stop_at;
 
+/* the second card is on the computer too (the file holds its device) */
+static int usb_two(void) {
+    char l[64] = "";
+    FILE *f = fopen(RP(USB_STATE), "r");
+    if (f) { if (!fgets(l, sizeof l, f)) l[0] = 0; fclose(f); }
+    return l[0] == '/';
+}
+
 static int usb_active(void) { return access(RP(USB_STATE), F_OK) == 0; }
 
 static void usbdrive_open(void) { usb_stop_at = 0; G.screen = SCR_USBDRIVE; }
@@ -51,9 +59,10 @@ static void usbdrive_boot(void) {
 static void usb_folders(int y) {
     static const char *const F[][2] = {
         {"music", "Your music"}, {"videos", "Movies and videos"}, {"photos", "Your pictures"},
+        {"update", "Ember OS update (.img.xz file)"},
     };
-    int x = SCREEN_W / 2 - 150;
-    for (int i = 0; i < 3; i++) {
+    int x = SCREEN_W / 2 - 180;
+    for (int i = 0; i < 4; i++) {
         draw_text(G.f_small, F[i][0], x, y + i * 26, C_ACCENT2, 0, 100);
         draw_text(G.f_small, F[i][1], x + 110, y + i * 26, C_TEXT, 0, SCREEN_W - x - 140);
     }
@@ -79,18 +88,18 @@ static void draw_usbdrive(void) {
         fill_round(cx - 22, 92, 10, 14, 2, C_DARK);
         fill_round(cx - 6, 92, 10, 14, 2, C_DARK);
         fill_round(cx + 10, 92, 10, 14, 2, C_DARK);
-        draw_text(G.f_med, "Your games card is on the computer", cx, 176, C_TEXT, 1, w);
+        draw_text(G.f_med, usb_two() ? "Both cards are on the computer" : "Your games card is on the computer", cx, 176, C_TEXT, 1, w);
         draw_wrapped(G.f_small, tr("Copy games, BIOS files and saves to it like any USB drive. When you're done, eject it on the computer (Safely remove / Eject), then press B here."),
                      30, 214, w, 26, 0, 4, C_DIM);
-        usb_folders(332);
+        usb_folders(324);
         draw_footer("B  done: give the card back to Ember");
     } else {
         draw_wrapped(G.f_small, tr("Connect the handheld to a computer with a USB-C cable that carries data. The games card then shows up there as a USB drive."),
                      30, 74, w, 26, 0, 3, C_TEXT);
         draw_wrapped(G.f_small, tr("Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too."),
                      30, 160, w, 26, 0, 4, C_DIM);
-        draw_text(G.f_small, "Besides games, it has folders for your own files:", cx, 288, C_TEXT, 1, w);
-        usb_folders(322);
+        draw_text(G.f_small, "Besides games, it has folders for your own files:", cx, 280, C_TEXT, 1, w);
+        usb_folders(312);
         draw_footer("A  start     B  back");
     }
     wrap_center = 0;

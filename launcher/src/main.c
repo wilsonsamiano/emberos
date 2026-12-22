@@ -4533,10 +4533,15 @@ static void settings_check(void) {
 static void update_notice(void) {
     static char last[96];
     char line[96] = "";
+    int card = file_exists(RP("/tmp/ember-update.card"));       /* a file copied onto the card */
     FILE *f = fopen(RP("/tmp/ember-update.status"), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     if (!strcmp(line, last)) return;
+    const char *say = NULL;
+    if (!strncmp(line, "card", 4) && strncmp(last, "card", 4)) say = "Found an update on the card. Getting it ready...";
+    if (!strncmp(line, "error", 5) && card) say = "The update file can't be used: see Settings > Update Ember OS";
+    if (say && G.screen != SCR_UPDATE) { toast(say); G.toast_until = SDL_GetTicks() + 6000; }
     snprintf(last, sizeof last, "%s", line);
     if (!strncmp(line, "ready", 5) && G.screen != SCR_UPDATE) {
         toast("Update ready: Settings > Update Ember OS");
@@ -5433,11 +5438,12 @@ static void update_open(void) {
     char st[32] = "";
     FILE *sf = fopen(RP("/tmp/ember-update.status"), "r");
     if (sf) { if (!fgets(st, sizeof st, sf)) st[0] = 0; fclose(sf); }
-    if (strncmp(st, "ready", 5)) unlink(RP("/tmp/ember-update.status"));
+    int keep = !strncmp(st, "ready", 5) || file_exists(RP("/tmp/ember-update.card"));
+    if (!keep) unlink(RP("/tmp/ember-update.status"));
     G.upd_state[0] = 0;
     G.upd_poll_at = 0;
     G.screen = SCR_UPDATE;
-    upd_autochecked = !strncmp(st, "ready", 5);   /* update_poll looks online once */
+    upd_autochecked = keep;   /* update_poll looks online once */
 }
 
 static void update_close(void) {
@@ -5531,6 +5537,9 @@ static void draw_update(void) {
         if (!update_online_ok()) {
             draw_text(G.f_med, "Connect to Wi-Fi first", 30, y, C_ACCENT2, 0, 0);
             draw_text(G.f_small, "Settings > Wi-Fi, then come back here.", 30, y + 36, C_DIM, 0, 0);
+            wrap_center = 0;
+            draw_wrapped(G.f_small, tr("No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder."),
+                         30, y + 90, SCREEN_W - 60, 26, 0, 5, C_DIM);
         } else if (G.update_pid > 0 && !uo.read) {
             draw_text(G.f_med, "Checking for updates...", 30, y, C_ACCENT2, 0, 0);
             upd_bar(y + 50, -1);
@@ -5587,6 +5596,10 @@ static void draw_update(void) {
         draw_text(G.f_med, "Building the new system from yours...", 30, y, C_ACCENT2, 0, SCREEN_W - 60);
         draw_text(G.f_small, "Small update: this takes a minute or two.", 30, y + 40, C_DIM, 0, 0);
         upd_bar(y + 80, atoi(st + 5));
+    } else if (!strncmp(st, "card", 4)) {
+        draw_text(G.f_med, "Found an update on the card", 30, y, C_ACCENT2, 0, SCREEN_W - 60);
+        draw_text(G.f_small, "Unpacking and checking it. You can keep using Ember.", 30, y + 40, C_DIM, 0, SCREEN_W - 60);
+        upd_bar(y + 80, atoi(st + 4));
     } else if (!strcmp(st, "received") || !strncmp(st, "unpack", 6) || !strcmp(st, "check")) {
         draw_text(G.f_med, "Update received - checking it...", 30, y, C_ACCENT2, 0, 0);
         const char *what = !strcmp(st, "unpack 1") ? "Unpacking boot files" : !strcmp(st, "unpack 2") ? "Unpacking the system (about a minute)" :
@@ -5603,8 +5616,9 @@ static void draw_update(void) {
         foot = "A  install     B  back";
     } else if (!strncmp(st, "error", 5)) {
         draw_text(G.f_med, "The update couldn't be used", 30, y, (Col){255, 110, 110, 255}, 0, 0);
-        draw_text(G.f_small, st + 6, 30, y + 40, C_DIM, 0, SCREEN_W - 60);
-        draw_text(G.f_small, "Press Y to check again, or send it from your PC with make push.", 30, y + 66, C_DIM, 0, SCREEN_W - 60);
+        wrap_center = 0;
+        draw_wrapped(G.f_small, st + 6, 30, y + 40, SCREEN_W - 60, 26, 0, 2, C_DIM);
+        draw_text(G.f_small, "Press Y to check again, or send it from your PC with make push.", 30, y + 98, C_DIM, 0, SCREEN_W - 60);
         foot = "Y  check again     B  back";
     }
     draw_footer(foot);
