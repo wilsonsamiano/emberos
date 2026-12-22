@@ -11514,15 +11514,23 @@ static void draw_chg(void) {
 /* Idle sleep: after "ember/auto_sleep" idle minutes on battery (default 10)
    or "ember/auto_sleep_ac" with a charger connected (default 0 = never), the
    device goes to sleep, screensaver or not. The photo frame,
-   calendar display mode and a ringing alarm keep it awake; a running timer or
-   alarm wakes it again (ember-hwd). */
+   calendar display mode, a ringing alarm and a file coming in from the
+   companion app keep it awake; a running timer or alarm wakes it again
+   (ember-hwd). */
 static void idle_sleep_check(void) {
 #ifndef EMBER_DESKTOP
+    /* ember-web touches this every few seconds during an upload. A change
+       counts, not its age: the clock may jump when the time is set. */
+    static time_t beat;
+    static Uint32 last_upload;
+    struct stat ub;
+    if (stat(RP("/tmp/ember-upload"), &ub) == 0 && ub.st_mtime != beat) { beat = ub.st_mtime; last_upload = SDL_GetTicks(); }
     int mins = battery_plugged() ? pref_int("ember/auto_sleep_ac", 0) : pref_int("ember/auto_sleep", 10);
     if (mins <= 0 || ring_kind || G.players_pid > 0) return;
     if ((G.screen == SCR_PHOTOS && ph_frame) || (G.screen == SCR_CALENDAR && cal_display)) return;
     Uint32 wait = getenv("EMBER_SLEEP_MS") ? (Uint32)atoi(getenv("EMBER_SLEEP_MS")) : (Uint32)mins * 60000u;  /* dev aid */
     if (SDL_GetTicks() - G.last_input < wait) return;
+    if (last_upload && SDL_GetTicks() - last_upload < 60000u) return;   /* a minute: the next file may follow */
     if (music_idle()) return;              /* music playing: only the screen goes off */
     fprintf(stderr, "ember: idle %d min, going to sleep\n", mins);
     if (G.screen == SCR_SAVER) { preview_stop(); saver_free_pics(); G.screen = G.saver_ret; }

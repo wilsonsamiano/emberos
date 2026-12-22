@@ -61,6 +61,7 @@ static const char *systems_cfg = "/etc/ember/systems.cfg";
 static const char *update_dir = "/roms/.ember/update";
 static const char *webroot = "/usr/share/ember/web";
 #define UPDATE_DONE "/tmp/ember-update.received"
+#define UPLOAD_BEAT "/tmp/ember-upload"         /* touched while a file comes in: the launcher stays awake */
 
 /* folders that are not systems: only on the main card */
 static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music", "videos", "photos", "calendar"};
@@ -488,7 +489,9 @@ static void receive_file(int fd, const char *dir, const char *name, long long cl
         got += (long long)n;
     }
     static char buf[1 << 16];
+    time_t beat = 0, now;
     while (ok && got < clen) {
+        if ((now = time(NULL)) - beat >= 5 || now < beat) { touch(UPLOAD_BEAT); beat = now; }
         size_t want = clen - got < (long long)sizeof buf ? (size_t)(clen - got) : sizeof buf;
         ssize_t r = read(fd, buf, want);
         if (r <= 0) { if (r < 0 && errno == EINTR) continue; ok = 0; break; }

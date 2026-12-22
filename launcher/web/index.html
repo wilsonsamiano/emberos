@@ -14,6 +14,7 @@
   <nav id="tabs" role="tablist">
     <button data-tab="overview" class="on">Overview</button>
     <button data-tab="files">Games &amp; files</button>
+    <button data-tab="media">Videos &amp; music</button>
     <button data-tab="photos">Photos</button>
     <button data-tab="calendar">Calendar</button>
     <button data-tab="remote">Remote</button>
@@ -93,6 +94,37 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- Videos and music -->
+  <section id="media" class="tab">
+    <p class="dim small">Files go over Wi-Fi straight onto the main card, so it can stay in the device. Keep this page open until they are done.</p>
+    <article class="card" data-media="videos">
+      <div class="row between">
+        <div><h3>Videos</h3><p class="dim small md-sum"></p></div>
+        <button class="btn primary md-add" type="button">Add videos</button>
+      </div>
+      <label class="drop" tabindex="0">
+        <input type="file" accept="video/*,.mkv,.avi,.wmv,.flv,.ts" multiple hidden>
+        <b>Drop movies and videos here</b> or tap to choose them from your phone or computer
+        <span class="dim small">MP4, MKV, AVI, WEBM or MOV. 720p or smaller plays best</span>
+      </label>
+      <div class="md-queue"></div>
+      <table class="md-table"><tbody></tbody></table>
+    </article>
+    <article class="card" data-media="music">
+      <div class="row between">
+        <div><h3>Music</h3><p class="dim small md-sum"></p></div>
+        <button class="btn primary md-add" type="button">Add music</button>
+      </div>
+      <label class="drop" tabindex="0">
+        <input type="file" accept="audio/*,.flac,.opus,.wma,.m3u,.m3u8" multiple hidden>
+        <b>Drop songs or album folders here</b> or tap to choose them from your phone or computer
+        <span class="dim small">MP3, OGG, FLAC, M4A, OPUS or WAV. A dropped folder keeps its folders and cover picture</span>
+      </label>
+      <div class="md-queue"></div>
+      <table class="md-table"><tbody></tbody></table>
+    </article>
   </section>
 
   <!-- Photos -->
@@ -373,6 +405,7 @@
         <ul class="tips">
           <li><b>Games</b> go in their system's folder. Zip files work for cartridge systems; PlayStation needs <code>.cue</code>/<code>.chd</code>/<code>.pbp</code>.</li>
           <li><b>BIOS files:</b> the quickest way is <i>Get my BIOS</i> on the Overview page: pick the folder (or .zip) your BIOS files are in and Ember puts each one it recognises in the right place with the right name, only for consoles this device runs. MSX gets the free C-BIOS by itself. To do it by hand, open <i>Games &amp; files</i>, keep <i>Card</i> on the main card and pick <i>BIOS files</i> at the top of the list. Drop them all loose, no folders needed: PlayStation needs e.g. <code>scph5501.bin</code>; Game Boy Advance runs without one. Dreamcast files (<code>dc_boot.bin</code>, <code>naomi.zip</code>…) are moved into the <code>dc</code> folder Flycast reads by themselves, and a name in the wrong case (<code>SCPH5501.BIN</code>) is fixed by itself too. MSX is the one exception: drop blueMSX's <code>Machines</code> and <code>Databases</code> folders whole. Not sure which you need? <i>Which BIOS files do I need?</i> on that page lists them for your consoles, with a <i>Search</i> button for each missing one.</li>
+          <li><b>Movies, videos and music:</b> the <a href="#media" data-go="media">Videos &amp; music</a> tab puts them on the device over Wi-Fi, with the card left in. They play in <i>Videos</i> and <i>Music</i> on the Home screen. Pictures go in <a href="#photos" data-go="photos">Photos</a>.</li>
           <li><b>Coming from Knulli or Batocera?</b> Copy your <code>roms</code>, <code>saves</code> and <code>bios</code> folders over as they are, or put that card in the second slot. Box art they scraped shows up too.</li>
           <li><b>In a game:</b> START + M quits, M opens the RetroArch menu, SELECT + R1/L1 save/load a state. M + the volume rocker sets the brightness anywhere.</li>
           <li><b>Your own theme:</b> the <a href="#themes" data-go="themes">Themes</a> tab makes one with a live preview: colours, wallpaper, font, corners, style, console pictures and a start-up sound. It is saved as a folder in <i>Games &amp; files › Themes</i> with a <code>theme.ini</code> you can also edit by hand:

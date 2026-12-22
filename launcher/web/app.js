@@ -897,6 +897,52 @@ $('ph-grid').addEventListener('click', async e => {
 });
 loaders.photos = loadPhotos;
 
+/* ---------- videos and music: ROMS/videos and ROMS/music, as they are ----------
+   ext: what the device's players open (VD_EXT and MU_EXT in launcher/src/media.h);
+   also: files that belong with them (an album's cover, playlists) */
+const MEDIA = {
+  videos: { one: 'video', many: 'videos', ext: /\.(mp4|mkv|avi|webm|mov|m4v|mpe?g|wmv|flv|3gp|ts)$/i, also: null },
+  music: { one: 'song', many: 'songs', ext: /\.(mp3|ogg|flac|m4a|opus|wav|aac|wma)$/i, also: /\.(m3u8?|radio|jpe?g|png)$/i },
+};
+document.querySelectorAll('[data-media]').forEach(card => {
+  const folder = card.dataset.media, M = MEDIA[folder], at = { st: 'internal', dir: folder };
+  const el = s => card.querySelector(s), input = el('input');
+  const count = n => `${n} ${n === 1 ? M.one : M.many}`;
+  let sending = Promise.resolve();
+  M.load = async () => {
+    let list = [], free = '';
+    try { list = await api('/api/files?' + qs(at)); } catch { }
+    try { free = fmtBytes((await api('/api/info')).storage.find(s => s.id === 'internal').free) + ' free on the card'; } catch { }
+    list = list.filter(f => M.ext.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    el('.md-sum').textContent = [list.length ? `${count(list.length)}, ${fmtBytes(list.reduce((a, f) => a + f.size, 0))}` : `No ${M.many} yet`, free].filter(Boolean).join(' · ');
+    el('tbody').innerHTML = list.slice(0, 500).map(f => `<tr><td class="n">${esc(f.name)}</td><td class="s">${fmtBytes(f.size)}</td>
+      <td class="a"><a href="/api/download?${qs({ ...at, name: f.name })}" download>Download</a><button type="button" data-n="${esc(f.name)}">Delete</button></td></tr>`).join('')
+      + (list.length > 500 ? `<tr><td class="s" colspan="3">… ${list.length - 500} more in Games &amp; files</td></tr>` : '');
+  };
+  const send = async list => {
+    list = list.filter(x => keep(x.path));
+    const good = list.filter(x => (M.ext.test(x.path) || (M.also && M.also.test(x.path))) && x.path.split('/').length <= MAX_FOLDERS + 1);
+    const skipped = list.length - good.length;
+    if (!good.length) { toast(`Nothing there the device can play as ${folder}`); return; }
+    let ok = 0;
+    for (const x of good) ok += await upload('/api/upload?' + qs({ ...at, name: x.path }), x.file, el('.md-queue'), x.path);
+    if (ok) toast(`${ok} file${ok === 1 ? '' : 's'} sent${skipped ? `, ${skipped} skipped (not ${folder})` : ''}`);
+    M.load();
+  };
+  /* more files picked while some are on their way wait their turn */
+  const queue = list => { sending = sending.then(() => send(list)).catch(err => toast('Could not send: ' + err.message)); };
+  el('.md-add').addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { queue(picked(input)); input.value = ''; });
+  dropZone(el('.drop'), input, queue);
+  el('tbody').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-n]');
+    if (!b || !confirm('Delete ' + b.dataset.n + ' from the device?')) return;
+    try { await api('/api/delete?' + qs({ ...at, name: b.dataset.n }), { method: 'POST' }); toast('Deleted'); } catch (err) { toast('Could not delete: ' + err.message); }
+    M.load();
+  });
+});
+loaders.media = () => Object.values(MEDIA).forEach(M => M.load());
+
 /* ---------- calendar: ROMS/calendar/family.ics (the device's own format,
    iCalendar) and links.txt for other calendars ---------- */
 const CAL = { st: 'internal', dir: 'calendar' };

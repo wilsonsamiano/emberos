@@ -395,6 +395,9 @@ to the launcher.
 - [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
 - [ ] Companion web app: upload a game, a BIOS, a theme, music and a video; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
+- [ ] Companion app > Videos & music, from a phone: a movie over 1 GB goes in on battery with the
+      device left alone for longer than its sleep time (10 minutes). It stays awake until the file is
+      in, sleeps by itself afterwards, and the movie plays in Videos.
 - [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
       from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and
       the password shown: copy a game in and a save out. FileZilla/WinSCP on
