@@ -216,6 +216,7 @@ static struct {
     char msg[300];
     enum Screen ret;
     Uint32 next_who;
+    char plan[PATH_LEN], devices[512];    /* a Steam game's port (steamport.h): its list of files, the handhelds it runs on */
 } S = {.l = {.fd = -1}};
 
 static void snd_add(int kind, const char *path, const char *rel) {
@@ -358,10 +359,58 @@ static void snd_walk_saves(const char *dir, const char *rel, int depth) {
     closedir(d);
 }
 
+/* a port and its game files, as ember-steamports wrote them down; they go
+   under the handheld's ports folder, the port's package last, so it installs
+   once the files are there */
+static int snd_build_plan(void) {
+    FILE *fp = fopen(S.plan, "r");
+    if (!fp) return 0;
+    static char line[PATH_LEN + 600];
+    int want = 0;
+    while (fgets(line, sizeof line, fp)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *a = strchr(line, '\t');
+        if (!a) continue;
+        *a++ = 0;
+        if (!strcmp(line, "title")) snprintf(S.label, sizeof S.label, "%s", a);
+        else if (!strcmp(line, "folder")) snprintf(S.folder, sizeof S.folder, "%s", a);
+        else if (!strcmp(line, "devices")) snprintf(S.devices, sizeof S.devices, " %s ", a);
+        else if (!strcmp(line, "files")) want = atoi(a);
+        else if (!strcmp(line, "file")) {
+            char *p = strchr(a, '\t');
+            if (!p) continue;
+            *p++ = 0;
+            snd_add(SK_ROM, p, a);
+        }
+    }
+    fclose(fp);
+    if (S.nf == want && want > 0) return 1;
+    S.nf = 0;                                               /* not all of it: rather nothing */
+    S.total = 0;
+    return 0;
+}
+
+/* a handheld's name in PortMaster's lists, from its model; "" when it isn't one */
+static const char *snd_pm_device(const char *model) {
+    static const struct { const char *model, *id; } D[] = {
+        {"rg34xxsp", "rg34xx-sp"}, {"rg34xx", "rg34xx-h"}, {"rg35xxsp", "rg35xx-sp"}, {"rg35xxh", "rg35xx-h"},
+        {"rg35xxplus", "rg35xx-plus"}, {"rg35xx2024", "rg35xx-plus"}, {"rg40xxh", "rg40xx-h"}, {"rg40xxv", "rg40xx-v"},
+        {"rgcubexx", "rgcubexx"}, {"rg28xx", "rg28xx"},
+    };
+    char m[64];
+    size_t k = 0;
+    if (!strncasecmp(model, "Anbernic ", 9)) model += 9;
+    for (const char *c = model; *c && k + 1 < sizeof m; c++) if (isalnum((unsigned char)*c)) m[k++] = (char)tolower((unsigned char)*c);
+    m[k] = 0;
+    for (size_t i = 0; i < sizeof D / sizeof D[0]; i++) if (!strcmp(m, D[i].model)) return D[i].id;
+    return "";
+}
+
 /* what goes, for the mode chosen */
 static void snd_build(void) {
     S.nf = 0;
     S.total = 0;
+    if (S.plan[0]) { snd_build_plan(); return; }
     if (S.mode == SM_ALL) {
         char sd[PATH_LEN];
         prof_saves_dir(sd, sizeof sd);
@@ -396,6 +445,7 @@ static void snd_open_game(int sys, const char *rom) {
     if (!S.f) S.f = calloc(SND_MAXF, sizeof(SFile));
     if (!S.f) { toast("Not enough memory to send"); return; }
     S.sys = sys;
+    S.plan[0] = 0;
     snprintf(S.rom, sizeof S.rom, "%s", rom);
     const char *b = strrchr(rom, '/');
     make_label(b ? b + 1 : rom, S.label, sizeof S.label);
@@ -411,10 +461,22 @@ static void snd_open_game(int sys, const char *rom) {
 /* Settings > Saves > Send all saves to another Ember */
 static void snd_open_all(void) {
     S.sys = -1;
+    S.plan[0] = 0;
     S.rom[0] = S.folder[0] = S.key[0] = 0;
     snprintf(S.label, sizeof S.label, "%s", tr("All saves"));
     S.can_saves = 0;
     S.mode = SM_ALL;
+    snd_screen_open();
+}
+
+/* a Steam game for a handheld (steamport.h) */
+static void snd_open_plan(const char *plan) {
+    S.sys = find_system("ports");
+    if (S.sys < 0) { toast("Nothing to send"); return; }
+    S.rom[0] = S.key[0] = S.folder[0] = S.devices[0] = 0;
+    snprintf(S.plan, sizeof S.plan, "%s", plan);
+    S.can_saves = 0;
+    S.mode = SM_GAME;
     snd_screen_open();
 }
 
@@ -428,6 +490,12 @@ static void snd_fail(const char *why) {
 
 static void snd_start(const SPeer *p) {
     if (!S.nf) { toast(S.mode == SM_ALL ? "There are no saves to send yet" : "Nothing to send"); return; }
+    if (S.plan[0]) {                                        /* only to a handheld that runs it */
+        char d[24];
+        snprintf(d, sizeof d, " %s ", snd_pm_device(p->model));
+        if (!d[2]) { toast("This goes to an Ember handheld, not a computer"); return; }
+        if (!strstr(S.devices, d)) { toast("That handheld can't run this game"); return; }
+    }
     S.to = *p;
     if (pf_net_init() != 0) { snd_fail("No network"); return; }
     int fd = (int)socket(AF_INET, SOCK_STREAM, 0);
@@ -567,7 +635,8 @@ static void snd_tick_send(void) {
             if (!strcmp(line, "done")) {
                 sl_close(&S.l);
                 S.phase = SP_DONE;
-                snprintf(S.msg, sizeof S.msg, "%s %s %s", S.label, tr("is on"), S.to.name);
+                snprintf(S.msg, sizeof S.msg, "%s %s %s%s%s", S.label, tr("is on"), S.to.name, S.plan[0] ? ". " : "",
+                         S.plan[0] ? tr("It installs there by itself, then it's under Ports") : "");
                 navsnd_play(1);
                 return;
             }

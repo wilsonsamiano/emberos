@@ -137,6 +137,7 @@ A  connect     X  forget     Y  rescan     B  back	A  conectar     X  olvidar   
 A  connect     Y  rescan     B  back	A  conectar     Y  buscar     B  volver
 A  connect/disconnect     X  forget     Y  search     B  back	A  conectar/desconectar     X  olvidar     Y  buscar     B  volver
 A  continue     X  reset     L/R  tabs     B  back	A  continuar     X  reiniciar     L/R  pestañas     B  volver
+A  copy the line, open Steam     B  back	A  copiar la línea y abrir Steam     B  volver
 A  done	A  listo
 A  download     Y  check again     B  back	A  descargar     Y  buscar de nuevo     B  atrás
 A  edit     X  delete     B  back	A  editar     X  borrar     B  volver
@@ -155,6 +156,7 @@ A  open     SELECT  now playing     B  back	A  abrir     SELECT  sonando     B  
 A  open     START  menu	A  abrir     START  menú
 A  open     X  play shuffled     Y  add to list     L/R  letter     B  back	A  abrir     X  en aleatorio     Y  a la lista     L/R  letra     B  volver
 A  open (QR code to scan)     B  back	A  abrir (código QR)     B  volver
+A  open in Steam     B  back	A  abrir en Steam     B  volver
 A  open it to set it up     B  back	A  abrir para configurarlo     B  volver
 A  open its website     B  back	A  abrir su web     B  volver
 A  pair     Y  search     B  back	A  vincular     Y  buscar     B  volver
@@ -199,6 +201,8 @@ A  select     Y  next     B  back	A  elegir     Y  siguiente     B  volver
 A  send	A  enviar
 A  send     B  back	A  enviar     B  volver
 A  send     LEFT/RIGHT  game or saves only     B  back	A  enviar     IZQ/DER  juego o solo partidas     B  volver
+A  send over Wi-Fi     B  back	A  enviar por Wi-Fi     B  volver
+A  send over Wi-Fi     X  copy to the card here     B  back	A  enviar por Wi-Fi     X  copiar a la tarjeta     B  volver
 A  set up Wi-Fi     Y  skip     B  back	A  configurar Wi-Fi     Y  omitir     B  volver
 A  show/hide     B  back	A  mostrar/ocultar     B  volver
 A  show/hide     B  back     (Resume and Quit are always there)	A  mostrar/ocultar     B  volver     (Continuar y Salir siempre están)
@@ -222,6 +226,7 @@ A  type   B  delete/back   X  shift   Y  space   START  save   SELECT  cancel	A 
 A  type   B  delete/back   X  shift   Y  space   START  search   SELECT  cancel	A  escribir   B  borrar/volver   X  mayús   Y  espacio   START  buscar   SELECT  cancelar
 A  type a name     X  clear     B  save	A  escribir un nombre     X  borrar todo     B  guardar
 A  view     START  slideshow     B  back	A  ver     START  presentación     B  volver
+A  your Steam games that can run on an Ember handheld     B  back	A  tus juegos de Steam que funcionan en una consola Ember     B  volver
 A again	A otra vez
 A bit of everything, at any time of day.	Un poco de todo, a cualquier hora.
 A button is	El botón A es
@@ -409,10 +414,12 @@ Controllers	Mandos
 Controllers & players	Mandos y jugadores
 Controllers, fast-forward, rewind, d-pad	Mandos, avance rápido, rebobinar, cruceta
 Controls	Controles
+Copied. Paste it in Steam's console and press Enter	Copiado. Pégalo en la consola de Steam y pulsa Intro
 Copy games, BIOS files and saves to it like any USB drive. When you're done, eject it on the computer (Safely remove / Eject), then press B here.	Copia juegos, BIOS y partidas como en cualquier memoria USB. Cuando termines, expúlsala en el ordenador (Quitar de forma segura / Expulsar) y pulsa B aquí.
 Couch layout	Vista de sofá
 Couch layout, picture size, controllers	Vista de sofá, tamaño de imagen, mandos
 Could not delete it (is the card read-only?)	No se pudo borrar (¿la tarjeta es de solo lectura?)
+Could not open Steam	No se pudo abrir Steam
 Could not reach that device	No se pudo conectar con ese dispositivo
 Could not save the playlist	No se pudo guardar la lista
 Could not start the emulator	No se pudo iniciar el emulador
@@ -424,6 +431,7 @@ Couldn't check for updates	No se pudo buscar actualizaciones
 Couldn't connect - is it on and nearby?	No se pudo conectar: ¿está encendido y cerca?
 Couldn't reach the PC (is Sunshine running?)	No se pudo conectar con el PC (¿está Sunshine abierto?)
 Couldn't reach the online lobby. Check Wi-Fi, then press Y.	No se pudo conectar con la sala en línea. Revisa el Wi-Fi y pulsa Y.
+Couldn't read Steam's games	No se pudieron leer los juegos de Steam
 Couldn't save the calibration	No se pudo guardar la calibración
 Couldn't save the name	No se pudo guardar el nombre
 Couldn't save the page	No se pudo guardar la página
@@ -602,6 +610,7 @@ Hub has a charger	El hub tiene cargador
 IP address	Dirección IP
 Idle sleep on battery	Suspender en reposo con batería
 Idle sleep plugged in	Suspender en reposo enchufado
+In Steam: the game's Properties, then Betas, and choose "%s".	En Steam: Propiedades del juego, Betas, y elige "%s".
 In a game, M opens the in-game menu; M + START quits.	En un juego, M abre el menú; M + START sale.
 In a game, SELECT + X takes one. They are kept in the screenshots folder on the games card.	En un juego, SELECT + X hace una. Se guardan en la carpeta screenshots de la tarjeta de juegos.
 In games, from the next one started. Ember's own screens keep their theme.	En los juegos, desde el próximo. Las pantallas de Ember mantienen su tema.
@@ -611,6 +620,7 @@ In-game menu	Menú en el juego
 In-game menu rows	Opciones del menú en juego
 Install Sunshine (free) on your PC, then pair once. Stop streaming: START + M.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: START + M.
 Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT + START.	Instala Sunshine (gratis) en tu PC y vincúlalo una vez. Para parar: mantén SELECT + START.
+Install it in Steam first.	Instálalo primero en Steam.
 Install it, or put its AppImage in the emulators folder of your games	Instálalo o pon su AppImage en la carpeta emulators de tus juegos
 Installed	Instalado
 Installing the ports in ports/autoinstall	Instalando los ports de ports/autoinstall
@@ -618,7 +628,10 @@ Installing update...	Instalando actualización...
 Internet radio	Radio por internet
 Internet radio is here too (needs Wi-Fi).	La radio por internet también está aquí (necesita Wi-Fi).
 Internet radio needs Wi-Fi	La radio por internet necesita Wi-Fi
+It can go to the handheld when Steam is done.	Podrá ir a la consola cuando Steam termine.
 It could not be deleted	No se pudo borrar
+It goes to the handheld over Wi-Fi and installs there by itself, under Ports. The handheld needs PortMaster.	Va a la consola por Wi-Fi y se instala solo, en Ports. La consola necesita PortMaster.
+It installs there by itself, then it's under Ports	Allí se instala solo y aparece en Ports
 It takes a minute. You can change all of this later in Settings.	Solo lleva un minuto. Puedes cambiarlo todo luego en Ajustes.
 It's now	Ahora son las
 Join a game	Unirse a una partida
@@ -680,6 +693,7 @@ Looking for Ember devices on this Wi-Fi...	Buscando dispositivos Ember en esta W
 Looking for Ember devices on this network...	Buscando dispositivos Ember en esta red...
 Looking for a charger in the hub (its controllers pause for a moment)	Buscando un cargador en el hub (sus mandos se pausan un momento)
 Looking for people hosting this game...	Buscando partidas de este juego...
+Looking through your Steam games...	Mirando tus juegos de Steam...
 Looking up:	Buscando:
 Low battery warning	Aviso de batería baja
 MAC address	Dirección MAC
@@ -716,6 +730,9 @@ Muted	Silenciado
 My shelf	Mi estante
 My shelf  ·  moving	Mi estante  ·  moviendo
 Name	Nombre
+Needs a certain version	Necesita una versión concreta
+Needs an older version	Necesita una versión anterior
+Needs another build	Necesita otra edición
 Needs rclone (rclone.org) installed on this computer.	Necesita rclone (rclone.org) instalado en este ordenador.
 Netplay name	Nombre en línea
 Network	Red
@@ -755,6 +772,7 @@ No rumble in games	Sin vibración en los juegos
 No screenshots yet	Aún no hay capturas
 No screenshots yet: SELECT + X in a game takes one	Aún no hay capturas: SELECT + X en un juego hace una
 No shelves yet	Aún no hay estantes
+None of your Steam games has a version for the handheld yet.	Ninguno de tus juegos de Steam tiene aún una versión para la consola.
 Normal	Normal
 Not available	No disponible
 Not charging	Sin cargar
@@ -762,6 +780,7 @@ Not connected	Sin conexión
 Not enough memory to send	No hay memoria suficiente para enviar
 Not from where you left off. In-game saves stay.   A  start   B  close	No desde donde lo dejaste. Las partidas guardadas se quedan.   A  empezar   B  cerrar
 Not installed	No instalado
+Not installed on this computer	No instalado en este ordenador
 Not sent	No enviado
 Not set	Sin configurar
 Not yet	Aún no
@@ -882,6 +901,7 @@ Put MP3, OGG or FLAC files in the music folder on your games card	Pon archivos M
 Put bootlogo.png or bootlogo.jpg on the games card (ROMS)	Pon bootlogo.png o bootlogo.jpg en la tarjeta de juegos (ROMS)
 Put games in ROMS/<console>/ on the card,	Pon los juegos en ROMS/<consola>/ en la tarjeta,
 Put games in the console folders in	Pon los juegos en las carpetas de consola de
+Put it on your handheld	Ponerlo en tu consola
 Put on My shelf	Puesto en Mi estante
 Put your controller or headphones in pairing mode	Pon el mando o los auriculares en modo de vinculación
 Put your songs in the music folder on the card.	Pon tus canciones en la carpeta music de la tarjeta.
@@ -899,6 +919,7 @@ Racing	Carreras
 Rating	Valoración
 Ready	Listo
 Ready to receive an update	Listo para recibir una actualización
+Ready to send	Listo para enviar
 Ready, may be slow here	Listo, puede ir lento aquí
 Reboot	Reiniciar
 Receive from other Embers	Recibir de otros Ember
@@ -1063,6 +1084,9 @@ Starting the network...	Iniciando la red...
 Starting...	Iniciando...
 Starts	Empieza
 Station	Emisora
+Steam games for your handheld	Juegos de Steam para tu consola
+Steam is still downloading it	Steam aún lo está descargando
+Steam's console has it: open it from here, paste this line and press Enter. The game shows as ready when Steam is done.	Está en la consola de Steam: ábrela desde aquí, pega esta línea y pulsa Intro. El juego aparece como listo cuando Steam termine.
 Stereo	Estéreo
 Stick	Stick
 Sticks calibrated	Sticks calibrados
@@ -1105,6 +1129,7 @@ That device is in Kid mode	Ese dispositivo está en modo niños
 That device turned it down	Ese dispositivo lo rechazó
 That game isn't on the card any more	Ese juego ya no está en la tarjeta
 That game needs a password	Esa partida necesita contraseña
+That handheld can't run this game	Esa consola no puede con este juego
 That host can't be reached from the internet	Ese anfitrión no es accesible desde internet
 The USB drive didn't start	La unidad USB no se inició
 The calendar could not be saved	No se pudo guardar el calendario
@@ -1118,6 +1143,8 @@ The headphones didn't take that codec	Los auriculares no aceptaron ese códec
 The other device stopped sending	El otro dispositivo dejó de enviar
 The other device uses a different emulator for this console: it may not connect	El otro dispositivo usa otro emulador para esta consola: puede que no conecte
 The picture could not be saved	No se pudo guardar la imagen
+The port takes the game's %s files, and Steam has other ones here.	El port usa los archivos de %s, y Steam tiene otros aquí.
+The port takes the game's Windows files. In Steam: the game's Properties, then Compatibility, and force a Proton version.	El port usa los archivos de Windows. En Steam: Propiedades del juego, Compatibilidad, y fuerza una versión de Proton.
 The quick list is empty	La lista rápida está vacía
 The report could not be saved	No se pudo guardar el informe
 The right d-pad is on L2, R2 and the stick buttons.	La cruceta derecha está en L2, R2 y los botones de los sticks.
@@ -1134,6 +1161,7 @@ Theme at start-up	Tema al iniciar
 Theme frame	Marco del tema
 Theme's font	Fuente del tema
 There are no saves to send yet	Aún no hay partidas que enviar
+There is no handheld version of this game	Este juego no tiene versión para la consola
 There isn't enough room on that device's card	No hay espacio suficiente en la tarjeta de ese dispositivo
 They need the same game file and core. Press SELECT + START to stop.	Necesitan el mismo archivo de juego y núcleo. Pulsa SELECT + START para parar.
 They need the same game file and core. Press START + M to stop.	Necesitan el mismo archivo del juego y el mismo núcleo. Pulsa START + M para parar.
@@ -1145,6 +1173,7 @@ This copy of Ember has no emulators, and RetroArch isn't installed	Esta copia de
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Esto borra el juego, sus partidas guardadas, carátula y vídeo de la tarjeta. No se puede deshacer.
 This device doesn't have that game: copy the same file to its card first	Este dispositivo no tiene ese juego: copia antes el mismo archivo a su tarjeta
 This device has no analog sticks	Este dispositivo no tiene sticks analógicos
+This goes to an Ember handheld, not a computer	Esto va a una consola Ember, no a un ordenador
 This handheld's USB port can't act as a drive	El puerto USB de esta consola no puede funcionar como unidad
 This manual can't be opened here	Este manual no se puede abrir aquí
 This manual's file can't be read	No se puede leer el archivo de este manual
