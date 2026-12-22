@@ -566,7 +566,7 @@ def main(argv):
         status("failed", str(x))
         return 1
     except OSError as x:
-        status("failed", f"{x.strerror or x}")
+        status("failed", "Install curl first: downloads need it" if x.filename == "curl" else f"{x.strerror or x}")
         return 1
     return 0
 
