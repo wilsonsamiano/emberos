@@ -5,6 +5,7 @@
 # On Ember OS and in the Ember launcher it is built by games/Makefile instead.
 cmake_minimum_required(VERSION 3.22)
 project(vesperwold C)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)            # the copy of FreeType in SDL_ttf asks for less than CMake 4 accepts
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
