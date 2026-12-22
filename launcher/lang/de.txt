@@ -55,11 +55,14 @@
 < Blue >	< Blau >
 < Blue-weak (tritan) >	< Blauschwäche (Tritan) >
 < Box art >	< Cover >
+< By name: A is A >	< Nach Name: A ist A >
+< By place, like an Xbox pad >	< Nach Lage, wie Xbox >
 < Cartridges >	< Module >
 < Charge battery >	< Akku laden >
 < Chime >	< Glockenspiel >
 < Choose days >	< Tage wählen >
 < D-pad + analog stick >	< Steuerkreuz + Analogstick >
+< D-pad >	< Steuerkreuz >
 < D-pad only >	< Nur Steuerkreuz >
 < Default: Off >	< Standard: Aus >
 < Default: On, added >	< Standard: An, hinzugefügt >
@@ -77,6 +80,7 @@
 < Greyscale >	< Graustufen >
 < Grid >	< Raster >
 < Left and right swapped >	< Links und rechts vertauscht >
+< Left stick >	< Linker Stick >
 < List >	< Liste >
 < Max >	< Maximal >
 < Maximum >	< Maximal >
@@ -332,8 +336,10 @@ Bezels	Bildschirmrahmen
 Bezels are downloading	Rahmen werden geladen
 Bezels updated	Rahmen aktualisiert
 Blue	Blau
+Bluetooth can't act as a controller	Bluetooth kann kein Controller sein
 Bluetooth codec	Bluetooth-Codec
 Bluetooth is busy, one moment	Bluetooth beschäftigt, einen Moment
+Bluetooth isn't available	Bluetooth ist nicht verfügbar
 Bluetooth not available	Bluetooth nicht verfügbar
 Bluetooth or USB controllers become players 2, 3 and 4.	Bluetooth- oder USB-Controller werden Spieler 2, 3 und 4.
 Bluetooth/USB controllers always play as player 1, with the built-in controls	Bluetooth/USB-Controller sind immer Spieler 1, zusammen mit den eingebauten Tasten
@@ -356,6 +362,7 @@ Button order can differ between arcade games.	Die Tastenbelegung kann je nach Ar
 Buttons	Tasten
 Buttons reset for this console	Tasten für diese Konsole zurückgesetzt
 Buttons reset for this game	Tasten für dieses Spiel zurückgesetzt
+By name, A here is A in the game. By place, the bottom button is A, as on an Xbox pad.	Nach Name ist A hier A im Spiel. Nach Lage ist die untere Taste A, wie beim Xbox-Controller.
 C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.	C-Tasten: R2 halten und A, B, X oder Y drücken. Der Steuerstick ist das Steuerkreuz.
 CPU speed	CPU-Takt
 Calendar	Kalender
@@ -394,10 +401,14 @@ Confirm button	Bestätigungstaste
 Confirm button, controllers, d-pad, rewind	Bestätigungstaste, Controller, Steuerkreuz, Zurückspulen
 Confirm button, fast-forward, rewind	Bestätigungstaste, Vorspulen, Zurückspulen
 Connect	Verbinden
+Connect over Bluetooth	Über Bluetooth verbinden
 Connect the handheld to a computer with a USB-C cable that carries data. The games card then shows up there as a USB drive.	Verbinde das Gerät mit einem Datenkabel (USB-C) mit einem Computer. Die Spielekarte erscheint dort als USB-Laufwerk.
 Connect to Wi-Fi first	Zuerst mit WLAN verbinden
 Connect to Wi-Fi for updates, box art,	Verbinde dich mit dem WLAN für Updates, Cover,
+Connect with a USB-C cable	Mit USB-C-Kabel verbinden
 Connected	Verbunden
+Connected to %s	Verbunden mit %s
+Connected to the computer	Mit dem Computer verbunden
 Connecting...	Verbinde...
 Consoles	Konsolen
 Continue	Weiter
@@ -576,6 +587,7 @@ Hidden: A shows it again	Ausgeblendet: A zeigt es wieder
 Hide	Verbergen
 Highest rated	Am besten bewertet
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
+Hold M + B for a second to stop	M + B eine Sekunde halten zum Beenden
 Hold R2 / L2	R2 / L2 halten
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
@@ -737,6 +749,7 @@ Night light warmth	Nachtlicht-Wärme
 Night owl	Nachteule
 No	Nein
 No battery messages in games (low battery warnings stay)	Keine Akku-Meldungen in Spielen (Warnungen bei schwachem Akku bleiben)
+No cable. Controllers and headphones connected to this handheld disconnect until you stop.	Ohne Kabel. Mit diesem Gerät verbundene Controller und Kopfhörer werden bis zum Beenden getrennt.
 No description for this game	Keine Beschreibung für dieses Spiel
 No games found. Press R2 to search again.	Keine Spiele gefunden. R2 drücken, um erneut zu suchen.
 No games yet	Noch keine Spiele
@@ -782,6 +795,7 @@ On (needs Wi-Fi)	An (braucht WLAN)
 On (no save states)	An (ohne Speicherstände)
 On battery, sleep after	Im Akkubetrieb, Ruhezustand nach
 On my shelf	In meinem Regal
+On the computer, open Bluetooth, look for a device whose name starts with Ember and pair it. Next time, choose Connect there if it doesn't connect by itself.	Öffne am Computer Bluetooth, suche ein Gerät, dessen Name mit Ember beginnt, und kopple es. Wähle nächstes Mal dort Verbinden, falls es sich nicht selbst verbindet.
 On the other device: open a game's menu (X), then Host on this Wi-Fi. It shows up here by itself.	Auf dem anderen Gerät: Spielmenü öffnen (X), dann In diesem WLAN hosten. Es erscheint hier von selbst.
 On your PC, in the rg34xx-os folder, run:	Auf dem PC im Ordner rg34xx-os ausführen:
 On, ask first	An, vorher fragen
@@ -850,6 +864,7 @@ Playing without a router	Spielen ohne Router
 Playing:	Läuft:
 Playlists	Playlists
 Plug in the charger to keep playing	Ladegerät anschließen, um weiterzuspielen
+Plug the cable into the computer	Kabel an den Computer anschließen
 Plugged in and left alone, it sleeps after this long. Alarms still ring.	Am Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
 Plugged in, sleep after	Am Netz, Ruhezustand nach
 Plugged in: asks whether to charge or run from the charger	Angesteckt: fragt, ob laden oder vom Netzteil laufen
@@ -1107,14 +1122,19 @@ That game isn't on the card any more	Das Spiel ist nicht mehr auf der Karte
 That game needs a password	Das Spiel braucht ein Passwort
 That host can't be reached from the internet	Dieser Host ist aus dem Internet nicht erreichbar
 The USB drive didn't start	Das USB-Laufwerk startete nicht
+The USB port can't act as a controller	Der USB-Anschluss kann kein Controller sein
+The USB port is in use by the USB drive	Der USB-Anschluss wird vom USB-Laufwerk benutzt
 The calendar could not be saved	Der Kalender konnte nicht gespeichert werden
 The clock isn't set: connect to Wi-Fi and the history comes back.	Die Uhr ist nicht gestellt: mit dem WLAN verbinden, dann ist der Verlauf wieder da.
 The clock sets itself once Wi-Fi is on.	Die Uhr stellt sich selbst, sobald WLAN verbunden ist.
 The connection was lost	Die Verbindung ist abgebrochen
+The controls aren't available	Die Steuerung ist nicht verfügbar
+The controls stopped answering	Die Steuerung antwortet nicht mehr
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
 The first time takes a moment	Beim ersten Mal dauert es kurz
 The games you played last.	Die zuletzt gespielten Spiele.
 The headphones didn't take that codec	Der Kopfhörer hat diesen Codec nicht angenommen
+The least delay, and it charges as you play. The computer sees a wired Xbox controller.	Die geringste Verzögerung, und es lädt beim Spielen. Der Computer sieht einen kabelgebundenen Xbox-Controller.
 The other device stopped sending	Das andere Gerät hat aufgehört zu senden
 The other device uses a different emulator for this console: it may not connect	Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht
 The picture could not be saved	Das Bild konnte nicht gespeichert werden
@@ -1204,6 +1224,7 @@ UP/DOWN  set     LEFT/RIGHT  field     A  start     Y  quick     L/R  tabs     B
 UP/DOWN carries it up or down the bookcase	HOCH/RUNTER trägt es im Regal nach oben oder unten
 UP: Search.  DOWN: more, then Settings.  START: sleep, turn off.	OBEN: suchen.  UNTEN: mehr, dann Einstellungen.  START: Ruhe, Ausschalten.
 USB adapter	USB-Adapter
+USB-C cable or Bluetooth	USB-C-Kabel oder Bluetooth
 USB-C hub power	USB-C-Hub-Strom
 USB-C hub: never powered by the console, it charges from the hub's charger	USB-C-Hub: nie von der Konsole versorgt, sie lädt über sein Ladegerät
 USB-C hub: powered by the console, unless a charger is plugged into it	USB-C-Hub: von der Konsole versorgt, außer ein Ladegerät steckt daran
@@ -1224,6 +1245,8 @@ Upright arcade games (Galaga, 1942...) fill the screen: hold it sideways. Per ga
 Upright arcade games stay upright, in the middle of the screen	Hochkant-Arcadespiele bleiben aufrecht, in der Bildschirmmitte
 Use a 12-hour clock	12-Stunden-Uhr verwenden
 Use a 24-hour clock	24-Stunden-Uhr verwenden
+Use a USB-C cable that carries data, straight into the computer. The handheld charges while you play.	Nimm ein USB-C-Kabel, das Daten überträgt, direkt am Computer. Das Gerät lädt beim Spielen.
+Use as a PC controller	Als PC-Controller verwenden
 Use letters and numbers	Buchstaben und Zahlen verwenden
 Use the card on a computer	Karte am Computer nutzen
 Used when a TV is connected	Gilt, wenn ein TV verbunden ist
@@ -1235,6 +1258,7 @@ View	Ansicht
 Volume	Lautstärke
 Volume leveling	Lautstärke angleichen
 Volume, music, fast-forward and screensaver sound	Lautstärke, Musik, Ton bei Vorspulen und Bildschirmschoner
+Waiting for a computer	Warten auf einen Computer
 Waiting for a yes on	Warte auf ein Ja auf
 Wants a stronger graphics card than this computer seems to have	Braucht eine stärkere Grafikkarte, als dieser Computer zu haben scheint
 Weak	Schwach
@@ -1259,6 +1283,7 @@ Whole-pixel scaling	Ganzzahlige Skalierung
 Wi-Fi off	WLAN aus
 Wi-Fi radio	WLAN-Funk
 Wi-Fi, Bluetooth, companion app, save sync	WLAN, Bluetooth, Begleit-App, Spielstand-Sync
+Without sticks on this handheld, some PC games only move when the D-pad acts as the left stick.	Ohne Sticks an diesem Gerät reagieren manche PC-Spiele nur, wenn das Steuerkreuz als linker Stick dient.
 Working...	Arbeite...
 X  again to delete it     B  keep it	X  nochmal zum Löschen     B  behalten
 X  delete     B  back	X  löschen     B  zurück
@@ -1284,6 +1309,7 @@ Your game files:	Deine Spieldateien:
 Your games	Deine Spiele
 Your games as shelves of boxes: Favorites, collections, each console.	Deine Spiele als Regale voller Hüllen: Favoriten, Sammlungen, jede Konsole.
 Your games card is on the computer	Deine Spielekarte ist am Computer
+Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.	Deine Spiele sehen einen Xbox-Controller. M ist die Xbox-Taste. Der Bildschirm wird beim Spielen dunkler.
 Your name in netplay	Dein Name im Netplay
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Deine Fotos und ein Bilderrahmen fürs Zuhause. Füge sie auf der Fotos-Seite der Begleit-App hinzu.
 Your picture	Dein Bild
