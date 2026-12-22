@@ -137,6 +137,17 @@ photo of Settings › System › About.
 - [ ] A pad disconnecting mid-game and reconnecting goes back to the same player.
 - [ ] In-game shortcuts (START + M quit, SELECT + R1/L1 states, hold R2/L2) work on each pad.
 - [ ] D-pad filter: Light, Strong and 4-way only, globally and per game.
+- [ ] Use as a PC controller, cable: Settings › Controls › Use as a PC controller › Connect with
+      a USB-C cable, plugged straight into a computer. Linux and Windows see an Xbox 360
+      controller, every button works, the handheld charges, M alone is the Xbox button. M + B
+      held a second stops it, and the USB port takes controllers and the USB drive again.
+- [ ] The same over Bluetooth: the computer lists "Ember RG34XX" and pairs without a code. Steam
+      shows an Xbox controller. Stop, start again: it comes back without pairing (note whether by
+      itself or only with Connect). The handheld's own Bluetooth controllers and headphones
+      connect again after stopping.
+- [ ] While connected: the screen dims after 20 s and the handheld doesn't go to sleep by itself;
+      the power button's sleep and wake, and pulling the cable out and in, don't get it stuck.
+- [ ] D-pad acts as Left stick, and Buttons By place, do what they say in a PC game.
 
 ## 6. TV out and HDMI-CEC
 
