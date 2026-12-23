@@ -1,6 +1,7 @@
 /* Trees, several times as tall as the people under them: a trunk with roots
  * and limbs, and leaves in clumps that catch the light from the upper left.
- * Painted at two sizes, one for the map from above, one to walk among. */
+ * These are the pictures for the map from above; those to walk among are
+ * solid (solid.h). */
 #ifndef VW_TREES_H
 #define VW_TREES_H
 

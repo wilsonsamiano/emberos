@@ -140,7 +140,8 @@ per character. A file name is that character's secret: don't publish one.
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
 | `homes.h` | houses, from above and, much taller, piece by piece for the walking view: a villager comes up to the lintel of a door, a house has two floors and the inn three. The footprint in `world.h` is as large as the walls |
-| `trees.h` | the grown trees: broad ones, pines and willows, four of each. In the walking view they stand four to five times as tall as a person, from above about half that, so you still see your way |
+| `trees.h` | the grown trees as the map from above shows them: broad ones, pines and willows, four of each |
+| `solid.h` | everything that stands about, as solid things for the walking view and the fights: trees, lamps, wells, stones, tents, mills, boats. Each keeps its place and its front, sides and back while the camera goes round. Flat faces from one sheet of materials, sorted from far to near; leaves are balls at their own spots in the crown |
 | `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
 | `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the vesperwing |
 | `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |

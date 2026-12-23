@@ -32,6 +32,7 @@ static void make_decor(int k, int v) {
 #undef R_
 }
 static void make_life(void) {
+    make_solids();
     static u32 clear[DCW * 4 * DCH * NDECOR];
     if ((decor_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, DCW * 4, DCH * NDECOR))) { SDL_UpdateTexture(decor_tex, NULL, clear, DCW * 4 * 4); SDL_SetTextureBlendMode(decor_tex, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(decor_tex, SDL_ScaleModeNearest); }
     for (int k = 0; k < NDECOR; k++) for (int v = 0; v < 4; v++) {
@@ -80,11 +81,38 @@ static float decor_sway(int k, float x, float y, float t, float wind) {
     if (d < 170) s += (dx < 0 ? -1 : 1) * 3.0f * (1 - d / 170);
     return s;
 }
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+/* walked among, it keeps its place and its sides: two sheets that cross, or one that lies on the ground */
+static void decor_sheet(SDL_Texture *t, int k, int v, const P3 *p, SDL_Color c) {
+    static const u8 N[6] = {0, 1, 2, 0, 2, 3};
+    SDL_Vertex q[4];
+    for (int i = 0; i < 4; i++) {
+        if (cam_see(p[i].x, p[i].y, p[i].h, &q[i].position.x, &q[i].position.y, NULL) <= 0) return;
+        q[i].tex_coord = (SDL_FPoint){(v * DCW + (i == 1 || i == 2 ? decor_w[k] * 2 - 0.5f : 0.5f)) / (DCW * 4), (k * DCH + (i > 1 ? decor_h[k] * 2 - 0.5f : 0.5f)) / (DCH * NDECOR)}; q[i].color = c;
+    }
+    if (gvt != t) { gsend(); gvt = t; }
+    if (ngvb + 6 > LEN(gvb)) gsend();
+    for (int i = 0; i < 6; i++) gvb[ngvb++] = q[N[i]];
+}
+static void decor_stands(SDL_Texture *t, int k, int v, float x, float y, float s, SDL_Color c) {
+    float w = decor_w[k] / 2.0f, h = decor_h[k], a = (whash((u32)(int)x, (u32)(int)y, 58) & 63) * 0.0982f, ca = cosf(a), sa = sinf(a);
+    if (k == D_CLOVER || k == D_PEBBLE || k == D_LEAVES || k == D_LILY || k == D_RUBBLE) {
+        float d = h * 0.8f, X[4] = {-w, w, w, -w}, Y[4] = {-d, -d, d, d};
+        P3 p[4];
+        for (int i = 0; i < 4; i++) p[i] = (P3){x + X[i] * ca - Y[i] * sa, y + X[i] * sa + Y[i] * ca, 0.6f, 0, 0};
+        decor_sheet(t, k, v, p, c); return;
+    }
+    for (int i = 0; i < 2; i++) { float dx = (i ? -sa : ca) * w, dy = (i ? ca : sa) * w; decor_sheet(t, k, v, (P3[4]){{x - dx + s, y - dy, h, 0, 0}, {x + dx + s, y + dy, h, 0, 0}, {x + dx, y + dy, 0, 0, 0}, {x - dx, y - dy, 0, 0, 0}}, c); }
+}
+#endif
 static void draw_decor(int k, int v, float x, float y, float t, float wind, u32 lc, float a) {
     SDL_Texture *tx = smooth(decor_tex);
     float w = decor_w[k], h = decor_h[k], s = decor_sway(k, x, y, t, wind);
     if (!tx || a <= 0) return;
     if (k == D_GLOWCAP) lc = PX(235, 245, 255);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    if (bc.on) { SDL_SetTextureColorMod(tx, 255, 255, 255); SDL_SetTextureAlphaMod(tx, 255); decor_stands(tx, k, v, x, y, s, lit(lc, 1, a)); return; }
+#endif
     SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(tx, (u8)(255 * a));
     if (!bc.on && fabsf(s) < 0.5f) { SDL_Rect s0 = {v * DCW, k * DCH, decor_w[k] * 2, decor_h[k] * 2}, d = {(int)(x - w / 2) - cam_x, (int)(y - h) - cam_y, (int)w, (int)h}; SDL_RenderCopy(eg.ren, tx, &s0, &d); return; }
     /* the lower half stands, the upper one leans */

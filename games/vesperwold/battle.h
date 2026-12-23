@@ -5,7 +5,7 @@
 #ifndef VW_BATTLE_H
 #define VW_BATTLE_H
 #include "stage.h"
-#include "land.h"
+#include "solid.h"
 
 static int scenes = 1;                                  /* Menu > Battle view */
 static double sc_foe_at;                                /* when there was last someone to fight */

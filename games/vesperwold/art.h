@@ -83,28 +83,6 @@ static void bleed(u32 *q, int w, int h) {
         *o = c & 0xFFFFFF;
     }
 }
-/* as it was drawn, a pixel for each on the map: for what stands further off */
-static SDL_Texture *cv_plain(void) {
-    if (cv.w < 4 || cv.h < 4) return NULL;
-    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w, cv.h);
-    bleed(cv.p, cv.w, cv.h);
-    if (t) { SDL_UpdateTexture(t, NULL, cv.p, cv.w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
-    return t;
-}
-/* and at half of that, for what is almost lost in the distance */
-static SDL_Texture *cv_half(void) {
-    static u32 q[CMAX * CMAX / 4];
-    int w = cv.w / 2, h = cv.h / 2;
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        int a = 0, r = 0, g = 0, b = 0;
-        for (int k = 0; k < 4; k++) { u32 c = cv.p[(y * 2 + k / 2) * cv.w + x * 2 + k % 2]; int m = (int)(c >> 24); a += m; r += cr(c) * m; g += cg(c) * m; b += cb(c) * m; }
-        q[y * w + x] = a ? (PX(r / a, g / a, b / a) & 0xFFFFFF) | (u32)(a / 4) << 24 : 0;
-    }
-    bleed(q, w, h);
-    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
-    if (t) { SDL_UpdateTexture(t, NULL, q, w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
-    return t;
-}
 static SDL_Texture *cv_tex(void) {
     u32 *q = cv_up();
     bleed(q, cv.w * 2, cv.h * 2);
@@ -117,12 +95,10 @@ static SDL_Texture *cv_tex(void) {
 }
 
 /* ---------- things that stand about ---------- */
-static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4], *prop_far[2][NPROPS][4];      /* the same things under snow */
+static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4];      /* the same things under snow */
 static int prop_w[NPROPS], prop_h[NPROPS];
 /* Walking among them, everything is as tall as it is in life: trees have pictures of their own, and what is only a sign of
  * itself on the map (a lamp no higher than a head) is drawn this much larger. */
-static SDL_Texture *tall_tex[2][3][4][3];               /* snow or none, which, and at three sizes: twice, once, half */
-static int tall_w[3][4], tall_h[3][4];
 static int tree_no(int kind) { return kind == PR_TREE ? 0 : kind == PR_PINE ? 1 : kind == PR_WILLOW ? 2 : -1; }
 static float grown(int kind) {
     switch (kind) {
@@ -486,9 +462,7 @@ static void item_icon(int it) {
 }
 static void make_art(void) {
     make_noise();
-    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); prop_far[0][k][v] = cv_plain(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_far[1][k][v] = cv_plain(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
-    static const int TREES[3] = {PR_TREE, PR_PINE, PR_WILLOW};
-    for (int k = 0; k < 3; k++) for (int v = 0; v < 4; v++) for (int sn = 0; sn < 2; sn++) { if (!sn) big_tree(TREES[k], v, 1); else snow_on(TREES[k], v); tall_w[k][v] = cv.w; tall_h[k][v] = cv.h; tall_tex[sn][k][v][0] = cv_tex(); tall_tex[sn][k][v][1] = cv_plain(); tall_tex[sn][k][v][2] = cv_half(); SDL_SetTextureScaleMode(tall_tex[sn][k][v][0], SDL_ScaleModeLinear); }
+    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }
