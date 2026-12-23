@@ -139,17 +139,19 @@ per character. A file name is that character's secret: don't publish one.
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
-| `homes.h` | houses, seen from above and piece by piece for the walking view. A villager comes up to the lintel of a door, and the footprint in `world.h` is as large as the walls |
+| `homes.h` | houses, from above and, much taller, piece by piece for the walking view: a villager comes up to the lintel of a door, a house has two floors and the inn three. The footprint in `world.h` is as large as the walls |
+| `trees.h` | the grown trees: broad ones, pines and willows, four of each. In the walking view they stand four to five times as tall as a person, from above about half that, so you still see your way |
 | `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
 | `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the vesperwing |
 | `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
-| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. A house or a cliff that comes between you and the camera turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. The camera comes closer, slowly, when a house or a cliff is behind you; what still comes between turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |
-| `tale.h` | plays the scenes: camera, close-ups, words, and the mark over where the story goes on |
+| `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |
+| `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `VESPERWOLD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
 | `music.h` | the score, written as notes and chords, and which piece plays when |
