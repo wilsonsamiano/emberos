@@ -24,9 +24,9 @@ static void bust_make(int who) {                        /* painted when a scene 
     Easel *e = cel_easel;
     busts[i].who = who + 1;
     e->zoom = 3.7f; e->sink = 34;
-    if (who == SP_EDRIC || who == SP_WARDEN) {
-        if (who == SP_WARDEN) { e->zoom = 2.9f; e->sink = 46; }
-        beast(e, who == SP_WARDEN ? M_WARDEN : M_BONES, AN_IDLE, 0.2f, 0.6f);
+    if (who >= SP_EDRIC) {
+        if (who != SP_EDRIC) { e->zoom = 2.9f; e->sink = who == SP_CREDITOR ? 58 : 46; }
+        beast(e, who == SP_WARDEN ? M_WARDEN : who == SP_CREDITOR ? M_CREDITOR : M_BONES, AN_IDLE, 0.2f, 0.6f);
     } else {
         Look k = {me.skin, me.hair, me.style, me.job};
         if (who < NNPCS) k = (Look){NPCS[who].skin, NPCS[who].hair, NPCS[who].style, NPCS[who].look_job};
@@ -149,7 +149,7 @@ static int tale_text(TTF_Font *f, const char *s, int x, int y, int w, Col c, int
         s += k; while (*s == ' ') s++;
     }
 }
-static const char *tale_name(int who) { return who < NNPCS ? NPCS[who].name : who == SP_YOU ? me.name : who == SP_EDRIC ? "Edric" : who == SP_WARDEN ? "The Toll Warden" : ""; }
+static const char *tale_name(int who) { return who < NNPCS ? NPCS[who].name : who == SP_YOU ? me.name : who == SP_EDRIC ? "Edric" : who == SP_WARDEN ? "The Toll Warden" : who == SP_CREDITOR ? "The Creditor" : ""; }
 static void tale_draw(float dt, int ok, int skip, int tx, int ty) {      /* ok, skip: pressed; tx, ty: a tap, or -1 */
     const Line *l = tale_line();
     tale.t += dt;
@@ -162,7 +162,7 @@ static void tale_draw(float dt, int ok, int skip, int tx, int ty) {      /* ok, 
     tale.dark += (want - tale.dark) * fminf(1, dt * 2.2f);
     eg_rect(0, 0, eg.w, eg.h, RGBA(8, 6, 22, (u8)(255 * tale.dark)));
     if (l->fx & LF_LIGHT) eg_rect(0, 0, eg.w, eg.h, RGBA(255, 240, 200, (u8)(120 * fmaxf(0, 1 - tale.line_t / 1.6f))));
-    int box = 330, open = tale.t > 0.4f;
+    int box = 316, open = tale.t > 0.4f;
     if (open) {
         float in = glide(fminf(1, (tale.t - 0.4f) * 2.5f));
         if (tale.left) bust_draw(tale.left, eg.w * 0.21f - 60 * (1 - in), box, l->who + 1 == tale.left, now_s);
@@ -214,7 +214,10 @@ static int goal_here(float *x, float *y) {
     if (me.story < 1 || me.story >= NBEATS) return 0;
     const Beat *b = &STORY[me.story];
     if (b->zone == my_zone) { beat_spot(b, x, y); return 1; }
-    int to = my_zone == Z_FEN ? b->zone : my_zone == Z_SHORE ? Z_DOWN : Z_FEN;
+    int to = b->zone, from[NZONES], q[NZONES], n = 0;        /* the shortest way there: outward from the goal until we are reached */
+    memset(from, -1, sizeof from); from[q[n++] = b->zone] = b->zone;
+    for (int h = 0; h < n && from[my_zone] < 0; h++) for (int k = 0; k < NZONES; k++) if (from[k] < 0) for (int i = 0; i < ZN[k].nex; i++) if (ZN[k].ex[i].to == q[h]) { from[k] = q[h]; q[n++] = k; break; }
+    to = from[my_zone];
     for (int i = 0; i < ZN[my_zone].nex; i++) if (ZN[my_zone].ex[i].to == to) { const Exit *e = &ZN[my_zone].ex[i]; *x = (e->x + e->w * 0.5f) * TILE; *y = (e->y + e->h * 0.5f) * TILE; return 1; }
     return 0;
 }

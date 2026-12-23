@@ -7,7 +7,7 @@
 #include "world.h"
 
 /* who speaks: a townsperson by number, or one of these */
-enum { SP_TELL = 20, SP_YOU, SP_EDRIC, SP_WARDEN };
+enum { SP_TELL = 20, SP_YOU, SP_EDRIC, SP_WARDEN, SP_CREDITOR };
 /* what goes with a line */
 enum { LF_BELL = 1, LF_DARK = 2, LF_LIGHT = 4, LF_ASK = 8, LF_A = 16, LF_B = 32 };      /* LF_ASK: two answers, "one|other"; LF_A, LF_B: only after that one */
 typedef struct { u8 who, fx; const char *s; } Line;       /* @ is the player's name */
@@ -156,6 +156,8 @@ static const Line S_LIGHT[] = {
     {SP_TELL, LF_DARK, "End of Chapter One: The Letter."},
     {0, 0, NULL}};
 
+#include "second.h"
+
 /* a scene plays at once, when you talk to someone, when you reach a place, or when enough monsters are down */
 enum { BT_NOW, BT_TALK, BT_PLACE, BT_KILL };
 enum { MO_PLAIN, MO_STILL, MO_DEEP, MO_BRIGHT };         /* the music under it */
@@ -174,7 +176,20 @@ static const Beat STORY[] = {
     {"A Clean Page", "Find the inner waystone in the Tollhouse", S_EDRIC, BT_PLACE, 0, 0, 9, Z_TOLL, 45, 32, MO_DEEP, 0, 150, 600},
     {"Who Keeps the Door", "Defeat the Toll Warden, with friends", S_WARDEN, BT_KILL, M_WARDEN, 1, 11, Z_TOLL, 49, 13, MO_DEEP, 0, 300, 1000},
     {"The Second Light", "Return to Wren, by the Beacon", S_LIGHT, BT_TALK, N_WREN, 0, 11, Z_TOWN, 0, 0, MO_BRIGHT, I_LANTERN, 500, 1500},
+    {"Nine Winters", "Ask Captain Ysolde about the light", S_BOOK, BT_TALK, N_CAPTAIN, 0, 11, Z_TOWN, 0, 0, MO_STILL, 0, 100, 400},
+    {"One Cup Too Many", "Speak with Maud on Harrowdown", S_CUPS, BT_TALK, N_MAUD, 0, 11, Z_DOWN, 0, 0, MO_PLAIN, 0, 150, 500},
+    {"The Swept Road", "Follow the road north into the snow", S_SNOW, BT_PLACE, 0, 0, 12, Z_FELL, 60, 95, MO_DEEP, 0, 150, 600},
+    {"Keeper of the Second Light", "Find whoever keeps the second light", S_KEEPER, BT_TALK, N_ALDITH, 0, 12, Z_FELL, 0, 0, MO_STILL, 0, 0, 500},
+    {"Gone Out", "Stop the lampless in the woods", S_LAMPS, BT_KILL, M_LAMPLESS, 3, 13, Z_FELL, 34, 70, MO_STILL, 0, 250, 1200},
+    {"The Ninth Rider", "Bring Joss the lamp oil", S_JOSS, BT_TALK, N_JOSS, 0, 13, Z_FELL, 0, 0, MO_PLAIN, 0, 200, 500},
+    {"Carried", "Ask Aldith why you owe nothing", S_CARRIED, BT_TALK, N_ALDITH, 0, 13, Z_FELL, 0, 0, MO_STILL, 0, 0, 800},
+    {"The Width of a Hand", "Find the inner waystone in the Tollhouse", S_DOOR, BT_PLACE, 0, 0, 13, Z_TOLL, 45, 32, MO_DEEP, 0, 250, 900},
+    {"The Long Tail on the G", "Speak with Wren, by the Beacon", S_HAND, BT_TALK, N_WREN, 0, 13, Z_TOWN, 0, 0, MO_STILL, 0, 200, 800},
+    {"Out Loud", "Tell the lampless who they are", S_NAMES, BT_KILL, M_LAMPLESS, 5, 14, Z_FELL, 88, 58, MO_BRIGHT, 0, 400, 1800},
+    {"The Creditor", "Defeat the Creditor, with friends", S_SCALES, BT_KILL, M_CREDITOR, 1, 15, Z_FELL, 98, 20, MO_DEEP, 0, 800, 3000},
+    {"Eleven Cups", "Return to Aldith, by the second light", S_HOME, BT_TALK, N_ALDITH, 0, 15, Z_FELL, 0, 0, MO_BRIGHT, I_CARRIED, 1200, 4000},
 };
+#define CHAPTER_TWO 13                                   /* the beat it starts with */
 #define NBEATS ((int)(sizeof STORY / sizeof *STORY))
 #define STORY_ASKED 11                                   /* the beat with an answer that is kept */
 /* where the next scene is, in pixels */

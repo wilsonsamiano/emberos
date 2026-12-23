@@ -85,7 +85,7 @@ static SDL_Texture *cv_tex(void) {
 }
 
 /* ---------- things that stand about ---------- */
-static SDL_Texture *prop_tex[NPROPS][4];
+static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4];      /* the same things under snow */
 static int prop_w[NPROPS], prop_h[NPROPS];
 static void canopy(float cx, float cy, float r, u32 col, u32 s) {
     Ramp c = ramp(col), d = ramp(mul(col, 0.74f));
@@ -119,6 +119,22 @@ static void house(int w, int h, u32 roof, int inn) {
     slab(w - w / 4, 0, 9, rt + 9, ramp(PX(150, 122, 116)));
     if (inn) { for (int k = 0; k < 2; k++) { int x = k ? w * 2 / 3 : w / 4; tri(x - 11, wy - 12, x + 11, wy - 12, x, wy - 28, ro.c[3]); box(x - 7, wy - 14, 15, 11, PX(232, 214, 182)); window_px(x - 3, wy - 12, 7, 7); } }
     outline();
+}
+/* snow lies on whatever faces up, and on what is already the lightest */
+static void snow_on(int k, int v) {
+    static u32 o[CMAX * CMAX];
+    int deep = k == PR_HOUSE ? 4 : k == PR_PINE || k == PR_TREE || k == PR_BUSH || k == PR_WILLOW || k == PR_WELL || k == PR_WAYSTONE ? 3 : 2, roof = k == PR_HOUSE ? cv.h * 55 / 100 : 0;
+    memcpy(o, cv.p, sizeof(u32) * (size_t)(cv.w * cv.h));
+    for (int y = 0; y < cv.h - 3; y++) for (int x = 0; x < cv.w; x++) {
+        u32 c = o[y * cv.w + x];
+        if (!(c >> 24)) continue;
+        int up = 0, d = deep + (int)(whash((u32)x / 2, (u32)v, 61) % 2);
+        for (int j = 1; j <= d && !up; j++) if (y - j < 0 || !(o[(y - j) * cv.w + x] >> 24)) up = j;
+        int bright = (int)(cr(c) + cg(c) * 2 + cb(c)) / 4;
+        if (up) pset(x, y, up == 1 ? PX(176, 192, 222) : up == 2 ? PX(255, 255, 255) : PX(232, 240, 252));
+        else if (k == PR_HOUSE && y < roof && (y < roof - 9 ? whash((u32)x / 4, (u32)y / 3, 62) % 40 : y < roof - 3 ? whash((u32)x / 4, 1, 62) % 4 : whash((u32)x / 4, 1, 62) % 2)) pset(x, y, mix(PX(212, 226, 246), PX(250, 252, 255), clampf((bright - 60) / 90.0f, 0, 1)));
+        else if ((k == PR_PINE || k == PR_TREE || k == PR_WILLOW || k == PR_BUSH) && y < cv.h * 78 / 100) { int row = (y + (int)(whash((u32)x / 3, 5, 63) % 3)) % 13; if (row < 5 && whash((u32)x / 2, (u32)y / 2, 64) % 4) pset(x, y, row < 2 ? PX(250, 252, 255) : PX(206, 220, 242)); else pset(x, y, mix(c, PX(84, 120, 140), 0.35f)); }
+    }
 }
 static void make_prop(int k, int v) {
     u32 s = (u32)(k * 31 + v * 7 + 1);
@@ -231,23 +247,33 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int t = tile_at(z, jx >> 4, jy >> 4);
     int n0 = NOISE(0, x, y), n1 = NOISE(1, x + 40, y + 9), n2 = NOISE(2, x, y);
     u32 h = whash((u32)x, (u32)y, 5), c;
-    int cave = zone == Z_TOLL;
+    int cave = zone == Z_TOLL, snow = snowy(zone);
     switch (t) {
+    case T_ICE: {
+        c = mix(PX(150, 196, 222), PX(186, 220, 236), n1 / 255.0f);
+        int e = next_to(z, jx, jy, T_WATER), cr1 = abs(NOISE(1, x * 2 + 60, y * 2) - 128), cr2 = abs(NOISE(2, x * 3, y * 3 + 40) - 128);
+        if (cr1 < 3 || cr2 < 2) c = PX(236, 248, 255); else if (cr1 < 5) c = mul(c, 0.88f);
+        if (n2 > 168) c = mix(c, PX(240, 247, 255), 0.7f);     /* blown snow */
+        if (e <= 6) c = mix(c, PX(96, 150, 190), e <= 3 ? 0.55f : 0.25f);
+        if ((x + y * 2) % 53 < 2 && n0 > 120) c = mul(c, 1.08f);
+        return c; }
     case T_ROCK: {
         if (cave) return mix(PX(24, 20, 36), PX(34, 28, 50), n1 / 255.0f);
         int lx = (x + n1 / 16) % 14 - 7, ly = (y + n0 / 16 + ((x + n1 / 16) / 14 & 1) * 7) % 14 - 7, lit = -lx - ly * 2;
         c = lit > 8 ? PX(74, 126, 76) : lit > -4 ? PX(56, 104, 70) : lit > -13 ? PX(42, 82, 64) : PX(32, 62, 58);
+        if (snow) c = lit > 8 ? PX(252, 254, 255) : lit > -4 ? PX(214, 228, 244) : lit > -13 ? PX(104, 140, 156) : PX(58, 90, 108);
         return n2 > 150 ? mul(c, 1.08f) : c; }
     case T_WATER: {
         int up = tile_at(z, jx >> 4, (jy - 7) >> 4), shore = 0;
         for (int d = 1; d <= 4 && !shore; d++) if (tile_at(z, (jx + d) >> 4, jy >> 4) != T_WATER || tile_at(z, (jx - d) >> 4, jy >> 4) != T_WATER || tile_at(z, jx >> 4, (jy + d) >> 4) != T_WATER || tile_at(z, jx >> 4, (jy - d) >> 4) != T_WATER) shore = d;
-        c = cave ? mix(PX(30, 60, 84), PX(40, 84, 104), n1 / 255.0f) : mix(PX(52, 118, 168), PX(74, 148, 190), n1 / 255.0f);
+        c = snow ? mix(PX(38, 88, 132), PX(54, 108, 152), n1 / 255.0f) : cave ? mix(PX(30, 60, 84), PX(40, 84, 104), n1 / 255.0f) : mix(PX(52, 118, 168), PX(74, 148, 190), n1 / 255.0f);
         if (up != T_WATER && up != T_BRIDGE) return mul(c, 0.7f);
         if (shore == 1) return mix(c, PX(226, 244, 240), cave ? 0.25f : 0.7f);
         if (shore) return mix(c, PX(140, 206, 206), cave ? 0.12f : 0.4f);
         if (n2 < 90) c = mul(c, 0.9f);
         return c; }
-    case T_PATH: c = mix(PX(200, 166, 116), PX(178, 142, 98), n1 / 255.0f); if (h % 41 == 0) c = PX(150, 122, 92); else if (h % 53 == 1) c = PX(222, 194, 146);
+    case T_PATH: c = snow ? mix(PX(190, 176, 170), PX(168, 152, 150), n1 / 255.0f) : mix(PX(200, 166, 116), PX(178, 142, 98), n1 / 255.0f); if (snow && n2 + n0 / 3 > 190) return PX(226, 232, 244);
+        if (h % 41 == 0) c = PX(150, 122, 92); else if (h % 53 == 1) c = PX(222, 194, 146);
         for (int d = 2; d <= 2; d++) if (tile_at(z, jx >> 4, (jy - d) >> 4) < T_PATH || tile_at(z, (jx - d) >> 4, jy >> 4) < T_PATH) c = mul(c, 0.86f);
         return c;
     case T_COBBLE: { int row = y / 8, ox = x + (row & 1) * 6, sx = ox % 12, sy = y % 8; u32 k = whash((u32)(ox / 12), (u32)row, 8) & 63; c = cave ? PX(92, 88, 112) : PX(176, 164, 160); c = mul(c, 0.88f + k * 0.0035f); if (sx == 0 || sy == 0) return mul(c, 0.68f); if (sx == 1 || sy == 1) return mul(c, 1.1f); return c; }
@@ -263,6 +289,16 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
         return c; }
     case T_MUD: c = mix(PX(122, 122, 78), PX(98, 104, 76), n1 / 255.0f); if (n0 > 190) c = PX(86, 110, 108); if (h % 29 == 0) c = mul(c, 0.8f); return c;
     default: {
+        if (snow) {                                     /* drifts, blue where the light doesn't reach */
+            float u = 0.5f + 0.5f * sinf((y + n1 / 7.0f + n2 / 4.0f + x * 0.35f) * 0.21f);
+            c = mix(PX(222, 232, 248), PX(250, 252, 255), clampf(u * 0.7f + (n1 - 90) / 260.0f, 0, 1));
+            if (t == T_MEADOW && n2 > 120) c = mix(c, PX(204, 218, 242), 0.45f);
+            int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, x, y, T_PATH);
+            if (wet <= 3) c = PX(188, 208, 232); else if (way <= 3) c = PX(206, 214, 232);
+            if (tile_at(z, jx >> 4, (jy - 6) >> 4) == T_ROCK) c = mul(c, 0.84f);
+            if (h % 211 == 0) c = PX(255, 255, 255); else if (h % 389 == 1) c = PX(170, 186, 214);
+            return c;
+        }
         c = t == T_MEADOW ? mix(PX(170, 180, 84), PX(196, 184, 88), n2 / 255.0f) : mix(PX(88, 152, 78), PX(148, 186, 80), clampf((n2 - 60) / 140.0f, 0, 1));
         if (zone == Z_DOWN) {                           /* gold and green, and purple where the heather is */
             c = t == T_MEADOW ? mix(PX(206, 184, 92), PX(182, 178, 84), n2 / 255.0f) : mix(PX(128, 166, 78), PX(168, 184, 86), clampf((n2 - 60) / 140.0f, 0, 1));
@@ -284,7 +320,7 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
 static SDL_Texture *ground_tex[NZONES], *ground_far[NZONES];    /* and the same at a quarter of the size, for the distance */
 static void ground_rows(const Zone *z, int zone, int y0, int n, u32 *b) {
     for (int y = 0; y < n; y++) for (int x = 0; x < z->w * TILE; x++) {
-        u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0;
+        u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0; if (snowy(zone)) d = d * 2 / 3;
         if (d) c = mix(c, PX(cr(c) * 122 / 255, cg(c) * 140 / 255, cb(c) * 160 / 255), (d + NOISE(0, x * 2, y0 * 2 + y * 2) / 4) / 40 * 40 / 255.0f);
         b[y * z->w * TILE + x] = c;
     }
@@ -366,6 +402,7 @@ static SDL_Texture *ground(int zone) {
     return ground_tex[zone];
 }
 
+static SDL_Texture *prop_pic(int zone, int kind, int var) { return snowy(zone) ? prop_snow[kind][var & 3] : prop_tex[kind][var & 3]; }
 static SDL_Texture *glow_tex, *shadow_tex, *icon_tex[NITEMS];
 static void item_icon(int it) {
     static const u8 like[NITEMS] = {[I_HERRING] = I_DACE, [I_SAILFISH] = I_PIKE};      /* the same shape in another coat */
@@ -381,7 +418,7 @@ static void item_icon(int it) {
     else if ((it >= I_WAND1 && it <= I_WAND3) || it == I_WAND4) { line(6, 16, 12, 8, 2, wd.c[2]); ell(13, 6, 3, 3, ramp(gem)); pset(17, 3, gem); pset(9, 3, gem); }
     else if ((it >= I_BOW1 && it <= I_BOW3) || it == I_BOW4) { for (int k = -8; k <= 8; k++) box(12 - k * k / 9, 10 + k, 2, 1, wd.c[2 + tier % 2]); line(5, 2, 5, 18, 1, PX(236, 232, 220)); box(12, 9, 2, 3, gem); }
     else if ((it >= I_RAPIER1 && it <= I_RAPIER3) || it == I_RAPIER4) { line(7, 13, 17, 3, 1, st.c[3]); line(3, 17, 6, 14, 2, wd.c[1]); ell(7, 13, 3.6f, 3.6f, gd); ell(7, 13, 1.6f, 1.6f, ramp(gem)); }
-    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : it == I_VEST ? PX(52, 142, 140) : it == I_EELCOAT ? PX(100, 92, 74) : it == I_NIGHTCOAT ? PX(48, 54, 104) : it == I_CLOAK ? PX(214, 196, 160) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
+    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : it == I_VEST ? PX(52, 142, 140) : it == I_EELCOAT ? PX(100, 92, 74) : it == I_NIGHTCOAT ? PX(48, 54, 104) : it == I_CLOAK ? PX(214, 196, 160) : it == I_FURCOAT ? PX(226, 236, 250) : it == I_LEDGERCOAT ? PX(108, 44, 72) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
     else if (it == I_COPPER) { ell(10, 11, 6, 6, ramp(PX(206, 122, 74))); ell(10, 11, 3.4f, 3.4f, (Ramp){{0, 0, 0, 0}}); ell(10, 4.5f, 2.4f, 2, ramp(PX(220, 90, 80))); }
     else if (it == I_BEAD) ell(10, 10, 6, 6, ramp(PX(80, 160, 220)));
     else if (it == I_FANG || it == I_TUSK) { for (int k = 0; k < 13; k++) box(5 + k * k / 20, 16 - k, 5 - k / 3, 1, PX(240, 230, 204)); if (it == I_FANG) box(4, 14, 7, 3, gd.c[2]); }
@@ -419,6 +456,9 @@ static void item_icon(int it) {
     else if (it == I_PEARL) { ell(10, 10, 5.6f, 5.6f, ramp(PX(222, 190, 246))); box(7, 7, 3, 2, PX(255, 255, 255)); pset(13, 13, PX(160, 230, 240)); }
     else if (it == I_PEARLRING) { ell(10, 12, 6, 6, ramp(PX(170, 180, 206))); ell(10, 12, 3.6f, 3.6f, (Ramp){{0, 0, 0, 0}}); ell(10, 5, 3.2f, 3.2f, ramp(PX(222, 190, 246))); pset(9, 4, PX(255, 255, 255)); }
     else if (it == I_SKATE) { Ramp b = ramp(PX(196, 160, 116)); for (int y = 0; y < 13; y++) { int w = y < 6 ? 2 + y : 14 - y; box(9 - w, 2 + y, w * 2 + 1, 1, b.c[y < 4 ? 3 : 2]); } line(9, 14, 14, 18, 1, b.c[1]); box(7, 5, 1, 2, PX(20, 16, 24)); box(11, 5, 1, 2, PX(20, 16, 24)); for (int k = 0; k < 3; k++) pset(5 + k * 4, 9, PX(255, 240, 170)); }
+    else if (it == I_FROSTFUR) { ell(10, 10, 7, 6, ramp(PX(222, 234, 250))); grain(0, 0, 20, 20, 5, 1.08f, 0.84f, 5); box(6, 6, 2, 2, PX(255, 255, 255)); box(12, 11, 2, 2, PX(120, 200, 240)); }
+    else if (it == I_WICK) { line(10, 18, 10, 9, 2, PX(206, 196, 180)); line(9, 18, 12, 12, 1, PX(150, 138, 130)); ell(10.5f, 6, 2.6f, 4, ramp(PX(130, 206, 250))); box(10, 6, 2, 3, PX(240, 250, 255)); }
+    else if (it == I_CARRIED) { ell(9, 11, 6, 6, gd); ell(12, 9, 5.4f, 5.4f, ramp(PX(250, 226, 150))); ell(12, 9, 3.2f, 3.2f, gd); box(11, 7, 2, 4, PX(255, 250, 220)); }
     else if (it == I_BOOT) { slab(6, 3, 6, 9, wd); slab(6, 11, 11, 5, wd); box(6, 16, 11, 1, PX(60, 40, 30)); box(6, 3, 6, 2, wd.c[3]); }
     else if (it == I_HERB) { Ramp g = ramp(PX(96, 176, 92)); line(10, 18, 10, 6, 1, g.c[1]); ell(6, 11, 3.4f, 2.2f, g); ell(14, 9, 3.4f, 2.2f, g); ell(10, 4.5f, 2.6f, 3, g); pset(10, 3, PX(250, 236, 150)); pset(6, 10, g.c[3]); }
     else if (it == I_ORE) { ell(8, 12, 6, 5, ramp(PX(130, 116, 120))); ell(14, 10, 4, 4, ramp(PX(112, 100, 108))); box(6, 10, 3, 2, PX(220, 110, 70)); box(11, 13, 2, 2, PX(240, 150, 90)); box(14, 8, 2, 2, PX(210, 96, 60)); }
@@ -439,7 +479,7 @@ static void item_icon(int it) {
 }
 static void make_art(void) {
     make_noise();
-    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
+    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }

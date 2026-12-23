@@ -106,7 +106,8 @@ enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STA
        I_RAPIER1, I_RAPIER2, I_RAPIER3, I_LANTERN,
        I_ROD1, I_ROD2, I_DACE, I_PERCH, I_CARP, I_TENCH, I_EEL, I_COD, I_PIKE, I_TROUT, I_LAMPREY, I_KINGFISH, I_BOOT, I_HERB, I_ORE, I_TIMBER,
        I_SKEWER, I_SOUP, I_PIE, I_SMOKED, I_MOONLIT, I_FEAST, I_SWORD4, I_KNIFE4, I_STAFF4, I_WAND4, I_BOW4, I_RAPIER4, I_VEST, I_EELCOAT, I_NIGHTCOAT, I_KNOT,
-       I_WOOL, I_FEATHER, I_EMBERSTONE, I_CROWN, I_LENS, I_PEARL, I_HERRING, I_SKATE, I_SAILFISH, I_PASTY, I_CHOWDER, I_CLOAK, I_PEARLRING, NITEMS };     /* only ever add at the end: bags are saved in this order */
+       I_WOOL, I_FEATHER, I_EMBERSTONE, I_CROWN, I_LENS, I_PEARL, I_HERRING, I_SKATE, I_SAILFISH, I_PASTY, I_CHOWDER, I_CLOAK, I_PEARLRING,
+       I_FROSTFUR, I_WICK, I_CARRIED, I_LEDGERCOAT, I_FURCOAT, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
 #define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
@@ -136,6 +137,9 @@ static const Item ITEMS[NITEMS] = {
     [I_HERRING] = {"Saltlight Herring", "Never alone.", IK_MAT, 0, 0, 0, 0, 22}, [I_SKATE] = {"Lantern Skate", "Flat as a plate, and lit from below.", IK_MAT, 0, 0, 0, 0, 64}, [I_SAILFISH] = {"Evening Sail", "You see the fin first. Then you see your line go.", IK_MAT, 0, 0, 0, 0, 180},
     [I_PASTY] = {"Shepherd's Pasty", "15 minutes: +5 strength, +36 HP.", IK_FOOD, 0, 0, 5, 36, 120}, [I_CHOWDER] = {"Keeper's Chowder", "15 minutes: +7 strength, +50 HP.", IK_FOOD, 0, 0, 7, 50, 210},
     [I_CLOAK] = {"Harrow Cloak", "Three rams' worth of not being cold.", IK_ARMOUR, ANYJOB, 12, 19, 36, 1500}, [I_PEARLRING] = {"Drift Ring", "+6 to strength, +30 HP.", IK_CHARM, ANYJOB, 11, 6, 30, 900},
+    [I_FROSTFUR] = {"Hoarfox Fur", "Melts if you look at it unkindly.", IK_MAT, 0, 0, 0, 0, 58}, [I_WICK] = {"Cold Wick", "It has forgotten how. It could be reminded.", IK_MAT, 0, 0, 0, 0, 66},
+    [I_CARRIED] = {"Carried Coin", "+13 to everything that matters. Paid once, for two.", IK_CHARM, ANYJOB, 14, 13, 55, 0},
+    [I_LEDGERCOAT] = {"Creditor's Coat", "Every button is somebody's receipt.", IK_ARMOUR, ANYJOB, 15, 26, 50, 3200}, [I_FURCOAT] = {"Hoarfox Coat", "Nobody has ever been cold in it.", IK_ARMOUR, ANYJOB, 14, 20, 62, 2700},
 };
 /* what the shops keep; the rest is found, caught or made */
 static inline int in_shop(int it) { return (it <= I_LANTERN && it != I_MANTLE && (ITEMS[it].kind == IK_WEAPON || ITEMS[it].kind == IK_ARMOUR || ITEMS[it].kind == IK_USE)) || it == I_COPPER || it == I_ROD1; }
@@ -143,9 +147,9 @@ static inline int sells_for(int it) { return ITEMS[it].kind == IK_MAT ? ITEMS[it
 static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
 /* ---------- monsters ---------- */
-enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, M_RAM, M_KITE, M_STONE, M_KING, M_CRAB, M_BELL, NMOBS };
-static inline int is_boss(int kind) { return kind == M_WARDEN || kind == M_KING; }       /* these gather themselves for a blow all around */
-static inline int is_great(int kind) { return kind == M_THORNBACK || kind == M_WARDEN || kind == M_KING; }       /* there is one of each */
+enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, M_RAM, M_KITE, M_STONE, M_KING, M_CRAB, M_BELL, M_FOX, M_LAMPLESS, M_CREDITOR, NMOBS };
+static inline int is_boss(int kind) { return kind == M_WARDEN || kind == M_KING || kind == M_CREDITOR; }       /* these gather themselves for a blow all around */
+static inline int is_great(int kind) { return kind == M_THORNBACK || is_boss(kind); }       /* there is one of each */
 typedef struct { const char *name, *special; u8 l0, l1, aggro, links, magic; float hp, atk, def, speed, delay; int radius; u8 drop, dropc, rare, rarec; int marks, respawn; } Mob;
 static const Mob MOBS[NMOBS] = {
     [M_HOPPER]    = {"Tuft Hopper", "Double Kick", 1, 3, 0, 0, 0, 0.72f, 0.85f, 0.8f, 40, 2.5f, 8, I_PELT, 45, I_DRAUGHT, 10, 5, 25},
@@ -162,6 +166,9 @@ static const Mob MOBS[NMOBS] = {
     [M_KING]      = {"The Harrow King", "Round Dance", 14, 14, 1, 0, 0, 7.0f, 1.3f, 1.3f, 38, 2.9f, 18, I_EMBERSTONE, 100, I_CROWN, 40, 420, 420},
     [M_CRAB]      = {"Lamp Crab", "Snap Shut", 12, 14, 0, 1, 0, 1.1f, 1.1f, 1.35f, 36, 2.6f, 11, I_LENS, 50, I_DRAUGHT, 15, 34, 35},
     [M_BELL]      = {"Driftbell", "Cold Sting", 13, 15, 1, 0, 1, 0.95f, 1.15f, 0.95f, 40, 2.6f, 9, I_PEARL, 40, I_TEA, 20, 38, 40},
+    [M_FOX]       = {"Hoarfox", "White Rush", 13, 14, 0, 1, 0, 0.95f, 1.15f, 0.95f, 66, 2.1f, 10, I_FROSTFUR, 50, I_TEA, 14, 40, 35},
+    [M_LAMPLESS]  = {"Lampless", "Whose Name", 13, 15, 1, 0, 1, 1.25f, 1.15f, 1.0f, 38, 2.9f, 10, I_WICK, 45, I_DRAUGHT, 18, 46, 40},
+    [M_CREDITOR]  = {"The Creditor", "Final Demand", 15, 15, 1, 0, 0, 8.0f, 1.35f, 1.2f, 44, 2.7f, 18, I_WICK, 100, I_LEDGERCOAT, 40, 600, 420},
 };
 
 /* ---------- lanternharts ---------- */

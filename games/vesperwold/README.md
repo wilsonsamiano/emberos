@@ -2,7 +2,7 @@
 
 A small 2D online role-playing world for up to six, with no server. Six jobs
 that each level on their own and add their skills together, men and women to
-play, parties, links and bursts, animals to ride, five places to explore and a
+play, parties, links and bursts, animals to ride, six places to explore and a
 beacon that every fight in the world helps to light.
 It runs on Ember handhelds, Linux, Windows, macOS and Android, and everything
 in it, the pictures and the music included, is made by the code in this folder.
@@ -69,7 +69,8 @@ or Y to put a skill on that quick button.
 ## The story
 
 Chapter One, "The Letter", has thirteen scenes and runs from level 1 to the Toll
-Warden. Each character is at its own place in it, also in a friend's world. A
+Warden. Chapter Two, "The Second Light", has twelve more and goes on from there to
+level 15, in a town in the snow that nobody remembers. Each character is at its own place in it, also in a friend's world. A
 gold mark shows where it goes on, on the map too; Menu > Story has the next
 step and the scenes seen so far. While a scene plays no monster comes after
 you. One answer near the end is kept for later chapters. Everyone's own tasks
@@ -100,6 +101,7 @@ in mid-air is saved where it took off. The host checks all of it (`can_land` in 
 | The Sunken Tollhouse | 8 to 12 | below the fen, the Toll Warden at its end |
 | Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow King in its stone circle |
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
+| Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
 
 Waystones join them. The holder keeps them all running at once.
 
@@ -111,7 +113,7 @@ Menu > Fishing and crafts shows them, and the heaviest of every fish caught.
 - **Fishing**: Pell sells a rod. Beside any water A casts; when the float goes
   under, A again, then hold A to reel and let go while the fish pulls. Thirteen fish,
   by water, by day or night, and by level. Bites come sooner in the rain.
-- **Picking**: herbs, ore and timber lie at 128 places in the five maps and grow
+- **Picking**: herbs, ore and timber lie at 160 places in the six maps and grow
   back a few minutes after someone takes them.
 - **Making**: Orla's kitchen turns fish into meals that last 15 minutes; Bram's
   workshop makes draughts, a better rod, armour, and a weapon for each job that
@@ -133,15 +135,15 @@ per character. A file name is that character's secret: don't publish one.
 | | |
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
-| `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the two wide lands |
+| `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
 | `art.h` | the land, houses, trees and icons. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
-| `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of fourteen monsters and of the lanternhart |
+| `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the lanternhart |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
-| `story.h` | the story: every line of every scene, and what has to happen before each |
+| `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |
 | `tale.h` | plays the scenes: camera, close-ups, words, and the mark over where the story goes on |

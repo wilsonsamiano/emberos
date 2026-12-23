@@ -356,8 +356,8 @@ static void run_later(void) {
     }
 }
 static void stage_clear(void) { memset(P, 0, sizeof P); memset(later, 0, sizeof later); memset(fxs, 0, sizeof fxs); memset(shots, 0, sizeof shots); memset(sparks, 0, sizeof sparks); }
-static float chest(int i) { const View *v = &V[i]; static const float h[NMOBS] = {[M_HOPPER] = 11, [M_BEETLE] = 10, [M_BOAR] = 13, [M_WISP] = 20, [M_THORNBACK] = 19, [M_BAT] = 22, [M_BONES] = 20, [M_WARDEN] = 34, [M_RAM] = 16, [M_KITE] = 25, [M_STONE] = 20, [M_KING] = 32, [M_CRAB] = 14, [M_BELL] = 24}; return v->type == E_MOB ? h[v->kind] : 17; }
-static const float TALL[NMOBS] = {[M_HOPPER] = 36, [M_BEETLE] = 32, [M_BOAR] = 36, [M_WISP] = 40, [M_THORNBACK] = 56, [M_BAT] = 42, [M_BONES] = 48, [M_WARDEN] = 88, [M_RAM] = 42, [M_KITE] = 52, [M_STONE] = 52, [M_KING] = 92, [M_CRAB] = 46, [M_BELL] = 52};
+static float chest(int i) { const View *v = &V[i]; static const float h[NMOBS] = {[M_HOPPER] = 11, [M_BEETLE] = 10, [M_BOAR] = 13, [M_WISP] = 20, [M_THORNBACK] = 19, [M_BAT] = 22, [M_BONES] = 20, [M_WARDEN] = 34, [M_RAM] = 16, [M_KITE] = 25, [M_STONE] = 20, [M_KING] = 32, [M_CRAB] = 14, [M_BELL] = 24, [M_FOX] = 14, [M_LAMPLESS] = 19, [M_CREDITOR] = 36}; return v->type == E_MOB ? h[v->kind] : 17; }
+static const float TALL[NMOBS] = {[M_HOPPER] = 36, [M_BEETLE] = 32, [M_BOAR] = 36, [M_WISP] = 40, [M_THORNBACK] = 56, [M_BAT] = 42, [M_BONES] = 48, [M_WARDEN] = 88, [M_RAM] = 42, [M_KITE] = 52, [M_STONE] = 52, [M_KING] = 92, [M_CRAB] = 46, [M_BELL] = 52, [M_FOX] = 40, [M_LAMPLESS] = 52, [M_CREDITOR] = 96};
 static void shoot(int kind, int src, int dst, double at, float dur, u32 c) { const View *s = &V[src], *d = &V[dst]; float a = atan2f(d->y - s->y, d->x - s->x); shots[shot_at++ % LEN(shots)] = (Shot){1, kind, s->x + cosf(a) * 13, s->y - 18 + sinf(a) * 6, d->x, d->y - chest(dst), s->x, s->y, d->x, d->y, dur, at, c}; }
 static float spirit_call(int src, int dst, int act, double at);
 /* src strikes at dst with a move; returns when it lands */

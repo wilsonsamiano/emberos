@@ -57,17 +57,19 @@ static int decor_at(const Zone *z, int tx, int ty, int *var, float *x, float *y)
     u32 h = whash((u32)tx, (u32)ty, 131), q = h % 100;
     if (t == T_GRASS || t == T_MEADOW) {
         if (blocked(z, tx, ty)) return -1;
+        if (snowy(my_zone)) { if (q >= 7) return -1; k = q < 4 ? D_PEBBLE : D_TUFT; goto grown; }
         int wood = wnoise(tx, ty, 8, 48) > 150, lush = wnoise(tx, ty, 5, 133);
         if (t == T_MEADOW && my_zone == Z_DOWN) k = q < 52 ? D_TALL : q < 60 ? D_BLOOM : -1;       /* long grass, for the wind */
         else if (t == T_MEADOW) k = q < 34 ? D_TALL : q < 50 ? D_BLOOM : q < 58 ? D_TUFT : -1;
         else if (wood) k = q < 18 ? D_FERN : q < 30 ? D_LEAVES : q < 37 ? D_CAP : q < 50 ? D_TUFT : -1;
         else k = lush > 150 ? (q < 24 ? D_TUFT : q < 38 ? D_CLOVER : q < 48 ? D_BLOOM : q < 54 ? D_TALL : -1) : q < 20 ? D_TUFT : q < 26 ? D_CLOVER : q < 29 ? D_PEBBLE : -1;
     } else if (t == T_PATH) k = q < 7 ? D_PEBBLE : -1;
-    else if (t == T_WATER) k = my_zone != Z_TOLL && my_zone != Z_SHORE && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
+    else if (t == T_WATER) k = my_zone != Z_TOLL && my_zone != Z_SHORE && !snowy(my_zone) && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
     else if (t == T_SAND) k = q < 6 ? D_PEBBLE : -1;
     else if (t == T_MUD) k = q < 12 ? D_TALL : q < 22 ? D_PEBBLE : -1;
     else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < 14 ? D_GLOWCAP : -1;
     if (k < 0) return -1;
+grown:
     *var = h >> 9 & 3; *x = tx * TILE + 2 + (h >> 12 & 11); *y = ty * TILE + 4 + (h >> 17 & 11);
     return k;
 }
@@ -154,11 +156,11 @@ static void air_life(const Zone *z, float t, float night) {
         int tl = tile_at(z, (int)floorf(x / TILE), (int)floorf(y / TILE));
         if (cave) { x += 26 * sinf(t * 0.21f + p); y += 14 * sinf(t * 0.16f + p * 2); dot(x, y, 14 + 22 * (0.5f + 0.5f * sinf(t * 0.3f + p)), 1, RGBA(200, 190, 230, (u8)(60 + 50 * sinf(t + p)))); continue; }
         if (tl == T_ROCK || tl == T_COBBLE) continue;
-        if (night > 0.45f && wx_rain < 0.3f && h % 3 != 0) {
+        if (night > 0.45f && wx_rain < 0.3f && !snowy(my_zone) && h % 3 != 0) {
             float a = fmaxf(0, sinf(t * 1.7f + p * 3)), hh = 9 + 7 * sinf(t * 0.9f + p);
             x += 22 * sinf(t * 0.5f + p) + 9 * sinf(t * 1.3f + p * 2); y += 12 * sinf(t * 0.4f + p * 3);
             if (a > 0.05f) { lens_at(x, y); if (ln.k > 0) glow(x, y - hh, 9, PX(190, 255, 110), (int)(170 * a * night)); dot(x, y, hh, 1.5f, RGBA(236, 255, 170, (u8)(255 * a))); }
-        } else if (night < 0.3f && wx_rain < 0.3f && h % 4 == 0 && (tl == T_MEADOW || tl == T_GRASS)) {      /* butterflies */
+        } else if (night < 0.3f && wx_rain < 0.3f && h % 4 == 0 && !snowy(my_zone) && (tl == T_MEADOW || tl == T_GRASS)) {      /* butterflies */
             static const Col BF[3] = {{255, 240, 170, 255}, {255, 190, 120, 255}, {190, 214, 255, 255}};
             float f = fabsf(sinf(t * 11 + p)), hh = 13 + 5 * sinf(t * 1.9f + p);
             x += 30 * sinf(t * 0.43f + p) + 8 * sinf(t * 1.7f + p); y += 17 * sinf(t * 0.61f + p * 2);
@@ -168,8 +170,20 @@ static void air_life(const Zone *z, float t, float night) {
     }
     if (cave) return;
     float hy = bc.on ? horizon() : 0;
+    if (snowy(my_zone)) {                               /* it is always snowing a little, and when it rains elsewhere, a lot */
+        SDL_FRect r[260];
+        int n = 70 + (int)(190 * wx_rain), nr = 0;
+        for (int i = 0; i < n; i++) {
+            u32 h = whash((u32)i, 5, 37);
+            float d = 0.5f + (h >> 20 & 7) * 0.14f, y = fmodf(t * (26 + 30 * wx_wind + 22 * wx_rain) * d + (h & 1023), 250) - 5, x = fmodf((float)(h >> 9 & 1023) - t * (8 + 70 * wx_wind) * d + 7 * sinf(t * 1.1f + (float)(h & 63)) + 1e5f, VWw + 8.0f) - 4;
+            float s = d > 1.1f ? 2 : d > 0.8f ? 1.5f : 1;
+            r[nr++] = (SDL_FRect){x, y, s, s};
+        }
+        SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(eg.ren, 255, 255, 255, (u8)(230 - 70 * night)); SDL_RenderFillRectsF(eg.ren, r, nr);
+        eg_rect(0, 0, VWw, 240, RGBA(196, 210, 236, (u8)(56 * wx_rain)));
+    }
     /* leaves on the wind */
-    if (wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(16 * wx_wind); i++) {
+    else if (wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(16 * wx_wind); i++) {
         float p = i * 37.7f, u = fmodf(t * (46 + i % 5 * 9) + p * 11, VWw + 40.0f) - 20, v = fmodf(p * 5 + t * 14, 230) + 9 * sinf(t * 2.3f + p);
         Col c = i % 3 == 0 ? RGB(222, 150, 62) : i % 3 == 1 ? RGB(142, 178, 78) : RGB(204, 106, 58);
         eg_rect((int)u, (int)v, sinf(t * 6 + p) > 0 ? 3 : 2, sinf(t * 6 + p) > 0 ? 1 : 2, c);
@@ -178,7 +192,7 @@ static void air_life(const Zone *z, float t, float night) {
         Col m = {(u8)(224 - 110 * night), (u8)(234 - 104 * night), (u8)(238 - 70 * night), 0};
         for (int y = (int)fmaxf(0, hy - 40); y < 240; y += 4) { float a = bc.on ? clampf(1 - fabsf(y - hy - 4) / 70, 0, 1) * 0.62f : 0.16f + 0.10f * sinf(y * 0.06f + t * 0.4f); m.a = (u8)(255 * a * wx_mist); eg_rect(0, y, VWw, 4, m); }
     }
-    if (wx_rain > 0.03f) {
+    if (wx_rain > 0.03f && !snowy(my_zone)) {
         SDL_FRect r[220];
         int n = (int)(110 * wx_rain), nr = 0;
         Col c = RGBA(196, 220, 246, (u8)(120 - 30 * night));

@@ -48,7 +48,7 @@ static void cel_paint(Easel *e, u32 key, Cel *o) {
         }
     } else if (is_steed(who)) steed(e, (int)(who & 63), an == AN_WALK, t, (float)side);
     else {
-        static const float reach[NMOBS] = {[M_HOPPER] = 9, [M_BEETLE] = 11, [M_BOAR] = 12, [M_WISP] = 11, [M_THORNBACK] = 13, [M_BAT] = 12, [M_BONES] = 8, [M_WARDEN] = 9, [M_RAM] = 13, [M_KITE] = 13, [M_STONE] = 9, [M_KING] = 10, [M_CRAB] = 8, [M_BELL] = 10};
+        static const float reach[NMOBS] = {[M_HOPPER] = 9, [M_BEETLE] = 11, [M_BOAR] = 12, [M_WISP] = 11, [M_THORNBACK] = 13, [M_BAT] = 12, [M_BONES] = 8, [M_WARDEN] = 9, [M_RAM] = 13, [M_KITE] = 13, [M_STONE] = 9, [M_KING] = 10, [M_CRAB] = 8, [M_BELL] = 10, [M_FOX] = 14, [M_LAMPLESS] = 9, [M_CREDITOR] = 10};
         Act8 a = act_of(an, t);
         beast(e, (int)who, an, t, (float)side);
         o->go = fmaxf(0, fmaxf(a.blow, a.sp)) * reach[who];

@@ -206,4 +206,100 @@ static void driftbell(Easel *e, Frame F, int an, float t) {
     e->part = 9; ball(e, at(&B, -w0 * 0.42f, h0 * 0.60f, w0 * 0.50f), 1.5f, MT_WHITE); ball(e, at(&B, -w0 * 0.60f, h0 * 0.34f, w0 * 0.54f), 0.8f, MT_WHITE);
     for (int s = -1; s <= 1; s += 2) { V3 q = at(&B, s * 2.9f, 0.9f, w0 * 0.92f); limb(e, q, vmad(q, B.u, a.hurt > 0.2f ? 0.4f : 1.9f), 1.15f, 1.15f, MT_EYE); if (hit > 0 || back > 0 || a.tele > 0) limb(e, at(&B, s * 4.6f, 4.7f, w0 * 0.80f), at(&B, s * 1.7f, 3.5f, w0 * 0.90f), 0.65f, 0.65f, MT_EYE); }
 }
+/* ---------- on the fell ---------- */
+/* a fox the colour of nothing at all, until it is quite close */
+static void hoarfox(Easel *e, Frame F, int an, float t) {
+    Act8 a = act_of(an, t);
+    Mat *m = e->mat;
+    m[MT_A] = matte(0xdce8f6); m[MT_B] = matte(0xffffff); m[MT_C] = matte(0x8ca4c8); m[MT_D] = matte(0x4c5478); m[MT_E] = matte(0xb4c8e4); m[MT_EYE] = matte(0x1c2038); m[MT_GLOW] = glowing(0x78dcff); m[MT_WHITE] = glowing(0xffffff);
+    float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), reach = an == AN_ART1 ? 19 : 12, gal = a.walk ? sinf(a.w) : 0;
+    Frame R = moved(F, 0, 0, hit * reach - back * 5 - a.hurt * 4 - a.hop * 8);
+    Frame B = turned(moved(R, 0, 11.2f + a.walk * fabsf(cosf(a.w)) * 2.2f + a.hop * 5 + 0.25f * a.breath - back * 2.6f + hit * 2.0f, 0), gal * 0.14f - back * 0.20f + hit * 0.12f - a.hurt * 0.2f, 0, 0);
+    if (a.fall > 0) B = turned(moved(B, 0, -a.fall * 6.4f, 0), 0, a.fall * 1.45f, 0);
+    for (int s = -1; s <= 1; s += 2) for (int i = 0; i < 2; i++) {
+        float ph = a.w + (i ? 2.8f : 0) + (s > 0 ? 0.5f : 0), z = i ? -6.4f : 6.0f, sw = a.walk * sinf(ph) * 6.5f + hit * (i ? -7 : 8), up = a.walk * fmaxf(0, cosf(ph)) * 3.4f + (i ? 0 : hit * 5);
+        e->part = (u8)(1 + i * 2 + (s > 0));
+        V3 h = at(&B, s * 2.9f, -2.2f, z), f = at(&R, s * 3.0f, 1.2f + up, z + sw);
+        if (a.fall > 0) f = vlerp(f, at(&B, s * 3.2f, -10.5f, z + 3), a.fall);
+        V3 k = bend(h, &f, 5.2f, 5.2f, vmul(R.f, i ? -1 : 1));
+        limb(e, h, k, 2.3f, 1.3f, MT_A); limb(e, k, f, 1.2f, 1.0f, MT_D); limb(e, f, vmad(f, R.f, 1.8f), 1.3f, 1.0f, MT_D);
+    }
+    e->part = 5; { Frame q = moved(B, 0, 0.4f, -3.4f); egg(e, &q, 4.3f, 4.5f, 6.2f, MT_A, NULL, NULL); q = moved(B, 0, 0.8f, 4.2f); egg(e, &q, 4.8f, 5.2f, 5.6f, MT_A, NULL, NULL); q = moved(B, 0, -0.8f, 6.8f); egg(e, &q, 3.7f, 4.6f, 3.8f, MT_B, NULL, NULL); }
+    for (int i = 0; i < 7; i++) { V3 p = at(&B, 0, 4.6f, 5.4f - i * 2.2f); limb(e, p, vadd(p, vadd(vmul(B.u, 2.6f + back * 2), vmul(B.f, -2.2f))), 1.3f, 0.2f, i & 1 ? MT_E : MT_B); }
+    /* a tail as long as the rest of it, with weather at the end */
+    { V3 p = at(&B, 0, 1.4f, -8.4f); e->part = 6;
+      for (int i = 1; i <= 8; i++) { float k = i / 8.0f, w = sinf(t * 3.2f - i * 0.55f) * (1.2f + 2.8f * k); V3 q = at(&B, w, 1.6f + 7.5f * k * k * (1 - hit * 0.7f) + back * 5 * k, -8.4f - 13 * k); limb(e, p, q, 1.6f + 2.9f * sinf(k * 2.7f), 1.6f + 2.9f * sinf((k + 0.12f) * 2.7f), i > 6 ? MT_WHITE : i > 4 ? MT_B : MT_A); p = q; } }
+    Frame H = turned(moved(B, 0, 6.6f - back * 2.2f - hit * 0.8f, 9.6f), 0.18f - hit * 0.3f + back * 0.2f - a.hurt * 0.4f, 0, a.hurt * 0.4f);
+    e->part = 7; limb(e, at(&B, 0, 2.6f, 6.4f), H.o, 3.6f, 3.0f, MT_A);
+    e->part = 8; egg(e, &H, 4.2f, 3.8f, 4.0f, MT_A, NULL, NULL); limb(e, at(&H, 0, -0.8f, 2.6f), at(&H, 0, -1.8f, 7.6f), 2.2f, 0.9f, MT_B); ball(e, at(&H, 0, -1.6f, 8.6f), 0.9f, MT_D);
+    if (hit > 0.2f || an == AN_CAST) limb(e, at(&H, 0, -3.0f, 3.0f), at(&H, 0, -4.2f, 6.0f), 1.0f, 0.6f, MT_D);
+    for (int s = -1; s <= 1; s += 2) {
+        limb(e, at(&H, s * 2.6f, -1.4f, 1.8f), at(&H, s * 5.6f, -2.8f, -0.6f), 1.9f, 0.3f, MT_B);
+        eye(e, at(&H, s * 2.1f, 0.7f, 3.3f), 1.1f, hit > 0 || back > 0 || an == AN_CAST ? MT_GLOW : MT_EYE); ball(e, at(&H, s * 1.9f, 1.2f, 4.2f), 0.4f, MT_WHITE);
+        e->part = (u8)(9 + (s > 0)); V3 b0 = at(&H, s * 2.4f, 2.6f, 0), b1 = at(&H, s * (4.2f + a.hurt * 2), 9.6f - a.hurt * 4 - hit * 2, -1.2f - hit * 2); limb(e, b0, b1, 2.0f, 0.3f, MT_A); limb(e, vmad(b0, H.f, 1.1f), vmad(vlerp(b0, b1, 0.6f), H.f, 0.8f), 1.1f, 0.3f, MT_C); e->part = 8;
+    }
+}
+/* somebody, under the snow, whose lamp went out */
+static void lampless(Easel *e, Frame F, int an, float t) {
+    Act8 a = act_of(an, t);
+    Mat *m = e->mat;
+    m[MT_A] = matte(0x4c5c8c); m[MT_B] = matte(0x36426c); m[MT_C] = matte(0xe8f0fc); m[MT_D] = matte(0x141626); for (int i = 0; i < TONES; i++) m[MT_D].c[i] = HEX(0x141626); m[MT_E] = matte(0x7888b4); m[MT_GOLD] = metal(0xa08858); m[MT_GLOW] = glowing(0xb8e4ff); m[MT_GLOW2] = glowing(0xffd070); m[MT_STEEL] = matte(0x5c6480); m[MT_WHITE] = matte(0xc4d0e4);
+    float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), sway = 0.6f * sinf(t * 1.7f);
+    Frame R = moved(F, 0, 0, hit * 9 - back * 3 - a.hurt * 4 - a.hop * 6), T = turned(moved(R, sway * 0.5f, 17.5f - a.fall * 9 + 0.5f * a.breath + a.walk * 0.8f * sinf(a.w * 2), 0), 0.12f + hit * 0.42f - back * 0.16f - a.hurt * 0.4f + a.fall * 0.9f, sway * 0.03f + a.walk * 0.05f * sinf(a.w), (back - hit) * 0.45f);
+    /* the coat hangs to the ground, and there is snow along every edge of it */
+    static const float r[9] = {3.4f, 5.4f, 6.0f, 6.0f, 6.2f, 6.7f, 7.4f, 8.2f, 9.0f};
+    V3 top = at(&T, 0, 10.5f, 0), foot = at(&R, -sway + a.walk * 1.4f * sinf(a.w), 0.8f, -1.5f - hit * 2);
+    e->part = 1; lathe(e, top, foot, r, 9, MT_A, MT_C);
+    for (int i = 0; i < 7; i++) { float u = i * 0.9f + 0.3f; V3 b = at(&R, cosf(u) * 8.4f, 1.4f, sinf(u) * 8.0f - 1.5f); ball(e, b, 2.0f + (i % 3) * 0.4f, MT_C); }
+    for (int i = -1; i <= 1; i++) limb(e, at(&T, i * 1.8f, 6, 5.4f), vadd(vlerp(at(&T, i * 1.8f, 6, 5.4f), foot, 0.85f), vmad(vmul(R.r, i * 4), R.f, 7.2f)), 0.55f, 0.7f, MT_B);
+    e->part = 2; for (int s = -1; s <= 1; s += 2) { ball(e, at(&T, s * 5.0f, 8.6f, 0), 3.2f, MT_A); ball(e, at(&T, s * 5.4f, 10.4f, -0.2f), 2.6f, MT_C); }
+    /* the arm that holds the lamp up, to be asked about it */
+    V3 sr = at(&T, 5.2f, 8.6f, 0.6f), hr = at(&T, 7.6f - hit * 6, 5.5f + back * 11 - hit * 4 + a.tele * 9, 8 + hit * 6 - back * 8);
+    if (a.fall > 0) hr = vlerp(hr, at(&R, 11, 5, 4), a.fall);
+    e->part = 3; V3 el = bend(sr, &hr, 7, 7, vmad(vmul(T.u, -1), T.r, 0.5f)); limb(e, sr, el, 2.6f, 2.6f, MT_A); limb(e, el, vlerp(el, hr, 0.75f), 2.6f, 3.3f, MT_A); ball(e, hr, 1.6f, MT_WHITE);
+    V3 dn = vnorm(vadd(vmul(R.u, -1), vadd(vmul(R.f, -hit * 1.2f + back * 0.7f), vmul(R.r, 0.18f * sinf(t * 2.6f))))), ln = vmad(hr, dn, 8.4f);
+    int lit_ = a.fall > 0.55f || an == AN_CAST;
+    e->part = 4; limb(e, hr, vmad(hr, dn, 4), 0.45f, 0.45f, MT_GOLD); limb(e, vmad(hr, dn, 4), vmad(hr, dn, 5.4f), 0.8f, 2.9f, MT_STEEL); limb(e, vmad(ln, dn, 3.2f), vmad(ln, dn, 4.0f), 2.9f, 2.6f, MT_STEEL);
+    for (int i = 0; i < 4; i++) { V3 o = vadd(vmul(R.r, i & 1 ? 2.2f : -2.2f), vmul(R.f, i & 2 ? 2.2f : -2.2f)); limb(e, vadd(vmad(ln, dn, -2.8f), o), vadd(vmad(ln, dn, 3.2f), o), 0.45f, 0.45f, MT_GOLD); }
+    e->part = 5; limb(e, vmad(ln, dn, -1), vmad(ln, dn, 1.8f), 1.7f, 1.9f, lit_ ? MT_GLOW2 : MT_D);
+    V3 sl = at(&T, -5.2f, 8.6f, 0.6f), hl = at(&T, -5.6f + hit * 2, -1.5f + a.tele * 9, 4.5f + a.tele * 4); e->part = 6; el = bend(sl, &hl, 7, 7, vmad(vmul(T.u, -1), T.r, -0.5f)); limb(e, sl, el, 2.6f, 2.6f, MT_A); limb(e, el, vlerp(el, hl, 0.8f), 2.6f, 3.3f, MT_A); ball(e, hl, 1.6f, MT_WHITE);
+    /* a hood, and in it not much */
+    Frame K = turned(moved(T, 0, 15.2f, 1.2f), 0.14f - a.hurt * 0.3f + 0.05f * sinf(t * 1.3f), 0.10f * sinf(t * 0.9f) + a.fall * 0.5f, (hit - back) * 0.4f);
+    e->part = 7; egg(e, &K, 5.8f, 6.4f, 5.9f, MT_A, NULL, NULL); limb(e, at(&K, 0, 4.6f, -1.5f), at(&K, 0, 6.6f, -6.4f), 3.2f, 0.8f, MT_A); { Frame q = moved(K, 0, 5.0f, -0.8f); egg(e, &q, 4.6f, 2.2f, 4.8f, MT_C, NULL, NULL); }
+    e->part = 8; { Frame q = moved(K, 0, -0.6f, 2.7f); egg(e, &q, 4.2f, 4.7f, 3.7f, MT_D, NULL, NULL); }
+    for (int s = -1; s <= 1; s += 2) ball(e, at(&K, s * 1.8f, 0.0f, 6.1f), 0.95f + 0.4f * (hit + a.tele), MT_GLOW);
+}
+static int mask_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0) { float dx = (fabsf(q.x) - 0.38f) / 0.20f, dy = (q.y - 0.10f) / 0.09f; if (dx * dx + dy * dy < 1) return MT_EYE; if (fabsf(q.y + 0.46f + q.x * q.x * 0.3f) < 0.05f && fabsf(q.x) < 0.34f) return MT_EYE; if (fabsf(q.x) < 0.05f && q.y < 0.05f && q.y > -0.22f) return MT_WHITE; } return MT_C; }
+/* terribly tall, terribly polite */
+static void creditor(Easel *e, Frame F, int an, float t) {
+    Act8 a = act_of(an, t);
+    Mat *m = e->mat;
+    m[MT_A] = matte(0x3a3454); m[MT_B] = matte(0x6c2c48); m[MT_C] = matte(0xf4eee4); m[MT_D] = matte(0x242038); m[MT_E] = matte(0x8c3c54); m[MT_GOLD] = metal(0xe8c060); m[MT_STEEL] = metal(0xa8b4d0); m[MT_EYE] = matte(0x181020); for (int i = 0; i < TONES; i++) m[MT_EYE].c[i] = HEX(0x181020); m[MT_WHITE] = matte(0xcfc4bc); m[MT_GLOW] = glowing(0x9cd8ff); m[MT_WOOD] = matte(0x5c3c44); m[MT_DARK] = matte(0x1c182c);
+    float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), s1 = a.walk * sinf(a.w), rise = a.tele;
+    e->k *= 1.55f; F.o = vmul(F.o, 1 / 1.55f);
+    Frame R = moved(F, 0, 0, hit * 7 - back * 2 - a.hurt * 1.5f);
+    Frame H = moved(R, 0, 19 - a.fall * 13 + 0.4f * a.breath - back * 1.0f - hit * 2.0f, 0), T = turned(H, 0.08f + hit * 0.5f - back * 0.2f - rise * 0.12f - a.hurt * 0.25f + a.fall * 0.6f, s1 * 0.05f, (back - hit) * 0.5f);
+    V3 fr = at(&R, 2.6f, 1.2f + a.walk * fmaxf(0, cosf(a.w)) * 2.6f, s1 * 7 + hit * 6), fl = at(&R, -2.6f, 1.2f + a.walk * fmaxf(0, -cosf(a.w)) * 2.6f, -s1 * 7 - hit * 4);
+    for (int s = 0; s < 2; s++) { V3 f = s ? fl : fr, h = at(&H, s ? -2.0f : 2.0f, 0, 0); e->part = (u8)(1 + s); V3 k = bend(h, &f, 9.6f, 9.4f, R.f); limb(e, h, k, 1.7f, 1.2f, MT_D); limb(e, k, f, 1.2f, 0.9f, MT_D); limb(e, f, vmad(vmad(f, R.f, 4.4f), R.u, -0.5f), 1.3f, 0.6f, MT_DARK); }
+    /* a tail coat, cut for somebody else, some time ago */
+    e->part = 3; cape(e, &T, &R, 0.06f + a.walk * 0.2f + hit * 0.4f + rise * 0.3f, t, 4.4f, 6.4f, 21, MT_A, MT_E);
+    e->part = 4; limb(e, at(&H, 0, -0.6f, 0), at(&T, 0, 6, 0), 3.2f, 3.4f, MT_A); { Frame q = moved(T, 0, 9.4f, 0.1f); egg(e, &q, 4.7f, 7.0f, 3.6f, MT_A, NULL, NULL); q = moved(T, 0, 8.4f, 1.6f); egg(e, &q, 2.6f, 5.6f, 2.8f, MT_B, NULL, NULL); }
+    for (int i = 0; i < 4; i++) ball(e, at(&T, 0, 4.4f + i * 2.4f, 4.5f - fabsf(i - 1.5f) * 0.25f), 0.6f, MT_GOLD);
+    for (int s = -1; s <= 1; s += 2) { e->part = (u8)(5 + (s > 0)); limb(e, at(&T, s * 1.5f, 14.4f, 1.6f), at(&T, s * 3.6f, 8.2f, 3.6f), 1.3f, 0.5f, MT_E); ball(e, at(&T, s * 4.8f, 13.4f, 0), 2.4f, MT_A); }
+    V3 sr = at(&T, 5.0f, 13.2f, 0), sl = at(&T, -5.0f, 13.2f, 0);
+    V3 hr = at(&T, 8.6f - hit * 7, 9 + back * 12 - hit * 4 + rise * 13, 7 + hit * 9 - back * 9 - rise * 2), hl = at(&T, -5.4f, 5.6f + rise * 2, 6.4f);
+    if (a.fall > 0) hr = vlerp(hr, at(&R, 11, 6, 5), a.fall);
+    e->part = 7; V3 el = bend(sr, &hr, 9, 9, vmad(vmul(T.u, -1), T.r, 0.7f)); limb(e, sr, el, 1.9f, 1.4f, MT_A); limb(e, el, vlerp(el, hr, 0.8f), 1.4f, 1.6f, MT_A); ball(e, vlerp(el, hr, 0.84f), 1.7f, MT_C); ball(e, hr, 1.4f, MT_C);
+    e->part = 8; el = bend(sl, &hl, 9, 9, vmad(vmul(T.u, -1), T.r, -0.7f)); limb(e, sl, el, 1.9f, 1.4f, MT_A); limb(e, el, vlerp(el, hl, 0.8f), 1.4f, 1.6f, MT_A); ball(e, hl, 1.4f, MT_C);
+    { V3 c = vadd(hl, vadd(vmul(T.u, 2.6f), vmul(T.f, 0.8f))), w = vmul(T.r, 3.6f), h = vadd(vmul(T.u, 4.8f), vmul(T.f, 1.0f)), d = vmul(T.f, 1.7f); e->part = 9; flat4(e, vsub(vsub(c, w), h), vsub(vadd(c, w), h), vadd(vadd(c, w), h), vadd(vsub(c, w), h), MT_B, 0); c = vadd(c, d); flat4(e, vsub(vsub(c, w), h), vsub(vadd(c, w), h), vadd(vadd(c, w), h), vadd(vsub(c, w), h), MT_B, 0.12f); V3 a0 = vadd(vsub(c, w), h), a1 = vadd(vadd(c, w), h); flat4(e, a0, a1, vsub(a1, d), vsub(a0, d), MT_C, 0.2f); ball(e, vadd(c, vmul(T.f, 0.2f)), 1.2f, MT_GOLD); }
+    /* the scales: a beam that tips toward whoever is to pay */
+    { float tip = 0.18f * sinf(t * 1.6f) + hit * 0.7f - back * 0.5f + rise * 0.55f * sinf(t * 9); V3 up = R.u, bm = vnorm(vadd(R.r, vmul(up, tip))), c = vmad(hr, up, 4.4f);
+      e->part = 10; limb(e, vmad(hr, up, -2), vmad(c, up, 1.6f), 0.6f, 0.6f, MT_GOLD); ball(e, vmad(c, up, 2.4f), 1.1f, MT_GOLD); limb(e, vmad(c, bm, -9), vmad(c, bm, 9), 0.75f, 0.75f, MT_GOLD);
+      for (int s = -1; s <= 1; s += 2) { V3 q = vmad(c, bm, s * 9), d = vnorm(vadd(vmul(up, -1), vadd(vmul(R.f, -hit * 0.9f + back * 0.5f), vmul(R.r, 0.10f * sinf(t * 2.2f + s))))), p = vmad(q, d, 8); e->part = (u8)(11 + (s > 0)); static const float pan[4] = {4.4f, 4.0f, 2.8f, 0.8f};
+        for (int k = 0; k < 3; k++) { float u = k * 2.0944f; limb(e, q, vadd(p, vadd(vmul(R.r, cosf(u) * 4), vmul(R.f, sinf(u) * 4))), 0.28f, 0.28f, MT_STEEL); }
+        lathe(e, p, vmad(p, d, 2.4f), pan, 4, MT_GOLD, MT_GOLD); if (s > 0 || rise > 0) ball(e, vmad(p, d, -0.6f), 1.8f + rise * 0.8f, MT_GLOW); } }
+    Frame K = turned(moved(T, 0, 21.0f, 1.0f), 0.06f - hit * 0.25f + 0.04f * sinf(t * 1.1f), 0.13f * sinf(t * 0.7f) + a.fall * 0.5f, (hit - back) * 0.3f);
+    e->part = 14; limb(e, at(&T, 0, 14, 0), at(&K, 0, -3, -0.6f), 1.7f, 1.4f, MT_C); egg(e, &K, 4.0f, 5.6f, 4.0f, MT_C, mask_skin, NULL);
+    e->part = 15; { Frame h1 = turned(moved(K, 0, 4.2f, -0.2f), -0.08f, 0.08f, 0); egg(e, &h1, 6.6f, 0.9f, 6.4f, MT_D, NULL, NULL); limb(e, at(&h1, 0, 0.6f, 0), at(&h1, 0.3f, 11.5f, -0.6f), 3.9f, 4.4f, MT_D); Frame b = moved(h1, 0, 1.8f, 0); egg(e, &b, 4.3f, 1.2f, 4.2f, MT_E, NULL, NULL); }
+}
 #endif

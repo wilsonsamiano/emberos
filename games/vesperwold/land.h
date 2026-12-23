@@ -69,14 +69,14 @@ static void find_edges(int zone) {
         int by = 0;
         for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1]; if (a >= 0 && b >= 0 && a < z->w && b < z->h && z->t[b * z->w + a] != T_ROCK) { edges[zone][nedges[zone]++] = (Edge){(short)x, (short)y, (u8)k}; by = 1; } }
         u32 h = whash((u32)x, (u32)y, 77);
-        if (zone != Z_TOLL && (by ? h % 5 == 0 : h % 2 == 0)) crowns[zone][ncrowns[zone]++] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), by ? PR_BUSH : (h >> 14) % 5 < 2 ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)};
+        if (zone != Z_TOLL && (by ? h % 5 == 0 : h % (snowy(zone) ? 3 : 2) == 0)) crowns[zone][ncrowns[zone]++] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), by ? PR_BUSH : (h >> 14) % 5 < 2 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)};
     }
 }
 enum { WTW = 128, WTH = 80 };
-static SDL_Texture *wall_tex[2];                        /* cliffs under the sky, and the walls of the tollhouse */
+static SDL_Texture *wall_tex[3];                        /* cliffs under the sky, and the walls of the tollhouse */
 static u32 wall_px(int cave, int x, int y) {            /* y counts down from the top */
     int n0 = NOISE(0, x * 2, y * 2), n1 = NOISE(1, x * 2, y * 2);
-    if (cave) {
+    if (cave == 1) {
         int row = y / 10, off = (row & 1) * 8, u = (x + off) % 16, v = y % 10;
         u32 k = mul(PX(104, 94, 128), 0.84f + (whash((u32)(((x + off) % WTW) / 16), (u32)row, 15) & 31) * 0.010f);
         if (y < 8) { k = PX(134, 122, 160); if (y == 7) k = mul(k, 0.6f); else if (y == 0) k = mul(k, 1.2f); if (x % 32 == 0) k = mul(k, 0.7f); return k; }
@@ -86,16 +86,18 @@ static u32 wall_px(int cave, int x, int y) {            /* y counts down from th
         return y > WTH - 8 ? mul(k, 0.7f) : k;
     }
     int lip = 5 + (int)(whash((u32)x / 2, 3, 16) % 5) + (NOISE(1, x * 2, 9) >> 6), h = 40;       /* only the upper 40 are used */
+    if (cave && y < lip) return y == lip - 1 ? PX(150, 172, 206) : y < 2 ? PX(255, 255, 255) : PX(232, 240, 252);
     if (y < lip) return y == lip - 1 ? PX(58, 108, 62) : (whash((u32)x, (u32)y, 4) & 7) == 0 ? PX(150, 200, 96) : y < 2 ? PX(136, 186, 88) : PX(100, 156, 74);
     int col = (x + n1 / 20) % 16, face = (int)(whash((u32)((x + n1 / 20) % WTW) / 16, 7, 18) & 3), lay = (y + n1 / 22) % 11;
     float f = 0.80f + face * 0.06f + (col < 3 ? 0.17f : col > 13 ? -0.24f : 0) + (lay == 0 ? -0.2f : lay == 1 ? 0.1f : 0) + (n0 > 190 ? 0.08f : n0 < 60 ? -0.1f : 0) - 0.18f * y / h;
     if (y < lip + 3) f -= 0.24f;
-    u32 c = mul(PX(176, 146, 122), f);
+    u32 c = mul(cave ? PX(150, 150, 170) : PX(176, 146, 122), f);
+    if (cave) return lay == 1 && col < 11 && y > lip + 3 ? PX(226, 236, 250) : y > h - 6 && NOISE(1, x * 2, 40) > 70 + (h - y) * 16 ? PX(236, 242, 252) : c;
     if (y > h - 9 && NOISE(1, x * 2, 40) > 60 + (h - y) * 16) c = mix(c, PX(92, 140, 72), 0.75f);
     return c;
 }
 static SDL_Texture *wall_of(int zone) {
-    int cave = zone == Z_TOLL;
+    int cave = zone == Z_TOLL ? 1 : snowy(zone) ? 2 : 0;
     if (wall_tex[cave]) return wall_tex[cave];
     u32 *b = malloc(sizeof(u32) * WTW * WTH);
     SDL_Texture *t = b ? SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WTW, WTH) : NULL;

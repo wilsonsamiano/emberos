@@ -12,7 +12,7 @@
 #define MAXPLAYERS 6            /* a world is one party: players and hired companions, six in all */
 #define PARTY 6
 #define FIRSTMOB 16
-#define MAXENT 240
+#define MAXENT 254
 #define TICK 0.05f
 
 /* ---------- a character ---------- */
@@ -640,7 +640,7 @@ static void mob_special(int i, int t) {
     const Mob *m = &MOBS[e->kind];
     e->focus = 0; e->swing = 0.5f;
     if (is_boss(e->kind)) {
-        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come round!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
+        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come round!"); else if (e->kind == M_CREDITOR) say(e->zone, LC_BAD, "The Creditor calls in the debt!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
         for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && !W.e[k].dead && W.e[k].zone == e->zone && dist(e, &W.e[k]) < 92) hurt(i, k, blow(e, &W.e[k], e->atk) * 2.4f, EV_CRIT, 0);
         return;
     }
@@ -698,7 +698,7 @@ static void mob_tick(int i) {
     if ((e->next_hit -= TICK * slow) <= 0 && l <= e->range + 6) {
         e->next_hit = e->delay;
         if (e->focus >= 100) {
-            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to turn..." : "The Toll Warden raises its bell..."); }
+            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to turn..." : e->kind == M_CREDITOR ? "The Creditor holds up its scales, and reads out a sum..." : "The Toll Warden raises its bell..."); }
             else mob_special(i, t);
         } else strike(i, t);
     }
@@ -820,7 +820,7 @@ static int hello(Conn *c, Rd *r) {
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
-static int near_shop(Conn *c) { return near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR) || near_npc(c, N_MAUD) || near_npc(c, N_INNIS); }
+static int near_shop(Conn *c) { return near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR) || near_npc(c, N_MAUD) || near_npc(c, N_INNIS) || near_npc(c, N_JOSS); }
 /* ---------- the line in the water, and work ---------- */
 static void trade_gain(Conn *c, int t, int pts) {
     int was = trade_lvl(c->c.trade[t]);

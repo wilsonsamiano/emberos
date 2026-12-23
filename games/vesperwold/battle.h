@@ -14,7 +14,7 @@ static float sc_yaw;                                    /* where the camera woul
 static u32 dim_c;
 static float swirl = -1;                                /* the way in, 0 to 1; the way out counts from 2 to 3 */
 static u32 elem_col(int e) { return e == EL_FIRE ? PX(255, 130, 50) : e == EL_FROST ? PX(140, 220, 255) : e == EL_STORM ? PX(250, 240, 120) : PX(190, 255, 200); }
-static SDL_Texture *world_tex, *snap_tex, *back_tex[3];
+static SDL_Texture *world_tex, *snap_tex, *back_tex[4];
 #define SWIRL_IN 0.42f
 
 
@@ -137,7 +137,7 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
 
 /* ---------- what lies behind ---------- */
 enum { BKW = 768, BKH = 128 };
-static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon; cave: 0 hills, 1 the hall's walls, 2 only the sky, over the sea */
+static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon; cave: 0 hills, 1 the hall's walls, 2 only the sky, over the sea; 3 hills under snow */
     float a = x * 6.2831853f / BKW;
     if (cave == 1) {                                    /* the hall of the tollhouse: arches between buttresses */
         int c = x % 96, in = abs(c - 56), top = in < 26 ? 62 + (int)sqrtf((float)(26 * 26 - in * in)) : 0;
@@ -153,13 +153,14 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
     float far1 = 46 + 17 * sinf(a * 3 + 1) + 9 * sinf(a * 7 + 2) + 6 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
     int tc = x % 11 - 5, th = 9 + (int)(whash((u32)(x / 11), 5, 6) % 9);
     float trees = fmaxf(hill, hill - 4 + th - fabsf((float)tc) * 1.4f - (y & 1));
-    if (cave != 2 && y < hill - 5) { u32 g = mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
+    if (cave != 2 && y < hill - 5) { u32 g = cave ? mix(PX(214, 226, 244), PX(248, 251, 255), NOISE(1, x, y * 3) / 255.0f) : mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
+    if (cave == 3 && y < trees) return NOISE(0, x * 2, y * 3) > 128 ? PX(222, 232, 246) : tc < -1 ? PX(122, 156, 172) : PX(74, 108, 128);
     if (cave != 2 && y < trees) return NOISE(0, x * 2, y * 3) > 150 ? PX(66, 118, 78) : tc < -1 ? PX(74, 128, 82) : PX(48, 92, 72);
-    if (cave != 2 && y < far2) { u32 g = mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
+    if (cave != 2 && y < far2) { u32 g = cave ? mix(PX(190, 208, 232), PX(232, 240, 252), clampf(y / far2, 0, 1)) : mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
     if (cave != 2 && y < far1) {                                     /* mountains, lit from the left */
         float nx = 17 * 3 * cosf(a * 3 + 1) + 63 * cosf(a * 7 + 2) + 78 * cosf(a * 13), ridge = nx * 0.01f + (NOISE(0, x + y, y * 2) - 128) / 170.0f;
         u32 g = ridge > 0.15f ? PX(166, 178, 206) : ridge > -0.35f ? PX(136, 150, 188) : PX(112, 126, 170);
-        if (y > 52 + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
+        if (y > (cave ? 26 : 52) + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
         return mix(PX(176, 206, 220), g, clampf(y / 34.0f, 0.25f, 1));
     }
     float up = clampf((y + dith * 2) / 118.0f, 0, 1);
@@ -189,7 +190,7 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     int cave = my_zone == Z_TOLL;
     const Zone *z = &ZN[my_zone];
     float hy = horizon(), W = z->w * TILE, H = z->h * TILE;
-    SDL_Texture *b = backdrop(cave);
+    SDL_Texture *b = backdrop(snowy(my_zone) ? 3 : cave);
     u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
     if (hy > BKH) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
     if (b) {
@@ -217,11 +218,11 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
         }
     }
     /* the ground */
-    u32 base = dimmed(cave ? PX(26, 22, 38) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
+    u32 base = dimmed(cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, 240 - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
     if (!cave) for (int y = 0; y0 + y < 240; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
-        u32 m = mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
+        u32 m = snowy(my_zone) ? mix(PX(238, 244, 253), PX(224, 233, 248), clampf(y / 34.0f, 0, 1)) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
     }
     if (sea_any) for (int y = 0; y < 110 && y0 + y < 240; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {

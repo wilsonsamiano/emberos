@@ -27,6 +27,7 @@ static void make_down(Zone *z) {
     wpath(z, 0, 60, 54, 60, 3, T_PATH, 143); wrect(z, 0, 59, 7, 5, T_PATH);
     wpath(z, 54, 60, 106, 66, 3, T_PATH, 144); wpath(z, 106, 66, 146, 88, 3, T_PATH, 145); wpath(z, 146, 88, 142, 119, 3, T_PATH, 146); wrect(z, 140, 113, 6, 7, T_PATH);
     wpath(z, 104, 66, 122, 40, 2, T_PATH, 147); wpath(z, 56, 60, 54, 98, 2, T_PATH, 148); wpath(z, 54, 97, 36, 98, 2, T_PATH, 149); wpath(z, 50, 60, 32, 48, 2, T_PATH, 150);
+    wpath(z, 122, 41, 160, 16, 2, T_PATH, 195); wpath(z, 160, 16, 160, 0, 2, T_PATH, 196); wrect(z, 158, 0, 6, 5, T_PATH);       /* the swept road */
     wblob(z, 124, 30, 7, 5, T_COBBLE, 151); wpath(z, 122, 40, 123, 33, 2, T_PATH, 152);
     zsolid(z);
     wprop(z, PR_WAYSTONE, 51, 57, 1, 1); wprop(z, PR_WAYSTONE, 116, 44, 1, 1); wprop(z, PR_WAYSTONE, 152, 86, 1, 1);
@@ -52,6 +53,7 @@ static void make_down(Zone *z) {
     }
     z->ex[z->nex++] = (Exit){0, 58, 1, 7, Z_FEN, 107, 46};
     z->ex[z->nex++] = (Exit){140, 119, 6, 1, Z_SHORE, 32, 5};
+    z->ex[z->nex++] = (Exit){157, 0, 7, 1, Z_FELL, 60, 102};
     static const Spawn sp[] = {{M_RAM, 22, 74, 9, 5}, {M_RAM, 40, 34, 9, 5}, {M_RAM, 46, 82, 8, 5}, {M_RAM, 66, 76, 7, 4}, {M_RAM, 20, 38, 8, 4}, {M_RAM, 62, 26, 8, 4},
                                {M_KITE, 98, 50, 8, 4}, {M_KITE, 100, 82, 9, 5}, {M_KITE, 60, 104, 8, 4}, {M_KITE, 126, 56, 8, 4}, {M_KITE, 156, 104, 7, 3},
                                {M_STONE, 104, 22, 7, 3}, {M_STONE, 148, 34, 8, 4}, {M_STONE, 120, 98, 8, 4}, {M_STONE, 162, 64, 6, 3}, {M_KING, 124, 30, 1, 1}};
@@ -103,6 +105,47 @@ static void make_shore(Zone *z) {
     z->ex[z->nex++] = (Exit){29, 0, 7, 1, Z_DOWN, 142, 115};
     static const Spawn sp[] = {{M_CRAB, 38, 46, 9, 5}, {M_CRAB, 92, 48, 9, 5}, {M_CRAB, 156, 48, 8, 5}, {M_CRAB, 134, 68, 7, 4}, {M_KITE, 48, 18, 8, 4}, {M_KITE, 90, 22, 8, 4},
                                {M_BELL, 18, 44, 7, 4}, {M_BELL, 146, 30, 8, 5}, {M_BELL, 126, 20, 8, 4}, {M_BELL, 162, 40, 7, 4}, {M_BELL, 94, 60, 6, 3}};
+    for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
+}
+/* Stillwick and the hills round it, where it has not stopped snowing */
+static void make_fell(Zone *z) {
+    zalloc(z, 128, 108);
+    for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
+        int e = x < y ? x : y, f = z->w - 1 - x < z->h - 1 - y ? z->w - 1 - x : z->h - 1 - y;
+        if (f < e) e = f;
+        int t = wnoise(x, y, 12, 201) > 150 ? T_MEADOW : T_GRASS;
+        if (e < 4 + wnoise(x, y, 7, 202) / 50) t = T_ROCK;
+        else if (wnoise(x, y, 12, 203) > 202 && e > 9) t = T_ROCK;
+        z->t[y * z->w + x] = (u8)t;
+    }
+    /* the lake, frozen but for the middle, and a pool that never is */
+    wblob(z, 28, 50, 14, 9, T_ICE, 204); wblob(z, 26, 50, 5, 3, T_WATER, 205); wblob(z, 104, 74, 8, 5, T_ICE, 206); wblob(z, 78, 64, 4, 2, T_WATER, 207);
+    wblob(z, 63, 54, 13, 8, T_GRASS, 208); wblob(z, 98, 20, 13, 9, T_GRASS, 209); wblob(z, 34, 72, 8, 6, T_GRASS, 210); wblob(z, 88, 58, 7, 5, T_GRASS, 211); wblob(z, 60, 95, 6, 5, T_GRASS, 212);
+    wpath(z, 60, 107, 60, 92, 3, T_PATH, 213); wrect(z, 58, 101, 6, 7, T_PATH); wpath(z, 60, 93, 62, 56, 2, T_PATH, 214); wblob(z, 62, 52, 6, 4, T_COBBLE, 215);
+    wpath(z, 63, 55, 94, 38, 2, T_PATH, 216); wpath(z, 94, 38, 98, 27, 2, T_PATH, 217); wpath(z, 61, 55, 42, 52, 2, T_PATH, 218); wpath(z, 60, 78, 36, 72, 2, T_PATH, 219);
+    wblob(z, 98, 20, 7, 5, T_ICE, 220);
+    zsolid(z);
+    wprop(z, PR_WAYSTONE, 57, 94, 1, 1); wprop(z, PR_WAYSTONE, 67, 51, 1, 1); wprop(z, PR_WAYSTONE, 91, 36, 1, 1);
+    wprop(z, PR_BEACON, 62, 51, 3, 2);
+    wprop(z, PR_HOUSE, 52, 50, 5, 3); wprop(z, PR_HOUSE, 73, 54, 5, 3); wprop(z, PR_HOUSE, 55, 60, 5, 3); wprop(z, PR_HOUSE, 71, 47, 5, 3); wprop(z, PR_WELL, 66, 59, 1, 1);
+    wprop(z, PR_CRATE, 76, 56, 1, 1); wprop(z, PR_CRATE, 77, 55, 1, 1); wprop(z, PR_CRATE, 68, 55, 1, 1); wprop(z, PR_CRATE, 52, 62, 1, 1); wprop(z, PR_CRATE, 51, 61, 1, 1);
+    static const u8 la[][2] = {{57, 55}, {66, 55}, {58, 88}, {64, 82}, {58, 74}, {64, 66}, {76, 50}, {46, 50}, {88, 44}};
+    for (int i = 0; i < LEN(la); i++) if (!blocked(z, la[i][0], la[i][1]) && tile_at(z, la[i][0], la[i][1]) != T_PATH) wprop(z, PR_LAMP, la[i][0], la[i][1], 1, 1);
+    wring(z, 98, 20, 9, 6, 16, PR_MENHIR, 1);
+    for (int y = 3; y < z->h - 2; y++) for (int x = 3; x < z->w - 2; x++) {
+        int t = tile_at(z, x, y);
+        u32 h = whash((u32)x, (u32)y, 221);
+        if (blocked(z, x, y) || t == T_COBBLE || t == T_ICE || abs(x - 98) + abs(y - 20) < 14 || abs(x - 62) + abs(y - 53) < 11 || near_tile(z, x, y, T_PATH, 1)) continue;
+        if (near_tile(z, x, y, T_WATER, 1) || near_tile(z, x, y, T_ICE, 1)) { if (h % 7 == 0) wprop(z, PR_REED, x, y, 0, 0); continue; }
+        int wood = wnoise(x, y, 9, 222);
+        if (wood > 156 && h % 7 == 0) wprop(z, PR_PINE, x, y, 1, 1);
+        else if (h % 90 == 0) wprop(z, PR_PINE, x, y, 1, 1);
+        else if (h % 110 == 1) wprop(z, PR_STONE, x, y, 1, 1);
+        else if (h % 100 == 2) wprop(z, PR_BUSH, x, y, 0, 0);
+    }
+    z->ex[z->nex++] = (Exit){57, 107, 8, 1, Z_DOWN, 160, 5};
+    static const Spawn sp[] = {{M_LAMPLESS, 34, 70, 7, 5}, {M_LAMPLESS, 88, 58, 7, 5}, {M_LAMPLESS, 38, 34, 7, 4}, {M_LAMPLESS, 84, 82, 7, 4},
+                               {M_FOX, 44, 86, 7, 4}, {M_FOX, 104, 72, 8, 5}, {M_FOX, 22, 58, 7, 4}, {M_FOX, 74, 28, 8, 5}, {M_CREDITOR, 98, 20, 1, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
 #endif

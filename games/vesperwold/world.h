@@ -4,19 +4,20 @@
 #define VW_WORLD_H
 #include "data.h"
 #include <time.h>
-enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, NZONES };
-static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore"};
-enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND };
+enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, NZONES };
+static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell"};
+enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE };
 enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, NPROPS };
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
 typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles; tx, ty: where you come out */
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
-enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, NNPCS };
+enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, N_ALDITH, N_JOSS, NNPCS };
 typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; short x, y; } Npc;
 /* the weather, the same for everyone at the same time: 0 clear, 1 wind, 2 rain, 3 mist */
 static u32 whash(u32 x, u32 y, u32 s);
 static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
 static inline int indoors(int zone) { return zone == Z_TOLL; }
+static inline int snowy(int zone) { return zone == Z_FELL; }
 /* the lanternharts at the stable: tile, coat, side */
 #define NSTALLS 3
 static const u8 STALLS[NSTALLS][4] = {{42, 13, 2, 7}, {38, 13, 1, 1}, {44, 15, 3, 6}};
@@ -30,6 +31,8 @@ static const Npc NPCS[NNPCS] = {
     {"Hollis", "Stable", Z_TOWN, J_STRIDER, 1, 4, 4, 40, 15},
     {"Maud", "Road supplies", Z_DOWN, J_STRIDER, 3, 5, 1, 60, 59},
     {"Innis", "Keeper of the light", Z_SHORE, J_VANGUARD, 1, 4, 7, 62, 33},
+    {"Aldith", "The second light", Z_FELL, J_MENDER, 2, 5, 1, 58, 53},
+    {"Joss", "Supplies", Z_FELL, J_STRIDER, 1, 1, 0, 57, 62},
 };
 #define MAXPROPS 1900
 typedef struct { int w, h; u8 *t, *block, *reach; Prop pr[MAXPROPS]; int npr; Exit ex[4]; int nex; Spawn sp[24]; int nsp; } Zone;
@@ -232,8 +235,8 @@ static u32 vw_rules;                /* the fingerprint two devices compare */
 static u32 story_print(u32 h);      /* sim.h */
 static u32 craft_print(u32 h);      /* craft.h */
 static void make_worlds(void) {
-    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]);
-    find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49); find_reach(&ZN[Z_DOWN], 4, 61); find_reach(&ZN[Z_SHORE], 32, 5);
+    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]);
+    find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49); find_reach(&ZN[Z_DOWN], 4, 61); find_reach(&ZN[Z_SHORE], 32, 5); find_reach(&ZN[Z_FELL], 60, 102);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];
