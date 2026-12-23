@@ -96,6 +96,8 @@ static int pads(Pad *p) {
 }
 static int stick_on;
 static int menu_open(void);
+static int quick_key = -1;                              /* one of the keys 3 to 0, or of the row on a touch screen */
+static int quick_touch(float x, float y);
 static int on_input(const SDL_Event *e) {
     if (e->type == SDL_FINGERDOWN || e->type == SDL_FINGERMOTION || e->type == SDL_FINGERUP) {
         float x = e->tfinger.x * eg.w, y = e->tfinger.y * eg.h;
@@ -109,6 +111,7 @@ static int on_input(const SDL_Event *e) {
             int n = pads(p);
             if (!menu_open()) {
                 for (int k = 0; k < n; k++) if (hypotf(x - p[k].x, y - p[k].y) < p[k].r + 8) { eg_touch_down |= 1u << p[k].b; fing[i].kind = 100 + p[k].b; return 1; }
+                if ((quick_key = quick_touch(x, y)) >= 0) { fing[i].kind = 99; return 1; }
                 if (x < eg.w * 0.4f && y > eg.h * 0.4f) { fing[i].kind = 1; return 1; }
             }
             tap_x = (int)x; tap_y = (int)y; taps++;
@@ -141,6 +144,7 @@ static int on_input(const SDL_Event *e) {
             if (k >= 32 && k < 127) return 1;
         }
     }
+    if (e->type == SDL_KEYDOWN && !e->key.repeat && !menu_open() && ((e->key.keysym.sym >= SDLK_3 && e->key.keysym.sym <= SDLK_9) || e->key.keysym.sym == SDLK_0)) { quick_key = e->key.keysym.sym == SDLK_0 ? 7 : e->key.keysym.sym - SDLK_3; return 1; }
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_AC_BACK) { eg_touch_down |= 1u << EB_B; return 1; }
     if (e->type == SDL_KEYUP && e->key.keysym.sym == SDLK_AC_BACK) { eg_touch_down &= ~(1u << EB_B); return 1; }
     return 0;
@@ -167,6 +171,7 @@ static Row *row(const char *help, const char *f, ...) {
     return r;
 }
 /* draws the rows and lets the player choose: the row chosen, -1 none yet, -2 back */
+static int quiet_keys;                                  /* the buttons mean something else just now */
 static int choose(int x, int y, int w, int h, const char *title) {
     int lh = 28, foot = 0;
     for (int i = 0; i < nrows; i++) if (rows[i].help) { int k = wrap(eg.f_small, rows[i].help, 0, 0, w - 28, INK, 0); if (k > foot) foot = k; }
@@ -197,8 +202,8 @@ static int choose(int x, int y, int w, int h, const char *title) {
     if (foot && nrows && rows[sel].help) { eg_rect(x + 10, y + h - foot - 2, w - 20, 1, RGB(110, 84, 74)); wrap(eg.f_small, rows[sel].help, x + 14, y + h - foot + 4, w - 28, SOFT, 1); }
     if (touch_on) { eg_rect(x + w - 34, y + 2, 32, 26, RGBA(150, 70, 60, 220)); eg_text(eg.f_small, "X", x + w - 18, y + 4, INK, 1); }
     if (touch_on && tapped(x + w - 44, y - 6, 50, 42)) got = -2;
-    if (eg_ok() && nrows) got = sel;
-    if (eg_back()) got = -2;
+    if (!quiet_keys && eg_ok() && nrows) got = sel;
+    if (!quiet_keys && eg_back()) got = -2;
     if (tap_x >= 0) { if (!touch_on || (tap_x >= x && tap_x < x + w && tap_y >= y && tap_y < y + h)) tap_x = -1; else { tap_x = -1; got = -2; } }
     if (got >= 0 && rows[got].off) { snd_no(); got = -1; } else if (got >= 0) snd_ok(); else if (got == -2) snd_back();
     return got;
@@ -261,8 +266,9 @@ static void touch_down(const Later *q) {
             spray(x, cy, dir, special ? 16 : 7, 110, 0.4f, PX(255, 170, 120), white);
             if (special) { shake = fmaxf(shake, 0.25f); if (party && dst == my_ent) light_up(PX(255, 60, 40), 0.3f); }
         } else if (!art) {                              /* a common blow */
-            u32 c = s->kind == J_KINDLER ? PX(255, 150, 70) : s->kind == J_MENDER ? PX(130, 240, 220) : s->kind == J_DUELIST ? PX(255, 110, 120) : PX(130, 180, 255);
+            u32 c = s->kind == J_KINDLER ? PX(255, 150, 70) : s->kind == J_MENDER ? PX(130, 240, 220) : s->kind == J_DUELIST ? PX(255, 110, 120) : s->kind == J_RED ? PX(255, 150, 175) : PX(130, 180, 255);
             if (s->kind == J_STRIDER) { fx(F_STAB, x, cy, 0.2f, dir, 15, c, 0); sfx(SX_ARROW, 0.7f * vol, pan, 0); }
+            else if (s->kind == J_RED) { fx(F_STAB, x, cy, 0.24f, dir, 26, c, 0); sfx(SX_PIERCE, 0.6f * vol, pan, 0); }
             else if (s->kind == J_VANGUARD || s->kind == J_DUELIST) { fx(F_SLASH, x, cy, 0.24f, dir, (s->kind == J_DUELIST ? 19 : 23) * big, c, 0); sfx(SX_CUT, 0.75f * vol, pan, 0); }
             else sfx(SX_HURT, 0.7f * vol, pan, 0);
             fx(F_STAR, x, cy, 0.18f, eg_rand() * 3, (ev == EV_CRIT ? 26 : 16) * big, c, 0);
@@ -307,20 +313,30 @@ static void touch_down(const Later *q) {
         case A_LONG: fx(F_STAB, x, cy, 0.36f, dir, 46, PX(255, 210, 110), 0); fx(F_RING, x, cy, 0.35f, 0, 36, PX(255, 220, 140), 0); sfx(SX_PIERCE, vol, pan, 0); break;
         case A_PIN: fx(F_STAB, x, cy, 0.3f, dir, 30, PX(120, 230, 160), 0); fx(F_RING, x, y, 0.6f, 0, 32, PX(120, 230, 160), 0); sfx(SX_ARROW, vol, pan, 0); break;
         case A_STAR: fx(F_RAIN, x, y, 1.0f, 0, 34 * big, PX(170, 190, 255), 0); for (int i = 0; i < 6; i++) sfx(SX_ARROW, 0.6f * vol, pan, 0.18f + i * 0.09f); break;
+        case A_LUNGE: fx(F_STAB, x, cy, 0.34f, dir, 44, PX(255, 90, 120), 0); fx(F_STAB, x, cy, 0.24f, dir, 30, white, 0.03f); fx(F_RING, x, cy, 0.32f, 0, 32, PX(255, 160, 180), 0); sfx(SX_PIERCE, vol, pan, 0); break;
+        case A_THORNS: fx(F_SLASH, x, cy, 0.32f, dir + 0.8f, 32 * big, PX(255, 70, 110), 0)->seed |= 1; fx(F_SLASH, x, cy, 0.32f, dir - 0.8f, 32 * big, PX(255, 200, 210), 0.02f)->seed &= ~1u; fx(F_STAR, x, cy, 0.3f, 0.6f, 34 * big, PX(255, 120, 150), 0.04f); sfx(SX_CUT, vol, pan, 0); sfx(SX_PIERCE, 0.6f * vol, pan, 0.03f); break;
+        case A_ROSE:
+            for (int i = 0; i < 9; i++) { fx(F_STAB, x + (eg_rand() - 0.5f) * 26 * big, cy + (eg_rand() - 0.5f) * 26 * big, 0.26f, dir + (eg_rand() - 0.5f) * 0.5f, 26 + i * 2, i & 1 ? PX(255, 80, 110) : PX(255, 210, 220), i * 0.035f); if (i % 2 == 0) sfx(SX_PIERCE, 0.6f * vol, pan, i * 0.035f); }
+            fx(F_LINK, x, cy, 0.6f, 0, 36 * big, PX(255, 90, 130), 0.3f); fx(F_RING, x, y, 0.5f, 0, 70, PX(255, 110, 140), 0.3f);
+            for (int i = 0; i < 34; i++) spark(x + (eg_rand() - 0.5f) * 50, cy - eg_rand() * 26, (eg_rand() - 0.5f) * 60, -10 - eg_rand() * 40, 1.5f, i & 1 ? PX(230, 40, 80) : PX(255, 150, 170), i % 3 ? 2 : 1);
+            shake = 0.3f; break;
         default:
             if (A->kind == K_SPELL) {
                 float k = act == A_EMBER2 || act == A_FROST2 ? 1.45f : 1;
                 if (A->fx == FX_DMG && A->elem == EL_FIRE) { fx(F_FLAMES, x, y + 2, 0.95f, 0, 15 * big * k, ec, 0); fx(F_RING, x, y, 0.4f, 0, 46 * k, PX(255, 140, 60), 0); fx(F_FLASH, x, cy, 0.3f, 0, 60 * k, PX(255, 150, 60), 0); sfx(SX_FIRE, vol, pan, 0); light_up(PX(255, 120, 40), 0.18f * k); }
                 else if (A->fx == FX_DMG && A->elem == EL_FROST) { fx(F_ICE, x, y + 3, 0.95f, 0, 15 * big * k, ec, 0); fx(F_RING, x, y, 0.4f, 0, 46 * k, ec, 0); burst(x, cy, 20, 90, 0.8f, ec, white, 1); sfx(SX_FROST, vol, pan, 0); }
                 else if (A->fx == FX_DMG && A->elem == EL_STORM) { fx(F_BOLT, x, y - 4, 0.55f, 0, 18 * big * k, ec, 0); fx(F_CRACK, x, y, 1.1f, 0, 26, 0, 0); burst(x, y - 6, 26, 130, 0.5f, ec, white, 1); sfx(SX_STORM, vol, pan, 0); light_up(PX(230, 230, 255), 0.4f); shake = 0.2f; }
+                else if (A->fx == FX_THIN) { for (int i = 0; i < 26; i++) { float a = i * 0.7f; spark(x + cosf(a) * 26, cy + sinf(a) * 18, -cosf(a) * 46, -sinf(a) * 30, 0.8f, i & 1 ? PX(255, 246, 190) : PX(200, 220, 255), 1); } fx(F_LINK, x, cy, 0.5f, 0, 22 * big, PX(255, 240, 180), 0); sfx(SX_WARD, 0.7f * vol, pan, 0); }
+                else if (A->fx == FX_DULL) { fx(F_SLASH, x, cy, 0.5f, 1.57f, 26 * big, PX(130, 120, 200), 0); for (int i = 0; i < 2; i++) fx(F_RING, x, cy, 0.6f, 0, 34 * big, PX(150, 130, 220), i * 0.16f); sfx(SX_MIRE, vol, pan, 0); }
+                else if (A->fx == FX_SLEEP) { fx(F_BEAM, x, y, 1.2f, 0, 18 * big, PX(150, 140, 240), 0); for (int i = 0; i < 20; i++) spark(x + (eg_rand() - 0.5f) * 44, cy - 20 - eg_rand() * 20, (eg_rand() - 0.5f) * 10, 16, 1.4f, i & 1 ? PX(190, 180, 255) : PX(255, 240, 200), 1); sfx(SX_FROST, 0.5f * vol, pan, 0); }
                 else if (A->fx == FX_SLOW) { for (int i = 0; i < 3; i++) fx(F_RING, x, y, 0.7f, 0, 40, PX(120, 130, 220), i * 0.14f); sfx(SX_MIRE, vol, pan, 0); }
                 else {
-                    u32 c = A->fx == FX_WARD ? PX(120, 200, 255) : A->fx == FX_RAISE ? PX(255, 220, 130) : PX(130, 255, 170);
+                    u32 c = A->fx == FX_WARD ? PX(120, 200, 255) : A->fx == FX_RAISE ? PX(255, 220, 130) : A->fx == FX_KEEN ? PX(255, 150, 70) : A->fx == FX_HASTE ? PX(255, 236, 120) : A->fx == FX_CLEAR ? PX(120, 170, 255) : PX(130, 255, 170);
                     for (int i = 0; i < MAXENT; i++) if (A->target == TG_PARTY ? (V[i].type == E_PLAYER || V[i].type == E_COMP) && V[i].zone == my_zone : i == dst) { stand(V[i].x, V[i].y); fx(F_BEAM, V[i].x, V[i].y, A->fx == FX_RAISE ? 1.6f : 1.0f, 0, 17, c, 0); fx(F_RING, V[i].x, V[i].y, 0.6f, 0, 40, c, 0); burst(V[i].x, V[i].y - 12, 16, 40, 1.0f, c, white, 1); }
-                    sfx(A->fx == FX_WARD ? SX_WARD : SX_CURE, vol, pan, 0);
+                    sfx(A->fx == FX_WARD || A->fx == FX_KEEN || A->fx == FX_HASTE || A->fx == FX_CLEAR ? SX_WARD : SX_CURE, vol, pan, 0);
                 }
             } else {
-                u32 c = act == A_TAUNT ? PX(255, 90, 70) : act == A_BRACE ? PX(140, 180, 255) : act == A_QUICK ? PX(255, 230, 110) : act == A_AIM ? PX(140, 240, 170) : PX(200, 170, 255);
+                u32 c = act == A_TAUNT ? PX(255, 90, 70) : act == A_BRACE ? PX(140, 180, 255) : act == A_QUICK ? PX(255, 230, 110) : act == A_AIM ? PX(140, 240, 170) : act == A_CHAIN ? PX(255, 90, 130) : PX(200, 170, 255);
                 stand(s->x, s->y); fx(F_BEAM, s->x, s->y, 0.7f, 0, 14, c, 0); fx(F_RING, s->x, s->y, 0.5f, 0, act == A_TAUNT ? 80 : 40, c, 0); burst(s->x, s->y - 14, 14, 50, 0.6f, c, white, 1); sfx(SX_CHEER, 0.8f * vol, pan, 0);
                 if (act == A_TAUNT && dst != src) fx(F_STAR, x, cy - 12, 0.4f, 0, 18, c, 0.1f);
             }
@@ -447,9 +463,13 @@ static void draw_world(float t) {
             if (c) { go = c->go; lift = c->lift; }
             if (e->type == E_MOB && p->was) { float u = (float)(st_now - p->dead_at); a *= clampf(1.7f - u, 0, 1); if (a > 0 && a < 1 && eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * MOBS[e->kind].radius * 2, e->y - eg_rand() * 12, 0, -34, 0.7f, eg_rand() < 0.5f ? PX(200, 180, 240) : PX(140, 110, 190), 1); }
             if (e->buffs & 1 << B_SLOW && e->type == E_MOB) tint = mix(tint, PX(130, 170, 255), 0.6f);
+            if (e->type == E_MOB && !(e->flags & EF_DEAD)) {
+                if (e->buffs & 1 << B_SLEEP) { tint = mix(tint, PX(150, 140, 220), 0.55f); if (eg_rand() < 0.05f) spark(e->x + 6, e->y - chest(i) * 1.6f, 7, -14, 1.3f, PX(220, 215, 255), 2); }
+                if (e->buffs & 1 << B_THIN && eg_rand() < 0.06f) spark(e->x + (eg_rand() - 0.5f) * 26, e->y - eg_rand() * 28, (eg_rand() - 0.5f) * 20, -8, 0.8f, PX(255, 246, 190), 1);
+            }
             if (e->type != E_MOB) {
                 if (e->flags & EF_CAST) { int ca = i == my_ent && cast_act < NACTS ? cast_act : e->kind == J_KINDLER ? A_EMBER : A_MEND; u32 col = elem_col(ACTS[ca].elem); draw_circle(e->x, e->y, t, 21, col, 0.75f); if (eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * 34, e->y + (eg_rand() - 0.5f) * 10, 0, -46, 0.6f, col, 1); }
-                if (e->buffs & (1 << B_BRACE | 1 << B_WARD | 1 << B_HASTE) && eg_rand() < 0.08f) spark(e->x + (eg_rand() - 0.5f) * 18, e->y - eg_rand() * 24, 0, -14, 0.6f, e->buffs & 1 << B_WARD ? PX(170, 230, 255) : PX(255, 210, 120), 1);
+                if (e->buffs & (1 << B_BRACE | 1 << B_WARD | 1 << B_HASTE | 1 << B_KEEN | 1 << B_RENEW | 1 << B_CLEAR | 1 << B_CHAIN) && eg_rand() < 0.08f) spark(e->x + (eg_rand() - 0.5f) * 18, e->y - eg_rand() * 24, 0, -14, 0.6f, e->buffs & 1 << B_CHAIN ? PX(255, 100, 140) : e->buffs & 1 << B_KEEN && eg_rand() < 0.5f ? PX(255, 130, 50) : e->buffs & 1 << B_RENEW && eg_rand() < 0.5f ? PX(140, 255, 170) : e->buffs & 1 << B_CLEAR && eg_rand() < 0.5f ? PX(120, 170, 255) : e->buffs & 1 << B_WARD ? PX(170, 230, 255) : PX(255, 210, 120), 1);
             } else if (e->flags & EF_CAST) {            /* it is about to do something bad */
                 float r = e->kind == M_WARDEN ? 92 : MOBS[e->kind].radius + 12;
                 vmode(SDL_BLENDMODE_ADD); if (bc.on && e->kind == M_WARDEN) { ground_ring(e->x, e->y, r, 7, (int)(t * 10) & 1 ? PX(255, 90, 50) : PX(255, 190, 90), 0.9f); vdisc(X, Y, r, 0.45f, PX(255, 60, 30), 0.35f + 0.15f * sinf(t * 18)); vsend(); }
@@ -552,8 +572,8 @@ static void draw_over(float t) {
 }
 
 /* ---------- what the player is doing ---------- */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_SUB, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS };
-static int menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK };
+static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int row_v[80];
 static int menu_open(void);
 static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\n", mu_on, scenes); write_file("options.txt", t); }
@@ -587,6 +607,40 @@ static void do_act(int a) {
     ask(C_ACT, a, A->target == TG_ENEMY ? (target >= 0 ? target : 255) : my_ent);
     if (A->target == TG_ENEMY && target >= 0 && !engaged() && A->kind == K_ART) ask(C_ENGAGE, target, 0);
 }
+/* The quick skills: hold L2 or R2 for four each on A, B, X and Y. A short press
+   of L2 or R2 alone still opens the bag or the map. On a keyboard 3 to 0 are
+   the eight; on a touch screen the row of buttons is. */
+static const u8 QB[4] = {EB_A, EB_B, EB_X, EB_Y};
+static const char *const QN[4] = {"A", "B", "X", "Y"};
+static int quick_side = -1, quick_used;
+static float quick_held;
+static int quick_slot_at(int k, int *x, int *y, int *w, int *h) {       /* the touch screen's row */
+    int cell = clampi((eg.w - 164) / NQUICK, 40, 62), at = eg.w / 2 - 4 * cell - 10;     /* clear of the B button */
+    if (at > eg.w - 156 - NQUICK * cell) at = eg.w - 156 - NQUICK * cell;
+    *w = cell - 4; *h = 40; *x = at + k * cell; *y = eg.h - 74;
+    return me.quick[k] > 0;
+}
+static int quick_touch(float x, float y) { for (int k = 0; k < NQUICK; k++) { int X, Y, w, h; if (quick_slot_at(k, &X, &Y, &w, &h) && x >= X && x < X + w + 4 && y >= Y - 4 && y < Y + h + 4) return k; } return -1; }
+static void quick_do(int k) {
+    int a = me.quick[k] - 1;
+    if (a < 0) { add_log(LC_SYS, "Nothing on that button yet: open Actions, hold L2 or R2 on a skill, and press the button."); snd_no(); }
+    else if (!knows(&me, a)) { add_log(LC_SYS, "You have to learn that first."); snd_no(); }
+    else { do_act(a); snd_ok(); }
+}
+/* 1 while the triggers have the buttons */
+static int quick_input(void) {
+    static const u8 tr[2] = {EB_L2, EB_R2};
+    if (quick_key >= 0) { int k = quick_key; quick_key = -1; quick_do(k); return 1; }
+    if (quick_side < 0) { for (int s = 0; s < 2; s++) if (eg_pressed(tr[s])) { quick_side = s; quick_used = 0; quick_held = 0; } if (quick_side < 0) return 0; }
+    quick_held += eg.dt;
+    if (!eg_held(tr[quick_side])) {
+        if (!quick_used && quick_held < 0.35f) { open_menu(quick_side ? MN_MAP : MN_BAG); snd_ok(); }
+        quick_side = -1;
+        return 1;
+    }
+    for (int b = 0; b < 4; b++) if (eg_pressed(QB[b])) { quick_used = 1; quick_do(quick_side * 4 + b); }
+    return 1;
+}
 static void play_input(void) {
     View *m = mine();
     float dx = eg.ax, dy = eg.ay;
@@ -613,7 +667,8 @@ static void play_input(void) {
         my_dir = fabsf(dx) > fabsf(dy) * 0.9f ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
         (void)ox; (void)oy;
     }
-    if (menu) return;
+    if (menu) { quick_side = quick_key = -1; return; }
+    if (quick_input()) return;
     if (tap_x >= 0) {                                    /* a tap on someone */
         float tap_at_x = (float)tap_x, tap_at_y = (float)tap_y, wx = tap_x / 2.0f + cam_x, wy = tap_y / 2.0f + cam_y;
         tap_x = -1;
@@ -634,13 +689,46 @@ static void play_input(void) {
         else if (!engaged() && target < 0) { next_target(1); if (target < 0) { open_menu(MN_ACT); snd_ok(); } }
         else { open_menu(MN_ACT); snd_ok(); }
     } else if (eg_back()) { if (engaged()) { ask(C_ENGAGE, 255, 0); snd_back(); } else if (target >= 0) { target = -1; snd_back(); } }
-    else if (eg_pressed(EB_X)) { if (last_act >= 0 && job_knows(me.job, me.lvl[me.job], me.sub, sub_lvl(&me), last_act)) do_act(last_act); else { open_menu(MN_ACT); snd_ok(); } }
+    else if (eg_pressed(EB_X)) { if (last_act >= 0 && knows(&me, last_act)) do_act(last_act); else { open_menu(MN_ACT); snd_ok(); } }
     else if (eg_pressed(EB_Y)) ask(C_REST, 0, 0);
-    else if (eg_pressed(EB_R2)) { open_menu(MN_MAP); snd_ok(); }
-    else if (eg_pressed(EB_L2)) { open_menu(MN_BAG); snd_ok(); }
 }
 static const char *con_text(int lvl) { int d = lvl - me.lvl[me.job]; return d <= -5 ? "Too easy" : d <= -3 ? "Easy" : d <= -1 ? "Fair" : d == 0 ? "An even match" : d <= 2 ? "Tough" : d <= 4 ? "Very tough" : "Deadly"; }
 static Col con_col(int lvl) { int d = lvl - me.lvl[me.job]; return d <= -5 ? FAINT : d <= -1 ? RGB(150, 226, 150) : d == 0 ? INK : d <= 2 ? RGB(255, 206, 110) : RGB(255, 120, 96); }
+
+/* what is on the quick buttons: both sides small in a fight, the held one large */
+static void quick_box(int k, int x, int y, int w, int h, const char *key) {
+    int a = me.quick[k] - 1;
+    View *m = mine();
+    eg_rect(x, y, w, h, RGBA(28, 22, 38, 214));
+    if (key) eg_text(eg.f_small, key, x + 8, y + h / 2 - 11, GOLD, 0);
+    if (a < 0) { eg_text(eg.f_tiny, "empty", x + (key ? 28 : 6), y + h / 2 - 8, FAINT, 0); return; }
+    const Act *A = &ACTS[a];
+    int no = !knows(&me, a) || rec[a] || (A->kind == K_ART ? m->focus < 100 : m->mp < A->mp);
+    u32 ec = A->kind == K_ART ? PX(255, 200, 110) : A->elem ? elem_col(A->elem) : PX(200, 180, 240);
+    eg_rect(x, y, 3, h, no ? RGB(90, 80, 96) : RGB(ec >> 16 & 255, ec >> 8 & 255, ec & 255));
+    if (key) {
+        eg_text(eg.f_small, A->name, x + 28, y + h / 2 - 11, no ? FAINT : INK, 0);
+        char b[20] = "";
+        if (rec[a]) snprintf(b, sizeof b, "%ds", rec[a]); else if (A->mp) snprintf(b, sizeof b, "%d", A->mp);
+        if (b[0]) eg_text(eg.f_small, b, x + w - 8, y + h / 2 - 11, no ? FAINT : MPC, 2);
+    } else {
+        char n[24];
+        snprintf(n, sizeof n, "%s", A->name);
+        char *s = strchr(n, ' ');
+        if (s) *s++ = 0;
+        if (rec[a]) { char b[8]; snprintf(b, sizeof b, "%ds", rec[a]); eg_text(eg.f_small, b, x + w / 2, y + 9, FAINT, 1); }
+        else { eg_text(eg.f_tiny, n, x + w / 2 + 1, y + (s ? 3 : 12), no ? FAINT : INK, 1); if (s) eg_text(eg.f_tiny, s, x + w / 2 + 1, y + 20, no ? FAINT : INK, 1); }
+    }
+}
+static void draw_quick(void) {
+    if (menu) return;
+    if (touch_on) { for (int k = 0; k < NQUICK; k++) { int x, y, w, h; if (quick_slot_at(k, &x, &y, &w, &h)) quick_box(k, x, y, w, h, NULL); } return; }
+    if (quick_side < 0 || quick_held < 0.08f) return;
+    int w = 208, h = 34, x = eg.w / 2 - w - 3, y = eg.h - 36 - 2 * (h + 4) - 24;
+    eg_rect(x - 8, y - 26, w * 2 + 22, 2 * (h + 4) + 30, RGBA(16, 10, 22, 170));
+    eg_text(eg.f_tiny, quick_side ? "R2 and..." : "L2 and...", eg.w / 2, y - 20, GOLD, 1);
+    for (int b = 0; b < 4; b++) quick_box(quick_side * 4 + b, x + b % 2 * (w + 6), y + b / 2 * (h + 4), w, h, QN[b]);
+}
 
 static void draw_hud(void) {
     /* the party, top left */
@@ -687,7 +775,7 @@ static void draw_hud(void) {
     if (b[0]) shade_text(eg.f_tiny, b, eg.w - 10, 28, RGB(150, 214, 180), 2);
     if (chain_n > 0 && chain_s > 0) { snprintf(b, sizeof b, "Chain %d  %ds", chain_n, chain_s); shade_text(eg.f_tiny, b, eg.w - 10, 44, GOLD, 2); }
     /* what was said and done, bottom left */
-    int lines = 0, lw = touch_on ? 360 : 440, ly = eg.h - 32, x0 = touch_on ? eg.w / 2 - 190 : 8;
+    int lines = 0, lw = touch_on ? 360 : 440, ly = eg.h - (touch_on && !menu ? 78 : 32), x0 = touch_on ? eg.w / 2 - 190 : 8;
     for (int i = nlogs - 1; i >= 0 && lines < (bc.on ? 3 : 5); i--) {
         double age = now_s - logs[i].at;
         if (age > 14) break;
@@ -703,14 +791,15 @@ static void draw_hud(void) {
     const char *hint;
     int n = npc_here();
     char hb[120];
-    if (engaged()) hint = "A  Actions     X  Repeat     L/R  Target     B  Stop fighting";
+    if (engaged()) hint = "A  Actions     L2/R2  Quick skills     X  Repeat     B  Stop";
     else if (n >= 0) { snprintf(hb, sizeof hb, "A  Talk to %s     START  Menu     SELECT  Chat", NPCS[n].name); hint = hb; }
     else if (waystone_here() >= 0) hint = "A  Waystone     Y  Rest     START  Menu     SELECT  Chat";
     else if (target >= 0) hint = "A  Fight     L/R  Target     B  Let go     Y  Rest";
     else hint = "L/R  Target     Y  Rest     START  Menu     SELECT  Chat";
     if (!touch_on) eg_text(eg.f_small, hint_text(hint), 12, eg.h - 24, SOFT, 0);
     snprintf(b, sizeof b, "%u marks", me.marks);
-    eg_text(eg.f_small, b, eg.w - 10, eg.h - 24, GOLD, 2);
+    if (touch_on || eg_text_w(eg.f_small, hint_text(hint)) + eg_text_w(eg.f_small, b) < eg.w - 40) eg_text(eg.f_small, b, eg.w - 10, eg.h - 24, GOLD, 2);
+    draw_quick();
     /* casting */
     if (cast_act < NACTS) { int w = 200, x = eg.w / 2 - w / 2; eg_rect(x - 6, 330, w + 12, 34, RGBA(28, 22, 38, 210)); eg_text(eg.f_small, ACTS[cast_act].name, eg.w / 2, 330, INK, 1); bar(x, 351, w, 8, cast_pct / 100.0f, MPC); }
     if (L.retry_until) { window(eg.w / 2 - 170, 200, 340, 60, NULL); eg_text(eg.f_small, "Lost the host. Finding the world again...", eg.w / 2, 220, INK, 1); }
@@ -850,20 +939,56 @@ static void run_menu(void) {
     int w = 360, x = eg.w - w - 12, y = 70, h = 330, c;
     char b[200];
     switch (menu) {
-    case MN_ACT:
+    case MN_ACT: {                                      /* one page of what is on the quick buttons and in the bag, then one a job */
+        int page[NJOBS + 1], np = 0;
+        page[np++] = -1;
+        for (int k = 0; k < NJOBS; k++) { int j = (me.job + k) % NJOBS, n = 0; for (int a = 0; a < NACTS; a++) n += ACTS[a].job == j && knows(&me, a); if (n) page[np++] = j; }
+        if (act_page >= np) act_page = 0;
+        int side = eg_held(EB_L2) ? 0 : eg_held(EB_R2) ? 1 : -1, turn = side < 0 ? (eg_pressed(EB_RIGHT) || eg_pressed(EB_R)) - (eg_pressed(EB_LEFT) || eg_pressed(EB_L)) : 0;
+        if (turn) { act_page = (act_page + turn + np) % np; sel = top = 0; snd_move(); }
+        for (int k = 0; k < np; k++) if (tapped(eg.w - 332 + k * (324 / np), 376, 324 / np, 28)) { act_page = k; sel = top = 0; tap_x = -1; snd_move(); }
         rows_clear();
-        for (int pass = 0; pass < 3; pass++) for (int a = 0; a < NACTS; a++) if (ACTS[a].kind == (pass == 0 ? K_ART : pass == 1 ? K_SPELL : K_ABIL) && job_knows(me.job, me.lvl[me.job], me.sub, sub_lvl(&me), a)) {
+        for (int pass = 0; pass < 3; pass++) for (int a = 0; a < NACTS; a++) if (ACTS[a].kind == (pass == 0 ? K_ART : pass == 1 ? K_SPELL : K_ABIL) && knows(&me, a)) {
+            int q = -1;
+            for (int k = 0; k < NQUICK; k++) if (me.quick[k] == a + 1) q = k;
+            if (page[act_page] < 0 ? q < 0 : ACTS[a].job != page[act_page]) continue;
             row_v[nrows] = a;
-            Row *r = row(ACTS[a].about, "%s", ACTS[a].name);
+            Row *r = q >= 0 && touch_on ? row(ACTS[a].about, "%s  \xc2\xb7 %d", ACTS[a].name, q + 1) : q >= 0 ? row(ACTS[a].about, "%s  \xc2\xb7 %s %s", ACTS[a].name, q < 4 ? "L2" : "R2", QN[q % 4]) : row(ACTS[a].about, "%s", ACTS[a].name);
             View *m = mine();
             if (rec[a]) { snprintf(r->r, sizeof r->r, "%ds", rec[a]); r->off = 1; }
             else if (ACTS[a].kind == K_ART) { snprintf(r->r, sizeof r->r, "%s", PROPS[ACTS[a].prop]); r->off = m->focus < 100; }
             else if (ACTS[a].mp) { snprintf(r->r, sizeof r->r, "%d MP", ACTS[a].mp); r->off = m->mp < ACTS[a].mp; }
         }
-        for (int it = I_DRAUGHT; it <= I_TEA; it++) if (me.bag[it]) { row_v[nrows] = 100 + it; Row *r = row(ITEMS[it].about, "%s", ITEMS[it].name); snprintf(r->r, sizeof r->r, "x%d", me.bag[it]); }
-        c = choose(eg.w - 292, 84, 284, 316, "Actions");
-        if (c >= 0) { int v = row_v[c]; menu = MN_NONE; if (v >= 100) ask(C_USE, v - 100, 0); else do_act(v); }
+        if (act_page == 0) for (int it = I_DRAUGHT; it <= I_TEA; it++) if (me.bag[it]) { row_v[nrows] = 100 + it; Row *r = row(ITEMS[it].about, "%s", ITEMS[it].name); snprintf(r->r, sizeof r->r, "x%d", me.bag[it]); }
+        if (act_page == 0) { row_v[nrows] = 200; row("Choose what each of the eight buttons does.", "Change the buttons..."); }
+        int X = eg.w - 332, Y = 84, W_ = 324, set = -1;
+        if (side >= 0) for (int k = 0; k < 4; k++) if (eg_pressed(QB[k])) set = side * 4 + k;
+        if (set >= 0 && nrows && sel < nrows && row_v[sel] < 100) { ask(C_SLOT, set, row_v[sel] + 1); snprintf(b, sizeof b, "%s is on %s + %s now.", ACTS[row_v[sel]].name, side ? "R2" : "L2", QN[set % 4]); add_log(LC_GOOD, b); snd_ok(); }
+        snprintf(b, sizeof b, "%s", page[act_page] < 0 ? "Quick skills" : JOBS[page[act_page]].name);
+        quiet_keys = side >= 0;
+        c = choose(X, Y, W_, 290, b);
+        quiet_keys = 0;
+        for (int k = 0; k < np; k++) {                  /* the pages, along the bottom */
+            int tw = W_ / np, tx = X + k * tw;
+            eg_rect(tx, Y + 292, tw - 2, 24, k == act_page ? RGBA(214, 138, 74, 230) : RGBA(28, 22, 38, 210));
+            eg_text(eg.f_tiny, page[k] < 0 ? "Quick" : JOBS[page[k]].abbr, tx + tw / 2, Y + 296, k == act_page ? RGB(255, 255, 255) : SOFT, 1);
+        }
+        if (!touch_on) shade_text(eg.f_tiny, side >= 0 ? "Press A, B, X or Y to put this skill there" : hint_text("L/R  Job     Hold L2 or R2  Set button"), X + W_ / 2, Y + 319, SOFT, 1);
+        if (c >= 0) { int v = row_v[c]; menu = MN_NONE; if (v == 200) open_menu(MN_SLOTS); else if (v >= 100) ask(C_USE, v - 100, 0); else do_act(v); }
         else if (c == -2) menu = MN_NONE;
+        break; }
+    case MN_SLOTS:
+        rows_clear();
+        for (int k = 0; k < NQUICK; k++) { int a = me.quick[k] - 1; Row *r = row(a >= 0 ? ACTS[a].about : NULL, "%s", ""); if (touch_on) snprintf(r->s, sizeof r->s, "Button %d", k + 1); else snprintf(r->s, sizeof r->s, "%s + %s", k < 4 ? "L2" : "R2", QN[k % 4]); snprintf(r->r, sizeof r->r, "%s", a >= 0 ? ACTS[a].name : "empty"); }
+        c = choose(eg.w - 372, 84, 364, 316, "Quick skills");
+        if (c >= 0) { slot_pick = c; open_menu(MN_PICK); } else if (c == -2) open_menu(MN_ACT);
+        break;
+    case MN_PICK:
+        rows_clear();
+        for (int k = 0; k < NJOBS; k++) for (int a = 0; a < NACTS; a++) if (ACTS[a].job == (me.job + k) % NJOBS && knows(&me, a)) { row_v[nrows] = a + 1; Row *r = row(ACTS[a].about, "%s", ACTS[a].name); snprintf(r->r, sizeof r->r, "%s", JOBS[ACTS[a].job].name); }
+        row_v[nrows] = 0; row(NULL, "Leave it empty");
+        c = choose(eg.w - 372, 84, 364, 316, "Which skill goes there?");
+        if (c >= 0) { int k = slot_pick; ask(C_SLOT, k, row_v[c]); open_menu(MN_SLOTS); sel = k; } else if (c == -2) { int k = slot_pick; open_menu(MN_SLOTS); sel = k; }
         break;
     case MN_ALLY: {
         rows_clear();
@@ -894,7 +1019,7 @@ static void run_menu(void) {
         figure_at(who_look(me.skin, me.hair, me.style, me.job), AN_READY, now_s, 0, px + 80, py + 160, 2);
         View *m = mine();
         snprintf(b, sizeof b, "Level %d %s", me.lvl[me.job], JOBS[me.job].name); eg_text(eg.f_med, b, 240, 98, GOLD, 0);
-        if (me.sub < NJOBS) { snprintf(b, sizeof b, "Support: level %d %s", sub_lvl(&me), JOBS[me.sub].name); eg_text(eg.f_small, b, 240, 130, SOFT, 0); } else eg_text(eg.f_small, me.support ? "No support job. Old Tam can set one." : "Support job: see the task Two Trades.", 240, 130, FAINT, 0);
+        { int n = 0; for (int a = 0; a < NACTS; a++) n += knows(&me, a); snprintf(b, sizeof b, "%d of %d skills, yours in every job", n, NACTS); eg_text(eg.f_small, b, 240, 130, SOFT, 0); }
         snprintf(b, sizeof b, "HP %d     MP %d     Focus %d", (int)m->mhp, (int)m->mmp, (int)m->focus); eg_text(eg.f_small, b, 240, 158, INK, 0);
         snprintf(b, sizeof b, "Experience %u of %d", me.xp[me.job], xp_need(me.lvl[me.job])); eg_text(eg.f_small, b, 240, 182, INK, 0);
         snprintf(b, sizeof b, "%s,  %s%s%s", ITEMS[me.weap[me.job]].name, ITEMS[me.arm].name, me.charm ? ",  " : "", me.charm ? ITEMS[me.charm].name : ""); eg_text(eg.f_small, b, 240, 206, INK, 0);
@@ -955,15 +1080,11 @@ static void run_menu(void) {
         c = choose(x - 20, y, w + 20, 290, "Orla: who should come along?");
         if (c >= 0 && c < NJOBS) ask(C_HIRE, c, 0); else if (c == NJOBS) ask(C_DISMISS, 0, 0); else if (c == -2) menu = MN_NONE;
         break;
-    case MN_TAM: case MN_SUB:
+    case MN_TAM:
         rows_clear();
-        for (int j = 0; j < NJOBS; j++) { Row *r = row(JOBS[j].about, "%s", JOBS[j].name); snprintf(r->r, sizeof r->r, (menu == MN_TAM ? me.job : me.sub) == j ? "Lv %d  now" : "Lv %d", me.lvl[j]); r->off = menu == MN_SUB && me.job == j; }
-        if (menu == MN_TAM) { Row *r = row(me.support ? "A second job at half its level, along with your main one." : "Captain Ysolde's task Two Trades opens this, at level 5.", "Support job..."); r->off = !me.support; }
-        else row(NULL, "None");
-        c = choose(x - 20, y, w + 20, 300, menu == MN_TAM ? "Old Tam: change your job" : "Support job");
-        if (c >= 0 && c < NJOBS) { ask(menu == MN_TAM ? C_JOB : C_SUB, c, 0); last_act = -1; menu = MN_NONE; }
-        else if (c == NJOBS) { if (menu == MN_TAM) open_menu(MN_SUB); else { ask(C_SUB, 255, 0); menu = MN_NONE; } }
-        else if (c == -2) { if (menu == MN_SUB) open_menu(MN_TAM); else menu = MN_NONE; }
+        for (int j = 0; j < NJOBS; j++) { Row *r = row(JOBS[j].about, "%s", JOBS[j].name); snprintf(r->r, sizeof r->r, me.job == j ? "Lv %d  now" : "Lv %d", me.lvl[j]); }
+        c = choose(x - 20, y, w + 20, 290, "Old Tam: change your job");
+        if (c >= 0) { ask(C_JOB, c, 0); menu = MN_NONE; } else if (c == -2) menu = MN_NONE;
         break;
     case MN_WREN: {
         int l = beacon_level(realm.sparks), nx = 60 * (l + 1) * (l + 2) / 2;
@@ -1009,11 +1130,11 @@ static void run_menu(void) {
         break;
     case MN_HELP: {
         window(30, 40, eg.w - 60, 390, "How to play");
-        static const char *const t[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops.",
+        static const char *const t[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops. Hold L2 or R2 and press A, B, X or Y for eight quick skills of your choice.",
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. A Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
             "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone.",
-            "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job; every job keeps its own level.",
+            "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
             "Kill monsters of your level or above without a long break for a chain: more experience each time."};
         int Y = 76;
         for (int i = 0; i < LEN(t); i++) Y += wrap(eg.f_small, hint_text(t[i]), 48, Y, eg.w - 96, i & 1 ? SOFT : INK, 1) + 6;

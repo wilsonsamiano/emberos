@@ -243,6 +243,7 @@ static void item_icon(int it) {
     else if (it >= I_STAFF1 && it <= I_STAFF3) { line(4, 17, 13, 6, 2, wd.c[2]); ell(14, 5, 3.5f, 3.5f, ramp(gem)); }
     else if (it >= I_WAND1 && it <= I_WAND3) { line(6, 16, 12, 8, 2, wd.c[2]); ell(13, 6, 3, 3, ramp(gem)); pset(17, 3, gem); pset(9, 3, gem); }
     else if (it >= I_BOW1 && it <= I_BOW3) { for (int k = -8; k <= 8; k++) box(12 - k * k / 9, 10 + k, 2, 1, wd.c[2 + tier % 2]); line(5, 2, 5, 18, 1, PX(236, 232, 220)); box(12, 9, 2, 3, gem); }
+    else if (it >= I_RAPIER1 && it <= I_RAPIER3) { line(7, 13, 17, 3, 1, st.c[3]); line(3, 17, 6, 14, 2, wd.c[1]); ell(7, 13, 3.6f, 3.6f, gd); ell(7, 13, 1.6f, 1.6f, ramp(gem)); }
     else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
     else if (it == I_COPPER) { ell(10, 11, 6, 6, ramp(PX(206, 122, 74))); ell(10, 11, 3.4f, 3.4f, (Ramp){{0, 0, 0, 0}}); ell(10, 4.5f, 2.4f, 2, ramp(PX(220, 90, 80))); }
     else if (it == I_BEAD) ell(10, 10, 6, 6, ramp(PX(80, 160, 220)));

@@ -298,7 +298,7 @@ static void step_puppets(float dt) {
                     static const u8 hero_an[] = {AN_FALL, AN_CHEER, AN_LOOSE, AN_CAST, AN_ART3, AN_ART2, AN_ART1, AN_DODGE, AN_HURT, AN_HIT2, AN_HIT1, AN_READY}, mob_an[] = {AN_FALL, AN_CAST, AN_ART1, AN_HURT, AN_HIT1, AN_READY};
                     const u8 *l = v->type == E_MOB ? mob_an : hero_an;
                     int n = v->type == E_MOB ? LEN(mob_an) : LEN(hero_an);
-                    for (int k = 0; k < n; k++) { if (v->type != E_MOB && ((l[k] == AN_ART3 && v->kind != J_VANGUARD && v->kind != J_DUELIST && v->kind != J_STRIDER) || (l[k] == AN_ART2 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || ((l[k] == AN_CAST || l[k] == AN_LOOSE) && v->kind != J_MENDER && v->kind != J_KINDLER))) continue; cels_warm(who, l[k], p->vs); }
+                    for (int k = 0; k < n; k++) { if (v->type != E_MOB && ((l[k] == AN_ART3 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || (l[k] == AN_ART2 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || ((l[k] == AN_CAST || l[k] == AN_LOOSE) && v->kind != J_MENDER && v->kind != J_KINDLER && v->kind != J_RED && v->type != E_PLAYER))) continue; cels_warm(who, l[k], p->vs); }
                 }
                 cels_warm(who, AN_WALK, p->vs); cels_warm(who, AN_IDLE, p->vs);
             }
@@ -353,13 +353,17 @@ static double begin_blow(int src, int dst, int an, int act) {
     if (src != dst && d->type) p->side = side_to(d->x - s->x, (d->y - s->y) * 0.45f);
     if (!p->was) start_move(src, an);
     double at = st_now + hit;
-    if (s->type != E_MOB && s->kind == J_STRIDER && src != dst && an <= AN_ART2) { float dur = clampf(dist / 460, 0.05f, 0.35f); shoot(0, src, dst, at, dur, act == A_LONG ? PX(255, 220, 130) : act == A_PIN ? PX(140, 230, 170) : PX(220, 230, 255)); at += dur; }
+    if (s->type != E_MOB && src != dst && (s->kind == J_STRIDER ? an <= AN_ART2 : act == A_LONG || act == A_PIN)) { float dur = clampf(dist / 460, 0.05f, 0.35f); shoot(0, src, dst, at, dur, act == A_LONG ? PX(255, 220, 130) : act == A_PIN ? PX(140, 230, 170) : PX(220, 230, 255)); at += dur; }
     if (act >= 0 && ACTS[act].kind == K_SPELL && (ACTS[act].elem == EL_FIRE || ACTS[act].elem == EL_FROST) && ACTS[act].fx == FX_DMG) { float dur = clampf(dist / 330, 0.1f, 0.4f); shoot(ACTS[act].elem == EL_FIRE ? 1 : 2, src, dst, at, dur, ACTS[act].elem == EL_FIRE ? PX(255, 130, 50) : PX(120, 200, 255)); at += dur; }
     p->land = at = at + spirit_call(src, dst, act, at); p->act = act;
     return at;
 }
-static int art_an(int a) {
-    switch (a) { case A_BASH: case A_FANG: case A_THRUST: case A_TAP: case A_LONG: return AN_ART1; case A_RALLY: case A_HEEL: case A_PIN: return AN_ART2; case A_BREAK: case A_WALTZ: case A_STAR: return AN_ART3; default: return AN_HIT1; }
+/* the move that goes with an art. Another job's art is done in one's own way: a bow shot without a bow is thrown like a spell */
+static int art_an(int src, int a) {
+    int job = V[src].type == E_MOB ? NJOBS : V[src].kind;
+    if (ACTS[a].job == J_STRIDER && job != J_STRIDER) return AN_LOOSE;
+    if (job == J_MENDER || job == J_KINDLER) return AN_ART1;
+    switch (a) { case A_BASH: case A_FANG: case A_THRUST: case A_TAP: case A_LONG: case A_LUNGE: return AN_ART1; case A_RALLY: case A_HEEL: case A_PIN: case A_THORNS: return AN_ART2; case A_BREAK: case A_WALTZ: case A_STAR: case A_ROSE: return AN_ART3; default: return AN_HIT1; }
 }
 static void on_event(int ev, int src, int dst, int v, int w) {
     (void)w;
@@ -372,9 +376,9 @@ static void on_event(int ev, int src, int dst, int v, int w) {
     case EV_FX:
         if (v >= NACTS) return;
         p->fx_time = st_now;
-        at = begin_blow(src, dst, ACTS[v].kind == K_ART ? art_an(v) : ACTS[v].kind == K_SPELL ? AN_LOOSE : AN_CHEER, v);
+        at = begin_blow(src, dst, ACTS[v].kind == K_ART ? art_an(src, v) : ACTS[v].kind == K_SPELL ? AN_LOOSE : AN_CHEER, v);
         act = v;
-        if (ACTS[v].kind == K_ART) sfx(SX_WHOOSH, 0.7f, 0, move_hit(src, art_an(v)) - 0.07f);
+        if (ACTS[v].kind == K_ART) sfx(SX_WHOOSH, 0.7f, 0, move_hit(src, art_an(src, v)) - 0.07f);
         break;
     case EV_HIT: case EV_CRIT: case EV_MISS: case EV_LINK: case EV_BURST:
         if (p->land >= st_now && st_now - p->fx_time < 0.08) { at = p->land; act = p->act; }    /* part of the action just told */

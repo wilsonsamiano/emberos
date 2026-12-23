@@ -13,7 +13,7 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 
-#define VW_PROTO 1
+#define VW_PROTO 2
 #define TILE 16
 #define MAXLVL 15
 #define LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -21,7 +21,7 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
 /* ---------- jobs ---------- */
-enum { J_VANGUARD, J_DUELIST, J_MENDER, J_KINDLER, J_STRIDER, NJOBS };
+enum { J_VANGUARD, J_DUELIST, J_MENDER, J_KINDLER, J_STRIDER, J_RED, NJOBS };
 typedef struct { const char *name, *abbr, *about; int hp, hpl, mp, mpl; float atk, atkl, def, defl, mag, magl, delay; int range; } Job;
 static const Job JOBS[NJOBS] = {
     {"Vanguard", "VAN", "Holds the monster's attention and takes the hits.", 58, 15, 0, 0, 9, 2.2f, 10, 2.8f, 4, 1.0f, 2.4f, 26},
@@ -29,6 +29,7 @@ static const Job JOBS[NJOBS] = {
     {"Mender", "MEN", "Heals, wards, and raises the fallen.", 44, 10, 34, 9, 7, 1.7f, 6, 1.8f, 10, 2.3f, 2.8f, 26},
     {"Kindler", "KIN", "Fire, frost and storm. Best right after a Link.", 40, 9, 40, 10, 6, 1.5f, 5, 1.5f, 12, 2.7f, 3.0f, 26},
     {"Strider", "STR", "A bow from far away. Closes Links safely.", 46, 11, 0, 0, 10, 2.4f, 6, 1.8f, 5, 1.2f, 2.8f, 112},
+    {"Red Mage", "RED", "Sword and spell. Strengthens friends, weakens monsters.", 47, 11, 26, 7, 8, 2.0f, 7, 1.9f, 8, 2.0f, 2.3f, 26},
 };
 
 /* ---------- actions ---------- */
@@ -40,10 +41,12 @@ enum { K_ART, K_SPELL, K_ABIL };
 enum { TG_ENEMY, TG_ALLY, TG_SELF, TG_PARTY, TG_FALLEN };
 enum { P_NONE, P_CUT, P_CRUSH, P_PIERCE };
 enum { EL_NONE, EL_FIRE, EL_FROST, EL_STORM, EL_LIGHT };
-enum { FX_DMG, FX_HEAL, FX_TAUNT, FX_BRACE, FX_HASTE, FX_FEINT, FX_WARD, FX_RAISE, FX_SLOW, FX_AIM, FX_STUN };
+enum { FX_DMG, FX_HEAL, FX_TAUNT, FX_BRACE, FX_HASTE, FX_FEINT, FX_WARD, FX_RAISE, FX_SLOW, FX_AIM, FX_STUN,
+       FX_KEEN, FX_RENEW, FX_CLEAR, FX_THIN, FX_DULL, FX_SLEEP, FX_QUICK };
 typedef struct { const char *name, *about; u8 job, lvl, kind, target, prop, elem, fx; float power, cast, recast; int mp, range; } Act;
 enum { A_BASH, A_RALLY, A_BREAK, A_TAUNT, A_BRACE, A_FANG, A_HEEL, A_WALTZ, A_QUICK, A_FEINT, A_THRUST, A_MEND, A_WARD, A_RAISE,
-       A_MEND2, A_MENDALL, A_TAP, A_EMBER, A_FROST, A_STORM, A_MIRE, A_EMBER2, A_FROST2, A_LONG, A_AIM, A_PIN, A_STAR, NACTS };
+       A_MEND2, A_MENDALL, A_TAP, A_EMBER, A_FROST, A_STORM, A_MIRE, A_EMBER2, A_FROST2, A_LONG, A_AIM, A_PIN, A_STAR,
+       A_LUNGE, A_THORNS, A_ROSE, A_MOTH, A_DULL, A_KEEN, A_RENEW, A_SWIFT, A_SLEEP, A_CLEAR, A_CHAIN, NACTS };
 static const Act ACTS[NACTS] = {
     [A_BASH]   = {"Shield Bash", "Crush. Stuns, and stops what it was casting.", J_VANGUARD, 1, K_ART, TG_ENEMY, P_CRUSH, 0, FX_STUN, 1.9f, 0, 4, 0, 34},
     [A_RALLY]  = {"Rally Cut", "Cut. A strong blow that draws attention.", J_VANGUARD, 5, K_ART, TG_ENEMY, P_CUT, 0, FX_DMG, 2.5f, 0, 4, 0, 34},
@@ -72,7 +75,23 @@ static const Act ACTS[NACTS] = {
     [A_AIM]    = {"Steady Aim", "Your next arrow lands for sure, and twice as hard.", J_STRIDER, 3, K_ABIL, TG_SELF, 0, 0, FX_AIM, 20, 0, 30, 0, 0},
     [A_PIN]    = {"Pinning Shot", "Pierce. Slows the monster.", J_STRIDER, 5, K_ART, TG_ENEMY, P_PIERCE, 0, FX_SLOW, 2.2f, 0, 4, 0, 130},
     [A_STAR]   = {"Falling Star", "Cut. Loosed straight up. It comes down.", J_STRIDER, 10, K_ART, TG_ENEMY, P_CUT, 0, FX_DMG, 3.7f, 0, 4, 0, 130},
+    [A_LUNGE]  = {"Scarlet Lunge", "Pierce. One long step behind the point.", J_RED, 1, K_ART, TG_ENEMY, P_PIERCE, 0, FX_DMG, 2.1f, 0, 3, 0, 38},
+    [A_THORNS] = {"Crossed Thorns", "Cut. Two strokes that meet in the middle.", J_RED, 6, K_ART, TG_ENEMY, P_CUT, 0, FX_DMG, 2.7f, 0, 3, 0, 34},
+    [A_ROSE]   = {"Thousand Roses", "Pierce. Too many thrusts to count.", J_RED, 11, K_ART, TG_ENEMY, P_PIERCE, 0, FX_DMG, 3.7f, 0, 3, 0, 38},
+    [A_MOTH]   = {"Moth Light", "Eats at the monster's armour: a fifth less defence for 40 seconds.", J_RED, 1, K_SPELL, TG_ENEMY, 0, EL_LIGHT, FX_THIN, 40, 1.3f, 5, 5, 130},
+    [A_DULL]   = {"Dull Edge", "The monster hits a quarter less hard for 40 seconds.", J_RED, 3, K_SPELL, TG_ENEMY, 0, EL_FROST, FX_DULL, 40, 1.5f, 8, 7, 130},
+    [A_KEEN]   = {"Kindled Blade", "A friend's every hit burns as well, for a minute.", J_RED, 4, K_SPELL, TG_ALLY, 0, EL_FIRE, FX_KEEN, 60, 1.6f, 6, 9, 130},
+    [A_RENEW]  = {"Renew", "A friend gets HP back little by little, for 45 seconds.", J_RED, 5, K_SPELL, TG_ALLY, 0, EL_LIGHT, FX_RENEW, 45, 1.6f, 6, 10, 130},
+    [A_SWIFT]  = {"Swiftness", "A friend attacks and casts faster for 45 seconds.", J_RED, 7, K_SPELL, TG_ALLY, 0, EL_STORM, FX_HASTE, 45, 2.0f, 8, 14, 130},
+    [A_SLEEP]  = {"Slumber", "The monster sleeps for 20 seconds, or until it is hit.", J_RED, 8, K_SPELL, TG_ENEMY, 0, EL_FROST, FX_SLEEP, 20, 2.0f, 15, 12, 130},
+    [A_CLEAR]  = {"Clarity", "A friend gets MP back little by little, for a minute.", J_RED, 9, K_SPELL, TG_ALLY, 0, EL_STORM, FX_CLEAR, 60, 2.2f, 10, 16, 130},
+    [A_CHAIN]  = {"Quickened Word", "For 12 seconds, every spell is cast at once.", J_RED, 13, K_ABIL, TG_SELF, 0, 0, FX_QUICK, 12, 0, 180, 0, 0},
 };
+/* A few spells have a second teacher. */
+static const struct { u8 act, job, lvl; } ALSO[] = {{A_MEND, J_RED, 2}, {A_EMBER, J_RED, 3}, {A_FROST, J_RED, 5}, {A_WARD, J_RED, 6}, {A_STORM, J_RED, 8}, {A_RAISE, J_RED, 10}, {A_MIRE, J_RED, 10}, {A_MEND2, J_RED, 12}};
+/* the level at which a job learns an act, 0 if it never does */
+static inline int learns_at(int job, int act) { if (ACTS[act].job == job) return ACTS[act].lvl; for (int i = 0; i < LEN(ALSO); i++) if (ALSO[i].act == act && ALSO[i].job == job) return ALSO[i].lvl; return 0; }
+static inline int job_has(int job, int lvl, int act) { int l = learns_at(job, act); return l && l <= lvl; }
 static const char *const PROPS[] = {"", "Cut", "Crush", "Pierce"};
 static const char *const ELEMS[] = {"", "Fire", "Frost", "Storm", "Light"};
 static const char *const LINKS[] = {"", "Sunder", "Shatter", "Rend"};      /* by the element they open for */
@@ -83,20 +102,23 @@ static inline int link_of(int a, int b) { return a == P_CUT && b == P_CRUSH ? EL
 enum { IK_NONE, IK_WEAPON, IK_ARMOUR, IK_CHARM, IK_USE, IK_MAT };
 typedef struct { const char *name, *about; u8 kind, jobs, lvl; int a, b, price; } Item;     /* a, b: attack+magic, defence+hp, or hp+mp given back */
 enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STAFF1, I_STAFF2, I_STAFF3, I_WAND1, I_WAND2, I_WAND3, I_BOW1, I_BOW2, I_BOW3,
-       I_CLOTH, I_PADDED, I_RING_MAIL, I_MANTLE, I_COPPER, I_BEAD, I_FANG, I_BELL, I_DRAUGHT, I_TEA, I_PELT, I_SHELL, I_TUSK, I_DUST, I_COIN, NITEMS };
+       I_CLOTH, I_PADDED, I_RING_MAIL, I_MANTLE, I_COPPER, I_BEAD, I_FANG, I_BELL, I_DRAUGHT, I_TEA, I_PELT, I_SHELL, I_TUSK, I_DUST, I_COIN,
+       I_RAPIER1, I_RAPIER2, I_RAPIER3, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
+#define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
     [I_SWORD1] = {"Militia Sword", "Town issue.", IK_WEAPON, JB(J_VANGUARD), 1, 4, 0, 10}, [I_SWORD2] = {"Fenguard Blade", "Doesn't mind the wet.", IK_WEAPON, JB(J_VANGUARD), 5, 10, 0, 260}, [I_SWORD3] = {"Tollbreaker", "Heavy, and in a bad mood.", IK_WEAPON, JB(J_VANGUARD), 10, 18, 0, 900},
     [I_KNIFE1] = {"Paired Knives", "One for each hand.", IK_WEAPON, JB(J_DUELIST), 1, 3, 0, 10}, [I_KNIFE2] = {"Reed Cutters", "Curved for the fen.", IK_WEAPON, JB(J_DUELIST), 5, 8, 0, 260}, [I_KNIFE3] = {"Dusk and Dawn", "Never drawn alone.", IK_WEAPON, JB(J_DUELIST), 10, 15, 0, 900},
     [I_STAFF1] = {"Ash Staff", "A walking stick with ideas.", IK_WEAPON, JB(J_MENDER), 1, 2, 3, 10}, [I_STAFF2] = {"Willow Staff", "Bends, doesn't break.", IK_WEAPON, JB(J_MENDER), 5, 5, 8, 260}, [I_STAFF3] = {"Beacon Staff", "Warm to hold.", IK_WEAPON, JB(J_MENDER), 10, 9, 15, 900},
     [I_WAND1] = {"Kindling Wand", "Smells of smoke.", IK_WEAPON, JB(J_KINDLER), 1, 1, 4, 10}, [I_WAND2] = {"Wispglass Wand", "Something moves inside.", IK_WEAPON, JB(J_KINDLER), 5, 3, 10, 260}, [I_WAND3] = {"Stormroot", "Struck twice. Kept growing.", IK_WEAPON, JB(J_KINDLER), 10, 6, 18, 900},
     [I_BOW1] = {"Short Bow", "Good for hoppers.", IK_WEAPON, JB(J_STRIDER), 1, 4, 0, 10}, [I_BOW2] = {"Fen Longbow", "Taller than some Striders.", IK_WEAPON, JB(J_STRIDER), 5, 10, 0, 260}, [I_BOW3] = {"Vesper Bow", "Best at sunset.", IK_WEAPON, JB(J_STRIDER), 10, 18, 0, 900},
-    [I_CLOTH] = {"Travel Clothes", "Many pockets.", IK_ARMOUR, 31, 1, 1, 0, 10}, [I_PADDED] = {"Padded Coat", "Quilted by Pell's aunt.", IK_ARMOUR, 31, 3, 5, 8, 120}, [I_RING_MAIL] = {"Ringmail", "Jingles. Works.", IK_ARMOUR, 31, 8, 12, 18, 620}, [I_MANTLE] = {"Lantern Mantle", "For those who faced the Toll Warden.", IK_ARMOUR, 31, 12, 18, 34, 1500},
-    [I_COPPER] = {"Copper Ring", "+12 HP.", IK_CHARM, 31, 2, 0, 12, 90}, [I_BEAD] = {"Tide Bead", "+4 magic, +10 HP.", IK_CHARM, 31, 4, 4, 10, 400}, [I_FANG] = {"Thornback Tusk Charm", "+5 attack, +15 HP.", IK_CHARM, 31, 6, 5, 15, 700}, [I_BELL] = {"Toll Bell", "+8 to everything that matters.", IK_CHARM, 31, 10, 8, 30, 1500},
-    [I_DRAUGHT] = {"Herb Draught", "Gives back 60 HP.", IK_USE, 31, 1, 60, 0, 18}, [I_TEA] = {"Clear Tea", "Gives back 30 MP.", IK_USE, 31, 1, 0, 30, 30},
+    [I_CLOTH] = {"Travel Clothes", "Many pockets.", IK_ARMOUR, ANYJOB, 1, 1, 0, 10}, [I_PADDED] = {"Padded Coat", "Quilted by Pell's aunt.", IK_ARMOUR, ANYJOB, 3, 5, 8, 120}, [I_RING_MAIL] = {"Ringmail", "Jingles. Works.", IK_ARMOUR, ANYJOB, 8, 12, 18, 620}, [I_MANTLE] = {"Lantern Mantle", "For those who faced the Toll Warden.", IK_ARMOUR, ANYJOB, 12, 18, 34, 1500},
+    [I_COPPER] = {"Copper Ring", "+12 HP.", IK_CHARM, ANYJOB, 2, 0, 12, 90}, [I_BEAD] = {"Tide Bead", "+4 magic, +10 HP.", IK_CHARM, ANYJOB, 4, 4, 10, 400}, [I_FANG] = {"Thornback Tusk Charm", "+5 attack, +15 HP.", IK_CHARM, ANYJOB, 6, 5, 15, 700}, [I_BELL] = {"Toll Bell", "+8 to everything that matters.", IK_CHARM, ANYJOB, 10, 8, 30, 1500},
+    [I_DRAUGHT] = {"Herb Draught", "Gives back 60 HP.", IK_USE, ANYJOB, 1, 60, 0, 18}, [I_TEA] = {"Clear Tea", "Gives back 30 MP.", IK_USE, ANYJOB, 1, 0, 30, 30},
     [I_PELT] = {"Soft Pelt", "Sells for a little.", IK_MAT, 0, 0, 0, 0, 8}, [I_SHELL] = {"Beetle Shell", "Bram the smith wants these.", IK_MAT, 0, 0, 0, 0, 14}, [I_TUSK] = {"Boar Tusk", "Sells well.", IK_MAT, 0, 0, 0, 0, 24}, [I_DUST] = {"Wisp Dust", "Glows in your bag.", IK_MAT, 0, 0, 0, 0, 32}, [I_COIN] = {"Drowned Coin", "The old toll, never collected.", IK_MAT, 0, 0, 0, 0, 48},
+    [I_RAPIER1] = {"Bodkin", "Thin, and quick to take offence.", IK_WEAPON, JB(J_RED), 1, 3, 2, 10}, [I_RAPIER2] = {"Fencer's Rose", "The guard is a flower. The rest is not.", IK_WEAPON, JB(J_RED), 5, 8, 5, 260}, [I_RAPIER3] = {"Vesper Thorn", "It hums a note before each thrust.", IK_WEAPON, JB(J_RED), 10, 14, 10, 900},
 };
-static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1};
+static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
 /* ---------- monsters ---------- */
 enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, NMOBS };
@@ -113,22 +135,22 @@ static const Mob MOBS[NMOBS] = {
 };
 
 /* ---------- quests (Captain Ysolde hands them out in order) ---------- */
-typedef struct { const char *name, *ask, *thanks; u8 lvl, mob, need, item; int marks, xp; u8 unlocks_support; } Quest;
+typedef struct { const char *name, *ask, *thanks; u8 lvl, mob, need, item; int marks, xp; } Quest;
 static const Quest QUESTS[] = {
-    {"Soft Landing", "The hoppers have been at the seed stores again. Thin them out: four will do. The east gate leads to Goldenfen.", "Four fewer. The bakers send their thanks, and this coat.", 1, M_HOPPER, 4, I_PADDED, 60, 150, 0},
-    {"Shells for the Smith", "Bram says fen beetles make the best shield rims. Beat three. They stick together, so pick one at the edge.", "Good, solid shells. Here is your share.", 3, M_BEETLE, 3, I_COPPER, 140, 250, 0},
-    {"Two Trades", "You are getting good at one job. Bring down three bramble boars, across the river, and I'll sign you up for a second.", "Signed. Old Tam can set your support job now. You keep half its level.", 5, M_BOAR, 3, I_NONE, 180, 350, 1},
-    {"Lights on the Water", "Travellers follow the wisps by the south mere and don't come back. Put out four of them.", "Quieter already. One of them left this behind.", 6, M_WISP, 4, I_BEAD, 220, 450, 0},
-    {"Old Thornback", "One boar never dies of old age. It shows itself when enough of its kin have fallen. Bring friends.", "I didn't think I'd see the day. The whole town will hear of it.", 8, M_THORNBACK, 1, I_RING_MAIL, 400, 800, 0},
-    {"The Unpaid Toll", "Under the Sunken Tollhouse, the Warden still waits for its toll. When it raises its bell, stun it or stand clear. End it.", "Then the road north is free. Wear this. You've earned it.", 11, M_WARDEN, 1, I_MANTLE, 1000, 1500, 0},
+    {"Soft Landing", "The hoppers have been at the seed stores again. Thin them out: four will do. The east gate leads to Goldenfen.", "Four fewer. The bakers send their thanks, and this coat.", 1, M_HOPPER, 4, I_PADDED, 60, 150},
+    {"Shells for the Smith", "Bram says fen beetles make the best shield rims. Beat three. They stick together, so pick one at the edge.", "Good, solid shells. Here is your share.", 3, M_BEETLE, 3, I_COPPER, 140, 250},
+    {"Two Trades", "You are getting good at one job. Bring down three bramble boars, across the river. Then see Old Tam about another: whatever a job teaches you, you keep.", "That was tidy. Go on, try another trade with Old Tam. Nothing you've learned is lost.", 5, M_BOAR, 3, I_TEA, 180, 350},
+    {"Lights on the Water", "Travellers follow the wisps by the south mere and don't come back. Put out four of them.", "Quieter already. One of them left this behind.", 6, M_WISP, 4, I_BEAD, 220, 450},
+    {"Old Thornback", "One boar never dies of old age. It shows itself when enough of its kin have fallen. Bring friends.", "I didn't think I'd see the day. The whole town will hear of it.", 8, M_THORNBACK, 1, I_RING_MAIL, 400, 800},
+    {"The Unpaid Toll", "Under the Sunken Tollhouse, the Warden still waits for its toll. When it raises its bell, stun it or stand clear. End it.", "Then the road north is free. Wear this. You've earned it.", 11, M_WARDEN, 1, I_MANTLE, 1000, 1500},
 };
 #define NQUESTS 6
 
 /* ---------- talking without a keyboard: ready-made phrases ---------- */
 static const char *const PHRASES[] = {"Hello!", "Follow me.", "Ready?", "Ready!", "Wait a moment.", "Let's rest.", "Help!", "Pull it here.", "I'll start the Link.", "You close the Link.", "Burst now!", "Low on MP.",
                                       "Thank you!", "Well done!", "Sorry!", "Let's go to town.", "To the Tollhouse!", "One more, then I stop.", "Good night!", "Yes.", "No."};
-static const char *const COMP_NAMES[NJOBS] = {"Hale", "Sparrow", "Linnet", "Cinder", "Rook"};
-static const u8 COMP_STYLE[NJOBS] = {6, 1, 2, 7, 5};       /* Look.style in hero.h */
+static const char *const COMP_NAMES[NJOBS] = {"Hale", "Sparrow", "Linnet", "Cinder", "Rook", "Corvin"};
+static const u8 COMP_STYLE[NJOBS] = {6, 1, 2, 7, 5, 4};       /* Look.style in hero.h */
 
 /* xp from level l to the next */
 static inline int xp_need(int l) { return 180 + 110 * l; }

@@ -15,9 +15,11 @@
 #define TICK 0.05f
 
 /* ---------- a character ---------- */
+#define NQUICK 8
 typedef struct {
     char id[20], name[13];                  /* the id is a secret: whoever has it has the character */
-    u8 skin, hair, style, job, sub, lvl[NJOBS], weap[NJOBS], arm, charm, bag[NITEMS], q[NQUESTS], qn[NQUESTS], zone, support;
+    u8 skin, hair, style, job, lvl[NJOBS], weap[NJOBS], arm, charm, bag[NITEMS], q[NQUESTS], qn[NQUESTS], zone;
+    u8 quick[NQUICK], seen[NACTS];          /* skills on the quick buttons (act + 1), and those offered a place there already */
     u32 xp[NJOBS], marks, played;
     int x, y;
 } Char;
@@ -28,7 +30,7 @@ static void char_new(Char *c, const char *name, u32 r1, u32 r2) {
     snprintf(c->id, sizeof c->id, "%08x%08x", r1, r2);
     snprintf(c->name, sizeof c->name, "%s", name);
     for (int j = 0; j < NJOBS; j++) { c->lvl[j] = 1; c->weap[j] = START_WEAPON[j]; }
-    c->arm = I_CLOTH; c->sub = 255; c->marks = 40; c->bag[I_DRAUGHT] = 3; c->bag[I_CLOTH] = 1;
+    c->arm = I_CLOTH; c->marks = 40; c->bag[I_DRAUGHT] = 3; c->bag[I_CLOTH] = 1;
     for (int j = 0; j < NJOBS; j++) c->bag[START_WEAPON[j]] = 1;
     c->zone = Z_TOWN; c->x = 25 * TILE; c->y = 23 * TILE;
 }
@@ -37,8 +39,8 @@ static void char_text(const Char *c, char *o, int max) {
     int n = 0;
 #define P(...) do { if (n < max) n += snprintf(o + n, (size_t)(max - n), __VA_ARGS__); } while (0)
 #define ARR(key, a, cnt) do { P(key); for (int i_ = 0; i_ < (cnt); i_++) P(" %u", (unsigned)(a)[i_]); P("\n"); } while (0)
-    P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d %d %d\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job, c->sub, c->support);
-    ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS);
+    P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d 255 0\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job);
+    ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
 #undef ARR
@@ -57,25 +59,27 @@ static int char_parse(Char *c, const char *t) {
     if (strncmp(t, "vesperwold 1", 12)) return 0;
     while (*t) {
         char ln[256];
-        int k = 0, v[40] = {0};
+        int k = 0, v[64] = {0};
         while (*t && *t != '\n') { if (k < 255) ln[k++] = *t; t++; }
         ln[k] = 0;
         if (*t) t++;
         char *a = strchr(ln, ' ');
         if (!a) continue;
         *a++ = 0;
-        int n = nums(a, v, 40);
+        int n = nums(a, v, 64);
 #define ARR(key, f, cnt, lo, hi) if (!strcmp(ln, key)) for (int i = 0; i < n && i < (cnt); i++) f[i] = clampi(v[i], lo, hi)
         if (!strcmp(ln, "id")) { snprintf(c->id, sizeof c->id, "%.16s", a); for (char *p = c->id; *p; p++) if (!strchr("0123456789abcdef", *p)) return 0; }
         else if (!strcmp(ln, "name")) snprintf(c->name, sizeof c->name, "%.12s", a);
         else if (!strcmp(ln, "look")) { c->skin = clampi(v[0], 0, 4); c->hair = clampi(v[1], 0, 5); c->style = clampi(v[2], 0, 2); }
         else if (!strcmp(ln, "body")) c->style = clampi(v[0], 0, 7);       /* (older copies know only the hair) */
-        else if (!strcmp(ln, "job")) { c->job = clampi(v[0], 0, NJOBS - 1); c->sub = v[1] >= 0 && v[1] < NJOBS && v[1] != c->job ? v[1] : 255; c->support = v[2] == 1; }
+        else if (!strcmp(ln, "job")) c->job = clampi(v[0], 0, NJOBS - 1);
         else ARR("lvl", c->lvl, NJOBS, 1, MAXLVL);
         else ARR("xp", c->xp, NJOBS, 0, 99999);
         else ARR("bag", c->bag, NITEMS, 0, 99);
         else ARR("q", c->q, NQUESTS, 0, 3);
         else ARR("qn", c->qn, NQUESTS, 0, 99);
+        else ARR("quick", c->quick, NQUICK, 0, NACTS);
+        else ARR("seen", c->seen, NACTS, 0, 1);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
@@ -90,25 +94,33 @@ static int char_parse(Char *c, const char *t) {
     }
     if (ITEMS[c->arm].kind != IK_ARMOUR || !c->bag[c->arm]) { c->arm = I_CLOTH; c->bag[I_CLOTH] = 1; }
     if (c->charm && (ITEMS[c->charm].kind != IK_CHARM || !c->bag[c->charm])) c->charm = 0;
-    if (!c->support) c->sub = 255;
     if (!can_stand(&ZN[c->zone], (float)c->x, (float)c->y)) { c->zone = Z_TOWN; c->x = 25 * TILE; c->y = 23 * TILE; }
     return strlen(c->id) == 16 && name_ok(c->name);
 }
-static inline int sub_lvl(const Char *c) { return c->sub < NJOBS ? clampi(c->lvl[c->job] / 2, 1, c->lvl[c->sub]) : 0; }
-static inline int job_knows(int job, int lvl, int sub, int slvl, int act) { return (ACTS[act].job == job && ACTS[act].lvl <= lvl) || (sub < NJOBS && ACTS[act].job == sub && ACTS[act].lvl <= slvl); }
+/* Every job levels on its own, and what any of them has taught stays, whichever
+   is worn. A job teaches from the first time it is worn in earnest. */
+static inline int trained(const Char *c, int job) { return c->job == job || c->lvl[job] > 1 || c->xp[job] > 0; }
+static inline int knows(const Char *c, int act) { for (int j = 0; j < NJOBS; j++) if (trained(c, j) && job_has(j, c->lvl[j], act)) return 1; return 0; }
+/* new skills go on the quick buttons while there is room, each offered once */
+static void learn(Char *c) {
+    for (int own = 1; own >= 0; own--) for (int a = 0; a < NACTS; a++) if (!c->seen[a] && (ACTS[a].job == c->job) == own && knows(c, a)) {     /* the worn job's first */
+        c->seen[a] = 1;
+        for (int k = 0; k < NQUICK; k++) if (!c->quick[k]) { c->quick[k] = (u8)(a + 1); break; }
+    }
+}
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SUB, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG };
 enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
 
 /* ---------- living things ---------- */
 enum { E_NONE, E_PLAYER, E_COMP, E_MOB };
-enum { B_BRACE, B_HASTE, B_WARD, B_SLOW, B_AIM, B_STUN, NBUFFS };
+enum { B_BRACE, B_HASTE, B_WARD, B_SLOW, B_AIM, B_STUN, B_KEEN, B_RENEW, B_CLEAR, B_THIN, B_DULL, B_SLEEP, B_CHAIN, NBUFFS };
 enum { EF_ENGAGED = 1, EF_REST = 2, EF_DEAD = 4, EF_CAST = 8, EF_MOVE = 16, EF_SWING = 32, EF_RARE = 64 };
 typedef struct {
-    u8 type, kind, sub, zone, lvl, slvl, skin, hair, style, dir, rest, dead, engaged, moving, linked;
+    u8 type, kind, zone, lvl, skin, hair, style, dir, rest, dead, engaged, moving, linked;
     char name[13];
     float x, y, tx, ty, hx, hy;
     float hp, mp, mhp, mmp, focus, atk, def, mag, delay, swing, next_hit, rest_t, think, dead_t, stuck;
@@ -183,13 +195,19 @@ static void stats(Ent *e) {
     } else {
         const Job *j = &JOBS[e->kind];
         e->mhp = j->hp + j->hpl * L; e->mmp = j->mp + j->mpl * L; e->atk = j->atk + j->atkl * L; e->def = j->def + j->defl * L; e->mag = j->mag + j->magl * L;
-        if (e->sub < NJOBS) {
-            const Job *s = &JOBS[e->sub];
-            e->mhp += s->hpl * e->slvl * 0.25f; e->mmp += (s->mp + s->mpl * e->slvl) * 0.45f; e->atk += s->atkl * e->slvl * 0.2f; e->def += s->defl * e->slvl * 0.25f; e->mag += s->magl * e->slvl * 0.35f;
+        Conn *c = e->type == E_PLAYER ? conn_of((int)(e - W.e)) : NULL;
+        if (c) {                                        /* the other jobs add to this one: a little of everything, and more of the best head for magic */
+            float mag = 0, mp = 0;
+            for (int k = 0; k < NJOBS; k++) if (k != e->kind && trained(&c->c, k)) {
+                const Job *s = &JOBS[k];
+                int l = c->c.lvl[k];
+                e->mhp += s->hpl * l * 0.10f; e->atk += s->atkl * l * 0.07f; e->def += s->defl * l * 0.07f; e->mmp += (s->mp + s->mpl * l) * 0.10f;
+                mag = fmaxf(mag, s->mag + s->magl * (l - 1)); mp = fmaxf(mp, (float)s->mp + s->mpl * (l - 1));
+            }
+            e->mag += fmaxf(0, mag - e->mag) * 0.6f; e->mmp += fmaxf(0, mp - e->mmp) * 0.4f;
         }
         int w = e->lvl >= 10 ? 3 : e->lvl >= 5 ? 2 : 1;
         const Item *wp = &ITEMS[START_WEAPON[e->kind] + w - 1], *ar = &ITEMS[e->lvl >= 8 ? I_RING_MAIL : e->lvl >= 3 ? I_PADDED : I_CLOTH], *ch = NULL;
-        Conn *c = e->type == E_PLAYER ? conn_of((int)(e - W.e)) : NULL;
         if (c) { wp = &ITEMS[c->c.weap[e->kind]]; ar = &ITEMS[c->c.arm]; ch = c->c.charm ? &ITEMS[c->c.charm] : NULL; }
         e->atk += wp->a; e->mag += wp->b; e->def += ar->a; e->mhp += ar->b;
         if (ch) { e->mhp += ch->b; e->atk += ch == &ITEMS[I_BEAD] ? 0 : ch->a; e->mag += ch == &ITEMS[I_FANG] ? 0 : ch->a; }
@@ -205,7 +223,7 @@ static void place_mob(int i) {
     Spawn sp = e->sp;
     int slot = e->slot, zone = e->zone;
     memset(e, 0, sizeof *e);
-    e->type = E_MOB; e->sp = sp; e->slot = slot; e->zone = (u8)zone; e->kind = sp.mob; e->cast = -1; e->target = -1; e->sub = 255;
+    e->type = E_MOB; e->sp = sp; e->slot = slot; e->zone = (u8)zone; e->kind = sp.mob; e->cast = -1; e->target = -1;
     const Mob *m = &MOBS[e->kind];
     e->lvl = (u8)(m->l0 + (int)(frnd() * (m->l1 - m->l0 + 0.99f)));
     snprintf(e->name, sizeof e->name, "%s", "");
@@ -279,11 +297,12 @@ static void gain_xp(Conn *c, int xp) {
     event(W.e[c->ent].zone, EV_XP, c->ent, c->ent, xp, 0);
     if (up) {
         Ent *e = &W.e[c->ent];
-        e->lvl = h->lvl[j]; e->slvl = (u8)sub_lvl(h); stats(e); e->hp = e->mhp; e->mp = e->mmp;
+        e->lvl = h->lvl[j]; stats(e); e->hp = e->mhp; e->mp = e->mmp;
         for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && W.e[i].owner == c->ent) { W.e[i].lvl = e->lvl; stats(&W.e[i]); W.e[i].hp = W.e[i].mhp; W.e[i].mp = W.e[i].mmp; }
         event(-1, EV_LEVEL, c->ent, c->ent, e->lvl, 0);
         say(-1, LC_GOOD, "%s is now a level %d %s!", h->name, e->lvl, JOBS[j].name);
-        for (int a = 0; a < NACTS; a++) if (ACTS[a].job == j && ACTS[a].lvl == e->lvl) inform(c, LC_GOOD, "You learned %s.", ACTS[a].name);
+        for (int a = 0; a < NACTS; a++) if (!h->seen[a] && knows(h, a)) inform(c, LC_GOOD, "You learned %s.", ACTS[a].name);
+        learn(h);
     }
 }
 static const char *ename(const Ent *e) { return e->type == E_MOB ? MOBS[e->kind].name : e->name; }
@@ -350,6 +369,7 @@ static void hurt(int src, int dst, float v, int ev, float hate) {
         for (int k = 0; k < FIRSTMOB; k++) n += d->threat[k] > 0;
         if (n > 1) v /= 1 + 0.35f * (n - 1);
     }
+    d->buff[B_SLEEP] = 0;
     d->hp -= v; d->hurt_at = (float)W.now;
     d->focus = clampf(d->focus + 4, 0, 300);
     event(d->zone, ev, src, dst, (int)v, 0);
@@ -358,8 +378,8 @@ static void hurt(int src, int dst, float v, int ev, float hate) {
     (void)s;
     if (d->hp < 1) die(dst, src);
 }
-static float defence(const Ent *e) { return e->def * (e->buff[B_BRACE] > 0 ? 1.5f : 1) * (e->buff[B_WARD] > 0 ? 1.25f : 1); }
-static float blow(const Ent *a, const Ent *d, float atk) { float df = defence(d); return atk * atk / (atk + df) * 1.25f * (0.9f + frnd() * 0.2f) * clampf(1 + (a->lvl - d->lvl) * 0.03f, 0.7f, 1.3f); }
+static float defence(const Ent *e) { return e->def * (e->buff[B_BRACE] > 0 ? 1.5f : 1) * (e->buff[B_WARD] > 0 ? 1.25f : 1) * (e->buff[B_THIN] > 0 ? 0.8f : 1); }
+static float blow(const Ent *a, const Ent *d, float atk) { float df = defence(d); if (a->buff[B_DULL] > 0) atk *= 0.85f; return atk * atk / (atk + df) * 1.25f * (0.9f + frnd() * 0.2f) * clampf(1 + (a->lvl - d->lvl) * 0.03f, 0.7f, 1.3f); }
 
 static void strike(int i, int t) {
     Ent *e = &W.e[i], *d = &W.e[t];
@@ -373,6 +393,7 @@ static void strike(int i, int t) {
     e->focus = clampf(e->focus + e->delay * (e->type == E_MOB ? 9 : 10), 0, 300);
     if (e->type != E_MOB && e->focus >= 100 && e->focus - e->delay * 10 < 100 && e->type == E_PLAYER) event(e->zone, EV_READY, i, i, 0, 0);
     hurt(i, t, v, crit ? EV_CRIT : EV_HIT, e->type != E_MOB && e->kind == J_VANGUARD ? 1.7f : 1);
+    if (e->buff[B_KEEN] > 0 && !d->dead) hurt(i, t, e->mag * 0.22f + e->delay * 2, EV_HIT, 0.6f);
 }
 static void heal(int src, int dst, float v) {
     Ent *d = &W.e[dst];
@@ -453,8 +474,18 @@ static void land(int i, int a, int t) {
         say(e->zone, LC_FIGHT, "%s taunts %s%s.", e->name, the(d), ename(d));
         break; }
     case FX_BRACE: e->buff[B_BRACE] = A->power; break;
-    case FX_HASTE: e->buff[B_HASTE] = A->power; break;
+    case FX_HASTE: W.e[t].buff[B_HASTE] = A->power; if (t != i) say(e->zone, LC_FIGHT, "%s casts %s on %s.", e->name, A->name, W.e[t].name); break;
     case FX_AIM: e->buff[B_AIM] = A->power; break;
+    case FX_KEEN: case FX_RENEW: case FX_CLEAR: W.e[t].buff[A->fx == FX_KEEN ? B_KEEN : A->fx == FX_RENEW ? B_RENEW : B_CLEAR] = A->power; say(e->zone, LC_FIGHT, "%s casts %s on %s.", e->name, A->name, W.e[t].name); break;
+    case FX_THIN: case FX_DULL: case FX_SLEEP: {
+        Ent *d = &W.e[t];
+        wake(t, i); add_threat(d, i, 12);
+        if (A->fx == FX_SLEEP && (d->kind == M_WARDEN || d->kind == M_THORNBACK)) { say(e->zone, LC_BAD, "%s%s is not the sleeping kind.", The(d), ename(d)); break; }
+        d->buff[A->fx == FX_THIN ? B_THIN : A->fx == FX_DULL ? B_DULL : B_SLEEP] = A->power;
+        if (A->fx == FX_SLEEP) { d->tele_t = 0; d->moving = 0; }
+        say(e->zone, LC_FIGHT, "%s%s %s.", The(d), ename(d), A->fx == FX_THIN ? "loses some of its armour" : A->fx == FX_DULL ? "hits less hard" : "falls asleep");
+        break; }
+    case FX_QUICK: e->buff[B_CHAIN] = A->power; break;
     case FX_FEINT: for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[i] *= 0.3f; break;
     case FX_WARD: W.e[t].buff[B_WARD] = A->power; say(e->zone, LC_FIGHT, "%s casts Ward on %s.", e->name, W.e[t].name); break;
     case FX_SLOW: W.e[t].buff[B_SLOW] = A->power; wake(t, i); add_threat(&W.e[t], i, 15); say(e->zone, LC_FIGHT, "%s%s is slowed.", The(&W.e[t]), ename(&W.e[t])); break;
@@ -468,7 +499,7 @@ static const char *begin_act(int i, int a, int t) {
     const char *no = cant(i, a, t);
     if (no) return no;
     e->rest = 0;
-    if (A->cast > 0) { e->cast = a; e->cast_at = t; e->cast_t = e->cast_len = A->cast * (e->buff[B_HASTE] > 0 ? 0.8f : 1); }
+    if (A->cast > 0 && e->buff[B_CHAIN] <= 0) { e->cast = a; e->cast_at = t; e->cast_t = e->cast_len = A->cast * (e->buff[B_HASTE] > 0 ? 0.8f : 1); }
     else land(i, a, t);
     return NULL;
 }
@@ -480,7 +511,7 @@ static void comp_think(int i) {
     if (e->dead) return;
     int tgt = -1;
     if (o->engaged && o->target >= FIRSTMOB && W.e[o->target].type == E_MOB && !W.e[o->target].dead && W.e[o->target].zone == e->zone) tgt = o->target;
-    for (int m = FIRSTMOB; m < MAXENT && tgt < 0; m++) if (W.e[m].type == E_MOB && W.e[m].fought && !W.e[m].dead && W.e[m].zone == e->zone && dist(&W.e[m], o) < 180) for (int k = 0; k < FIRSTMOB; k++) if (W.e[m].threat[k] > 0) { tgt = m; break; }
+    for (int m = FIRSTMOB; m < MAXENT && tgt < 0; m++) if (W.e[m].type == E_MOB && W.e[m].fought && !W.e[m].dead && W.e[m].buff[B_SLEEP] <= 0 && W.e[m].zone == e->zone && dist(&W.e[m], o) < 180) for (int k = 0; k < FIRSTMOB; k++) if (W.e[m].threat[k] > 0) { tgt = m; break; }
     e->target = tgt; e->engaged = tgt >= 0;
     e->rest = !e->engaged && o->rest;
     if (e->cast >= 0) return;
@@ -498,6 +529,21 @@ static void comp_think(int i) {
         if (worst >= 0 && ((w < 0.4f && e->lvl >= 8 && !begin_act(i, A_MEND2, worst)) || !begin_act(i, A_MEND, worst))) return;
         if (fallen >= 0 && e->lvl >= 6 && !begin_act(i, A_RAISE, fallen)) return;
         if (tgt >= 0 && e->lvl >= 4 && e->mp > e->mmp * 0.6f) for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && W.e[tgt].threat[k] > 0 && W.e[tgt].target == k && W.e[k].buff[B_WARD] <= 0 && !begin_act(i, A_WARD, k)) return;
+    }
+    if (e->kind == J_RED) {                             /* patches people up, then makes the fight a kinder one */
+        int worst = -1, mender = 0;
+        float w = 0.45f;
+        for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && !W.e[k].dead && W.e[k].zone == e->zone && dist(e, &W.e[k]) < 130) { float r = W.e[k].hp / W.e[k].mhp; if (r < w) { w = r; worst = k; } mender |= W.e[k].type == E_COMP && W.e[k].kind == J_MENDER; }
+        if (worst >= 0 && (!mender || w < 0.3f) && e->lvl >= 2 && !begin_act(i, e->lvl >= 12 ? A_MEND2 : A_MEND, worst)) return;
+        if (tgt >= 0 && W.e[tgt].fought && e->mp > e->mmp * 0.3f) {
+            Ent *d = &W.e[tgt];
+            if (d->hp > d->mhp * 0.5f && d->buff[B_THIN] <= 0 && !begin_act(i, A_MOTH, tgt)) return;
+            if (d->hp > d->mhp * 0.5f && e->lvl >= 3 && d->buff[B_DULL] <= 0 && !begin_act(i, A_DULL, tgt)) return;
+            if (o->dead) return;
+            if (e->lvl >= 9 && o->mmp > 60 && o->mp < o->mmp * 0.7f && o->buff[B_CLEAR] <= 0 && !begin_act(i, A_CLEAR, e->owner)) return;
+            if (e->lvl >= 7 && o->buff[B_HASTE] <= 0 && !begin_act(i, A_SWIFT, e->owner)) return;
+            if (e->lvl >= 4 && e->mp > e->mmp * 0.5f && o->buff[B_KEEN] <= 0 && !begin_act(i, A_KEEN, e->owner)) return;
+        }
     }
     if (tgt < 0) return;
     Ent *d = &W.e[tgt];
@@ -576,7 +622,7 @@ static void mob_calm(Ent *e) { e->fought = 0; e->linked = 0; e->target = -1; mem
 static void mob_tick(int i) {
     Ent *e = &W.e[i];
     const Mob *m = &MOBS[e->kind];
-    if (e->buff[B_STUN] > 0) { e->moving = 0; return; }
+    if (e->buff[B_STUN] > 0 || e->buff[B_SLEEP] > 0) { e->moving = 0; return; }
     float slow = e->buff[B_SLOW] > 0 ? 0.6f : 1;
     if (!e->fought) {
         if (e->rest) {                                  /* walk home, healing */
@@ -646,6 +692,8 @@ static void ent_tick(int i) {
             float r = e->zone == Z_TOWN ? 0.25f : e->rest ? 0.12f : e->type == E_COMP ? 0.04f : 0.015f;
             e->hp = clampf(e->hp + e->mhp * r, 0, e->mhp); e->mp = clampf(e->mp + e->mmp * r, 0, e->mmp);
         } else e->mp = clampf(e->mp + e->mmp * 0.01f, 0, e->mmp);
+        if (e->buff[B_RENEW] > 0 && e->hp < e->mhp) { float v = e->mhp * 0.035f + 2; e->hp = clampf(e->hp + v, 0, e->mhp); event(e->zone, EV_HEAL, i, i, (int)v, 0); }
+        if (e->buff[B_CLEAR] > 0) e->mp = clampf(e->mp + e->mmp * 0.025f + 1, 0, e->mmp);
     }
     if (e->cast >= 0) {
         int t = e->cast_at;
@@ -682,7 +730,7 @@ static void warp(Conn *c, int zone, float x, float y) {
 static void drop_comps(int owner) { for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && (owner < 0 || W.e[i].owner == owner)) { W.e[i].type = E_NONE; for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[i] = 0; } }
 static void apply_char(Conn *c) {
     Ent *e = &W.e[c->ent];
-    e->kind = c->c.job; e->sub = c->c.sub; e->lvl = c->c.lvl[c->c.job]; e->slvl = (u8)sub_lvl(&c->c);
+    e->kind = c->c.job; e->lvl = c->c.lvl[c->c.job];
     e->skin = c->c.skin; e->hair = c->c.hair; e->style = c->c.style;
     snprintf(e->name, sizeof e->name, "%s", c->c.name);
     stats(e);
@@ -727,10 +775,10 @@ static int hello(Conn *c, Rd *r) {
     while (s < FIRSTMOB && W.e[s].type != E_NONE) s++;
     Ent *e = &W.e[s];
     memset(e, 0, sizeof *e);
-    e->type = E_PLAYER; e->cast = -1; e->target = -1; e->sub = 255;
+    e->type = E_PLAYER; e->cast = -1; e->target = -1;
     c->ent = s; c->ready = 1; c->joined = c->moved_at = W.now;
     e->zone = c->c.zone; e->x = (float)c->c.x; e->y = (float)c->c.y;
-    apply_char(c); e->hp = e->mhp; e->mp = e->mmp;
+    learn(&c->c); apply_char(c); e->hp = e->mhp; e->mp = e->mmp;
     Msg m; m_begin(&m, S_WELCOME); w8(&m, s); wstr(&m, W.name); m_send(&m, &c->out);
     warp(c, e->zone, e->x, e->y); send_char(c); send_realm(); send_next();
     if (c != &W.c[0]) say(-1, LC_SYS, "%s has joined the world.", c->c.name);
@@ -745,7 +793,7 @@ static void hire(Conn *c, int j) {
     if (s >= FIRSTMOB) return;
     Ent *n = &W.e[s];
     memset(n, 0, sizeof *n);
-    n->type = E_COMP; n->kind = (u8)j; n->sub = 255; n->zone = e->zone; n->x = e->x; n->y = e->y; n->owner = c->ent; n->cast = -1; n->target = -1; n->lvl = e->lvl;
+    n->type = E_COMP; n->kind = (u8)j; n->zone = e->zone; n->x = e->x; n->y = e->y; n->owner = c->ent; n->cast = -1; n->target = -1; n->lvl = e->lvl;
     n->skin = (u8)((j * 2 + 1) % 5); n->hair = (u8)((j + 2) % 6); n->style = COMP_STYLE[j];
     snprintf(n->name, sizeof n->name, "%s", COMP_NAMES[j]);
     stats(n); n->hp = n->mhp; n->mp = n->mmp;
@@ -776,7 +824,7 @@ static void handle(Conn *c, int type, Rd *r) {
         break; }
     case C_ACT: {
         int a = r8(r), t = r8(r);
-        if (a >= NACTS || !job_knows(h->job, h->lvl[h->job], h->sub, sub_lvl(h), a)) return;
+        if (a >= NACTS || !knows(h, a)) return;
         const char *no = begin_act(c->ent, a, t);
         if (no) inform(c, LC_BAD, "%s: %s", ACTS[a].name, no);
         break; }
@@ -817,8 +865,13 @@ static void handle(Conn *c, int type, Rd *r) {
         if (ITEMS[it].kind == IK_WEAPON) h->weap[h->job] = (u8)it; else if (ITEMS[it].kind == IK_ARMOUR) h->arm = (u8)it; else if (ITEMS[it].kind == IK_CHARM) h->charm = h->charm == it ? 0 : (u8)it; else return;
         apply_char(c); c->changed = 1;
         break; }
-    case C_JOB: { int j = r8(r); if (j < NJOBS && near_npc(c, N_TAM)) { if (h->sub == j) h->sub = 255; h->job = (u8)j; if (ITEMS[h->arm].lvl > h->lvl[j]) { h->arm = I_CLOTH; if (!h->bag[I_CLOTH]) h->bag[I_CLOTH] = 1; } if (h->charm && ITEMS[h->charm].lvl > h->lvl[j]) h->charm = 0; memset(e->rec, 0, sizeof e->rec); e->focus = 0; apply_char(c); e->hp = e->mhp; e->mp = e->mmp; c->changed = 1; inform(c, LC_GOOD, "You are a level %d %s.", e->lvl, JOBS[j].name); } break; }
-    case C_SUB: { int j = r8(r); if (near_npc(c, N_TAM) && h->support && j != h->job) { h->sub = j < NJOBS ? (u8)j : 255; apply_char(c); c->changed = 1; if (j < NJOBS) inform(c, LC_GOOD, "%s is your support job.", JOBS[j].name); } break; }
+    case C_JOB: { int j = r8(r); if (j < NJOBS && near_npc(c, N_TAM)) { h->job = (u8)j; if (ITEMS[h->arm].lvl > h->lvl[j]) { h->arm = I_CLOTH; if (!h->bag[I_CLOTH]) h->bag[I_CLOTH] = 1; } if (h->charm && ITEMS[h->charm].lvl > h->lvl[j]) h->charm = 0; memset(e->rec, 0, sizeof e->rec); e->focus = 0; apply_char(c); e->hp = e->mhp; e->mp = e->mmp; learn(h); c->changed = 1; inform(c, LC_GOOD, "You are a level %d %s.", e->lvl, JOBS[j].name); } break; }
+    case C_SLOT: {                                       /* a skill on a quick button; from another button, the two change places */
+        int k = r8(r), a = r8(r);
+        if (k >= NQUICK || a > NACTS || (a && !knows(h, a - 1))) return;
+        for (int q = 0; q < NQUICK && a; q++) if (h->quick[q] == a) h->quick[q] = h->quick[k];
+        h->quick[k] = (u8)a; c->changed = 1;
+        break; }
     case C_HIRE: {
         int j = r8(r), mine = 0;
         if (j >= NJOBS || !near_npc(c, N_INN)) return;
@@ -835,7 +888,6 @@ static void handle(Conn *c, int type, Rd *r) {
         else if (h->q[q] == Q_READY) {
             h->q[q] = Q_DONE; h->marks += (u32)QUESTS[q].marks;
             if (QUESTS[q].item) give(c, QUESTS[q].item, 1);
-            if (QUESTS[q].unlocks_support) h->support = 1;
             inform(c, LC_GOOD, "Task done: %s. %d marks%s%s.", QUESTS[q].name, QUESTS[q].marks, QUESTS[q].item ? " and " : "", QUESTS[q].item ? ITEMS[QUESTS[q].item].name : "");
             gain_xp(c, QUESTS[q].xp);
         }
@@ -902,7 +954,7 @@ static void send_snap(Conn *c) {
         w8(&m, (int)ceilf(e->hp / (e->mhp > 0 ? e->mhp : 1) * 200));
         int b = 0;
         for (int k = 0; k < NBUFFS; k++) if (e->buff[k] > 0) b |= 1 << k;
-        w8(&m, b);
+        w16(&m, b);
         w8(&m, e->burst_t > 0 ? e->burst << 4 : e->link_t > 0 ? e->link_prop : 0);
         if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); wstr(&m, e->name); }
         n++;
