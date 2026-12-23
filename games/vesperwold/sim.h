@@ -25,6 +25,7 @@ typedef struct {
     u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
     u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
     u8 ride; char steed[13];                /* the coat of its lanternhart, from 1, and what it is called */
+    u8 wings;                               /* it has learned to run on the air */
     int x, y;
 } Char;
 enum { Q_NONE, Q_ON, Q_READY, Q_DONE };
@@ -47,7 +48,7 @@ static void char_text(const Char *c, char *o, int max) {
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
     ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
-    if (c->ride) P("ride %d %s\n", c->ride, c->steed);
+    if (c->ride) P("ride %d %s\nwings %d\n", c->ride, c->steed, c->wings);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
 #undef ARR
@@ -91,6 +92,7 @@ static int char_parse(Char *c, const char *t) {
         else ARR("seen", c->seen, NACTS, 0, 1);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
+        else if (!strcmp(ln, "wings")) c->wings = v[0] == 1;
         else if (!strcmp(ln, "ride")) { char *q = strchr(a, ' '); c->ride = (u8)clampi(v[0], 0, NCOATS); snprintf(c->steed, sizeof c->steed, "%.12s", q ? q + 1 : ""); if (!name_ok(c->steed)) snprintf(c->steed, sizeof c->steed, "%s", COATS[c->ride ? c->ride - 1 : 0].name); }
         else if (!strcmp(ln, "story")) { c->story = clampi(v[0], 0, NBEATS); c->story_n = clampi(v[1], 0, 99); c->story_pick = clampi(v[2], 0, 2); }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
@@ -121,7 +123,7 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS };
 enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
@@ -142,6 +144,7 @@ typedef struct {
     float link_t, burst_t, tele_t;
     Spawn sp;
     int slot;
+    u8 aloft;                               /* and it runs on the air */
     u8 riding;                              /* the coat of what it rides, from 1 */
     u8 fishing, meal;                       /* meal: what it ate last, for meal_t more seconds */
     float meal_t;
@@ -234,7 +237,7 @@ static void stats(Ent *e) {
     }
     e->hp = e->mhp * hp; e->mp = e->mmp * mp;
 }
-static void get_down(Ent *e) { e->riding = 0; }
+static void get_down(Ent *e) { e->riding = e->aloft = 0; }
 static void stop_cast(Ent *e) { e->cast = -1; e->cast_t = 0; }
 static void disengage(Ent *e) { e->engaged = 0; }
 
@@ -384,7 +387,7 @@ static void die(int i, int by) {
 }
 static void hurt(int src, int dst, float v, int ev, float hate) {
     Ent *s = &W.e[src], *d = &W.e[dst];
-    if (d->dead) return;
+    if (d->dead || d->aloft) return;
     if (v < 1) v = 1;
     if (v > 60000) v = 60000;
     if (d->type != E_MOB) { d->rest = 0; get_down(d); }  /* a blow, and you are standing beside it */
@@ -601,7 +604,7 @@ static void walk_to(Ent *e, float x, float y, float sp) {
     if (l < 1) { e->moving = 0; return; }
     float ox = e->x, oy = e->y, s = sp * TICK;
     if (s > l) s = l;
-    slide_move(&ZN[e->zone], &e->x, &e->y, dx / l * s, dy / l * s);
+    (e->aloft ? air_move : slide_move)(&ZN[e->zone], &e->x, &e->y, dx / l * s, dy / l * s);
     e->moving = hypotf(e->x - ox, e->y - oy) > 0.2f;
     e->stuck = e->moving ? 0 : e->stuck + TICK;
     face(e, dx, dy);
@@ -611,6 +614,10 @@ static void comp_tick(int i) {
     if (o->type != E_PLAYER) { e->type = E_NONE; return; }
     if (e->dead) { e->dead_t -= TICK; int fight = 0; for (int m = FIRSTMOB; m < MAXENT; m++) if (W.e[m].fought && !W.e[m].dead && W.e[m].type == E_MOB && W.e[m].zone == e->zone) fight = 1; if (e->dead_t <= 0 && !fight) { e->dead = 0; e->hp = e->mhp * 0.5f; e->mp = e->mmp * 0.5f; } if (e->dead) return; }
     if (e->zone != o->zone || dist(e, o) > (o->riding ? 300 : 240) || e->stuck > 1.5f) { e->zone = o->zone; e->x = o->x; e->y = o->y; e->stuck = 0; stop_cast(e); }
+    if (e->aloft && !o->aloft && !can_land(&ZN[e->zone], e->x, e->y)) { e->x = o->x; e->y = o->y; }
+    if (o->aloft && e->engaged) { e->engaged = 0; e->target = -1; stop_cast(e); }
+    if (o->aloft && !e->aloft) for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[i] = 0;
+    e->aloft = o->aloft;
     e->riding = o->riding && !e->engaged ? (u8)(1 + (e->kind * 3 + 1) % NCOATS) : 0;
     if (e->cast >= 0 || e->buff[B_STUN] > 0) { e->moving = 0; return; }
     int k = 0;
@@ -622,9 +629,9 @@ static void comp_tick(int i) {
     } else {
         static const float ox[] = {-16, 16, -8, 24, 0}, oy[] = {14, 12, 26, 26, 30};
         float wide = e->riding ? 2.1f : 1, tx = o->x + ox[k % 5] * wide, ty = o->y + oy[k % 5] * wide;
-        if (!can_stand(&ZN[e->zone], tx, ty)) { tx = o->x; ty = o->y; }
+        if (!e->aloft && !can_stand(&ZN[e->zone], tx, ty)) { tx = o->x; ty = o->y; }
         float l = hypotf(tx - e->x, ty - e->y);
-        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, e->riding ? l > 50 ? RIDE_SPEED * 1.3f : RIDE_SPEED : l > 40 ? 105 : 80); else e->moving = 0;
+        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, e->aloft ? l > 50 ? FLY_SPEED * 1.25f : FLY_SPEED : e->riding ? l > 50 ? RIDE_SPEED * 1.3f : RIDE_SPEED : l > 40 ? 105 : 80); else e->moving = 0;
     }
 }
 /* ---------- monsters ---------- */
@@ -744,10 +751,11 @@ static void ent_tick(int i) {
 }
 
 /* ---------- players coming, asking and going ---------- */
-static void send_char(Conn *c) { char t[1600]; Ent *e = &W.e[c->ent]; if (c->ready) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); m_send(&m, &c->out); c->changed = 0; c->blob_at = W.now; }
+static void send_char(Conn *c) { char t[1600]; Ent *e = &W.e[c->ent]; if (c->ready && !e->aloft) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); m_send(&m, &c->out); c->changed = 0; c->blob_at = W.now; }
 static void warp(Conn *c, int zone, float x, float y) {
     Ent *e = &W.e[c->ent];
     if (indoors(zone)) get_down(e);
+    c->c.zone = zone; c->c.x = (int)x; c->c.y = (int)y;
     e->zone = (u8)zone; e->x = x; e->y = y; e->engaged = 0; stop_cast(e); e->rest = 0;
     for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[c->ent] = 0;
     Msg m; m_begin(&m, S_WARP); w8(&m, zone); w16(&m, (int)x); w16(&m, (int)y); m_send(&m, &c->out);
@@ -887,6 +895,7 @@ static void hire(Conn *c, int j) {
 static void handle(Conn *c, int type, Rd *r) {
     Ent *e = &W.e[c->ent];
     Char *h = &c->c;
+    if (e->aloft && type != C_MOVE && type != C_RIDE && type != C_USE && type != C_CHAT && type != C_EQUIP && type != C_SLOT && type != C_DISMISS && type != C_CODE && type != C_FETCH && type != C_PING) return;      /* the rest is done on the ground */
     switch (type) {
     case C_MOVE: {
         int zone = r8(r);
@@ -894,14 +903,14 @@ static void handle(Conn *c, int type, Rd *r) {
         int d = r8(r), mv = r8(r);
         if (r->bad || e->dead || zone != e->zone) return;
         if (mv && c->fish_st) fish_end(c);
-        float l = hypotf(x - e->x, y - e->y), can = 30 + (e->riding ? 130 * RIDE_SPEED / 78 : 130) * (float)(W.now - c->moved_at);
-        if (l > can || !can_stand(&ZN[e->zone], x, y)) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
+        float l = hypotf(x - e->x, y - e->y), can = 30 + (e->aloft ? 130 * FLY_SPEED / 78 : e->riding ? 130 * RIDE_SPEED / 78 : 130) * (float)(W.now - c->moved_at);
+        if (l > can || (e->aloft ? x < 6 || y < 6 || x > ZN[zone].w * TILE - 2 || y > ZN[zone].h * TILE - 2 : !can_stand(&ZN[e->zone], x, y))) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
         c->moved_at = W.now;
         if (mv) { e->rest = 0; if (l > 3 && e->cast >= 0) { stop_cast(e); inform(c, LC_BAD, "You moved, and lost the spell."); } }
         e->x = x; e->y = y; e->moving = (u8)(mv != 0);
         if (mv || !e->engaged) e->dir = (u8)(d & 3);
         const Zone *z = &ZN[e->zone];
-        for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
+        for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
         break; }
     case C_ENGAGE: {
         int t = r8(r);
@@ -1038,9 +1047,22 @@ static void handle(Conn *c, int type, Rd *r) {
         if (fine) inform(c, LC_GOOD, gear ? "Fine work: %s, and half the material left over." : "Fine work: twice as much %s.", ITEMS[q->out].name); else if (q->n > 1) inform(c, LC_GOOD, "You made %s, %d of them.", ITEMS[q->out].name, q->n); else inform(c, LC_GOOD, "You made %s.", ITEMS[q->out].name);
         trade_gain(c, q->trade, clampi(6 + q->lvl - l, 1, 8) + hits);
         break; }
-    case C_RIDE: {                                       /* up (1) or down (0) */
+    case C_RIDE: {                                       /* into the saddle (1) or out of it (0), up into the air (2) and back to the ground (3) */
         int up = r8(r);
-        if (r->bad || e->dead || !up == !e->riding) return;
+        if (r->bad || e->dead) return;
+        if (e->aloft) {
+            if ((up != 0 && up != 3) || !can_land(&ZN[e->zone], e->x, e->y)) return;
+            e->aloft = 0; event(e->zone, EV_MOUNT, c->ent, c->ent, 0, 0);
+            if (up == 3) return;
+        }
+        if (up == 2) {
+            if (!e->riding || !h->wings || indoors(e->zone)) return;
+            c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y;
+            for (int i = FIRSTMOB; i < MAXENT; i++) W.e[i].threat[c->ent] = 0;
+            fish_end(c); e->aloft = 1; event(e->zone, EV_MOUNT, c->ent, c->ent, 2, 0);
+            return;
+        }
+        if (up > 2 || !up == !e->riding) return;
         if (!up) { get_down(e); event(e->zone, EV_MOUNT, c->ent, c->ent, 0, 0); return; }
         if (!h->ride) return;
         if (indoors(e->zone)) { inform(c, LC_BAD, "%s won't come down here. Outdoors, any time.", h->steed); return; }
@@ -1061,6 +1083,15 @@ static void handle(Conn *c, int type, Rd *r) {
         }
         h->ride = (u8)(coat + 1); snprintf(h->steed, sizeof h->steed, "%.12s", s); if (e->riding) e->riding = h->ride;
         c->changed = 1;
+        break; }
+    case C_SKY: {                                        /* what Innis knows about lights, and about harts */
+        int best = 0;
+        if (e->dead || !h->ride || h->wings || !near_npc(c, N_INNIS)) return;
+        for (int j = 0; j < NJOBS; j++) if (h->lvl[j] > best) best = h->lvl[j];
+        if (best < SKY_LVL || h->bag[I_FEATHER] < SKY_FEATHERS || h->bag[I_PEARL] < SKY_PEARLS) return;
+        h->bag[I_FEATHER] -= SKY_FEATHERS; h->bag[I_PEARL] -= SKY_PEARLS; h->wings = 1; c->changed = 1;
+        say(-1, LC_GOOD, "%s's lanternhart, %s, has learned to run on the air.", h->name, h->steed);
+        event(e->zone, EV_READY, c->ent, c->ent, 0, 0);
         break; }
     case C_RETURN:
         if (e->dead) {
@@ -1125,7 +1156,7 @@ static void send_snap(Conn *c) {
         for (int k = 0; k < NBUFFS; k++) if (e->buff[k] > 0) b |= 1 << k;
         w16(&m, b);
         w8(&m, e->burst_t > 0 ? e->burst << 4 : e->link_t > 0 ? e->link_prop : 0);
-        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); w8(&m, e->riding); wstr(&m, e->name); }
+        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); w8(&m, e->riding | e->aloft << 3); wstr(&m, e->name); }
         n++;
     }
     m.d[at] = (u8)n;

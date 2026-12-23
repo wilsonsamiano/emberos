@@ -22,6 +22,8 @@ static void pace_tick(float dt) {
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
 static void follow_tick(float dt, int panel) {
     static const float D[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
+    static float off_x, off_y;                          /* from where we are to where it looks: ahead, when we fly */
+    bc.x -= off_x; bc.y -= off_y; off_x = off_y = 0;
     if (!bc.on || hypotf(my_x - bc.x, my_y - bc.y) > 150) {
         bc.on = follow = 1; bc.x = my_x; bc.y = my_y; bc.sx = 0; bc.dist = FOLLOW_DIST + 90; bc.pitch = 0.62f; cam_sy = 176;
         bc.yaw = ahead_yaw(D[my_dir & 3][0], D[my_dir & 3][1]);
@@ -37,10 +39,15 @@ static void follow_tick(float dt, int panel) {
     bc.yaw = wrap_pi(bc.yaw);
     float e = fminf(1, dt * 3.2f);
     bc.x += (my_x - bc.x) * fminf(1, dt * 9); bc.y += (my_y - bc.y) * fminf(1, dt * 9);
-    bc.dist += (FOLLOW_DIST - bc.dist) * e; bc.pitch += (0.33f - bc.pitch) * e; cam_sy += (180 - cam_sy) * e;
+    /* up in the air the eye goes up with us, and looks at the ground ahead */
+    float up = my_ent >= 0 ? P[my_ent].high / HIGH_BEHIND : 0, tilt = 0.33f + 0.13f * up, eye = FOLLOW_DIST * sinf(0.33f) + (HIGH_BEHIND + 34) * up;
+    bc.dist += (eye / sinf(tilt) - bc.dist) * e; bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
+    if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(0.33f) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
     bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     bc.sy = cam_sy;
     cam_set();
+    float sx, sy;
+    cam_see(my_x, my_y, my_ent >= 0 ? P[my_ent].high : 0, &sx, &sy, &hero_d);
 }
 
 /* ---------- cliffs ---------- */
@@ -146,7 +153,7 @@ static int walled(float x, float y) {
     const Zone *z = &ZN[my_zone];
     float dx = eye_x - x, dy = eye_y - y, l = hypotf(dx, dy), sx, sy, dp;
     if (my_zone != Z_TOLL || !bc.on) return 0;
-    for (float d = 8; d < l; d += 6) { float X = x + dx / l * d, Y = y + dy / l * d; if (cam_see(X, Y, 0, &sx, &sy, &dp) <= 0 || dp < bc.dist) break; if (tile_at(z, (int)X / TILE, (int)Y / TILE) == T_ROCK) return 1; }
+    for (float d = 8; d < l; d += 6) { float X = x + dx / l * d, Y = y + dy / l * d; if (cam_see(X, Y, 0, &sx, &sy, &dp) <= 0 || dp < hero_d) break; if (tile_at(z, (int)X / TILE, (int)Y / TILE) == T_ROCK) return 1; }
     return 0;
 }
 static int edge_seen(const Edge *e, float *depth) {
@@ -161,10 +168,30 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc) {
     float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
-    if (depth < bc.dist - 4 && in_front(sx, 12 * bc.f / depth)) a = 0.22f;          /* it stands between us and the hero */
+    if (depth < hero_d - 4 && in_front(sx, 12 * bc.f / depth)) a = 0.22f;          /* it stands between us and the hero */
     if (zone != Z_TOLL) a *= clampf((LAND_FAR - depth) / 160, 0, 1);
     float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) - 3.0f);
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, depth < 120 ? 3 : 1, 1, lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
+}
+
+/* from the air one sees the tops of the cliffs too: as many tiles in a row as belong together */
+typedef struct { short x, y, n; } Top;
+static Top *tops[NZONES];
+static int ntops[NZONES];
+static void find_tops(int zone) {
+    const Zone *z = &ZN[zone];
+    if (tops[zone] || !(tops[zone] = malloc(sizeof(Top) * (size_t)(z->w * z->h)))) return;
+    for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
+        int n = 0;
+        while (n < 4 && x + n < z->w && z->t[y * z->w + x + n] == T_ROCK) n++;
+        if (n) { tops[zone][ntops[zone]++] = (Top){(short)x, (short)y, (short)n}; x += n - 1; }
+    }
+}
+static void draw_top(int zone, const Top *o, float depth, u32 lc) {
+    const Zone *z = &ZN[zone];
+    SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
+    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((LAND_FAR - depth) / 160, 0, 1), u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
+    if (t) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 4 : 1, 1, lit(lc, 1.05f, a));
 }
 
 /* ---------- houses: the painted front, wrapped round a box with a roof ---------- */
@@ -173,7 +200,7 @@ static void draw_house(const Prop *p, SDL_Texture *t, float depth, u32 lc) {
     float w = prop_w[p->kind], h = prop_h[p->kind], wy = h - (int)h * 45 / 100, rt = p->kind == PR_INN ? 8 : 6, W = w / 2 - 6, D = p->kind == PR_INN ? 60 : 44, wall = h - wy + 1, top = wall + (p->kind == PR_INN ? 34 : 26), a = 1, sx, sy;
     float x0 = p->x - W, x1 = p->x + W, y1 = p->y + 2, y0 = y1 - D, o = 5, eave = wall - 3, rx = W - D * 0.42f, ym = (y0 + y1) / 2;
     cam_see(p->x, ym, 0, &sx, &sy, NULL);
-    if (depth < bc.dist - 10 && in_front(sx, W * bc.f / depth)) a = 0.25f;
+    if (depth < hero_d - 10 && in_front(sx, W * bc.f / depth)) a = 0.25f;
 #define U(x_) ((x_) / w)
 #define V_(y_) ((y_) / h)
     int S = eye_y > y1, N = eye_y < y0, Wd = eye_x < x0, E = eye_x > x1;

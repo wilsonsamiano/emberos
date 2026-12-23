@@ -355,6 +355,7 @@ static void touch_down(const Later *q) {
     case EV_MOUNT:
         burst(x, y - 4, 16, 60, 0.6f, PX(222, 200, 160), PX(255, 226, 150), 1);
         if (v) sfx(SX_CALL, 0.7f * vol, pan, 0);
+        if (v == 2) { sfx(SX_WARD, 0.6f * vol, pan, 0.1f); burst(x, y - 8, 26, 90, 0.9f, PX(255, 240, 190), PX(170, 225, 255), 1); }
         sfx(SX_HOOF, 0.6f * vol, pan, 0); sfx(SX_HOOF, 0.45f * vol, pan, 0.13f);
         break;
     case EV_PICK: case EV_MAKE: case EV_CATCH:
@@ -404,7 +405,7 @@ static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
     SDL_Texture *g = ground(my_zone);
     ground_ahead(my_zone);
-    cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126, 0, z->h * TILE - 240);
+    cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * 0.6f) : 0), 0, z->h * TILE - 240);
     if (shake > 0) { if (bc.on) { bc.sy += eg_randi(5) - 2; bc.x += eg_randi(3) - 1; } else { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; } shake -= eg.dt; }
     lens_at(my_x, my_y);
     SDL_SetRenderTarget(eg.ren, world_tex);
@@ -425,15 +426,26 @@ static void draw_world(float t) {
         int v, bx = (int)(bc.x / TILE), by = (int)(bc.y / TILE), rr = (int)(far_d / TILE);
         for (int ty = by - rr; ty <= by + rr; ty++) for (int tx = bx - rr; tx <= bx + rr; tx++) if (decor_at(z, tx, ty, &v, &x, &y) >= 0 && cam_see(x, y, 0, &sx, &sy, &dp) > 0 && dp > 40 && dp < far_d && sx > -20 && sx < VWw + 20 && sy < 270 && n < LEN(dr)) dr[n++] = (Drawn){dp > 130 ? -(floorf(dp / 24) * 24 + 12) : -dp, 5, ty * z->w + tx};      /* a little way off they go out in rows, which is much lighter */
         for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; float k = cam_see(p->x, p->y, 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < LAND_FAR && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
-        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, 0, &sx, &sy, &dp) > 0 && dp < 900) dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
+        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, P[i].high, &sx, &sy, &dp) > 0 && dp < 900) dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 7, i};
         eye_set();
         for (int i = 0; i < nedges[my_zone] && n < LEN(dr); i++) if (edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
-        for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -30 * k && sx < VWw + 30 * k && (dp > bc.dist + 24 || !in_front(sx, 28 * k)) && dp > 70) dr[n++] = (Drawn){-dp, 4, i}; }
+        for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -30 * k && sx < VWw + 30 * k && (dp > hero_d + 24 || !in_front(sx, 28 * k)) && dp > 70) dr[n++] = (Drawn){-dp, 4, i}; }
+        if (my_ent >= 0 && P[my_ent].high > 0 && my_zone != Z_TOLL) {      /* and trees out past the edge of the map, where nobody goes */
+            int cx = (int)floorf(my_x / 72), cy = (int)floorf(my_y / 72), rc = (int)(1500 * reach / 72);
+            for (int gy = cy - rc; gy <= cy + rc; gy++) for (int gx = cx - rc; gx <= cx + rc; gx++) {
+                if (gx >= 0 && gy >= 0 && gx * 72 < z->w * TILE && gy * 72 < z->h * TILE) continue;
+                u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
+                if (wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) < 128 || (my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
+                float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
+                if (k > 0 && dp > 70 && dp < 1500 * reach && sx > -40 * k && sx < VWw + 40 * k) dr[n++] = (Drawn){-dp, 9, (gy + 500) << 12 | (gx + 500)};
+            }
+        }
+        if (my_ent >= 0 && P[my_ent].high > 0) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < 270) dr[n++] = (Drawn){-dp - 6, 8, i}; }
     } else {
         for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
-        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
+        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0) + (P[i].high > 12 ? 400 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN) dr[n++] = (Drawn){STALLS[i][1] * TILE + 12.0f, 7, i};
     }
@@ -457,6 +469,7 @@ static void draw_world(float t) {
     draw_fx(1);
     for (int k = 0; k < n; k++) {
         if (dr[k].kind == 3) { draw_edge(my_zone, &edges[my_zone][dr[k].i], -dr[k].y, lc); continue; }
+        if (dr[k].kind == 8) { draw_top(my_zone, &tops[my_zone][dr[k].i], -dr[k].y, lc); continue; }
         gsend();
         if (dr[k].kind == 5) {
             int v, kd; float x, y;
@@ -473,6 +486,19 @@ static void draw_world(float t) {
             continue;
         }
         if (dr[k].kind == 6) { draw_pick(dr[k].i, t, living); continue; }
+        if (dr[k].kind == 9) {
+            int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12) - 500;
+            u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
+            int kd = (h >> 16) % 5 < 2 ? PR_PINE : (h >> 16) % 5 == 4 ? PR_BUSH : PR_TREE, va = h >> 20 & 3;
+            SDL_Texture *tx = prop_tex[kd][va];
+            float dp = -dr[k].y, w = prop_w[kd], hh = prop_h[kd];
+            lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64);
+            u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
+            SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (hh - 3) * ln.k, w * ln.k, hh * ln.k};
+            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((1500 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1))); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
+            SDL_RenderCopyF(eg.ren, tx, NULL, &f); SDL_SetTextureAlphaMod(tx, 255);
+            continue;
+        }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             SDL_Texture *tx = prop_tex[q->kind][q->var];
@@ -496,7 +522,7 @@ static void draw_world(float t) {
                 if (is_house(p->kind)) { draw_house(p, tx, -dr[k].y, lc); gsend(); continue; }
                 float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
                 SDL_FRect f = {lx(p->x - w / 2.0f + sway), ly(p->y - h + 3.0f), w * ln.k, h * ln.k};
-                if (follow ? h > 30 && dp < bc.dist - 4 && in_front(sx, w * 0.5f * ln.k) : h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
+                if (follow ? h > 30 && dp < hero_d - 4 && in_front(sx, w * 0.5f * ln.k) : h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
                 if (dp > LAND_FAR - 160) a = fminf(a, clampf((LAND_FAR - dp) / 160, 0, 1));
                 if (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_BEACON) { SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a)); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 26 : 38 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
                 u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, far_off);
@@ -506,7 +532,7 @@ static void draw_world(float t) {
                 continue;
             }
             /* trees fade when they stand in front of us */
-            int fade = (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_HOUSE || p->kind == PR_INN || p->kind == PR_SHOP || p->kind == PR_BEACON || p->kind == PR_TENT || p->kind == PR_MILL || p->kind == PR_LIGHT) && p->y > my_y && my_y > p->y - h + 12 && fabsf(p->x - my_x) < w / 2 - 2;
+            int fade = (my_ent < 0 || P[my_ent].high < 12) && (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_HOUSE || p->kind == PR_INN || p->kind == PR_SHOP || p->kind == PR_BEACON || p->kind == PR_TENT || p->kind == PR_MILL || p->kind == PR_LIGHT) && p->y > my_y && my_y > p->y - h + 12 && fabsf(p->x - my_x) < w / 2 - 2;
             if (!fade && target >= 0 && V[target].type && p->y > V[target].y && V[target].y > p->y - h + 12 && fabsf(p->x - V[target].x) < w / 2 && (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW)) fade = 1;
             SDL_SetTextureAlphaMod(tx, fade ? 90 : 255); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
             SDL_RenderCopy(eg.ren, tx, NULL, &q);
@@ -547,8 +573,15 @@ static void draw_world(float t) {
             }
             float sd = side_dir(p->vs), up = bc.on ? p->hop : 0;
             SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a));
-            shadow(X + cosf(sd) * go, Y + sinf(sd) * go * (bc.on ? 0.35f : 0.6f), (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : e->ride ? 42 : 20) - (int)((lift + up) * 0.5f));
+            if (p->high > 0) SDL_SetTextureAlphaMod(shadow_tex, (u8)(150 * a));
+            shadow(X + cosf(sd) * go, Y + sinf(sd) * go * (bc.on ? 0.35f : 0.6f), (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : e->ride ? 42 : 20) - (int)((lift + up) * 0.5f + p->high * 0.12f));
             SDL_SetTextureAlphaMod(shadow_tex, 255);
+            if (p->high > 0) {                          /* rings of light where the hooves meet the air */
+                up = lens_on(i, X, Y);
+                vmode(SDL_BLENDMODE_ADD);
+                for (int q = 0; q < 3; q++) { float u = fmodf(t * 1.5f + q / 3.0f + i * 0.13f, 1); vring(X, Y - up, 8 + 24 * u, 3 - 2 * u, 0.42f, COATC[(e->ride ? e->ride - 1 : 0) % NCOATS][5] | 0xff000000u, 0.75f * (1 - u) * clampf(p->high / 30, 0, 1) * a); }
+                vsend();
+            }
             draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
             if (an == AN_FISH) draw_line(i, t, mt, p->vs);
         }
@@ -572,7 +605,7 @@ static void draw_world(float t) {
         lens_at(my_x, my_y);
         if (my_zone == Z_TOLL) glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80);
         for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB && (V[i].kind == M_WISP || V[i].kind == M_BELL || V[i].kind == M_CRAB) && !(V[i].flags & EF_DEAD)) { lens_at(V[i].x, V[i].y); glow(V[i].x, V[i].y - 24, 38, V[i].kind == M_WISP ? PX(90, 180, 255) : V[i].kind == M_BELL ? PX(200, 120, 255) : PX(255, 200, 100), la); }
-        for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].ride && V[i].zone == my_zone) { float a = P[i].side * 0.785398f, x = V[i].x + sinf(a) * 14, y = V[i].y + cosf(a) * 6; lens_at(x, y); glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(V[i].ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la); }     /* the lights in their antlers */
+        for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].ride && V[i].zone == my_zone) { float a = P[i].side * 0.785398f, x = V[i].x + sinf(a) * 14, y = V[i].y + cosf(a) * 6; { y -= lens_on(i, x, y); } glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(V[i].ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la); }     /* the lights in their antlers */
         if (my_zone == Z_TOWN) for (int i = 0; i < NSTALLS; i++) { lens_at(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12); glow(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE - 34, 40, COATC[STALLS[i][2]][5] | 0xff000000u, la * 3 / 4); }
     }
     for (int i = 0; i < z->npr; i++) {
@@ -621,7 +654,7 @@ static void draw_over(float t) {
     for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) {
         View *e = &V[i];
         int h = e->type == E_MOB ? (int)TALL[e->kind] : e->flags & EF_DEAD ? 20 : e->ride ? 68 : 46;
-        lens_at(e->x, e->y);
+        h += (int)lens_on(i, e->x, e->y);
         if (ln.k <= 0 || (bc.on && ln.k < 0.7f)) continue;
         int x = (int)(lx(floorf(e->x)) * 2), y = (int)(ly(floorf(e->y) - h) * 2);
         if (e->flags & EF_DEAD && e->type == E_MOB) continue;
@@ -639,6 +672,7 @@ static void draw_over(float t) {
         if (ln.k < 0.9f) continue;
         int x = (int)(lx(NPCS[i].x * TILE + 8) * 2), y = (int)(ly(NPCS[i].y * TILE + 12 - 46) * 2);
         shade_text(eg.f_small, NPCS[i].name, x, y - 12, RGB(255, 224, 160), 1);
+        if (i == N_INNIS && me.ride && !me.wings && best_lvl() >= SKY_LVL) shade_text(eg.f_med, "!", x, y - 38 + (int)(3 * sinf(t * 4)), GOLD, 1);
         if (i == N_STABLE && !me.ride && best_lvl() >= STABLE_LVL) shade_text(eg.f_med, "!", x, y - 38 + (int)(3 * sinf(t * 4)), GOLD, 1);
         if (i == N_CAPTAIN) for (int q = 0; q < NQUESTS; q++) {
             int offer = me.q[q] == Q_NONE && (q == 0 || me.q[q - 1] == Q_DONE) && me.lvl[me.job] >= QUESTS[q].lvl;
@@ -676,6 +710,7 @@ static int engaged(void) { return (mine()->flags & EF_ENGAGED) != 0; }
 static float vdist(const View *e) { return hypotf(e->nx - my_x, e->ny - my_y); }
 static int in_view(const View *e) { float sx, sy, dp; return cam_see(e->x, e->y, 0, &sx, &sy, &dp) > 0 && dp < bc.dist + 260 && sx > -8 && sx < VWw + 8; }
 static void next_target(int step) {
+    if (mine()->fly) return;
     int best = -1;
     float here = target >= 0 && V[target].type == E_MOB ? vdist(&V[target]) + target * 0.001f : -1, bd = 1e9f, nd = 1e9f;
     int nearest = -1;
@@ -689,8 +724,8 @@ static void next_target(int step) {
     if (target >= 0) snd_move();
     if (engaged() && target >= 0) ask(C_ENGAGE, target, 0);
 }
-static int npc_here(void) { for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && hypotf(my_x - NPCS[i].x * TILE - 8, my_y - NPCS[i].y * TILE - 12) < 30) return i; return -1; }
-static int waystone_here(void) { const Zone *z = &ZN[my_zone]; for (int i = 0; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && hypotf(my_x - z->pr[i].x, my_y - z->pr[i].y) < 30) return i; return -1; }
+static int npc_here(void) { if (mine()->fly) return -1; for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && hypotf(my_x - NPCS[i].x * TILE - 8, my_y - NPCS[i].y * TILE - 12) < 30) return i; return -1; }
+static int waystone_here(void) { const Zone *z = &ZN[my_zone]; if (mine()->fly) return -1; for (int i = 0; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && hypotf(my_x - z->pr[i].x, my_y - z->pr[i].y) < 30) return i; return -1; }
 static void talk(int n) { if (tale_talk(n)) { snd_ok(); return; } static const u8 m[NNPCS] = {MN_CAPTAIN, MN_SHOP, MN_SHOP, MN_INN, MN_TAM, MN_WREN, MN_STABLE, MN_SHOP, MN_SHOP}; shop_npc = n; open_menu(m[n]); snd_ok(); }
 static void do_act(int a) {
     const Act *A = &ACTS[a];
@@ -734,6 +769,32 @@ static int quick_input(void) {
     for (int b = 0; b < 4; b++) if (eg_pressed(QB[b])) { quick_used = 1; quick_do(quick_side * 4 + b); }
     return 1;
 }
+/* coming down: first to the nearest ground that carries, then the host is asked */
+static float land_x, land_y, land_t;
+static int land_then;                                   /* and out of the saddle too */
+static void land_now(int then) {
+    float x = my_x, y = my_y;
+    if (landing || !mine()->fly) return;
+    if (!find_ground(&ZN[my_zone], &x, &y)) { add_log(LC_BAD, "No ground near enough to come down on."); snd_no(); return; }
+    landing = 1; land_x = x; land_y = y; land_t = 0; land_then = then;
+}
+/* in the air: steer, turn the view, come down */
+static void fly_input(void) {
+    if (follow) turn_in = eg.rx + eg_held(EB_R) - eg_held(EB_L);
+    if (tap_x >= 0) tap_x = -1;
+    if (eg_pressed(EB_X)) land_now(0); else if (eg_pressed(EB_Y)) land_now(1);
+}
+static int land_tick(void) {
+    static float asked;
+    if (!mine()->fly) { landing = 0; return 0; }
+    if (!landing) return 0;
+    float dx = land_x - my_x, dy = land_y - my_y, l = hypotf(dx, dy), s = FLY_SPEED * 0.7f * eg.dt;
+    if (l > 0.5f) { if (s > l) s = l; my_x += dx / l * s; my_y += dy / l * s; my_moving = 1; land_t = 0; asked = 0.25f; return 1; }
+    my_moving = 0; land_t += eg.dt;
+    if ((asked -= eg.dt) < 0) { asked = 0.4f; ask(C_RIDE, land_then ? 0 : 3, 0); }      /* (once it knows where we are) */
+    if (land_t > 3) landing = 0;
+    return 1;
+}
 static void play_input(void) {
     View *m = mine();
     float dx = eg.ax, dy = eg.ay;
@@ -744,9 +805,10 @@ static void play_input(void) {
     if (m->flags & EF_ENGAGED && m->target >= FIRSTMOB && m->target < MAXENT && target < 0) target = m->target;
     my_moving = 0; turn_in = walk_vx = 0;
     if (!menu && fish_input(eg.dt)) return;
+    if (land_tick()) return;
     if (menu || dead || my_ent < 0) { if (menu && menu != MN_ACT && menu != MN_ALLY) return; dx = dy = 0; }
     /* walking; in a fight, step up to the target by ourselves when no direction is held */
-    float l = hypotf(dx, dy), speed = m->ride ? RIDE_SPEED : 78;
+    float l = hypotf(dx, dy), speed = m->fly ? FLY_SPEED : m->ride ? RIDE_SPEED : 78;
     if (m->buffs & 1 << B_STUN) l = 0;
     if (l > 0.3f) { dx /= l; dy /= l; walk_vx = dx; if (bc.on) { float vx = dx, vy = dy; cam_unturn(vx, vy, &dx, &dy); } }
     else if (engaged() && target >= FIRSTMOB && m->kind != J_MENDER && m->kind != J_KINDLER && !(m->flags & EF_CAST) && !dead) {
@@ -756,12 +818,13 @@ static void play_input(void) {
     } else l = 0;
     if (l > 0.3f && !dead) {
         float ox = my_x, oy = my_y;
-        slide_move(&ZN[my_zone], &my_x, &my_y, dx * speed * eg.dt, dy * speed * eg.dt);
+        (m->fly ? air_move : slide_move)(&ZN[my_zone], &my_x, &my_y, dx * speed * eg.dt, dy * speed * eg.dt);
         my_moving = 1;
         my_dir = fabsf(dx) > fabsf(dy) * 0.9f ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
         (void)ox; (void)oy;
     }
     if (menu) { quick_side = quick_key = -1; return; }
+    if (m->fly) { fly_input(); return; }
     if (quick_input()) return;
     if (tap_x >= 0) {                                    /* a tap on someone */
         float tap_at_x = (float)tap_x, tap_at_y = (float)tap_y, wx = tap_x / 2.0f + cam_x, wy = tap_y / 2.0f + cam_y;
@@ -795,6 +858,7 @@ static void play_input(void) {
         else if (!engaged() && target < 0) { next_target(1); if (target < 0) { open_menu(MN_ACT); snd_ok(); } }
         else { open_menu(MN_ACT); snd_ok(); }
     } else if (eg_back()) { if (engaged()) { ask(C_ENGAGE, 255, 0); snd_back(); } else if (target >= 0) { target = -1; snd_back(); } }
+    else if (eg_pressed(EB_X) && m->ride) { if (me.wings && !indoors(my_zone)) ask(C_RIDE, 2, 0); }
     else if (eg_pressed(EB_X)) { if (last_act >= 0 && knows(&me, last_act)) do_act(last_act); else { open_menu(MN_ACT); snd_ok(); } }
     else {                                              /* Y rests; held, it calls your lanternhart; in the saddle it gets you down */
         static float y_held = -1;
@@ -848,7 +912,8 @@ static void ride_on(float dt) {
     if ((beat -= dt) > 0) return;
     static int odd;
     odd = !odd; beat = odd ? 0.13f : 0.33f;              /* two and two, as they fall */
-    sfx(SX_HOOF, odd ? 0.26f : 0.2f, 0, 0);
+    sfx(SX_HOOF, (odd ? 0.26f : 0.2f) * (mine()->fly ? 0.35f : 1), 0, 0);
+    if (mine()->fly) return;
     int g = tile_at(&ZN[my_zone], (int)my_x / TILE, (int)my_y / TILE);
     for (int i = 0; i < 3; i++) spark(my_x + (eg_rand() - 0.5f) * 20, my_y + eg_rand() * 3, (eg_rand() - 0.5f) * 30, -12 - eg_rand() * 14, 0.45f, g == T_PATH ? PX(222, 196, 150) : g == T_COBBLE || g == T_BRIDGE ? PX(200, 196, 200) : PX(150, 180, 100), 2);
 }
@@ -924,12 +989,13 @@ static void draw_hud(void) {
     char hb[120];
     if (fs.st && fs.st != FS_SHOW) hint = fs.st == FS_WAIT ? "Wait for the float to go under     B  Stop" : "A  Reel     B  Cut the line";
     else if (engaged()) hint = "A  Actions     L2/R2  Quick skills     X  Repeat     B  Stop";
+    else if (mine()->fly) hint = landing ? "Coming down" : follow ? "X  Land     Y  Land and get down     L/R  Turn     START  Menu" : "X  Land     Y  Land and get down     START  Menu";
     else if (n >= 0) { snprintf(hb, sizeof hb, "A  Talk to %s     START  Menu     SELECT  Chat", NPCS[n].name); hint = hb; }
     else if (waystone_here() >= 0) hint = "A  Waystone     Y  Rest     START  Menu     SELECT  Chat";
     else if (pick_here() >= 0) { snprintf(hb, sizeof hb, "A  Pick up %s     Y  Rest     START  Menu", ITEMS[PICKS[pick_here()].item].name); hint = hb; }
     else if (target >= 0) hint = "A  Fight     L/R  Target     B  Let go     Y  Rest";
     else if (fs.st == FS_NONE && water_here()) hint = has_rod() ? "A  Fish     L/R  Target     Y  Rest     START  Menu" : "Pell sells fishing rods     Y  Rest     START  Menu";
-    else if (mine()->ride) { snprintf(hb, sizeof hb, "Y  Get down     START  Menu     SELECT  Chat"); hint = hb; }
+    else if (mine()->ride) { snprintf(hb, sizeof hb, me.wings && !indoors(my_zone) ? "X  Fly     Y  Get down     START  Menu     SELECT  Chat" : "Y  Get down     START  Menu     SELECT  Chat"); hint = hb; }
     else if (me.ride && !indoors(my_zone)) { snprintf(hb, sizeof hb, "Y  Rest, hold: call %s     L/R  Target     START  Menu", me.steed); hint = hb; }
     else hint = follow ? "L/R  Target, hold to turn     Y  Rest     START  Menu" : "L/R  Target     Y  Rest     START  Menu     SELECT  Chat";
     if (!touch_on) eg_text(eg.f_small, hint_text(hint), 12, eg.h - 24, SOFT, 0);
@@ -1074,6 +1140,18 @@ static int host_firewall(void) {                          /* Omarchy and others 
 #endif
 }
 static void ip_text(char *o, size_t n) { u32 a = my_address(); if (a) snprintf(o, n, "%u.%u.%u.%u", a >> 24, a >> 16 & 255, a >> 8 & 255, a & 255); else snprintf(o, n, "no network"); }
+/* Innis is asked about the sky */
+static int sky_ready(void) { return me.ride && !me.wings && best_lvl() >= SKY_LVL && me.bag[I_FEATHER] >= SKY_FEATHERS && me.bag[I_PEARL] >= SKY_PEARLS; }
+static void sky_row(void) {
+    static char b[160];
+    if (me.wings) snprintf(b, sizeof b, "\"Ride out. %s. Then up.\"", touch_on ? "Press X" : "X");
+    else if (!me.ride) snprintf(b, sizeof b, "\"Harts can. Get one. Hollis.\"");
+    else if (best_lvl() < SKY_LVL) snprintf(b, sizeof b, "\"Up there? Not yet.\" (From level %d.)", SKY_LVL);
+    else snprintf(b, sizeof b, "\"Harts can. They forget. Bring %d feathers of the barrow kites, %d drift pearls. I'll remind it.\"", SKY_FEATHERS, SKY_PEARLS);
+    Row *r = row(b, "About the sky");
+    r->off = !me.wings && !sky_ready();
+    if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
+}
 static void run_menu(void) {
     int w = 360, x = eg.w - w - 12, y = 70, h = 330, c;
     char b[200];
@@ -1146,7 +1224,7 @@ static void run_menu(void) {
         for (int i = no; i < LEN(it); i++) { row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
         c = choose(x + 60, 30, w - 60, 40 + nrows * 28, "Menu");
         if (c >= 0) c = row_v[c];
-        if (c >= 0) { if (it[c].m == -4) { ask(C_RIDE, !down, 0); menu = MN_NONE; } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
+        if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
         break; }
     case MN_BAG:
         list_items(0);
@@ -1229,9 +1307,9 @@ static void run_menu(void) {
     case MN_MAP: draw_map(); if (eg_back() || eg_ok() || eg_pressed(EB_R2) || tap_x >= 0) { tap_x = -1; snd_back(); menu = MN_NONE; } break;
     case MN_SHOP:
         rows_clear();
-        row(shop_npc == N_SMITH ? "\"Sharp end goes in the monster. I can't put it simpler.\"" : shop_npc == N_MAUD ? "\"North is stones, east is the mill, south is the sea. Down here is tea.\"" : shop_npc == N_INNIS ? "\"Mm.\"" : "\"Coats, rings, draughts! If it keeps you alive, I have it.\"", "Buy"); row("Monsters drop things worth marks here.", "Sell"); if (shop_npc == N_SMITH) row("\"Use the corner bench. Mind the good hammer.\"", "Make something"); row(NULL, "Goodbye");
+        row(shop_npc == N_SMITH ? "\"Sharp end goes in the monster. I can't put it simpler.\"" : shop_npc == N_MAUD ? "\"North is stones, east is the mill, south is the sea. Down here is tea.\"" : shop_npc == N_INNIS ? "\"Mm.\"" : "\"Coats, rings, draughts! If it keeps you alive, I have it.\"", "Buy"); row("Monsters drop things worth marks here.", "Sell"); if (shop_npc == N_SMITH) row("\"Use the corner bench. Mind the good hammer.\"", "Make something"); if (shop_npc == N_INNIS) sky_row(); row(NULL, "Goodbye");
         c = choose(x, y, w, 230, NPCS[shop_npc].name);
-        if (c == 0) open_menu(MN_BUY); else if (c == 1) open_menu(MN_SELL); else if (c == 2 && shop_npc == N_SMITH) { bench = TR_MAKE; open_menu(MN_BENCH); } else if (c >= 2 || c == -2) menu = MN_NONE;
+        if (c == 0) open_menu(MN_BUY); else if (c == 1) open_menu(MN_SELL); else if (c == 2 && shop_npc == N_SMITH) { bench = TR_MAKE; open_menu(MN_BENCH); } else if (c == 2 && shop_npc == N_INNIS) { if (sky_ready()) { ask(C_SKY, 0, 0); menu = MN_NONE; } } else if (c >= 2 || c == -2) menu = MN_NONE;
         break;
     case MN_BUY: case MN_SELL:
         list_items(menu == MN_BUY ? 1 : 2);
@@ -1338,6 +1416,7 @@ static void run_menu(void) {
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. A Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
             "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: hold L or R to turn it.",
             "From level 5 Hollis at the stable has a lanternhart for you. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
+            "From level 12 Innis on the Saltlight Shore can teach it to fly. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
             "Kill monsters of your level or above without a long break for a chain: more experience each time.",
             "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};
@@ -1596,7 +1675,7 @@ int main(int argc, char **argv) {
     }
     music_start();
     make_art();
-    for (int i = 0; i < NZONES; i++) find_edges(i);
+    for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
     make_life();
     cels_start();
     load_options();
@@ -1647,7 +1726,7 @@ int main(int argc, char **argv) {
             int warden = 0;
             for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && is_boss(V[i].kind) && V[i].zone == my_zone && V[i].part < 0.5f) warden = 1;
             music_layers((fight_len > 7 || bt > 0 ? 2 : 0) | (warden ? 4 : 0) | (war && mine()->mhp > 0 && mine()->hp < mine()->mhp * 0.35f ? 8 : 0));
-            music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : my_zone == Z_FEN ? MU_FEN : MU_DOWN);
+            music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : mine()->fly ? MU_SKY : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : my_zone == Z_FEN ? MU_FEN : MU_DOWN);
             if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); go(SC_TITLE); }
         } else { run_title(t); music(MU_TITLE); }
         eg_present();

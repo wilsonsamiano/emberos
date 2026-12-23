@@ -90,6 +90,7 @@ static int tale_ready(void) {
     float x, y;
     beat_spot(b, &x, &y);
     if (b->zone != my_zone || b->how == BT_TALK) return 0;
+    if (mine()->fly) return 0;
     return b->how == BT_NOW || (b->how == BT_PLACE ? hypotf(my_x - x, my_y - y) < 34 : me.story_n >= b->need);
 }
 static void tale_watch(float dt, int busy) {            /* busy: a menu is open, or we lie on the ground */

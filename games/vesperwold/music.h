@@ -8,7 +8,7 @@
 #ifndef VW_MUSIC_H
 #define VW_MUSIC_H
 #include "synth.h"
-enum { MU_NONE, MU_TOWN, MU_FEN, MU_NIGHT, MU_TOLL, MU_FIGHT, MU_BOSS, MU_TITLE, MU_WIN, MU_TRIUMPH, MU_LEVEL, MU_LOST, MU_DOWN, NTUNES };
+enum { MU_NONE, MU_TOWN, MU_FEN, MU_NIGHT, MU_TOLL, MU_FIGHT, MU_BOSS, MU_TITLE, MU_WIN, MU_TRIUMPH, MU_LEVEL, MU_LOST, MU_DOWN, MU_SKY, NTUNES };
 enum { SX_SWING, SX_WHOOSH, SX_CUT, SX_CRUSH, SX_PIERCE, SX_CLANG, SX_QUAKE, SX_BOW, SX_ARROW, SX_FIRE, SX_FROST, SX_STORM, SX_MIRE, SX_CURE, SX_WARD, SX_HEAL, SX_CHEER, SX_MISS, SX_HURT, SX_DIE, SX_FALL, SX_LINK, SX_BURST, SX_BELL, SX_READY, SX_SPLASH, SX_PLOP, SX_REEL, SX_HAMMER, SX_SNAP, SX_HOOF, SX_CALL, NSX };
 enum { ST_LEVEL, ST_WIN, ST_TRIUMPH, ST_LOST };
 
@@ -421,6 +421,37 @@ static void write_down(void) {
     }
     song_end(t, 24);
 }
+/* ---------- above it all: one long line, and everyone who can carry it ---------- */
+static void write_sky(void) {
+    static const char CI[] = "D:8 G/D:8 ", CA[] = "D:8 A/C#:8 Bm:8 G:8 D/F#:8 G:8 Em7:8 Asus4:4 A:4 ", CB[] = "Bm:8 G:8 D:8 A:8 Bm:8 G:8 Em7:8 A:8 ", CC[] = "G:8 A:8 F#m:8 Bm:8 G:8 A:8 D:8 D:8 ";
+    static const char MA[] = "a4:3 d5:1 f#5:4 e5:3 c#5:1 e5:4 d5:3 f#5:1 b5:4 b5:2 a5:2 g5:4 a5:6 d5:2 g5:3 b5:1 d6:4 b5:3 a5:1 g5:4 e5:4 a5:4",
+                      MB[] = "d6:6 c#6:1 b5:1 b5:4 g5:4 a5:6 f#5:2 e5:8 d6:6 c#6:1 d6:1 e6:4 d6:4 b5:6 g5:2 a5:8",
+                      MC[] = "b5:3 a5:1 b5:2 d6:2 c#6:4 a5:4 a5:3 f#5:1 a5:2 c#6:2 b5:8 b5:3 a5:1 b5:2 d6:2 e6:4 c#6:4 d6:12 -:4";
+    song(MU_SKY, 116, 0.80f, 1);
+    float e = chords(0, CI), t;
+    arp(IN_HARP, 57, "01234321", 1, 0.5f, -0.3f, 0); pad(IN_STRINGS, 64, 4, 0.34f, 0); pad(IN_CHOIR, 69, 3, 0.26f, 0); swell(8, 8, 0.7f, 0); roll(13, 3, IN_TIMP, 38, 0.1f, 0.6f, 0, 0); rush(14, 2, IN_VIOLIN, 69, 86, "def#gabc#", 0.6f, -0.3f, 0);
+    t = e;
+    static const char *const cs[6] = {CA, CA, CB, CC, CA, CC}, *const ms[6] = {MA, MA, MB, MC, MA, MC};
+    static const u8 lead[6] = {IN_HORN, IN_VIOLIN, IN_FLUTE, IN_VIOLIN, IN_CELLO, IN_BRASS};
+    for (int s = 0; s < 6; s++) {
+        e = chords(t, cs[s]);
+        int full = s == 1 || s == 3 || s == 5, low = s == 2 || s == 4;
+        arp(IN_HARP, 57, "02413142", 1, 0.38f, -0.4f, 0);
+        arp(IN_TREM, 66, full ? "20212021" : "2---1---", 1, full ? 0.44f : 0.3f, 0.4f, 0);
+        bassline(IN_BASS, 28, full ? "r..rr.5." : "r...5...", 1, 0.64f, 0); if (!low) bassline(IN_LOWS, 40, "r.rrr.rr", 1, full ? 0.44f : 0.3f, 0);
+        pad(IN_STRINGS, 66, 4, full ? 0.54f : 0.40f, 0); pad(IN_CHOIR, 69, 3, full ? 0.50f : 0.28f, 0);
+        if (full) { pad(IN_HORN, 55, 3, 0.36f, 0); bassline(IN_TIMP, 38, "r.....rr", 1, 0.46f, 0); beat(t, e - t, IN_TAIKO, "X...x.xx", 1, 0.40f, -0.1f, 0, 60); beat(t, e - t, IN_SNARE, "o.ooX.oo", 1, 0.2f, 0.15f, 0, 60); tutti(t, 0.75f, 38, 0); }
+        else if (!low) beat(t, e - t, IN_TAIKO, "x.....o.", 1, 0.3f, -0.1f, 0, 60);
+        swell(t, 6, full ? 0.9f : 0.4f, 0); rush(t - 2, 2, IN_VIOLIN, 69, 86, "def#gabc#", full ? 0.55f : 0.3f, -0.3f, 0);
+        mel(t, lead[s], 0.86f, 0.05f, 0, lead[s] == IN_HORN || lead[s] == IN_CELLO ? -12 : 0, ms[s]);
+        if (s == 1) { mel(t, IN_HORN, 0.62f, -0.3f, 0, -12, MA); mel(t, IN_FLUTE, 0.36f, 0.4f, 0, 12, MA); }
+        if (s == 2) mel(t, IN_OBOE, 0.42f, 0.35f, 0, 0, "f#5:8 d5:8 f#5:8 c#5:8 f#5:8 g5:8 g5:8 e5:8");
+        if (s == 3) { mel(t, IN_BRASS, 0.52f, 0.3f, 0, 0, MC); mel(t, IN_HORN, 0.72f, -0.3f, 0, -12, MC); }
+        if (s == 5) { mel(t, IN_VIOLIN, 0.84f, -0.35f, 0, 12, MC); mel(t, IN_HORN, 0.8f, -0.25f, 0, -12, MC); }
+        t = e;
+    }
+    song_end(t, 16);
+}
 /* ---------- short ones ---------- */
 static void write_short(void) {
     float t;
@@ -455,7 +486,7 @@ static float mu_sting_t;
 static SDL_atomic_t mu_written;
 static int music_write(void *u) {                       /* on its own thread: it takes a moment on a handheld */
     (void)u;
-    make_waves(); make_sections(); write_title(); write_town(); write_fen(); write_night(); write_toll(); write_fight(); write_boss(); write_short(); write_down();
+    make_waves(); make_sections(); write_title(); write_town(); write_fen(); write_night(); write_toll(); write_fight(); write_boss(); write_short(); write_down(); write_sky();
     SDL_AtomicSet(&mu_written, 1);
     return 0;
 }

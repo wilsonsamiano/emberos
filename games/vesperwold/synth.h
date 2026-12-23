@@ -184,7 +184,7 @@ static float note_hz(float n) { return 440 * powf(2, (n - 69) / 12); }
 typedef struct { float at, len; u8 note, inst, layer; float vel, pan; } Ev;
 typedef struct { Ev *ev; int n, max; float bps, end, from, gain; int loops; } Song;       /* times in beats */
 typedef struct { double pos; int i, on; float gain, goal, up, down; } Deck;
-#define NDECKS 13
+#define NDECKS 14
 static Song songs[NDECKS];
 static Deck decks[NDECKS];
 static int syn_mask = 1;                                /* the layers that sound: more as things get serious */

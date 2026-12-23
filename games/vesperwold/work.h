@@ -9,8 +9,9 @@ enum { FS_NONE, FS_WAIT, FS_BITE, FS_FIGHT, FS_SHOW };
 static struct { int st, k, w, run, news; float t, line, near_, left, bend, click; } fs;     /* line: how tight, 1 snaps; near_: 1 is on the shore; left: how long it goes on like this */
 static void line_off(void) { fs.st = 0; }
 static int has_rod(void) { return me.bag[I_ROD2] ? 2 : me.bag[I_ROD1] ? 1 : 0; }
-static int water_here(void) { int d; float x, y; return cast_spot(&ZN[my_zone], my_x, my_y, my_dir, &d, &x, &y); }
+static int water_here(void) { if (mine()->fly) return 0; int d; float x, y; return cast_spot(&ZN[my_zone], my_x, my_y, my_dir, &d, &x, &y); }
 static int pick_here(void) {
+    if (mine()->fly) return -1;
     int b = -1;
     float bd = 26;
     for (int i = 0; i < npicks; i++) if (PICKS[i].zone == my_zone && picks_up[i / 8] >> (i % 8) & 1) { float d = hypotf(PICKS[i].x - my_x, PICKS[i].y - my_y); if (d < bd) { bd = d; b = i; } }

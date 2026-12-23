@@ -54,6 +54,7 @@ static int scene_foe(void) {                            /* the one the camera ha
     const View *m = &V[my_ent];
     float within = SCENE ? 190 : 126, bd = 1e9f;
     int f = foe_of(my_ent), best = -1;
+    if (m->fly) return -1;
     if (f >= 0 && !(V[f].flags & EF_DEAD) && hypotf(V[f].nx - my_x, V[f].ny - my_y) < within) return f;
     for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone && V[i].target < FIRSTMOB) {
         float d = hypotf(V[i].nx - my_x, V[i].ny - my_y);
@@ -128,7 +129,7 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
     bc.x += (gx - bc.x) * fminf(1, dt * 5); bc.y += (gy - bc.y) * fminf(1, dt * 5);
     bc.pitch = 0.30f + 0.30f * (1 - e); cam_sy += (158 - cam_sy) * fminf(1, dt * 4); bc.sy = cam_sy + 26 * tall;
     bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
-    cam_set();
+    cam_set(); hero_d = bc.dist;
 #else
     (void)dt; (void)panel;
 #endif
@@ -219,11 +220,11 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     u32 base = dimmed(cave ? PX(26, 22, 38) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, 240 - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
-    if (!cave) for (int y = 0; y < 60 && y0 + y < 240; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
-        u32 m = mix(PX(118, 166, 86), PX(96, 142, 72), y / 60.0f), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
+    if (!cave) for (int y = 0; y0 + y < 240; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
+        u32 m = mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
     }
-    if (sea_any) for (int y = 0; y < 60 && y0 + y < 240; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
+    if (sea_any) for (int y = 0; y < 110 && y0 + y < 240; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
         u32 m = mix(PX(120, 186, 214), PX(66, 138, 184), clampf(y / 14.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(x, y0 + y, 4, 2, RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), sea[x]));
     }

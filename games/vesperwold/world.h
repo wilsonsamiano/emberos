@@ -56,6 +56,21 @@ static int can_stand(const Zone *z, float px, float py) {
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (blocked(z, x, y)) return 0;
     return 1;
 }
+static int can_land(const Zone *z, float x, float y) { return can_stand(z, x, y) && z->reach[(int)y / TILE * z->w + (int)x / TILE]; }
+/* the nearest good ground to come down on, not further than six tiles */
+static int find_ground(const Zone *z, float *px, float *py) {
+    if (can_land(z, *px, *py)) return 1;
+    int tx = (int)*px / TILE, ty = (int)*py / TILE;
+    float bx = 0, by = 0, bd = 6 * TILE;
+    for (int y = ty - 6; y <= ty + 6; y++) for (int x = tx - 6; x <= tx + 6; x++) {
+        float X = x * TILE + 8, Y = y * TILE + 8, d = hypotf(X - *px, Y - *py);
+        if (x > 0 && y > 0 && x < z->w && y < z->h && d < bd && can_land(z, X, Y)) { bd = d; bx = X; by = Y; }
+    }
+    if (bd >= 6 * TILE) return 0;
+    *px = bx; *py = by;
+    return 1;
+}
+static void air_move(const Zone *z, float *x, float *y, float dx, float dy) { *x = clampf(*x + dx, 8, z->w * TILE - 8); *y = clampf(*y + dy, 10, z->h * TILE - 6); }
 static void slide_move(const Zone *z, float *x, float *y, float dx, float dy) {
     if (can_stand(z, *x + dx, *y + dy)) { *x += dx; *y += dy; return; }
     if (dx && can_stand(z, *x + dx, *y)) *x += dx;
@@ -227,7 +242,7 @@ static void make_worlds(void) {
     for (int i = 0; i < NACTS; i++) HF("%s %d %d %d %d %.2f %.2f %.2f %d", ACTS[i].name, ACTS[i].job, ACTS[i].lvl, ACTS[i].prop, ACTS[i].fx, ACTS[i].power, ACTS[i].cast, ACTS[i].recast, ACTS[i].mp);
     for (int i = 1; i < NITEMS; i++) HF("%s %d %d %d %d", ITEMS[i].name, ITEMS[i].lvl, ITEMS[i].a, ITEMS[i].b, ITEMS[i].price);
     for (int i = 0; i < NMOBS; i++) HF("%s %.2f %.2f %.2f", MOBS[i].name, MOBS[i].hp, MOBS[i].atk, MOBS[i].def);
-    HF("%d %d %d %d %d", NCOATS, RIDE_SPEED, STABLE_LVL, STABLE_HERBS, STABLE_MARKS);
+    HF("%d %d %d %d %d", NCOATS, RIDE_SPEED, STABLE_LVL, STABLE_HERBS, STABLE_MARKS); HF("%d %d %d %d", FLY_SPEED, SKY_LVL, SKY_FEATHERS, SKY_PEARLS);
     for (int z = 0; z < NZONES; z++) for (int i = 0; i < ZN[z].nsp; i++) { const Spawn *p = &ZN[z].sp[i]; HF("%d %d %d %d %d", p->mob, p->x, p->y, p->r, p->n); }
     for (int i = 0; i < NQUESTS; i++) HF("%s %d %d %d", QUESTS[i].name, QUESTS[i].need, QUESTS[i].marks, QUESTS[i].xp);
 #undef HF

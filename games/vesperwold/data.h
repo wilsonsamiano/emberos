@@ -172,6 +172,8 @@ static const Coat COATS[NCOATS] = {{"Fawn", "Clover", "\"Steady. Eats apples who
 #define STABLE_LVL 5
 #define STABLE_HERBS 6
 #define STABLE_MARKS 150
+/* and, once Innis has shown it how, above the ground: from this level, for these */
+enum { FLY_SPEED = 236, SKY_LVL = 12, SKY_FEATHERS = 5, SKY_PEARLS = 3 };
 
 /* ---------- quests (Captain Ysolde hands them out in order) ---------- */
 typedef struct { const char *name, *ask, *thanks; u8 lvl, mob, need, item; int marks, xp; } Quest;

@@ -48,6 +48,7 @@ Joining needs nothing.
 | Last action again | X | C | X |
 | Rest, get down | Y | V | Rest |
 | Call your lanternhart | Hold Y | Hold V | Hold Rest |
+| Fly, land | X in the saddle | C | X |
 | Stop, back | B | Esc | B |
 | Menu | START | P | Menu |
 | Chat | SELECT | Tab | Chat |
@@ -82,6 +83,13 @@ Menu > Ride) calls it anywhere under the sky. It goes about one and a half times
 as fast as walking, monsters let riders pass, and companions ride along. A blow,
 a fight or fishing puts you back on your feet, and it won't come for five seconds
 after a blow.
+
+From level 12, Innis on the Saltlight Shore reminds it how to run on the air, for
+5 Barrow Feathers and 3 Drift Pearls. X then takes you up from the saddle and brings
+you down again, over water, cliffs and trees, at three times walking speed. In the
+air nothing can be fought, picked up or talked to, and nothing can hurt you. It
+lands on the nearest ground you could also have walked to; a character that leaves
+in mid-air is saved where it took off. The host checks all of it (`can_land` in `world.h`).
 
 ## Places
 
