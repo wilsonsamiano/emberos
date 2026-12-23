@@ -162,6 +162,6 @@ static void figure_at(u32 who, int an, float t, int side, float x, float y, floa
     Cel *c = cel_show(who, an, t, side, NULL);
     if (!c) return;
     SDL_FRect d = {x - c->ax * scale, y - c->ay * scale, c->w * scale, c->h * scale};
-    SDL_RenderCopyF(eg.ren, c->t, NULL, &d);
+    SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
 }
 #endif

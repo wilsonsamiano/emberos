@@ -56,6 +56,7 @@ static Mat glowing(u32 c) { Mat m = matte(c); m.c[2] = m.c[1] = m.c[0] = c | 0xF
 typedef struct {
     int w, h, x0, y0, x1, y1;                           /* the part painted on */
     float k, ox, oy;                                    /* easel pixels for each unit, and where (0, 0) is */
+    float zk, z0, was_k, was_x, was_y;                  /* (shrunk) */
     float zoom, sink;                                   /* for a close-up: this much larger (0: as usual), the feet this far below the middle */
     Mat mat[NMT];
     float *z, *lum;
@@ -77,8 +78,11 @@ static Easel *easel_new(void) {
 static void easel_clear(Easel *e, float scale) {
     for (int y = e->y0; y <= e->y1; y++) memset(e->id + (size_t)y * EP + e->x0, 0, (size_t)(e->x1 - e->x0 + 1));
     e->w = e->h = EP; e->x0 = e->y0 = EP; e->x1 = e->y1 = -1;
-    e->k = scale * FS * SS * (e->zoom > 0 ? e->zoom : 1); e->ox = EP / 2.0f; e->oy = e->zoom > 0 ? EP * 0.5f + e->sink * e->k : EP * 0.78f; e->part = 0;
+    e->k = scale * FS * SS * (e->zoom > 0 ? e->zoom : 1); e->ox = EP / 2.0f; e->oy = e->zoom > 0 ? EP * 0.5f + e->sink * e->k : EP * 0.78f; e->part = 0; e->zk = 1; e->z0 = 0;
 }
+/* what comes next is drawn s times as large about p, until unshrunk */
+static void shrunk(Easel *e, V3 p, float s) { e->was_k = e->k; e->was_x = e->ox; e->was_y = e->oy; e->ox += p.x * e->k * (1 - s); e->oy -= p.y * e->k * (1 - s); e->k *= s; e->zk = s; e->z0 = p.z * (1 - s); }
+static void unshrunk(Easel *e) { e->k = e->was_k; e->ox = e->was_x; e->oy = e->was_y; e->zk = 1; e->z0 = 0; }
 static const V3 SUN = {-0.50f, 0.68f, 0.54f};
 static inline float shine(const Mat *m, V3 n) {
     float d = vdot(n, SUN);
@@ -88,6 +92,7 @@ static inline float shine(const Mat *m, V3 n) {
 }
 static inline void put(Easel *e, int x, int y, float z, V3 n, int mat, float add) {
     size_t i = (size_t)y * EP + (size_t)x;
+    z = z * e->zk + e->z0;
     if (e->id[i] && e->z[i] >= z) return;
     e->z[i] = z; e->id[i] = (u8)(mat + 1); e->tag[i] = e->part; e->over[i] = 0; e->lum[i] = shine(&e->mat[mat], n) + add;
 }

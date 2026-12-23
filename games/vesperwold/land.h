@@ -8,7 +8,7 @@
 static int behind;                                      /* Menu > Walking view */
 static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera turned by buttons or a stick, by a finger or the mouse, how long ago, and the walk to the side of the picture */
 static float cam_sy = 158;
-static float reach = 1;                                 /* how far things are drawn; less when the device can't keep up */
+static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
 #define LAND_FAR (760 * reach)
 #define FOLLOW_DIST 172.0f
 
@@ -16,7 +16,8 @@ static float reach = 1;                                 /* how far things are dr
 static void pace_tick(float dt) {
     static float pace = 1 / 60.0f, slow_t, told = 5;
     pace += (dt - pace) * 0.02f; slow_t = pace > 0.0245f ? slow_t + dt : 0;
-    if (slow_t > 2 && reach > 0.5f) { reach -= 0.15f; slow_t = 0; pace = 1 / 60.0f; }
+    if (slow_t > 2 && reach_to > 0.5f) { reach_to -= 0.15f; slow_t = 0; pace = 1 / 60.0f; }
+    if (reach > reach_to) reach = fmaxf(reach_to, reach - dt * 0.08f);         /* bit by bit, so that nothing is gone all at once */
     if ((told -= dt) < 0) { told = 60; fprintf(stderr, "vesperwold: %s, %.1f ms a frame, reach %.2f\n", follow ? "behind view" : bc.on ? "a fight" : "from above", pace * 1000, reach); }
 }
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
@@ -30,7 +31,11 @@ static void follow_tick(float dt, int panel) {
     }
     follow = 1;
     turn_at += dt;
-    if (turn_drag != 0) { turn_at = 0; bc.yaw += turn_drag * 3.2f; turn_drag = 0; }
+    /* frames are timed in whole milliseconds and a finger reports when it likes: taken as they come, both make a turn stutter */
+    static float even = 1 / 60.0f, glide_in;
+    even += (dt - even) * (fabsf(dt - even) > 0.012f ? 1 : 0.12f); dt = even;
+    if (turn_drag != 0) { turn_at = 0; glide_in += turn_drag * 3.2f; turn_drag = 0; }
+    if (glide_in != 0) { float o = glide_in * fminf(1, dt * 22); if (fabsf(glide_in) < 0.0004f) o = glide_in; bc.yaw += o; glide_in -= o; turn_at = 0; }
     if (turn_in != 0) { turn_at = 0; bc.yaw += turn_in * 2.1f * dt; }
     else if (my_ent >= 0 && V[my_ent].flags & EF_ENGAGED && V[my_ent].target < MAXENT && V[V[my_ent].target].type) {
         const View *f = &V[V[my_ent].target];           /* a fight without its own camera: keep the foe before us */
@@ -138,7 +143,7 @@ static void face3(SDL_Texture *t, P3 a, P3 b, P3 c, P3 d, int nx, int ny, SDL_Co
     static SDL_Vertex v[NXMAX + 1][NYMAX + 1];
     static u8 ok[NXMAX + 1][NYMAX + 1];
     nx = clampi(nx, 1, NXMAX); ny = clampi(ny, 1, NYMAX);
-    if (gvt != t) gsend();
+    if (gvt != t) { gsend(); smooth(t); }
     gvt = t;
     for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) {
         float p = (float)i / nx, s = (float)j / ny, w0 = (1 - p) * (1 - s), w1 = p * (1 - s), w2 = p * s, w3 = (1 - p) * s;

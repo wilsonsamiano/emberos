@@ -81,7 +81,7 @@ static float decor_sway(int k, float x, float y, float t, float wind) {
     return s;
 }
 static void draw_decor(int k, int v, float x, float y, float t, float wind, u32 lc, float a) {
-    SDL_Texture *tx = decor_tex;
+    SDL_Texture *tx = smooth(decor_tex);
     float w = decor_w[k], h = decor_h[k], s = decor_sway(k, x, y, t, wind);
     if (!tx || a <= 0) return;
     if (k == D_GLOWCAP) lc = PX(235, 245, 255);

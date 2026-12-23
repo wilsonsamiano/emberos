@@ -74,8 +74,26 @@ static u32 *cv_up(void) {                                /* at twice the size, c
     }
     return q;
 }
+/* what can't be seen takes the colour next to it, so that a smoothed edge doesn't darken */
+static void bleed(u32 *q, int w, int h) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        u32 *o = q + y * w + x, c = 0;
+        if (*o >> 24) continue;
+        if (x && o[-1] >> 24) c = o[-1]; else if (x < w - 1 && o[1] >> 24) c = o[1]; else if (y && o[-w] >> 24) c = o[-w]; else if (y < h - 1 && o[w] >> 24) c = o[w];
+        *o = c & 0xFFFFFF;
+    }
+}
+/* as it was drawn, a pixel for each on the map: for what stands further off */
+static SDL_Texture *cv_plain(void) {
+    if (cv.w < 4 || cv.h < 4) return NULL;
+    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w, cv.h);
+    bleed(cv.p, cv.w, cv.h);
+    if (t) { SDL_UpdateTexture(t, NULL, cv.p, cv.w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
+    return t;
+}
 static SDL_Texture *cv_tex(void) {
     u32 *q = cv_up();
+    bleed(q, cv.w * 2, cv.h * 2);
     SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w * 2, cv.h * 2);
     if (!t) return NULL;
     SDL_UpdateTexture(t, NULL, q, cv.w * 8);
@@ -85,7 +103,7 @@ static SDL_Texture *cv_tex(void) {
 }
 
 /* ---------- things that stand about ---------- */
-static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4];      /* the same things under snow */
+static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4], *prop_far[2][NPROPS][4];      /* the same things under snow */
 static int prop_w[NPROPS], prop_h[NPROPS];
 static void canopy(float cx, float cy, float r, u32 col, u32 s) {
     Ramp c = ramp(col), d = ramp(mul(col, 0.74f));
@@ -450,7 +468,7 @@ static void item_icon(int it) {
 }
 static void make_art(void) {
     make_noise();
-    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
+    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); prop_far[0][k][v] = cv_plain(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_far[1][k][v] = cv_plain(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }

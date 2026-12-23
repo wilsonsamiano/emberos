@@ -10,7 +10,7 @@ enum { AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_HIT2, AN_ART1, AN_ART2, AN_ART3, 
    from between the shoulders, feet from the ground under the hips; forward,
    up and right are plus. */
 typedef struct {
-    float pel[3], pit, yaw, lean, side, twist, hp, hy, hr[3], hl[3], fr[3], fl[3], wr[3], wl[3], cape, draw, face, trail, go;
+    float pel[3], pit, yaw, lean, side, twist, hp, hy, hr[3], hl[3], fr[3], fl[3], wr[3], wl[3], cape, draw, face, trail, go, ar, al;      /* ar, al: the toes of the right and the left foot, down is plus */
 } Pose;
 #define NPOSE ((int)(sizeof(Pose) / sizeof(float)))
 #define KN(f, n) {#f, (int)(offsetof(Pose, f) / sizeof(float)), n}
@@ -84,7 +84,7 @@ static const Move MOVES[NJOBS][NANIMS] = {
 };
 /* the moves everyone shares; what differs is in hero_pose */
 static const Move COMMON[NANIMS] = {
-    [AN_IDLE] = {NULL, 2.2f, 0, 8, 1}, [AN_WALK] = {NULL, 0.62f, 0, 10, 1}, [AN_READY] = {NULL, 1.1f, 0, 8, 1}, [AN_CAST] = {NULL, 0.8f, 0, 8, 1},
+    [AN_IDLE] = {NULL, 3.0f, 0, 12, 1}, [AN_WALK] = {NULL, 0.72f, 0, 16, 1}, [AN_READY] = {NULL, 1.1f, 0, 8, 1}, [AN_CAST] = {NULL, 0.8f, 0, 8, 1},
     [AN_LOOSE] = {"0 ; .06 pel=0,-3,-1 lean=-.1; ^.15 trail=0 lean=.4 pel=0,-2,2 go=3 cape=1 face=1; .34 ; .42 face=0", 0.56f, 0.13f, 10, 0},
     [AN_CHEER] = {"0 ; .12 pel=0,-4,0 lean=.25; ^.24 pel=0,2,0 lean=-.14 hr=7,9.6,2 wr=.12,1,.05 hl=-7.4,-5,2 fr=3,0,0 fl=-3,0,0 yaw=0 hy=0 face=1 cape=1; .32 pel=0,0,0; .58 ; .62 face=0", 0.80f, 0.24f, 13, 0},
     [AN_HURT] = {"0 lean=-.42 hp=-.5 hr=7.6,-2,1 hl=-7.6,-2,2 go=-5 pel=0,-2.6,-2 face=2 cape=-.3 twist=.4; .1 go=-6; .2 lean=-.2", 0.32f, 0, 6, 0},
@@ -92,7 +92,21 @@ static const Move COMMON[NANIMS] = {
     [AN_FALL] = {"0 lean=-.4 hp=-.5 pel=0,-2,-1 hr=8,0,1 hl=-8,0,1 face=2 go=-3; .22 pel=0,-8.6,0 lean=.55 hp=.5 pit=0 fr=2.6,0,-6 fl=-2.6,0,-6 hr=5,-9,6 hl=-5,-9,6 go=-4; .34 ; ^.6 pel=0,-14.6,-3 pit=1.42 lean=.1 fr=3.4,0,-10 fl=-3,0,-9 hr=8,1,2 hl=-7,3,3 hy=.7 hp=0 cape=0; .7", 0.70f, 0, 12, 0},
     [AN_REST] = {NULL, 2.6f, 0, 6, 1}, [AN_FISH] = {NULL, 1.6f, 0, 8, 1},
 };
-static const Move STRIDE = {NULL, 0.76f, 0, 12, 1};         /* a man's walk: longer steps, and fewer of them */
+static const Move STRIDE = {NULL, 0.78f, 0, 16, 1};         /* a man's: longer steps, and fewer of them */
+/* One leg of somebody running, u from 0 to 1 over the two steps. While the foot is down it goes back exactly as fast as the
+ * ground under it (78 a second), or they would skate; then the heel comes up behind and the knee carries it forward. */
+#define FOOT_DOWN 0.34f
+static void run_leg(float u, float *f, float *toe) {
+    u -= floorf(u);
+    if (u < FOOT_DOWN) {
+        float q = u / FOOT_DOWN;
+        f[2] = 10.4f - 22.2f * q; f[1] = 2.0f * clampf((q - 0.7f) / 0.3f, 0, 1); *toe = q < 0.25f ? -0.34f * (1 - q * 4) : 0.75f * clampf((q - 0.55f) / 0.45f, 0, 1);
+    } else {
+        float v = (u - FOOT_DOWN) / (1 - FOOT_DOWN), g = v * v * (3 - 2 * v), up = sinf(3.1415927f * powf(v, 0.72f));
+        f[2] = -11.8f + 22.2f * g - 2.4f * sinf(3.1415927f * fminf(1, v * 2.4f)) + 2.4f * sinf(3.1415927f * clampf((v - 0.45f) / 0.55f, 0, 1));
+        f[1] = 2.0f * (1 - v) + 8.4f * up; *toe = 0.75f + 0.45f * up - 1.09f * g - 0.3f * up * g;
+    }
+}
 static const Move *move_of(int job, int an) { const Move *m = &MOVES[job][an]; return m->len > 0 ? m : &COMMON[an]; }
 static void run_text(const char *s, float t, const Pose *base, Pose *p) { read_motion(s, KNOBS, LEN(KNOBS), (const float *)base, NPOSE, t, (float *)p); }
 static void hero_pose(int job, int man, int an, float t, Pose *p) {
@@ -109,22 +123,24 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         if (job == J_DUELIST) { p->wr[2] = -0.7f; p->wl[2] = -0.7f; }
         if (job == J_RED) { p->wr[0] = 0.25f; p->wr[1] = -0.8f; p->wr[2] = 0.4f; p->hl[0] = -5.6f; p->hl[1] = -9; p->hl[2] = 2.4f; }
         if (job == J_STRIDER) { p->wl[1] = 0.94f; p->wl[2] = 0.35f; p->hl[1] = -9.4f; p->hl[2] = 3; }
-        if (man) { p->lean = -0.05f + 0.012f * sinf(w); p->hp = 0.05f; p->pel[1] = -0.3f + 0.18f * sinf(w); }      /* square, chest out */
+        if (man) {                                      /* at ease: the weight on one leg, the other foot a little out and forward, and a slow breath */
+            float br = sinf(w); p->lean = -0.03f + 0.014f * br; p->hp = 0.03f; p->pel[1] = -0.5f + 0.16f * br; p->pel[0] = -0.7f + 0.12f * sinf(w + 1); p->side = -0.035f; p->hy = 0.06f * sinf(w - 0.8f);
+            p->fr[0] += 0.7f; p->fr[2] = 2.2f; p->fl[2] = -0.6f; p->hr[2] += 0.6f; if (job != J_VANGUARD && job != J_RED && job != J_STRIDER) p->hl[1] += 0.3f;
+        }
         if (t > m->len * 0.86f && t < m->len * 0.94f) p->face = 2;
         break;
     case AN_WALK: {
-        float s = sinf(w), c = cosf(w);
-        p->fr[2] = 6.2f * s; p->fr[1] = 3.6f * fmaxf(0, c); p->fl[2] = -6.2f * s; p->fl[1] = 3.6f * fmaxf(0, -c);
-        p->pel[1] = -1.5f + 1.0f * fabsf(c); p->lean = 0.17f; p->twist = -0.26f * s; p->side = 0.04f * c; p->hy = 0.14f * s;
-        p->hr[2] = 2 - 5.2f * s; p->hr[1] = -9.4f + 1.2f * fabsf(s); p->hl[2] = 2 + 5.2f * s; p->hl[1] = p->hr[1]; p->cape = 0.62f + 0.12f * c;
-        if (man) {                                      /* upright, the weight coming down on each heel, the shoulders swinging against the hips */
-            p->fr[2] = 7.6f * s; p->fr[1] = 2.8f * fmaxf(0, c); p->fl[2] = -7.6f * s; p->fl[1] = 2.8f * fmaxf(0, -c);
-            p->pel[1] = -0.3f - 1.4f * s * s; p->lean = 0.05f; p->twist = -0.36f * s; p->side = 0.075f * c; p->hy = 0.10f * s; p->hp = 0.04f * c * c;
-            p->hr[0] = 7.4f; p->hl[0] = -7.4f; p->hr[2] = 2 - 6.2f * s; p->hl[2] = 2 + 6.2f * s; p->hr[1] = p->hl[1] = -10 + 1.6f * fabsf(s); p->cape = 0.42f + 0.12f * c;
-        }
-        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 7; p->hr[1] = -7; p->hr[2] = 4.6f - 1.6f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.14f; }
-        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[1] = -7.6f; p->hl[2] = 4 + 2 * s; }
-        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = man ? 0.14f : 0.3f; }
+        float u = t / m->len, c = cosf(w), up2 = cosf(2 * w - 4 * 3.1415927f * FOOT_DOWN / 2), s = c;      /* c: 1 as the right foot lands, -1 as the left one does */
+        run_leg(u, p->fr, &p->ar); run_leg(u + 0.5f, p->fl, &p->al);
+        p->fr[0] = 2.0f; p->fl[0] = -2.0f;
+        p->pel[1] = -1.5f - 1.1f * up2; p->pel[0] = 0.5f * sinf(w);           /* lowest over the foot that carries, highest between two steps */
+        p->lean = man ? 0.13f : 0.15f; p->twist = (man ? -0.30f : -0.24f) * c; p->hy = -0.4f * p->twist; p->hp = -0.05f; p->side = 0.035f * sinf(w);
+        /* the arms go against the legs, bent at the elbow, forward and in, back and out */
+        for (int k = 0; k < 2; k++) { float *h = k ? p->hl : p->hr, sg = k ? -1 : 1, a = -c * sg; h[0] = sg * ((man ? 6.6f : 6.2f) - 1.9f * fmaxf(0, a)); h[1] = -8.4f + 2.3f * a + 0.8f * a * a; h[2] = 3.0f + 5.6f * a; }
+        p->cape = 0.60f + 0.10f * cosf(2 * w - 1);
+        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 7; p->hr[1] = -7; p->hr[2] = 4.6f - 1.4f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.34f; }
+        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[0] = -6.4f; p->hl[1] = -7.0f; p->hl[2] = 4.4f + 1.8f * s; }
+        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = man ? 0.17f : 0.24f; }
         if (job == J_RED) { p->wr[0] = 0.2f; p->wr[1] = -0.55f; p->wr[2] = -0.75f; }
         if (job == J_STRIDER) { p->wl[1] = 0.7f; p->wl[2] = 0.7f; }
         break; }
@@ -177,7 +193,7 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         break; }
     }
     if (man) {                                          /* a wider stand, planted lower in a fight, and arms that hang clear of a broad back */
-        float wide = an == AN_IDLE ? 1.5f : an == AN_WALK ? 0.7f : 1.1f;
+        float wide = an == AN_IDLE ? 0.9f : an == AN_WALK ? 0.4f : 1.1f;
         p->fr[0] += wide; p->fl[0] -= wide;
         if (an == AN_IDLE || an == AN_WALK) { p->hr[0] += 1.5f; p->hl[0] -= 1.5f; }
         else if (an != AN_FALL && an != AN_REST && an != AN_FISH && p->pel[1] < 2) p->pel[1] -= 0.7f;
@@ -267,11 +283,16 @@ static int shield_skin(const void *arg, V3 q) {
 typedef struct { V3 r0, r1, l0, l1; } Tips;
 #define FIGSCALE 0.86f
 static const float WLEN[NJOBS] = {17, 11.5f, 21, 13, 0, 19}, WBACK[NJOBS] = {0, 0, 12, 5, 0, 0};
+/* how high the hips are: legs of a grown person, bent as far as the pose says */
+#define HIPS 21.5f
+#define HEADSIZE 0.82f
+#define THIGH (HIPS * 0.482f)
+static float hips(const Pose *p) { return HIPS + p->pel[1] * (p->pel[1] < 0 ? HIPS / 17 : 1); }
 static void hero_frames(const Pose *p, float facing, Frame *root, Frame *hip, Frame *tor, Frame *head) {
     *root = turned(standing(facing), 0, 0, 0);
     *root = moved(*root, 0, 0, p->go);
     Frame R = turned(*root, 0, 0, p->yaw);
-    *hip = turned(moved(R, p->pel[0], 17 + p->pel[1], p->pel[2]), p->pit, 0, 0);
+    *hip = turned(moved(R, p->pel[0], hips(p), p->pel[2]), p->pit, 0, 0);
     *tor = turned(*hip, p->lean, p->side, p->twist);
     *head = turned(moved(*tor, 0, 14.6f, 0.4f), p->hp - p->lean * 0.55f, -p->side * 0.5f, p->hy - p->twist * 0.6f);
     *root = R; root->o = hip->o;
@@ -384,16 +405,16 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     float broad = man ? 1.36f : 0.94f;                  /* across the shoulders */
     /* legs: feet are measured from the ground, and turn with the body when it does */
     Frame G = R;
-    if (fabsf(p.pit) > 0.01f) { G = H; G.o = vmad(H.o, H.u, -(17 + p.pel[1])); }
-    else G.o = vmad(R.o, up, -(17 + p.pel[1]));
-    if (an == AN_FALL && p.pit > 0) { G = R; G.o = vmad(R.o, up, -(17 + p.pel[1])); }
+    if (fabsf(p.pit) > 0.01f) { G = H; G.o = vmad(H.o, H.u, -hips(&p)); }
+    else G.o = vmad(R.o, up, -hips(&p));
+    if (an == AN_FALL && p.pit > 0) { G = R; G.o = vmad(R.o, up, -hips(&p)); }
     V3 foot[2];
     for (int s = 0; s < 2; s++) {
         const float *f = s ? p.fl : p.fr;
         float sg = s ? -1 : 1;
         e->part = (u8)(1 + s);
         V3 hip = at(&H, sg * (man ? 3.1f : 2.7f), 0, 0), an_ = at(&G, f[0] - p.pel[0] * 0, f[1] + 2.0f, f[2]);
-        V3 kn = bend(hip, &an_, 8.2f, 8.2f, vmad(G.f, G.r, sg * 0.25f));
+        V3 kn = bend(hip, &an_, THIGH, THIGH, vmad(G.f, G.r, sg * 0.25f));
         int thigh = job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_B : job == J_STRIDER ? MT_B : job == J_RED ? MT_E : robe ? MT_A : MT_D, shin = job == J_VANGUARD ? MT_STEEL : robe ? MT_A : job == J_RED ? MT_C : MT_LEATHER;
         if (robe) e->part = 5;
         limb(e, hip, kn, robe ? 2.6f : man ? 4.0f : 3.1f, robe ? 2.0f : man ? 3.0f : 2.4f, thigh);
@@ -401,7 +422,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
         if (job == J_VANGUARD) ball(e, vmad(kn, G.f, 0.7f), 2.3f, MT_STEEL);
         if (job == J_DUELIST || job == J_STRIDER || job == J_RED) { Frame c = G; c.o = vlerp(kn, an_, job == J_RED ? 0.12f : 0.25f); egg(e, &c, job == J_RED ? 3.3f : 2.8f, job == J_RED ? 1.4f : 1.0f, job == J_RED ? 3.2f : 2.8f, job == J_STRIDER ? MT_E : job == J_RED ? MT_C : MT_D, NULL, NULL); }
         Frame ft = G;
-        float pt = coat ? -0.12f : f[1] > 1 ? 0.5f : 0;
+        float pt = coat ? -0.12f : an == AN_WALK ? (s ? p.al : p.ar) : f[1] > 1 ? 0.5f : 0;
         ft = turned(ft, pt, 0, 0);
         limb(e, vmad(an_, ft.u, -0.6f), vmad(vmad(an_, ft.f, 3.3f), ft.u, -1.0f), man ? 2.35f : 1.9f, man ? 1.9f : 1.55f, job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_C : MT_LEATHER);
         foot[s] = an_;
@@ -435,10 +456,11 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
         limb(e, a, b, 1.8f, 2.1f, MT_LEATHER); ball(e, vlerp(a, b, 0.92f), 2.35f, MT_GOLD);
         for (int i = 0; i < 3; i++) { V3 q = vadd(b, vmul(T.r, (i - 1) * 1.3f)); limb(e, q, vmad(q, T.u, 4.4f), 0.45f, 0.95f, i == 1 ? MT_C : MT_WHITE); }
     }
-    /* head */
+    /* head: drawn as large as a child's would be, and brought down to size about the neck */
     limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), man ? 3.3f : 1.9f, man ? 3.1f : 1.8f, MT_SKIN);
     Frame hd = turned(moved(D, 0, 7.0f, 0.2f), -0.17f, 0, 0);      /* chin up a little: we look down on them */
     e->part = 8;
+    shrunk(e, at(&D, 0, 0.6f, 0), HEADSIZE);
     if (hd.f.z > -0.30f) { Visage v = visage_of(k, (int)(p.face + 0.5f), clampf(hd.r.z * 0.45f, -0.26f, 0.26f), 1.15f / e->k); visage(e, &hd, &v); }
     else {                                              /* from behind: a skull, a jaw, and the beard that shows past it */
         Frame q = moved(hd, 0, 0.6f, -0.2f); egg(e, &q, 5.35f, 5.7f, 5.6f, MT_SKIN, NULL, NULL);
@@ -510,6 +532,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
         limb(e, at(&q, 0, 4.6f, -4.4f), vmad(at(&q, 0, 1.2f, -10.4f), R.f, -sway), 3.4f, 0.8f, MT_A);
         V3 a = at(&hd, 6.0f, 5.0f, -0.6f); limb(e, a, vmad(at(&hd, 8.8f, 11.4f, -5.6f), R.f, -sway), 0.7f, 1.4f, MT_C); limb(e, vmad(a, hd.f, 1.2f), vmad(at(&hd, 7.6f, 9.0f, -5.0f), R.f, -sway), 0.6f, 1.1f, MT_WHITE);
     }
+    unshrunk(e);
     /* arms and what they hold */
     V3 wr = vnorm(dirof(&T, v3(p.wr[0], p.wr[1], p.wr[2]))), wl = vnorm(dirof(&T, v3(p.wl[0], p.wl[1], p.wl[2])));
     V3 hr = at(&T, p.hr[0], 11.8f + p.hr[1], p.hr[2]), hl = at(&T, p.hl[0], 11.8f + p.hl[1], p.hl[2]);

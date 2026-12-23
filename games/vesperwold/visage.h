@@ -175,7 +175,7 @@ static void visage(Easel *e, const Frame *F, const Visage *v) {
         for (int i = 0; i < 16 && t < 6; i++) { p = vmad(q, d, t); h = head_dist(v, p); if (h < (fine ? 0.02f : 0.06f)) break; t += h * 0.95f; }
         if (h > 0.10f || p.y > 6.9f) continue;
         size_t i = (size_t)y * EP + (size_t)x;
-        if (e->id[i] && e->z[i] >= F->o.z - t) continue;
+        if (e->id[i] && e->z[i] >= (F->o.z - t) * e->zk + e->z0) continue;
         float g = fine ? 0.05f : 0.12f, na = head_dist(v, v3(p.x + g, p.y - g, p.z - g)), nb = head_dist(v, v3(p.x - g, p.y - g, p.z + g)), nc = head_dist(v, v3(p.x - g, p.y + g, p.z - g)), nd = head_dist(v, v3(p.x + g, p.y + g, p.z + g));
         V3 n = vnorm(v3(na - nb - nc + nd, -na - nb + nc + nd, -na + nb - nc + nd));
         int hairy = v->beard && p.z > -1.5f && (beard_in(v, fabsf(p.x), p.y) > 0.05f * sinf(p.x * 9 + p.y * 5) || p.y < -6.9f);

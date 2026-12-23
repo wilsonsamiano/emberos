@@ -190,7 +190,7 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     int cave = my_zone == Z_TOLL;
     const Zone *z = &ZN[my_zone];
     float hy = horizon(), W = z->w * TILE, H = z->h * TILE;
-    SDL_Texture *b = backdrop(snowy(my_zone) ? 3 : cave);
+    SDL_Texture *b = smooth(backdrop(snowy(my_zone) ? 3 : cave));
     u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
     if (hy > BKH) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
     if (b) {
@@ -206,7 +206,7 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     /* on the shore there is only water to the south */
     static u8 sea[1024];
     int coast = my_zone == Z_SHORE, sea_any = 0;
-    if (coast && (b = backdrop(2))) {
+    if (coast && (b = smooth(backdrop(2)))) {
         SDL_SetTextureColorMod(b, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureBlendMode(b, SDL_BLENDMODE_BLEND);
         for (int x = 0; x < VWw && x < 1024; x += 4) {
             float s = clampf((-cosf(bc.yaw + atanf((x + 2 - VWw / 2.0f - bc.sx) / bc.f)) + 0.10f) * 3.2f, 0, 1);

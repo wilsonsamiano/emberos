@@ -382,10 +382,12 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
     SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * 0.5f * ln.k, ly(y) - c->ay * 0.5f * ln.k, c->w * 0.5f * ln.k, c->h * 0.5f * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * 0.5f, floorf(y) - cam_y - c->ay * 0.5f, c->w * 0.5f, c->h * 0.5f};
     if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
-    SDL_RenderCopyF(eg.ren, c->t, NULL, &d);
+    SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
     if (flash) { SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_ADD); SDL_SetTextureColorMod(c->t, 255, 235, 215); SDL_RenderCopyF(eg.ren, c->t, NULL, &d); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); }
     SDL_SetTextureColorMod(c->t, 255, 255, 255); SDL_SetTextureAlphaMod(c->t, 255);
 }
+/* something that stands about, as large as the lens has it now */
+static SDL_Texture *prop_at(int kind, int var) { SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.7f && f ? f : smooth(prop_pic(my_zone, kind, var)); }
 static void shadow(float x, float y, int w) {
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
     SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d);
@@ -441,7 +443,7 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
 static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
     SDL_Texture *g = ground(my_zone);
-    ground_ahead(my_zone);
+    ground_ahead(my_zone); smooth(g);
     cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * 0.6f) : 0), 0, z->h * TILE - 240);
     if (shake > 0) { if (bc.on) { bc.sy += eg_randi(5) - 2; bc.x += eg_randi(3) - 1; } else { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; } shake -= eg.dt; }
     lens_at(my_x, my_y);
@@ -528,9 +530,9 @@ static void draw_world(float t) {
             int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12) - 500;
             u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
             int kd = (h >> 16) % 5 < 2 || snowy(my_zone) ? PR_PINE : (h >> 16) % 5 == 4 ? PR_BUSH : PR_TREE, va = h >> 20 & 3;
-            SDL_Texture *tx = prop_pic(my_zone, kd, va);
+            SDL_Texture *tx;
             float dp = -dr[k].y, w = prop_w[kd], hh = prop_h[kd];
-            lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64);
+            lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64); tx = prop_at(kd, va);
             u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (hh - 3) * ln.k, w * ln.k, hh * ln.k};
             SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((1500 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1))); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
@@ -539,9 +541,9 @@ static void draw_world(float t) {
         }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
-            SDL_Texture *tx = prop_pic(my_zone, q->kind, q->var);
+            SDL_Texture *tx;
             float dp = 14 - dr[k].y, w = prop_w[q->kind], h = prop_h[q->kind];
-            lens_up(q->x, q->y, cliff_h(my_zone) - 4);
+            lens_up(q->x, q->y, cliff_h(my_zone) - 4); tx = prop_at(q->kind, q->var);
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (h - 3) * ln.k, w * ln.k, h * ln.k};
             SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((LAND_FAR - dp) / 160, 0, 1) * uncut(dp) * (1 - 0.9f * covers(ln.sx, w * 0.5f * ln.k, dp - 24)))); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
             SDL_RenderCopyF(eg.ren, tx, NULL, &f); SDL_SetTextureAlphaMod(tx, 255);
@@ -549,9 +551,9 @@ static void draw_world(float t) {
         }
         if (dr[k].kind == 0) {
             const Prop *p = &z->pr[dr[k].i];
-            SDL_Texture *tx = prop_pic(my_zone, p->kind, p->var);
+            SDL_Texture *tx;
             int w = prop_w[p->kind], h = prop_h[p->kind], sway = 0;
-            lens_at(p->x, p->y);
+            lens_at(p->x, p->y); tx = prop_at(p->kind, p->var);
             if (p->kind == PR_REED) sway = sinf(t * 1.4f + p->x * 0.1f) > 0.5f;
             int sh = p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR;
             if (sh && !bc.on) shadow(p->x, p->y, p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 26 : 36);

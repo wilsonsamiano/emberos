@@ -47,6 +47,14 @@ static void lrect(float x, float y, float w, float h, Col c) {
     SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(eg.ren, c.r, c.g, c.b, c.a); SDL_RenderFillRectF(eg.ren, &r);
 }
 
+/* From above a pixel is a pixel, and stays sharp. In perspective a picture falls between the pixels, by another part of one in
+ * every frame: taken from the nearest, its lines come and go and everything trembles while the camera turns. */
+static SDL_Texture *smooth(SDL_Texture *t) {
+    SDL_ScaleMode is, want = bc.on ? SDL_ScaleModeLinear : SDL_ScaleModeNearest;
+    if (t && SDL_GetTextureScaleMode(t, &is) == 0 && is != want) SDL_SetTextureScaleMode(t, want);
+    return t;
+}
+
 /* the ground under what is being added now: sparks and flashes keep it, as they are given in map pixels, height and all */
 static float on_x, on_y;
 static int on_set;
