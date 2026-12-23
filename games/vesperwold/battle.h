@@ -150,7 +150,7 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
         return mix(PX(16, 12, 24), k, fade);
     }
     int dith = (x + y) & 1;
-    float far1 = 46 + 17 * sinf(a * 3 + 1) + 9 * sinf(a * 7 + 2) + 6 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
+    float far1 = 62 + 23 * sinf(a * 3 + 1) + 13 * sinf(a * 7 + 2) + 8 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
     int tc = x % 11 - 5, th = 9 + (int)(whash((u32)(x / 11), 5, 6) % 9);
     float trees = fmaxf(hill, hill - 4 + th - fabsf((float)tc) * 1.4f - (y & 1));
     if (cave != 2 && y < hill - 5) { u32 g = cave ? mix(PX(214, 226, 244), PX(248, 251, 255), NOISE(1, x, y * 3) / 255.0f) : mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
@@ -160,7 +160,7 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
     if (cave != 2 && y < far1) {                                     /* mountains, lit from the left */
         float nx = 17 * 3 * cosf(a * 3 + 1) + 63 * cosf(a * 7 + 2) + 78 * cosf(a * 13), ridge = nx * 0.01f + (NOISE(0, x + y, y * 2) - 128) / 170.0f;
         u32 g = ridge > 0.15f ? PX(166, 178, 206) : ridge > -0.35f ? PX(136, 150, 188) : PX(112, 126, 170);
-        if (y > (cave ? 26 : 52) + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
+        if (y > (cave ? 34 : 66) + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
         return mix(PX(176, 206, 220), g, clampf(y / 34.0f, 0.25f, 1));
     }
     float up = clampf((y + dith * 2) / 118.0f, 0, 1);

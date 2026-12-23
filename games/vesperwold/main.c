@@ -387,7 +387,15 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
     SDL_SetTextureColorMod(c->t, 255, 255, 255); SDL_SetTextureAlphaMod(c->t, 255);
 }
 /* something that stands about, as large as the lens has it now */
-static SDL_Texture *prop_at(int kind, int var) { SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.7f && f ? f : smooth(prop_pic(my_zone, kind, var)); }
+static SDL_Texture *prop_at(int kind, int var, float *w, float *h) {
+    int n = tree_no(kind);
+    *w = prop_w[kind]; *h = prop_h[kind];
+    if (bc.on && n >= 0) { *w = tall_w[n][var & 3]; *h = tall_h[n][var & 3]; return tall_tex[snowy(my_zone)][n][var & 3][ln.k > 0.7f ? 0 : ln.k > 0.36f ? 1 : 2]; }
+    if (bc.on) { *w *= grown(kind); *h *= grown(kind); }
+    SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.7f && f ? f : smooth(prop_pic(my_zone, kind, var));
+}
+/* what of it hides those behind it: we look in under the leaves */
+static float trunk_w(int kind, float w) { return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
 static void shadow(float x, float y, int w) {
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
     SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d);
@@ -470,15 +478,15 @@ static void draw_world(float t) {
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 7, i};
         for (int i = 0; i < nedges[my_zone] && n < LEN(dr); i++) if (edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
-        for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -30 * k && sx < VWw + 30 * k && dp > 70 && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
+        for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -90 * k && sx < VWw + 90 * k && dp > 70 && (q->kind == PR_BUSH || (q->x + q->y * 3) % 7 < 3) && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
         if (my_ent >= 0 && P[my_ent].high > 0 && my_zone != Z_TOLL) {      /* and trees out past the edge of the map, where nobody goes */
             int cx = (int)floorf(my_x / 72), cy = (int)floorf(my_y / 72), rc = (int)(1500 * reach / 72);
             for (int gy = cy - rc; gy <= cy + rc; gy++) for (int gx = cx - rc; gx <= cx + rc; gx++) {
                 if (gx >= 0 && gy >= 0 && gx * 72 < z->w * TILE && gy * 72 < z->h * TILE) continue;
                 u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
-                if (wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) < 128 || (my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
+                if (wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) < 128 || (h >> 24) % 5 > 2 || (my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
                 float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
-                if (k > 0 && dp > 70 && dp < 1500 * reach && sx > -40 * k && sx < VWw + 40 * k) dr[n++] = (Drawn){-dp, 9, (gy + 500) << 12 | (gx + 500)};
+                if (k > 0 && dp > 70 && dp < 1500 * reach && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 9, (gy + 500) << 12 | (gx + 500)};
             }
         }
         if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < 270) dr[n++] = (Drawn){-dp - 6, 8, i}; }
@@ -531,8 +539,8 @@ static void draw_world(float t) {
             u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
             int kd = (h >> 16) % 5 < 2 || snowy(my_zone) ? PR_PINE : (h >> 16) % 5 == 4 ? PR_BUSH : PR_TREE, va = h >> 20 & 3;
             SDL_Texture *tx;
-            float dp = -dr[k].y, w = prop_w[kd], hh = prop_h[kd];
-            lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64); tx = prop_at(kd, va);
+            float dp = -dr[k].y, w, hh;
+            lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64); tx = prop_at(kd, va, &w, &hh);
             u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (hh - 3) * ln.k, w * ln.k, hh * ln.k};
             SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((1500 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1))); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
@@ -542,18 +550,19 @@ static void draw_world(float t) {
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             SDL_Texture *tx;
-            float dp = 14 - dr[k].y, w = prop_w[q->kind], h = prop_h[q->kind];
-            lens_up(q->x, q->y, cliff_h(my_zone) - 4); tx = prop_at(q->kind, q->var);
+            float dp = 14 - dr[k].y, w, h;
+            lens_up(q->x, q->y, cliff_h(my_zone) - 4); tx = prop_at(q->kind, q->var, &w, &h);
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (h - 3) * ln.k, w * ln.k, h * ln.k};
-            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((LAND_FAR - dp) / 160, 0, 1) * uncut(dp) * (1 - 0.9f * covers(ln.sx, w * 0.5f * ln.k, dp - 24)))); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
+            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((LAND_FAR - dp) / 160, 0, 1) * uncut(dp) * (1 - 0.9f * covers(ln.sx, trunk_w(q->kind, w) * ln.k, dp - 24)))); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
             SDL_RenderCopyF(eg.ren, tx, NULL, &f); SDL_SetTextureAlphaMod(tx, 255);
             continue;
         }
         if (dr[k].kind == 0) {
             const Prop *p = &z->pr[dr[k].i];
             SDL_Texture *tx;
-            int w = prop_w[p->kind], h = prop_h[p->kind], sway = 0;
-            lens_at(p->x, p->y); tx = prop_at(p->kind, p->var);
+            int sway = 0;
+            float w, h;
+            lens_at(p->x, p->y); tx = prop_at(p->kind, p->var, &w, &h);
             if (p->kind == PR_REED) sway = sinf(t * 1.4f + p->x * 0.1f) > 0.5f;
             int sh = p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR;
             if (sh && !bc.on) shadow(p->x, p->y, p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 26 : 36);
@@ -562,9 +571,9 @@ static void draw_world(float t) {
                 if (is_house(p->kind)) { draw_house(p, -dr[k].y, lc); gsend(); continue; }
                 float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
                 SDL_FRect f = {lx(p->x - w / 2.0f + sway), ly(p->y - h + 3.0f), w * ln.k, h * ln.k};
-                if (follow) { if (h > 30) a = fminf(a, 1 - 0.8f * covers(sx, w * 0.5f * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
+                if (follow) { if (h > 30) a = fminf(a, 1 - 0.8f * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
                 if (dp > LAND_FAR - 160) a = fminf(a, clampf((LAND_FAR - dp) / 160, 0, 1));
-                if (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_BEACON) { SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a)); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 26 : 38 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
+                if (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_BEACON) { SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a)); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 30 : 84 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
                 u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, far_off);
                 SDL_SetTextureAlphaMod(tx, (u8)(255 * a)); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
                 SDL_RenderCopyF(eg.ren, tx, NULL, &f);
@@ -630,8 +639,9 @@ static void draw_world(float t) {
             float fl = 1 + 0.05f * sinf(t * 9 + i);
             lens_at(p->x, p->y);
             if (bc.on && (ln.k <= 0 || walled(p->x, p->y))) continue;
+            if (bc.on) ln.k *= grown(p->kind);
             if (p->kind == PR_LAMP) glow(p->x, p->y - 32, 46 * fl, PX(255, 190, 100), la);
-            else if (p->kind == PR_HOUSE || p->kind == PR_SHOP || p->kind == PR_INN) { if (bc.on && eye_y < p->y) continue; int o = p->kind == PR_INN ? 57 : 27; glow(p->x - o, p->y - 33, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33, 34, PX(255, 180, 90), la * 3 / 4); }
+            else if (p->kind == PR_HOUSE || p->kind == PR_SHOP || p->kind == PR_INN) { if (bc.on && eye_y < p->y) continue; int o = p->kind == PR_INN ? 57 : 27; for (int f = 0; f < (bc.on ? 2 : 1); f++) { glow(p->x - o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); } }
             else if (p->kind == PR_WAYSTONE) glow(p->x, p->y - 18, 34 * fl, PX(90, 220, 220), la);
             else if (p->kind == PR_TENT || p->kind == PR_MILL) glow(p->x, p->y - 18, 44, PX(255, 180, 90), la * 3 / 4);
             else if (p->kind == PR_LIGHT) { float w = 0.5f + 0.5f * sinf(t * 1.1f); glow(p->x - 6, p->y - 156, 60 + 70 * w * w * w, PX(255, 230, 160), la); }
@@ -648,6 +658,7 @@ static void draw_world(float t) {
         if (p->kind != PR_BEACON && p->kind != PR_TORCH) continue;
         lens_at(p->x, p->y);
         if (bc.on && (ln.k <= 0 || walled(p->x, p->y))) continue;
+        if (bc.on) ln.k *= grown(p->kind);
         if (p->kind == PR_BEACON) {
             int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks);
             float fl = 1 + 0.06f * sinf(t * 7);

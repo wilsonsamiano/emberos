@@ -10,7 +10,8 @@ static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera
 static float cam_sy = 158;
 static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
 #define LAND_FAR (760 * reach)
-#define FOLLOW_DIST 172.0f
+#define FOLLOW_DIST 236.0f
+#define FOLLOW_TILT 0.28f                               /* how far down it looks: low enough that trees and houses stand up against the sky */
 
 /* a device that can't keep up sees less far, and gets by without the shadows of clouds and, in the end, the light on the water */
 static void pace_tick(float dt) {
@@ -21,6 +22,25 @@ static void pace_tick(float dt) {
     if ((told -= dt) < 0) { told = 60; fprintf(stderr, "vesperwold: %s, %.1f ms a frame, reach %.2f\n", follow ? "behind view" : bc.on ? "a fight" : "from above", pace * 1000, reach); }
 }
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
+/* how far one can step back from here, in this direction, before a house or a cliff is in the way */
+static float step_back(float x, float y, float dx, float dy, float most) {
+    const Zone *z = &ZN[my_zone];
+    if (indoors(my_zone)) return most;
+    for (int i = 0; i < z->npr; i++) {
+        const Prop *p = &z->pr[i];
+        if (!is_house(p->kind)) continue;
+        const Home *o = home_tall(p->kind);
+        float t0 = 0, t1 = most, lo[2] = {p->x - o->W - 10.0f, p->y - o->D - 8.0f}, hi[2] = {p->x + o->W + 10.0f, p->y + 10.0f}, at_[2] = {x, y}, d[2] = {dx, dy};
+        for (int a = 0; a < 2; a++) {
+            if (fabsf(d[a]) < 0.001f) { if (at_[a] < lo[a] || at_[a] > hi[a]) t1 = -1; continue; }
+            float s0 = (lo[a] - at_[a]) / d[a], s1 = (hi[a] - at_[a]) / d[a];
+            t0 = fmaxf(t0, fminf(s0, s1)); t1 = fminf(t1, fmaxf(s0, s1));
+        }
+        if (t1 > t0 && t0 < most) most = t0;
+    }
+    for (float d = 8; d < most; d += 5) { int tx = (int)floorf((x + dx * d) / TILE), ty = (int)floorf((y + dy * d) / TILE); if (tx >= 0 && ty >= 0 && tx < z->w && ty < z->h && tile_at(z, tx, ty) == T_ROCK) return d - 5; }
+    return most;
+}
 static void follow_tick(float dt, int panel) {
     static const float D[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
     static float off_x, off_y;                          /* from where we are to where it looks: ahead, when we fly */
@@ -45,9 +65,11 @@ static void follow_tick(float dt, int panel) {
     float e = fminf(1, dt * 3.2f);
     bc.x += (my_x - bc.x) * fminf(1, dt * 9); bc.y += (my_y - bc.y) * fminf(1, dt * 9);
     /* up in the air the eye goes up with us, and looks at the ground ahead */
-    float up = my_ent >= 0 ? P[my_ent].high / HIGH_BEHIND : 0, tilt = 0.33f + 0.13f * up, eye = FOLLOW_DIST * sinf(0.33f) + (HIGH_BEHIND + 34) * up;
-    bc.dist += (eye / sinf(tilt) - bc.dist) * e; bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
-    if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(0.33f) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
+    float up = my_ent >= 0 ? P[my_ent].high / HIGH_BEHIND : 0, tilt = FOLLOW_TILT + 0.18f * up, eye = FOLLOW_DIST * sinf(FOLLOW_TILT) + (HIGH_BEHIND + 34) * up;
+    float want = eye / sinf(tilt);
+    if (up < 0.2f) { float r = fmaxf(96, step_back(my_x, my_y, -sinf(bc.yaw), cosf(bc.yaw), want * cosf(tilt)) / cosf(tilt)); if (r < want) want = r; }      /* a wall behind us: it comes closer rather than look through it */
+    bc.dist += (want - bc.dist) * fminf(1, dt * (want < bc.dist ? 7 : 2.2f)); bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
+    if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(FOLLOW_TILT) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
     bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     bc.sy = cam_sy;
     cam_set();
@@ -62,7 +84,7 @@ static int nedges[NZONES];
 typedef struct { short x, y; u8 kind, var; } Crown;     /* trees on top of the cliffs */
 static Crown *crowns[NZONES];
 static int ncrowns[NZONES];
-static float cliff_h(int zone) { return zone == Z_TOLL ? 78 : 40; }
+static float cliff_h(int zone) { return zone == Z_TOLL ? 96 : 70; }
 static void find_edges(int zone) {
     const Zone *z = &ZN[zone];
     if (edges[zone]) return;
@@ -77,7 +99,7 @@ static void find_edges(int zone) {
         if (zone != Z_TOLL && (by ? h % 5 == 0 : h % (snowy(zone) ? 3 : 2) == 0)) crowns[zone][ncrowns[zone]++] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), by ? PR_BUSH : (h >> 14) % 5 < 2 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)};
     }
 }
-enum { WTW = 128, WTH = 80 };
+enum { WTW = 128, WTH = 100 };
 static SDL_Texture *wall_tex[3];                        /* cliffs under the sky, and the walls of the tollhouse */
 static u32 wall_px(int cave, int x, int y) {            /* y counts down from the top */
     int n0 = NOISE(0, x * 2, y * 2), n1 = NOISE(1, x * 2, y * 2);
@@ -228,11 +250,11 @@ static void draw_top(int zone, const Top *o, float depth, u32 lc) {
 
 /* ---------- houses: a box under a roof, papered with homes.h ---------- */
 typedef struct { float x0, y0, x1, y1; } Plot;
-static Plot plot_of(const Prop *p) { const Home *o = home_of(p->kind); return (Plot){p->x - o->W, p->y + 2 - o->D, p->x + o->W, p->y + 2}; }
+static Plot plot_of(const Prop *p) { const Home *o = home_tall(p->kind); return (Plot){p->x - o->W, p->y + 2 - o->D, p->x + o->W, p->y + 2}; }
 /* what stands on our side of a wall that we see comes after the house, everything else before it */
 static int before_house(const Plot *q, float x, float y) { return !((eye_y > q->y1 && y >= q->y1) || (eye_y < q->y0 && y <= q->y0) || (eye_x < q->x0 && x <= q->x0) || (eye_x > q->x1 && x >= q->x1)); }
 static int house_seen(const Prop *p, float *depth) {
-    const Home *o = home_of(p->kind);
+    const Home *o = home_tall(p->kind);
     float cx = p->x, cy = p->y + 2 - o->D / 2.0f, dx = cx - bc.x, dy = cy - bc.y, sx, sy, dp, lo = 1e9f, hi = -1e9f;
     int any = 0;
     *depth = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
@@ -254,7 +276,7 @@ static int house_hides(const Plot *q) {
 static float house_a[MAXPROPS];                         /* one in the way turns to glass, slowly */
 static void draw_house(const Prop *p, float depth, u32 lc) {
     static int was = -1;
-    const Home *o = home_of(p->kind);
+    const Home *o = home_tall(p->kind);
     Plot q = plot_of(p);
     int id = (int)(p - ZN[my_zone].pr), S = eye_y > q.y1, N = eye_y < q.y0, Wd = eye_x < q.x0, E = eye_x > q.x1;
     float sx, sy, e = EAVES, wall = o->wall, top = wall + o->rise, eave = wall - 3, D = o->D, W2 = o->W * 2, ym = (q.y0 + q.y1) / 2, pw = home_pw(o), ph = home_ph(o), rl = floorf(home_slope(o));

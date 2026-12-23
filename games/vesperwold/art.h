@@ -15,7 +15,7 @@ static u32 mix(u32 a, u32 b, float t) { return PX((int)(cr(a) + (cr(b) - cr(a)) 
 static u32 mul(u32 a, float f) { return PX(clampi((int)(cr(a) * f), 0, 255), clampi((int)(cg(a) * f), 0, 255), clampi((int)(cb(a) * f), 0, 255)); }
 static Ramp ramp(u32 c) { return (Ramp){{mix(mul(c, 0.42f), PX(40, 22, 70), 0.3f), mix(mul(c, 0.72f), PX(60, 34, 90), 0.14f), c, mix(c, PX(255, 246, 205), 0.4f)}}; }
 
-#define CMAX 304
+#define CMAX 420
 typedef struct { int w, h; u32 p[CMAX * CMAX]; } Canvas;
 static Canvas cv;
 static void cv_new(int w, int h) { cv.w = w; cv.h = h; memset(cv.p, 0, sizeof(u32) * (size_t)(w * h)); }
@@ -91,6 +91,20 @@ static SDL_Texture *cv_plain(void) {
     if (t) { SDL_UpdateTexture(t, NULL, cv.p, cv.w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
     return t;
 }
+/* and at half of that, for what is almost lost in the distance */
+static SDL_Texture *cv_half(void) {
+    static u32 q[CMAX * CMAX / 4];
+    int w = cv.w / 2, h = cv.h / 2;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        int a = 0, r = 0, g = 0, b = 0;
+        for (int k = 0; k < 4; k++) { u32 c = cv.p[(y * 2 + k / 2) * cv.w + x * 2 + k % 2]; int m = (int)(c >> 24); a += m; r += cr(c) * m; g += cg(c) * m; b += cb(c) * m; }
+        q[y * w + x] = a ? (PX(r / a, g / a, b / a) & 0xFFFFFF) | (u32)(a / 4) << 24 : 0;
+    }
+    bleed(q, w, h);
+    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    if (t) { SDL_UpdateTexture(t, NULL, q, w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
+    return t;
+}
 static SDL_Texture *cv_tex(void) {
     u32 *q = cv_up();
     bleed(q, cv.w * 2, cv.h * 2);
@@ -105,14 +119,20 @@ static SDL_Texture *cv_tex(void) {
 /* ---------- things that stand about ---------- */
 static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4], *prop_far[2][NPROPS][4];      /* the same things under snow */
 static int prop_w[NPROPS], prop_h[NPROPS];
-static void canopy(float cx, float cy, float r, u32 col, u32 s) {
-    Ramp c = ramp(col), d = ramp(mul(col, 0.74f));
-    ell(cx, cy + r * 0.35f, r * 1.05f, r * 0.8f, d);
-    static const float o[][3] = {{-0.6f, 0.2f, 0.58f}, {0.6f, 0.25f, 0.58f}, {0.0f, 0.3f, 0.66f}, {-0.35f, -0.35f, 0.62f}, {0.4f, -0.3f, 0.58f}, {0, -0.55f, 0.52f}};
-    for (int i = 0; i < 6; i++) ell(cx + o[i][0] * r, cy + o[i][1] * r, o[i][2] * r, o[i][2] * r * 0.92f, c);
-    grain((int)(cx - r * 1.3f), (int)(cy - r * 1.3f), (int)(r * 2.6f), (int)(r * 2.8f), 7, 1.13f, 0.86f, s);
+/* Walking among them, everything is as tall as it is in life: trees have pictures of their own, and what is only a sign of
+ * itself on the map (a lamp no higher than a head) is drawn this much larger. */
+static SDL_Texture *tall_tex[2][3][4][3];               /* snow or none, which, and at three sizes: twice, once, half */
+static int tall_w[3][4], tall_h[3][4];
+static int tree_no(int kind) { return kind == PR_TREE ? 0 : kind == PR_PINE ? 1 : kind == PR_WILLOW ? 2 : -1; }
+static float grown(int kind) {
+    switch (kind) {
+    case PR_LAMP: return 1.55f; case PR_BEACON: return 1.6f; case PR_MILL: case PR_LIGHT: return 1.5f; case PR_TENT: return 1.15f; case PR_GATE: return 1.5f; case PR_MENHIR: return 1.7f;
+    case PR_WAYSTONE: return 1.3f; case PR_BUSH: return 1.45f; case PR_REED: return 1.3f; case PR_STONE: return 1.25f; case PR_TORCH: case PR_PILLAR: return 1.3f;
+    default: return 1;
+    }
 }
 #include "homes.h"
+#include "trees.h"
 /* snow lies on whatever faces up, and on what is already the lightest */
 static void snow_on(int k, int v) {
     static u32 o[CMAX * CMAX];
@@ -130,9 +150,7 @@ static void snow_on(int k, int v) {
 static void make_prop(int k, int v) {
     u32 s = (u32)(k * 31 + v * 7 + 1);
     switch (k) {
-    case PR_TREE: { cv_new(56, 66); static const u32 c[4] = {PX(92, 154, 70), PX(74, 140, 78), PX(120, 160, 62), PX(208, 146, 60)}; Ramp w = ramp(PX(124, 84, 58)); slab(25, 40, 7, 24, w); tri(20, 65, 37, 65, 28, 52, w.c[1]); canopy(28, 26, 20 + v % 2 * 2, c[v], s); outline(); break; }
-    case PR_WILLOW: { cv_new(56, 66); Ramp w = ramp(PX(116, 90, 70)); slab(25, 36, 7, 28, w); canopy(28, 22, 18, PX(136, 170, 92), s); for (int i = 0; i < 13; i++) { int x = 6 + i * 4, l = 18 + (int)(whash(i, v, 4) % 16); for (int y = 0; y < l; y++) pset(x + (y / 9) % 2, 26 + y, (y + i) % 3 ? PX(120, 156, 82) : PX(156, 190, 110)); } outline(); break; }
-    case PR_PINE: { cv_new(44, 72); Ramp w = ramp(PX(104, 70, 54)); slab(19, 56, 6, 14, w); for (int t = 0; t < 4; t++) { float y = 58 - t * 13, r = 19 - t * 4; Ramp g = ramp(v & 1 ? PX(52, 112, 88) : PX(62, 122, 80)); tri(22 - r, y, 22 + r, y, 22, y - 21, g.c[2]); tri(22 + r * 0.25f, y, 22 + r, y, 22, y - 21, g.c[1]); tri(22 - r, y, 22 - r * 0.45f, y, 22, y - 20, g.c[3]); for (int x = (int)(22 - r); x < 22 + r; x += 3) pset(x, (int)y + 1, g.c[1]); } grain(0, 0, 44, 60, 8, 1.12f, 0.86f, s); outline(); break; }
+    case PR_TREE: case PR_WILLOW: case PR_PINE: big_tree(k, v, 0.52f); break;
     case PR_BUSH: { cv_new(26, 20); Ramp g = ramp(v & 1 ? PX(82, 146, 74) : PX(110, 154, 68)); ell(8, 12, 7, 6, g); ell(17, 12, 7.5f, 6.5f, g); ell(12, 8, 7, 6, g); grain(0, 0, 26, 20, 6, 1.15f, 0.85f, s); if (v > 1) for (int i = 0; i < 6; i++) box(4 + (int)(whash(i, v, 8) % 17), 5 + (int)(whash(i, v, 9) % 9), 2, 2, PX(226, 70, 80)); outline(); break; }
     case PR_STONE: { cv_new(26, 22); Ramp g = ramp(PX(150, 150, 160)); ell(12, 13, 10, 7.5f, g); ell(18, 15, 6, 5, g); if (v & 1) { box(5, 7, 6, 2, PX(104, 150, 84)); box(8, 6, 6, 1, PX(130, 176, 98)); } grain(0, 0, 26, 22, 9, 1.1f, 0.88f, s); outline(); break; }
     case PR_REED: { cv_new(18, 26); for (int i = 0; i < 7; i++) { float x = 3 + i * 2, l = 10 + whash(i, v, 5) % 11; line(9 + (x - 9) * 0.6f, 25, x + (i & 1), 25 - l, 1, i & 1 ? PX(122, 160, 84) : PX(94, 134, 76)); if (i % 3 == 1) box((int)x, (int)(25 - l - 3), 2, 5, PX(132, 84, 54)); } break; }
@@ -469,6 +487,8 @@ static void item_icon(int it) {
 static void make_art(void) {
     make_noise();
     for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); prop_far[0][k][v] = cv_plain(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_far[1][k][v] = cv_plain(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
+    static const int TREES[3] = {PR_TREE, PR_PINE, PR_WILLOW};
+    for (int k = 0; k < 3; k++) for (int v = 0; v < 4; v++) for (int sn = 0; sn < 2; sn++) { if (!sn) big_tree(TREES[k], v, 1); else snow_on(TREES[k], v); tall_w[k][v] = cv.w; tall_h[k][v] = cv.h; tall_tex[sn][k][v][0] = cv_tex(); tall_tex[sn][k][v][1] = cv_plain(); tall_tex[sn][k][v][2] = cv_half(); SDL_SetTextureScaleMode(tall_tex[sn][k][v][0], SDL_ScaleModeLinear); }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }

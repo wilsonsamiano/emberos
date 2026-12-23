@@ -12,6 +12,11 @@ static inline const Home *home_of(int kind) {
     static const Home small_one = {68, 76, 62, 40, 1}, inn = {100, 108, 114, 48, 2};
     return kind == PR_INN ? &inn : &small_one;
 }
+/* walking past them they are as tall as houses are: another floor, and a steeper roof */
+static inline const Home *home_tall(int kind) {
+    static const Home house = {68, 76, 110, 64, 2}, inn = {100, 108, 166, 80, 3};
+    return kind == PR_INN ? &inn : &house;
+}
 #define EAVES 6                                         /* how far the roof reaches past the walls */
 #define SMOKE_W 14                                      /* the chimney */
 #define SMOKE_H 30
@@ -60,7 +65,7 @@ static void home_door(int cx, int foot, int w, int h) {
 /* one wall: stone at the foot, plaster between timbers; front or side */
 static void home_wall(int x0, int y0, const Home *o, int front, int kind, int v, int snow) {
     static const u32 PL[4] = {PX(236, 219, 188), PX(228, 222, 206), PX(240, 224, 184), PX(222, 216, 190)}, SH[4] = {PX(92, 128, 112), PX(166, 84, 74), PX(84, 112, 152), PX(150, 106, 64)};
-    int w = front ? o->W * 2 : o->D, h = o->wall, fh = h / o->floors, bays = front ? (o->floors > 1 ? 7 : 5) : (o->floors > 1 ? 4 : 3);
+    int w = front ? o->W * 2 : o->D, h = o->wall, fh = h / o->floors, inn = kind == PR_INN, bays = front ? (inn ? 7 : 5) : (inn ? 4 : 3);
     Ramp wd = ramp(PX(120, 78, 54));
     u32 pl = kind == PR_INN ? PX(242, 226, 192) : PL[v & 3], sh = kind == PR_INN ? PX(70, 118, 110) : SH[v & 3];
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -73,7 +78,7 @@ static void home_wall(int x0, int y0, const Home *o, int front, int kind, int v,
         slab(x0, top, w, 4, wd); if (f < o->floors - 1) slab(x0, bot - 4, w, 5, wd); else box(x0, bot - 2, w, 2, wd.c[1]);
         for (int k = 0; k <= bays; k++) slab(x0 + (w - 4) * k / bays, top + 3, 4, bot - top - 3, wd);
         for (int k = 0; k < bays; k++) {
-            int a = x0 + (w - 4) * k / bays + 4, b = x0 + (w - 4) * (k + 1) / bays, m = (a + b) / 2, win = front ? (k & 1) || (f == 0 && o->floors > 1 ? 0 : 0) : (o->floors > 1 ? k == 0 || k == 3 : k == 1);
+            int a = x0 + (w - 4) * k / bays + 4, b = x0 + (w - 4) * (k + 1) / bays, m = (a + b) / 2, win = front ? k & 1 : inn ? k == 0 || k == 3 : k == 1;
             if (front && k == bays / 2 && f == o->floors - 1) continue;                                  /* the door */
             if (front && f == 0 && o->floors > 1 && k == bays / 2) win = 1;
             if (win) home_window(m - 6, y0 + (f + 1) * fh - 42, 12, 17, sh, front, snow);
@@ -81,15 +86,15 @@ static void home_wall(int x0, int y0, const Home *o, int front, int kind, int v,
         }
     }
     if (!front) return;
-    home_door(x0 + o->W, y0 + h, o->floors > 1 ? 34 : 24, 45);
+    home_door(x0 + o->W, y0 + h, kind == PR_INN ? 34 : 24, 45);
     if (kind == PR_SHOP) {                              /* the smith's sign */
-        int x = x0 + o->W + 21, y = y0 + 18;
+        int x = x0 + o->W + 21, y = y0 + h - 44;
         box(x - 2, y - 4, 20, 2, PX(64, 58, 74)); slab(x, y, 17, 14, ramp(PX(150, 100, 60)));
         line(x + 3, y + 11, x + 13, y + 3, 2, PX(224, 230, 240)); line(x + 4, y + 4, x + 12, y + 11, 2, PX(96, 70, 56)); box(x + 2, y + 2, 5, 3, PX(170, 176, 190));
     } else if (kind == PR_INN) {
-        int x = x0 + o->W + 24, y = y0 + fh + 12;
+        int x = x0 + o->W + 24, y = y0 + h - 45;
         box(x - 4, y - 4, 24, 2, PX(64, 58, 74)); slab(x, y, 18, 15, ramp(PX(74, 104, 100))); box(x + 5, y + 4, 7, 8, PX(246, 216, 130)); box(x + 12, y + 6, 2, 4, PX(246, 216, 130)); box(x + 5, y + 3, 7, 2, PX(255, 252, 240));
-    } else { int x = x0 + o->W + 17, y = y0 + 22; box(x, y - 2, 5, 1, PX(64, 58, 74)); box(x, y, 5, 6, PX(255, 222, 130)); box(x, y + 6, 5, 1, PX(64, 58, 74)); }      /* a lamp by the door */
+    } else { int x = x0 + o->W + 17, y = y0 + h - 40; box(x, y - 2, 5, 1, PX(64, 58, 74)); box(x, y, 5, 6, PX(255, 222, 130)); box(x, y + 6, 5, 1, PX(64, 58, 74)); }      /* a lamp by the door */
 }
 static u32 home_tile(int kind, int v) {
     static const u32 c[4] = {PX(184, 84, 66), PX(86, 118, 162), PX(166, 114, 62), PX(112, 136, 88)};
@@ -112,7 +117,7 @@ static void home_sprite(int kind, int v, int snow) {
 }
 /* the parts for the box */
 static void home_parts(int kind, int v, int snow) {
-    const Home *o = home_of(kind);
+    const Home *o = home_tall(kind);
     Ramp r = ramp(home_tile(kind, v));
     int rl = (int)home_slope(o);
     cv_new(home_pw(o), home_ph(o));
