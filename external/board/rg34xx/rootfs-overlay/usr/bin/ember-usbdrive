@@ -13,9 +13,23 @@ ERR=/run/ember-usbdrive.err       # why it didn't start, for the launcher
 # The launcher asks for it by writing /run/ember-usbdrive-want and quitting:
 # ember-session runs "start" while nothing of Ember has the card open, then
 # the launcher comes back showing only the USB drive screen (B stops).
+# The settings ember-hwd reads from the card, kept here while the card is away
+# (its read_int looks here first): without them the charge limit was gone and
+# the battery filled to 100%. A setting added to ember-hwd belongs here too.
+AWAY=/run/ember-cards-away
+HWD_SETTINGS="charge_limit charge_bypass low_battery low_battery_off battery_osd power_hold sleep_poweroff bt_wake brightness volume perf_mode usb_hub_power tv_out"
 SERVICES="S08diaglog S45webshare S46sync S47share S50sshd"
 
 log() { echo "ember-usbdrive: $*" >&2; logger -t ember-usbdrive "$*" 2>/dev/null; }
+
+# both in one step (mv), so ember-hwd never sees half of them
+keep_settings() {
+	rm -rf "$AWAY" "$AWAY.new"
+	mkdir -p "$AWAY.new" || return
+	for n in $HWD_SETTINGS; do [ -f "/roms/.ember/$n" ] && cp "/roms/.ember/$n" "$AWAY.new/$n"; done
+	mv "$AWAY.new" "$AWAY"
+}
+drop_settings() { [ -d "$AWAY" ] && mv "$AWAY" "$AWAY.old"; rm -rf "$AWAY.old"; }
 
 otg_mode() {   # host | peripheral, where the kernel lets us choose
 	for f in /sys/devices/platform/soc*/*.usb/musb-hdrc.*/mode /sys/bus/platform/devices/musb-hdrc.*/mode; do
@@ -35,7 +49,9 @@ start() {
 	for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s stop >/dev/null 2>&1; done
 	ember-update card-stop        # an update file being unpacked: again afterwards
 	sync
+	mountpoint -q /roms && keep_settings
 	if mountpoint -q /roms && ! umount /roms 2>/dev/null; then
+		drop_settings
 		log "busy: $(fuser -m /roms 2>/dev/null)"
 		for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1; done
 		fail 3 "Something is still using the card. Restart and try again"
@@ -92,6 +108,7 @@ stop() {
 	mountpoint -q /roms || fsck.exfat -p "$PART" >/dev/null 2>&1
 	[ -b "$SD2" ] && [ "$(blkid -o value -s TYPE "$SD2" 2>/dev/null)" = exfat ] && fsck.exfat -p "$SD2" >/dev/null 2>&1
 	/etc/init.d/S05roms start >/dev/null 2>&1
+	mountpoint -q /roms && drop_settings        # not mounted: the limit still holds
 	for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1; done
 	for p in /dev/mmcblk1p1 /dev/mmcblk1; do [ -b "$p" ] && { ember-sd2 add "${p#/dev/}" >/dev/null 2>&1; break; }; done
 	log "off"

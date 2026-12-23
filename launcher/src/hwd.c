@@ -64,8 +64,25 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/* While the cards are used on a computer (ember-usbdrive) DATA is away with
+   them, and every setting would read as its default: no charge limit, so the
+   battery filled to 100%. ember-usbdrive leaves a copy of the settings read
+   here in CARDS_AWAY for that time. */
+#define CARDS_AWAY "/run/ember-cards-away"
+static FILE *open_value(const char *p) {
+    size_t n = strlen(DATA);
+    if (!strncmp(p, DATA, n) && p[n] == '/') {
+        char c[300];
+        snprintf(c, sizeof c, "%s%s", CARDS_AWAY, p + n);
+        FILE *f = fopen(c, "r");
+        if (f) return f;
+        if (access(CARDS_AWAY, F_OK) == 0) return NULL;   /* never set: the default */
+    }
+    return fopen(p, "r");
+}
+
 static int read_int(const char *p, int def) {
-    FILE *f = fopen(p, "r");
+    FILE *f = open_value(p);
     int v = def;
     if (f) { if (fscanf(f, "%d", &v) != 1) v = def; fclose(f); }
     return v;
