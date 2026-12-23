@@ -379,7 +379,8 @@ static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a
 /* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
 static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
     if (!c || alpha <= 0) return;
-    SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * 0.5f * ln.k, ly(y) - c->ay * 0.5f * ln.k, c->w * 0.5f * ln.k, c->h * 0.5f * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * 0.5f, floorf(y) - cam_y - c->ay * 0.5f, c->w * 0.5f, c->h * 0.5f};
+    float k = c->px1;
+    SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * k * ln.k, ly(y) - c->ay * k * ln.k, c->w * k * ln.k, c->h * k * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * k, floorf(y) - cam_y - c->ay * k, c->w * k, c->h * k};
     if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
     SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
@@ -1736,6 +1737,7 @@ int main(int argc, char **argv) {
     make_art();
     for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
     make_life();
+    dolls_load();
     cels_start();
     load_options();
     load_chars();

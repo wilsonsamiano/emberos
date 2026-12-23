@@ -265,10 +265,7 @@ static int shield_skin(const void *arg, V3 q) {
     return fabsf(q.x) < 0.04f ? MT_WHITE : MT_A;
 }
 
-/* where the hands ended up, for the trails */
-typedef struct { V3 r0, r1, l0, l1; } Tips;
 #define FIGSCALE 0.86f
-static const float WLEN[NJOBS] = {17, 11.5f, 21, 13, 0, 19}, WBACK[NJOBS] = {0, 0, 12, 5, 0, 0};
 /* how high the hips are: legs of a grown person, bent as far as the pose says */
 #define HIPS 21.5f
 #define HEADSIZE 0.82f
@@ -283,7 +280,12 @@ static void hero_frames(const Pose *p, float facing, Frame *root, Frame *hip, Fr
     *head = turned(moved(*tor, 0, 14.6f, 0.4f), p->hp - p->lean * 0.55f, -p->side * 0.5f, p->hy - p->twist * 0.6f);
     *root = R; root->o = hip->o;
 }
-static void hero_tips(int job, const Pose *p, float facing, Tips *o) {
+#include "doll.h"
+/* where the hands ended up, for the trails */
+typedef struct { V3 r0, r1, l0, l1; } Tips;
+static const float WLEN[NJOBS] = {17, 11.5f, 21, 13, 0, 19}, WBACK[NJOBS] = {0, 0, 12, 5, 0, 0};
+static void hero_tips(const Doll *d, int job, int man, const Pose *p, float facing, Tips *o) {
+    if (d) { Bones b; doll_bones(d, p, man, 0, facing, &b); o->r0 = vmad(b.hand[0], b.w[0], WLEN[job] * 0.3f); o->r1 = vmad(b.hand[0], b.w[0], WLEN[job]); o->l0 = vmad(b.hand[1], b.w[1], WLEN[job] * 0.3f); o->l1 = vmad(b.hand[1], b.w[1], WLEN[job]); return; }
     Frame R, H, T, D;
     hero_frames(p, facing, &R, &H, &T, &D);
     V3 wr = vnorm(dirof(&T, v3(p->wr[0], p->wr[1], p->wr[2]))), wl = vnorm(dirof(&T, v3(p->wl[0], p->wl[1], p->wl[2])));
@@ -299,12 +301,14 @@ static void rod_tip(const Look *k, float t, float facing, float *right, float *o
     float z = FIGSCALE * (k->style >= 3 ? 1.08f : 1);
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
     hero_pose(k->job, k->style >= 3, AN_FISH, t, &p);
+    const Doll *d = doll_of(k);
+    if (d) { Bones b; doll_bones(d, &p, k->style >= 3, 0, facing, &b); V3 q = vmad(b.hand[0], b.w[0], ROD); *right = q.x * z; *over = q.y * z; return; }
     hero_frames(&p, facing, &R, &H, &T, &D);
     V3 q = vmad(at(&T, p.hr[0], 11.8f + p.hr[1], p.hr[2]), vnorm(dirof(&T, v3(p.wr[0], p.wr[1], p.wr[2]))), ROD);
     *right = q.x * z; *over = q.y * z;
 }
 /* the sweep the blade has just made */
-static void trail(Easel *e, int job, int man, int an, float t, float facing, int left, float amount) {
+static void trail(Easel *e, const Doll *d, int job, int man, int an, float t, float facing, int left, float amount) {
     V3 a0 = {0, 0, 0}, a1 = {0, 0, 0};
     int n = 14;
     float back = 0.11f * clampf(amount, 0.4f, 1.2f);
@@ -313,7 +317,7 @@ static void trail(Easel *e, int job, int man, int an, float t, float facing, int
         Tips o;
         float k = (float)i / n;
         hero_pose(job, man, an, fmaxf(0, t - back * k), &p);
-        hero_tips(job, &p, facing, &o);
+        hero_tips(d, job, man, &p, facing, &o);
         V3 in = left ? o.l0 : o.r0, out = left ? o.l1 : o.r1;
         in = vlerp(in, out, 0.95f * k * k);             /* it thins toward its tail */
         out = vmad(out, vsub(out, in), 0.12f * (1 - k));
@@ -376,6 +380,82 @@ static void ride_pose(int go, float t, Pose *p) {
     for (int s = 0; s < 2; s++) { float *f = s ? p->fl : p->fr, *h = s ? p->hl : p->hr, sg = s ? -1 : 1; f[0] = sg * 9.4f; f[1] = 22.5f + g.y * 0.9f; f[2] = go == GO_FLY ? -5.0f : 1.0f; h[0] = sg * 2.7f; h[1] = go ? -6.4f : -7.6f; h[2] = 8.6f; }
     p->cape = go == GO_FLY ? 0.95f + 0.1f * sinf(g.w) : go ? 0.72f + 0.1f * sinf(g.w) : 0.1f;
 }
+/* weapons, tools and the bird under the saddle: whatever the hands (hr, hl) hold, pointing along wr and wl. sr, sl: the shoulders */
+static void held(Easel *e, const Doll *d, int job, int man, const Pose *p, int an, float t, float facing, int coat, const Frame *T, V3 hr, V3 hl, V3 wr, V3 wl, V3 sr, V3 sl, const V3 *foot) {
+    V3 up = v3(0, cosf(TILT), sinf(TILT));
+    e->part = 16;
+    V3 side = vnorm(vcross(wr, T->r));
+    if (coat) {
+        Frame q = standing(facing);
+        for (int s = -1; s <= 1; s += 2) { V3 f = foot[s < 0]; limb(e, vmad(vmad(f, q.u, -2.4f), q.r, -1.8f), vmad(vmad(f, q.u, -2.4f), q.r, 1.8f), 0.8f, 0.8f, MT_GOLD); }     /* stirrups */
+        bird(e, q, coat - 1, ride_go(an), t, RIDE[ride_go(an)].len, &hr, &hl);
+    } else if (an == AN_FISH) {                                /* a rod, whatever the trade of arms */
+        V3 a = vmad(hr, wr, -7), b = vmad(hr, wr, 6), c = vmad(hr, wr, 18), d = vmad(hr, wr, ROD);
+        limb(e, a, b, 0.95f, 0.85f, MT_LEATHER); limb(e, b, c, 0.8f, 0.6f, MT_WOOD); limb(e, c, d, 0.6f, 0.4f, MT_WOOD); ball(e, a, 1.1f, MT_GOLD);
+        e->part = 17; ball(e, vmad(vmad(hr, wr, -2.6f), side, -1.8f), 1.7f, MT_STEEL);
+    } else switch (job) {
+    case J_VANGUARD: {
+        V3 g = vnorm(vcross(wr, vadd(T->r, vmul(T->f, 0.2f))));
+        limb(e, vmad(hr, wr, -3.4f), vmad(hr, wr, 1.6f), 0.85f, 0.85f, MT_LEATHER); ball(e, vmad(hr, wr, -3.8f), 1.3f, MT_GOLD);
+        limb(e, vmad(vmad(hr, wr, 2.0f), g, -3.8f), vmad(vmad(hr, wr, 2.0f), g, 3.8f), 0.95f, 0.95f, MT_GOLD);
+        e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.75f, 3.4f, MT_STEEL);
+        e->part = 18;                                   /* the shield, on the forearm */
+        V3 out = vnorm(vadd(vsub(hl, at(T, 1.0f, 8, -3)), vmul(T->r, -1.2f)));
+        Frame q; q.o = vmad(hl, out, 0.4f); q.f = out; q.u = vnorm(vsub(vadd(T->u, vmul(up, 0.4f)), vmul(out, vdot(vadd(T->u, vmul(up, 0.4f)), out)))); q.r = vcross(q.f, q.u); if (vdot(q.r, T->r) < 0) q.r = vmul(q.r, -1);
+        egg(e, &q, 6.4f, 8.6f, 2.6f, MT_A, shield_skin, NULL); break; }
+    case J_DUELIST:
+        for (int s = 0; s < 2; s++) {
+            V3 h = s ? hl : hr, w = s ? wl : wr, g = vnorm(vcross(w, T->r)), cu = vmad(w, g, 0.18f);
+            e->part = (u8)(17 + s);
+            limb(e, vmad(h, w, -2.6f), vmad(h, w, 1.2f), 0.75f, 0.75f, MT_DARK); limb(e, vmad(vmad(h, w, 1.5f), g, -2.0f), vmad(vmad(h, w, 1.5f), g, 2.0f), 0.8f, 0.8f, MT_GOLD);
+            V3 m = vmad(h, w, 7); blade(e, vmad(h, w, 1.8f), vmad(m, w, 0.6f), g, 1.5f, 0.1f, MT_STEEL); blade(e, m, vmad(m, vnorm(cu), 6.2f), g, 1.45f, 4.6f, MT_STEEL);
+        }
+        break;
+    case J_RED: {                                       /* a thin blade behind a round guard */
+        V3 g = vnorm(vcross(wr, vadd(T->r, vmul(T->f, 0.2f))));
+        limb(e, vmad(hr, wr, -3.0f), vmad(hr, wr, 1.4f), 0.75f, 0.75f, MT_DARK); ball(e, vmad(hr, wr, -3.4f), 1.15f, MT_GOLD);
+        Frame q; q.o = vmad(hr, wr, 2.0f); q.u = wr; q.r = g; q.f = vcross(q.r, q.u); egg(e, &q, 2.9f, 1.3f, 2.9f, MT_GOLD, NULL, NULL);
+        limb(e, vmad(hr, wr, 2.0f), vadd(vmad(hr, wr, -2.4f), vmul(T->f, 1.9f)), 0.5f, 0.5f, MT_GOLD);
+        e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.05f, 6.5f, MT_STEEL); break; }
+    case J_MENDER: case J_KINDLER: {
+        float ln = WLEN[job], bk = WBACK[job];
+        V3 tip = vmad(hr, wr, ln), a = vmad(hr, wr, -bk);
+        limb(e, a, tip, 0.9f, 0.95f, MT_WOOD); ball(e, a, 1.2f, MT_GOLD);
+        e->part = 17;
+        if (job == J_MENDER) {
+            V3 g = vnorm(vcross(wr, v3(0, 0, 1)));      /* a ring of gold about a crystal */
+            V3 c = vmad(tip, wr, 3.6f), o = {0, 0, 0};
+            for (int i = 0; i <= 12; i++) { float a2 = -0.35f + i * (6.2832f - 0.0f) / 12; V3 q = vmad(vmad(c, wr, -cosf(a2) * 4.0f), g, sinf(a2) * 4.0f); if (i) limb(e, o, q, 0.85f, 0.85f, MT_GOLD); o = q; }
+            e->part = 18; limb(e, vmad(c, wr, -1.4f), vmad(c, wr, 1.6f), 1.9f, 1.0f, MT_GLOW); limb(e, vmad(c, wr, 4.0f), vmad(c, wr, 6.6f), 0.9f, 0.3f, MT_GOLD);
+        } else {
+            for (int i = 0; i < 3; i++) { float a2 = i * 2.094f; V3 q = vadd(vmul(T->r, cosf(a2)), vmul(side, sinf(a2))); limb(e, tip, vmad(vmad(tip, wr, 3.0f), q, 2.3f), 0.8f, 0.7f, MT_WOOD); limb(e, vmad(vmad(tip, wr, 3.0f), q, 2.3f), vmad(vmad(tip, wr, 5.4f), q, 1.3f), 0.7f, 0.35f, MT_WOOD); }
+            e->part = 18; ball(e, vmad(tip, wr, 3.0f), 2.1f, MT_GLOW);
+            for (int i = 0; i < 3; i++) limb(e, vmad(tip, wr, 3.6f), vadd(vmad(tip, wr, 4), vadd(vmul(up, 3.4f + sinf(t * 17 + i * 2)), vmul(T->r, (i - 1) * 1.2f))), 1.2f, 0.2f, MT_GLOW);
+        }
+        break; }
+    case J_STRIDER: {
+        /* the bow bends, the string follows the right hand */
+        V3 fw = vnorm(vsub(hl, vlerp(sl, sr, 0.5f)));
+        if (p->draw > 0.02f) fw = vnorm(vsub(hl, hr));
+        V3 u = vnorm(vsub(wl, vmul(fw, vdot(wl, fw))));
+        float b = clampf(p->draw, 0, 1.2f);
+        V3 t0 = vmad(vmad(hl, u, 11 - b * 1.6f), fw, -3.0f - b * 2.4f), t1 = vmad(vmad(hl, u, -11 + b * 1.6f), fw, -3.0f - b * 2.4f);
+        V3 m0 = vmad(vmad(hl, u, 6), fw, 0.8f), m1 = vmad(vmad(hl, u, -6), fw, 0.8f);
+        limb(e, hl, m0, 1.0f, 1.0f, MT_WOOD); limb(e, hl, m1, 1.0f, 1.0f, MT_WOOD); limb(e, m0, t0, 1.0f, 0.55f, MT_WOOD); limb(e, m1, t1, 1.0f, 0.55f, MT_WOOD);
+        limb(e, vmad(hl, u, 1.9f), vmad(hl, u, -1.9f), 1.35f, 1.35f, MT_LEATHER); ball(e, t0, 0.95f, MT_GOLD); ball(e, t1, 0.95f, MT_GOLD);
+        e->part = 17;
+        V3 nock = b > 0.02f ? hr : vlerp(t0, t1, 0.5f);
+        limb(e, t0, nock, 0.28f, 0.28f, MT_WHITE); limb(e, t1, nock, 0.28f, 0.28f, MT_WHITE);
+        if (b > 0.02f) { V3 q = vmad(hl, fw, 4.6f); limb(e, hr, q, 0.42f, 0.42f, MT_WHITE); limb(e, q, vmad(q, fw, 2.4f), 1.1f, 0.15f, MT_STEEL); limb(e, hr, vmad(hr, fw, 2.6f), 1.1f, 0.6f, MT_C); }
+        break; }
+    }
+    if (p->trail != 0 && job != J_STRIDER) {
+        e->part = 30;
+        if (p->trail == 3 || (p->trail > 2.05f)) { V3 tip = vmad(hr, wr, WLEN[job] + 6); for (int i = 0; i < 3; i++) limb(e, vmad(tip, wr, -3), vmad(vadd(vmad(tip, wr, -16), vmul(up, (i - 1) * 2.6f)), T->r, (i - 1) * 1.6f), i == 1 ? 1.1f : 0.6f, 0.1f, MT_GLOW); }
+        else { if (p->trail > 0) trail(e, d, job, man, an, t, facing, 0, p->trail > 1.3f ? 1 : p->trail); if (p->trail < 0 || p->trail > 1.3f) trail(e, d, job, man, an, t, facing, 1, 1); }
+    }
+}
+#include "dollpaint.h"
 /* coat: 1 and up for one who rides, 0 on foot */
 static void hero(Easel *e, const Look *k, int an, float t, float facing, int coat) {
     Pose p;
@@ -383,6 +463,8 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
     if (coat) ride_pose(ride_go(an), t, &p); else hero_pose(job, is_man(k), an, t, &p);
+    const Doll *d = doll_of(k);
+    if (d) { doll_hero(e, d, k, &p, an, t, facing, coat); return; }
     easel_clear(e, FIGSCALE * (is_man(k) ? 1.08f : 1));
     hero_mats(e, k);
     Frame R, H, T, D;
@@ -544,77 +626,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
         Frame q = turned(moved(T, s * (man ? 9.0f : 6.1f), 12.2f, 0), 0, s * 0.35f, 0);
         egg(e, &q, 3.7f, 2.9f, 3.9f, MT_STEEL, NULL, NULL); q = moved(q, s * 0.6f, -1.7f, 0); egg(e, &q, 3.7f, 1.2f, 3.9f, MT_GOLD, NULL, NULL);
     }
-    e->part = 16;
-    V3 side = vnorm(vcross(wr, T.r));
-    if (coat) {
-        Frame q = standing(facing);
-        for (int s = -1; s <= 1; s += 2) { V3 f = foot[s < 0]; limb(e, vmad(vmad(f, q.u, -2.4f), q.r, -1.8f), vmad(vmad(f, q.u, -2.4f), q.r, 1.8f), 0.8f, 0.8f, MT_GOLD); }     /* stirrups */
-        bird(e, q, coat - 1, ride_go(an), t, RIDE[ride_go(an)].len, &hr, &hl);
-    } else if (an == AN_FISH) {                                /* a rod, whatever the trade of arms */
-        V3 a = vmad(hr, wr, -7), b = vmad(hr, wr, 6), c = vmad(hr, wr, 18), d = vmad(hr, wr, ROD);
-        limb(e, a, b, 0.95f, 0.85f, MT_LEATHER); limb(e, b, c, 0.8f, 0.6f, MT_WOOD); limb(e, c, d, 0.6f, 0.4f, MT_WOOD); ball(e, a, 1.1f, MT_GOLD);
-        e->part = 17; ball(e, vmad(vmad(hr, wr, -2.6f), side, -1.8f), 1.7f, MT_STEEL);
-    } else switch (job) {
-    case J_VANGUARD: {
-        V3 g = vnorm(vcross(wr, vadd(T.r, vmul(T.f, 0.2f))));
-        limb(e, vmad(hr, wr, -3.4f), vmad(hr, wr, 1.6f), 0.85f, 0.85f, MT_LEATHER); ball(e, vmad(hr, wr, -3.8f), 1.3f, MT_GOLD);
-        limb(e, vmad(vmad(hr, wr, 2.0f), g, -3.8f), vmad(vmad(hr, wr, 2.0f), g, 3.8f), 0.95f, 0.95f, MT_GOLD);
-        e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.75f, 3.4f, MT_STEEL);
-        e->part = 18;                                   /* the shield, on the forearm */
-        V3 out = vnorm(vadd(vsub(hl, at(&T, 1.0f, 8, -3)), vmul(T.r, -1.2f)));
-        Frame q; q.o = vmad(hl, out, 0.4f); q.f = out; q.u = vnorm(vsub(vadd(T.u, vmul(up, 0.4f)), vmul(out, vdot(vadd(T.u, vmul(up, 0.4f)), out)))); q.r = vcross(q.f, q.u); if (vdot(q.r, T.r) < 0) q.r = vmul(q.r, -1);
-        egg(e, &q, 6.4f, 8.6f, 2.6f, MT_A, shield_skin, NULL); break; }
-    case J_DUELIST:
-        for (int s = 0; s < 2; s++) {
-            V3 h = s ? hl : hr, w = s ? wl : wr, g = vnorm(vcross(w, T.r)), cu = vmad(w, g, 0.18f);
-            e->part = (u8)(17 + s);
-            limb(e, vmad(h, w, -2.6f), vmad(h, w, 1.2f), 0.75f, 0.75f, MT_DARK); limb(e, vmad(vmad(h, w, 1.5f), g, -2.0f), vmad(vmad(h, w, 1.5f), g, 2.0f), 0.8f, 0.8f, MT_GOLD);
-            V3 m = vmad(h, w, 7); blade(e, vmad(h, w, 1.8f), vmad(m, w, 0.6f), g, 1.5f, 0.1f, MT_STEEL); blade(e, m, vmad(m, vnorm(cu), 6.2f), g, 1.45f, 4.6f, MT_STEEL);
-        }
-        break;
-    case J_RED: {                                       /* a thin blade behind a round guard */
-        V3 g = vnorm(vcross(wr, vadd(T.r, vmul(T.f, 0.2f))));
-        limb(e, vmad(hr, wr, -3.0f), vmad(hr, wr, 1.4f), 0.75f, 0.75f, MT_DARK); ball(e, vmad(hr, wr, -3.4f), 1.15f, MT_GOLD);
-        Frame q; q.o = vmad(hr, wr, 2.0f); q.u = wr; q.r = g; q.f = vcross(q.r, q.u); egg(e, &q, 2.9f, 1.3f, 2.9f, MT_GOLD, NULL, NULL);
-        limb(e, vmad(hr, wr, 2.0f), vadd(vmad(hr, wr, -2.4f), vmul(T.f, 1.9f)), 0.5f, 0.5f, MT_GOLD);
-        e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.05f, 6.5f, MT_STEEL); break; }
-    case J_MENDER: case J_KINDLER: {
-        float ln = WLEN[job], bk = WBACK[job];
-        V3 tip = vmad(hr, wr, ln), a = vmad(hr, wr, -bk);
-        limb(e, a, tip, 0.9f, 0.95f, MT_WOOD); ball(e, a, 1.2f, MT_GOLD);
-        e->part = 17;
-        if (job == J_MENDER) {
-            V3 g = vnorm(vcross(wr, v3(0, 0, 1)));      /* a ring of gold about a crystal */
-            V3 c = vmad(tip, wr, 3.6f), o = {0, 0, 0};
-            for (int i = 0; i <= 12; i++) { float a2 = -0.35f + i * (6.2832f - 0.0f) / 12; V3 q = vmad(vmad(c, wr, -cosf(a2) * 4.0f), g, sinf(a2) * 4.0f); if (i) limb(e, o, q, 0.85f, 0.85f, MT_GOLD); o = q; }
-            e->part = 18; limb(e, vmad(c, wr, -1.4f), vmad(c, wr, 1.6f), 1.9f, 1.0f, MT_GLOW); limb(e, vmad(c, wr, 4.0f), vmad(c, wr, 6.6f), 0.9f, 0.3f, MT_GOLD);
-        } else {
-            for (int i = 0; i < 3; i++) { float a2 = i * 2.094f; V3 q = vadd(vmul(T.r, cosf(a2)), vmul(side, sinf(a2))); limb(e, tip, vmad(vmad(tip, wr, 3.0f), q, 2.3f), 0.8f, 0.7f, MT_WOOD); limb(e, vmad(vmad(tip, wr, 3.0f), q, 2.3f), vmad(vmad(tip, wr, 5.4f), q, 1.3f), 0.7f, 0.35f, MT_WOOD); }
-            e->part = 18; ball(e, vmad(tip, wr, 3.0f), 2.1f, MT_GLOW);
-            for (int i = 0; i < 3; i++) limb(e, vmad(tip, wr, 3.6f), vadd(vmad(tip, wr, 4), vadd(vmul(up, 3.4f + sinf(t * 17 + i * 2)), vmul(T.r, (i - 1) * 1.2f))), 1.2f, 0.2f, MT_GLOW);
-        }
-        break; }
-    case J_STRIDER: {
-        /* the bow bends, the string follows the right hand */
-        V3 fw = vnorm(vsub(hl, vlerp(sl, sr, 0.5f)));
-        if (p.draw > 0.02f) fw = vnorm(vsub(hl, hr));
-        V3 u = vnorm(vsub(wl, vmul(fw, vdot(wl, fw))));
-        float b = clampf(p.draw, 0, 1.2f);
-        V3 t0 = vmad(vmad(hl, u, 11 - b * 1.6f), fw, -3.0f - b * 2.4f), t1 = vmad(vmad(hl, u, -11 + b * 1.6f), fw, -3.0f - b * 2.4f);
-        V3 m0 = vmad(vmad(hl, u, 6), fw, 0.8f), m1 = vmad(vmad(hl, u, -6), fw, 0.8f);
-        limb(e, hl, m0, 1.0f, 1.0f, MT_WOOD); limb(e, hl, m1, 1.0f, 1.0f, MT_WOOD); limb(e, m0, t0, 1.0f, 0.55f, MT_WOOD); limb(e, m1, t1, 1.0f, 0.55f, MT_WOOD);
-        limb(e, vmad(hl, u, 1.9f), vmad(hl, u, -1.9f), 1.35f, 1.35f, MT_LEATHER); ball(e, t0, 0.95f, MT_GOLD); ball(e, t1, 0.95f, MT_GOLD);
-        e->part = 17;
-        V3 nock = b > 0.02f ? hr : vlerp(t0, t1, 0.5f);
-        limb(e, t0, nock, 0.28f, 0.28f, MT_WHITE); limb(e, t1, nock, 0.28f, 0.28f, MT_WHITE);
-        if (b > 0.02f) { V3 q = vmad(hl, fw, 4.6f); limb(e, hr, q, 0.42f, 0.42f, MT_WHITE); limb(e, q, vmad(q, fw, 2.4f), 1.1f, 0.15f, MT_STEEL); limb(e, hr, vmad(hr, fw, 2.6f), 1.1f, 0.6f, MT_C); }
-        break; }
-    }
-    if (p.trail != 0 && job != J_STRIDER) {
-        e->part = 30;
-        if (p.trail == 3 || (p.trail > 2.05f)) { V3 tip = vmad(hr, wr, WLEN[job] + 6); for (int i = 0; i < 3; i++) limb(e, vmad(tip, wr, -3), vmad(vadd(vmad(tip, wr, -16), vmul(up, (i - 1) * 2.6f)), T.r, (i - 1) * 1.6f), i == 1 ? 1.1f : 0.6f, 0.1f, MT_GLOW); }
-        else { if (p.trail > 0) trail(e, job, man, an, t, facing, 0, p.trail > 1.3f ? 1 : p.trail); if (p.trail < 0 || p.trail > 1.3f) trail(e, job, man, an, t, facing, 1, 1); }
-    }
+    held(e, NULL, job, man, &p, an, t, facing, coat, &T, hr, hl, wr, wl, sr, sl, foot);
     finish(e);
 }
 #endif

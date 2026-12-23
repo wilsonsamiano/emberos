@@ -8,9 +8,9 @@
 #include "beast.h"
 
 enum { CE_NONE, CE_WAIT, CE_PAINT, CE_WET, CE_READY };
-typedef struct { u32 key, want; int state, next, w, h, ax, ay; float go, lift; u32 *px; SDL_Texture *t; } Cel;
+typedef struct { u32 key, want; int state, next, w, h, ax, ay; float go, lift, px1; u32 *px; SDL_Texture *t; } Cel;       /* px1: how much of the world one of its pixels is */
 #define NCELS 1600
-#define CELBYTES (40 << 20)
+#define CELBYTES (56 << 20)
 static Cel cels[NCELS];
 static int cel_head[2048];                              /* cel + 1 */
 static size_t cel_bytes;
@@ -56,6 +56,7 @@ static void cel_paint(Easel *e, u32 key, Cel *o) {
     int x0 = e->sw, y0 = e->sh, x1 = -1, y1 = -1;
     for (int y = 0; y < e->sh; y++) for (int x = 0; x < e->sw; x++) if (e->out[y * e->sw + x] >> 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) { x0 = y0 = x1 = y1 = 0; }
+    o->px1 = e->fine ? 1.0f / (FS * SS) : 1.0f / FS;
     o->w = x1 - x0 + 1; o->h = y1 - y0 + 1; o->ax = e->ax - x0; o->ay = e->ay - y0;
     o->px = malloc(sizeof(u32) * (size_t)(o->w * o->h));
     if (o->px) for (int y = 0; y < o->h; y++) memcpy(o->px + y * o->w, e->out + (y + y0) * e->sw + x0, sizeof(u32) * (size_t)o->w);
@@ -98,7 +99,7 @@ static void cel_hang(Cel *c) {                          /* from pixels to a text
     c->state = CE_READY;
     if (!c->px) return;
     c->t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, c->w, c->h);
-    if (c->t) { SDL_UpdateTexture(c->t, NULL, c->px, c->w * 4); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(c->t, SDL_ScaleModeNearest); cel_bytes += (size_t)(c->w * c->h) * 4; }
+    if (c->t) { SDL_UpdateTexture(c->t, NULL, c->px, c->w * 4); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(c->t, c->px1 * FS < 1 ? SDL_ScaleModeLinear : SDL_ScaleModeNearest); cel_bytes += (size_t)(c->w * c->h) * 4; }
     free(c->px); c->px = NULL;
 }
 /* asks for a cel. now: it is on screen; else it may be soon. NULL while it isn't painted */
@@ -161,6 +162,7 @@ static Cel *cel_show(u32 who, int an, float t, int side, u32 *last) {
 static void figure_at(u32 who, int an, float t, int side, float x, float y, float scale) {
     Cel *c = cel_show(who, an, t, side, NULL);
     if (!c) return;
+    scale *= c->px1 * FS;
     SDL_FRect d = {x - c->ax * scale, y - c->ay * scale, c->w * scale, c->h * scale};
     SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
 }

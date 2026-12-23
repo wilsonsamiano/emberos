@@ -64,13 +64,14 @@ typedef struct {
     u32 *over;                                          /* what is painted on top, with how thickly: faces */
     u32 *out;                                           /* the sprite */
     int sw, sh, ax, ay;                                 /* its size, and where the feet are in it */
+    int fine;                                           /* not shrunk: a sprite with SS times the pixels, for paintings, whose small things are worth seeing up close */
     u8 part;
 } Easel;
 static Easel *easel_new(void) {
     Easel *e = calloc(1, sizeof *e);
     if (!e) return NULL;
     size_t n = (size_t)EP * EP;
-    e->z = malloc(n * sizeof(float)); e->lum = malloc(n * sizeof(float)); e->id = calloc(n, 1); e->tag = calloc(n, 1); e->over = malloc(n * sizeof(u32)); e->out = malloc((size_t)(EW * FS) * (EW * FS) * sizeof(u32));
+    e->z = malloc(n * sizeof(float)); e->lum = malloc(n * sizeof(float)); e->id = calloc(n, 1); e->tag = calloc(n, 1); e->over = malloc(n * sizeof(u32)); e->out = malloc(n * sizeof(u32));
     if (!e->z || !e->lum || !e->id || !e->tag || !e->over || !e->out) { free(e->z); free(e->lum); free(e->id); free(e->tag); free(e->over); free(e->out); free(e); return NULL; }
     e->x0 = e->y0 = EP; e->x1 = e->y1 = -1;
     return e;
@@ -78,7 +79,7 @@ static Easel *easel_new(void) {
 static void easel_clear(Easel *e, float scale) {
     for (int y = e->y0; y <= e->y1; y++) memset(e->id + (size_t)y * EP + e->x0, 0, (size_t)(e->x1 - e->x0 + 1));
     e->w = e->h = EP; e->x0 = e->y0 = EP; e->x1 = e->y1 = -1;
-    e->k = scale * FS * SS * (e->zoom > 0 ? e->zoom : 1); e->ox = EP / 2.0f; e->oy = e->zoom > 0 ? EP * 0.5f + e->sink * e->k : EP * 0.78f; e->part = 0; e->zk = 1; e->z0 = 0;
+    e->k = scale * FS * SS * (e->zoom > 0 ? e->zoom : 1); e->ox = EP / 2.0f; e->oy = e->zoom > 0 ? EP * 0.5f + e->sink * e->k : EP * 0.78f; e->part = 0; e->zk = 1; e->z0 = 0; e->fine = 0;
 }
 /* what comes next is drawn s times as large about p, until unshrunk */
 static void shrunk(Easel *e, V3 p, float s) { e->was_k = e->k; e->was_x = e->ox; e->was_y = e->oy; e->ox += p.x * e->k * (1 - s); e->oy -= p.y * e->k * (1 - s); e->k *= s; e->zk = s; e->z0 = p.z * (1 - s); }
@@ -219,16 +220,16 @@ static void blade(Easel *e, V3 a, V3 b, V3 side, float w, float tip, int mat) {
 static void finish(Easel *e) {
     e->sw = e->sh = 0;
     if (e->x1 < e->x0) return;
-    int m = SS * 2 + 1, X0 = clampi((e->x0 - m) / SS * SS, 0, EP - SS), Y0 = clampi((e->y0 - m) / SS * SS, 0, EP - SS), X1 = clampi(e->x1 + m, 0, EP - 1), Y1 = clampi(e->y1 + m, 0, EP - 1);
-    int W = (X1 - X0 + SS) / SS, H = (Y1 - Y0 + SS) / SS;
-    if (W > EW * FS) W = EW * FS;
-    if (H > EW * FS) H = EW * FS;
-    e->sw = W; e->sh = H; e->ax = (int)(e->ox / SS) - X0 / SS; e->ay = (int)(e->oy / SS) - Y0 / SS;
+    int ss = e->fine ? 1 : SS, m = SS * 2 + 1, X0 = clampi((e->x0 - m) / ss * ss, 0, EP - ss), Y0 = clampi((e->y0 - m) / ss * ss, 0, EP - ss), X1 = clampi(e->x1 + m, 0, EP - 1), Y1 = clampi(e->y1 + m, 0, EP - 1);
+    int W = (X1 - X0 + ss) / ss, H = (Y1 - Y0 + ss) / ss;
+    if (W > EP / ss) W = EP / ss;
+    if (H > EP / ss) H = EP / ss;
+    e->sw = W; e->sh = H; e->ax = (int)(e->ox / ss) - X0 / ss; e->ay = (int)(e->oy / ss) - Y0 / ss;
     float k = e->k;
     for (int Y = 0; Y < H; Y++) for (int X = 0; X < W; X++) {
         int r = 0, g = 0, b = 0, a = 0;
-        for (int j = 0; j < SS; j++) for (int i = 0; i < SS; i++) {
-            int x = X0 + X * SS + i, y = Y0 + Y * SS + j;
+        for (int j = 0; j < ss; j++) for (int i = 0; i < ss; i++) {
+            int x = X0 + X * ss + i, y = Y0 + Y * ss + j;
             if (x < 2 || y < 2 || x >= EP - 2 || y >= EP - 2) continue;
             size_t p = (size_t)y * EP + (size_t)x;
             u32 c;
@@ -265,7 +266,7 @@ static void finish(Easel *e) {
             }
             a++; r += (int)(c >> 16 & 255); g += (int)(c >> 8 & 255); b += (int)(c & 255);
         }
-        e->out[Y * W + X] = a ? (u32)(a * 255 / (SS * SS)) << 24 | (u32)(r / a) << 16 | (u32)(g / a) << 8 | (u32)(b / a) : 0;
+        e->out[Y * W + X] = a ? (u32)(a * 255 / (ss * ss)) << 24 | (u32)(r / a) << 16 | (u32)(g / a) << 8 | (u32)(b / a) : 0;
     }
 }
 

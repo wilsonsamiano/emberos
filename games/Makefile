@@ -12,7 +12,7 @@ GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion vespe
 all: $(addprefix ember-,$(GAMES))
 
 ember-bastion: bastion/scene.h bastion/draw.h
-ember-vesperwold: $(wildcard vesperwold/*.h vesperwold/faces/*.png)
+ember-vesperwold: $(wildcard vesperwold/*.h vesperwold/faces/*.png vesperwold/dolls/*.png vesperwold/dolls/*.h)
 
 ember-%: %/main.c common/eg.h
 	$(CC) $(WARN) -Icommon -I$* $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)

@@ -6,6 +6,7 @@
 #include "life.h"
 #include "toon.h"
 #include "faces.h"
+#include "dolls.h"
 
 static struct {
     int on, beat, line, again, pick, sel, said;         /* again: only watched once more; said: letters shown */
