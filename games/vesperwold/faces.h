@@ -30,7 +30,8 @@
     X(J_DUELIST, 1, "hero-duelist-man") \
     X(J_DUELIST, 0, "hero-duelist-woman") \
     X(J_MENDER, 1, "hero-mender-man") \
-    X(J_MENDER, 0, "hero-mender-woman")
+    X(J_MENDER, 0, "hero-mender-woman") \
+    X(J_KINDLER, 1, "hero-kindler-man")
 #define FOLK_FACES(X) \
     X(N_WREN, "wren")
 

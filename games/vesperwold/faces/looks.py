@@ -9,9 +9,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).parent
-# face: skin, and hair wherever it is dark (below `dark`, 0..255); hair: hair only
+# face: skin, and hair wherever it is dark (below `dark`, 0..255);
+# hair: hair, and skin where the two overlap and it is lighter than `bright`
 LOOKS = {
-    "hero-red-mage-man": dict(dark=112,
+    "hero-red-mage-man": dict(dark=112, bright=112,
         face=[(222, 222), (300, 214), (420, 246), (418, 300), (386, 394), (330, 392), (258, 350), (222, 300)],
         hair=[[(190, 205), (304, 205), (296, 232), (272, 258), (258, 262), (232, 246), (225, 290), (246, 350), (215, 350), (188, 270)],
               [(424, 246), (466, 244), (466, 300), (420, 300)]]),
@@ -38,6 +39,10 @@ LOOKS = {
         keep=[(228, 164), (270, 145), (334, 130), (334, 154), (290, 156), (232, 182)],
         face=[(350, 262), (392, 195), (406, 118), (530, 106), (536, 200), (532, 290), (498, 372), (464, 390), (446, 462), (438, 462), (412, 412), (328, 366), (344, 300)],
         hair=[[(240, 90), (300, 25), (390, 12), (480, 28), (560, 90), (600, 230), (570, 310), (598, 420), (580, 470), (560, 560), (535, 550), (500, 430), (505, 370), (534, 290), (536, 200), (522, 118), (470, 100), (410, 108), (394, 192), (352, 262), (366, 300), (346, 318), (348, 385), (330, 405), (336, 430), (362, 480), (380, 530), (378, 580), (364, 636), (325, 600), (252, 440), (230, 425), (118, 490), (112, 560), (62, 660), (30, 660), (30, 540), (80, 540), (90, 420), (200, 260), (235, 180)]]),
+    "hero-kindler-man": dict(dark=88, bright=100,
+        face=[(246, 248), (296, 255), (306, 218), (430, 228), (432, 270), (408, 370), (376, 390), (328, 460), (312, 460), (280, 392), (276, 316), (252, 306)],
+        hair=[[(200, 206), (322, 206), (312, 240), (306, 268), (292, 300), (284, 262), (262, 252), (248, 262), (252, 300), (274, 312), (276, 352), (254, 352), (206, 260)],
+              [(424, 226), (480, 226), (480, 290), (436, 290), (430, 262)]]),
 }
 
 
@@ -68,7 +73,7 @@ def look(name):
         hair *= 1 - poly(im.size, k["ear"]) * pale
     if "keep" in k:
         warm *= 1 - poly(im.size, k["keep"])              # a circlet as brown as the hair
-    skin = face * warm * (1 - ramp(red, .50, .62)) * np.where(hair > .5, ramp(light, 140, 156), pale)
+    skin = face * warm * (1 - ramp(red, .50, .62)) * np.where(hair > .5, ramp(light, k.get("bright", 148) - 8, k.get("bright", 148) + 8), pale)
     lock = warm * hair * (1 - ramp(red, .46, .54)) * (1 - skin)
     m = np.stack([skin, lock, np.zeros_like(skin)], 2) * (a[..., None] > 8)
     out = Image.fromarray((m * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(.7))
