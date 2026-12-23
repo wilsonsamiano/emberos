@@ -5,6 +5,7 @@
 #ifndef VW_BATTLE_H
 #define VW_BATTLE_H
 #include "stage.h"
+#include "land.h"
 
 static int scenes = 1;                                  /* Menu > Battle view */
 static double sc_foe_at;                                /* when there was last someone to fight */
@@ -16,8 +17,6 @@ static u32 elem_col(int e) { return e == EL_FIRE ? PX(255, 130, 50) : e == EL_FR
 static SDL_Texture *world_tex, *snap_tex, *back_tex[2];
 #define SWIRL_IN 0.42f
 
-static float wrap_pi(float a) { return a - 6.2831853f * roundf(a / 6.2831853f); }
-static float glide(float u) { u = clampf(u, 0, 1); return u * u * (3 - 2 * u); }
 
 /* ---------- those who fight ---------- */
 /* monsters keep a stride away, and whoever strikes hand to hand leaps in and back */
@@ -53,27 +52,27 @@ static void leap(int i, int foe) {
 /* ---------- the camera ---------- */
 static int scene_foe(void) {                            /* the one the camera has in view, or -1 */
     const View *m = &V[my_ent];
-    float reach = bc.on ? 190 : 126, bd = 1e9f;
+    float within = SCENE ? 190 : 126, bd = 1e9f;
     int f = foe_of(my_ent), best = -1;
-    if (f >= 0 && !(V[f].flags & EF_DEAD) && hypotf(V[f].nx - my_x, V[f].ny - my_y) < reach) return f;
+    if (f >= 0 && !(V[f].flags & EF_DEAD) && hypotf(V[f].nx - my_x, V[f].ny - my_y) < within) return f;
     for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone && V[i].target < FIRSTMOB) {
         float d = hypotf(V[i].nx - my_x, V[i].ny - my_y);
-        if (d < bd && d < (V[i].target == my_ent || V[V[i].target].type == E_COMP ? bc.on ? 110 : 60 : bc.on && (m->flags & EF_ENGAGED) ? 130 : 0)) { bd = d; best = i; }
+        if (d < bd && d < (V[i].target == my_ent || V[V[i].target].type == E_COMP ? SCENE ? 110 : 60 : SCENE && (m->flags & EF_ENGAGED) ? 130 : 0)) { bd = d; best = i; }
     }
     return best;
 }
-static void scene_off(void) { bc.on = 0; swirl = -1; sc_away = 0; swing = swing_t = dim_t = tall_t = tall = 0; }
+static void scene_off(void) { bc.on = follow = 0; swirl = -1; sc_away = 0; swing = swing_t = dim_t = tall_t = tall = 0; }
 static void scene_tick(float dt, int panel) {          /* panel: a menu covers the right of the picture */
 #if SDL_VERSION_ATLEAST(2, 0, 18)
     static int last_foe = -1;
     int foe = my_ent >= 0 && V[my_ent].type && !(V[my_ent].flags & EF_DEAD) ? scene_foe() : -1;
     /* one that is felled stays in view until the blow has landed and it lies there */
-    if (bc.on && last_foe >= 0 && last_foe != foe && V[last_foe].type == E_MOB && V[last_foe].flags & EF_DEAD && V[last_foe].zone == my_zone && (!P[last_foe].was || tall_t > 0 || st_now - P[last_foe].dead_at < 0.7) && !my_moving) foe = last_foe;
+    if (SCENE && last_foe >= 0 && last_foe != foe && V[last_foe].type == E_MOB && V[last_foe].flags & EF_DEAD && V[last_foe].zone == my_zone && (!P[last_foe].was || tall_t > 0 || st_now - P[last_foe].dead_at < 0.7) && !my_moving) foe = last_foe;
     if (swirl >= 0) {
         float was = swirl;
         swirl += dt / (swirl < 2 ? SWIRL_IN : 0.3f);
         if (was < 1 && swirl >= 1) {                    /* and there we are */
-            if (foe >= 0) { bc.on = 1; sc_in = 0; sc_side = eg_rand() < 0.5f ? 1 : -1; bc.x = my_x; bc.y = my_y; float a = atan2f(V[foe].y - my_y, V[foe].x - my_x); bc.yaw = a - atan2f(-0.8f, -0.6f * sc_side) + 2.0f * sc_side; bc.dist = 330; cam_set(); }
+            if (foe >= 0) { bc.on = 1; follow = 0; sc_in = 0; cam_sy = 158; sc_side = eg_rand() < 0.5f ? 1 : -1; bc.x = my_x; bc.y = my_y; float a = atan2f(V[foe].y - my_y, V[foe].x - my_x); bc.yaw = a - atan2f(-0.8f, -0.6f * sc_side) + 2.0f * sc_side; bc.dist = 330; cam_set(); }
             swirl = -1;
         } else if (swirl >= 3) swirl = -1;
     }
@@ -81,8 +80,16 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
     static float still, run;
     if (my_moving) { run += dt; still = 0; } else if ((still += dt) > 0.15f) run = 0;
     int fights = my_ent >= 0 && V[my_ent].flags & EF_ENGAGED;
-    if (foe >= 0 && !fights && (bc.on ? run > 0.9f : swirl < 0 && still < 0.35f)) foe = -1;
+    if (foe >= 0 && !fights && (SCENE ? run > 0.9f : swirl < 0 && still < 0.35f)) foe = -1;
     if (foe >= 0) { sc_foe_at = st_now; last_foe = foe; }
+    if (follow && !behind) scene_off();
+    if (follow && scenes && foe >= 0) {                 /* already behind you: it only has to come closer */
+        float a = atan2f(V[foe].y - my_y, V[foe].x - my_x), l = a - atan2f(-0.78f, 0.62f), r = a - atan2f(-0.78f, -0.62f);
+        sc_side = fabsf(wrap_pi(l - bc.yaw)) < fabsf(wrap_pi(r - bc.yaw)) ? -1 : 1;
+        sc_yaw = sc_side < 0 ? l : r; sc_in = 0.4f; sc_away = 0; follow = 0;
+        sfx(SX_WHOOSH, 0.8f, 0, 0);
+    }
+    if (behind && !SCENE && swirl < 0) { follow_tick(dt, panel); return; }
     if (!bc.on) {
         if (scenes && swirl < 0 && foe >= 0) { swirl = 0; if (snap_tex) { SDL_SetRenderTarget(eg.ren, snap_tex); SDL_RenderCopy(eg.ren, world_tex, NULL, NULL); eg_to_screen(); } sfx(SX_WHOOSH, 0.8f, 0, 0); }
         return;
@@ -90,6 +97,7 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
     int gone = last_foe < 0 || !V[last_foe].type;
     sc_away = my_moving && foe < 0 && !fights ? sc_away + dt : 0;
     if (my_ent < 0 || !scenes || st_now - sc_foe_at > (V[my_ent].flags & EF_DEAD ? 1.6 : 2.6) || sc_away > 0.35f) {
+        if (behind) { swing = swing_t = dim_t = dim_a = tall_t = tall = sc_away = 0; turn_at = 9; follow_tick(dt, panel); return; }
         scene_off(); swirl = 2;
         if (snap_tex) { SDL_SetRenderTarget(eg.ren, snap_tex); SDL_RenderCopy(eg.ren, world_tex, NULL, NULL); eg_to_screen(); }
         return;
@@ -118,7 +126,7 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
     bc.yaw += wrap_pi(yaw - bc.yaw) * fminf(1, dt * rate);
     bc.dist += (dist - bc.dist) * fminf(1, dt * (sc_in < 1 ? 5.0f : 3.0f));
     bc.x += (gx - bc.x) * fminf(1, dt * 5); bc.y += (gy - bc.y) * fminf(1, dt * 5);
-    bc.pitch = 0.30f + 0.30f * (1 - e); bc.sy = 158 + 26 * tall;
+    bc.pitch = 0.30f + 0.30f * (1 - e); cam_sy += (158 - cam_sy) * fminf(1, dt * 4); bc.sy = cam_sy + 26 * tall;
     bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     cam_set();
 #else
@@ -199,8 +207,11 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     if (g) {
         SDL_Vertex v[6 * 64];
         int n = 0;
+        SDL_Texture *use = g, *low = ground_far[my_zone];
         SDL_SetTextureColorMod(g, 255, 255, 255);
         for (int y = y0; y < 240; y++) {
+            SDL_Texture *want = low && bc.dist * bc.sp * bc.f / ((y + 0.5f - hy) * (y + 0.5f - hy) * bc.cp + 0.01f) > 2.6f ? low : g;     /* where a line of the screen covers more than that of the map */
+            if (want != use) { if (n) SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0); n = 0; use = want; }
             float X[2][2], Y[2][2];                     /* top and bottom of the line, left and right */
             for (int j = 0; j < 2; j++) {
                 float q = (bc.sy - fmaxf(y + j, hy + 0.35f)) / bc.f, rz = q * bc.dist / (q * bc.cp - bc.sp), d = bc.dist - rz * bc.cp, rx = d / bc.f, wx = bc.x - rz * bc.s, wy = bc.y + rz * bc.c;
@@ -219,9 +230,9 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
             SDL_Vertex q[4];
             for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { float u = i ? u1 : u0; q[j * 2 + i] = (SDL_Vertex){{u * VWw, (float)(y + j)}, {(u8)cr(gc), (u8)cg(gc), (u8)cb(gc), 255}, {(X[j][0] + (X[j][1] - X[j][0]) * u) / W, (Y[j][0] + (Y[j][1] - Y[j][0]) * u) / H}}; }
             v[n++] = q[0]; v[n++] = q[1]; v[n++] = q[2]; v[n++] = q[1]; v[n++] = q[3]; v[n++] = q[2];
-            if (n == LEN(v)) { SDL_RenderGeometry(eg.ren, g, v, n, NULL, 0); n = 0; }
+            if (n == LEN(v)) { SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0); n = 0; }
         }
-        if (n) SDL_RenderGeometry(eg.ren, g, v, n, NULL, 0);
+        if (n) SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0);
     }
     /* the air between */
     u32 hz = dimmed(cave ? PX(22, 18, 34) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
@@ -367,7 +378,7 @@ static void draw_swirl(void) {
         SDL_RenderGeometry(eg.ren, snap_tex, v, LEN(v), ix, n);
         float w = clampf((u - 0.6f) / 0.4f, 0, 1);
         if (w > 0) eg_rect(0, 0, VWw, 240, RGBA(255, 250, 236, (u8)(235 * w * w)));
-    } else if (bc.on && sc_in < 0.25f) eg_rect(0, 0, VWw, 240, RGBA(255, 250, 236, (u8)(235 * (1 - sc_in * 4))));
+    } else if (SCENE && sc_in < 0.25f && !behind) eg_rect(0, 0, VWw, 240, RGBA(255, 250, 236, (u8)(235 * (1 - sc_in * 4))));
 #endif
 }
 #endif

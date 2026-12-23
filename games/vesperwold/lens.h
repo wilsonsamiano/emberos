@@ -13,6 +13,10 @@ typedef struct { int on; float x, y, yaw, dist, pitch, f, sx, sy, c, s, cp, sp; 
 static Cam bc = {.pitch = 0.30f, .f = 250, .sy = 158};
 typedef struct { float ox, oy, k, sx, sy, flat; } Lens;
 static Lens ln = {0, 0, 1, 0, 0, 1};
+static int follow;                                      /* the camera walks along behind you: no fight */
+#define SCENE (bc.on && !follow)                        /* it shows a fight */
+static float wrap_pi(float a) { return a - 6.2831853f * roundf(a / 6.2831853f); }
+static float glide(float u) { u = clampf(u, 0, 1); return u * u * (3 - 2 * u); }
 
 static void cam_set(void) { bc.c = cosf(bc.yaw); bc.s = sinf(bc.yaw); bc.cp = cosf(bc.pitch); bc.sp = sinf(bc.pitch); }
 /* a spot h above the ground at x, y; returns how large things are there, 0 when it is behind us */
@@ -27,6 +31,8 @@ static float cam_see(float x, float y, float h, float *sx, float *sy, float *dep
 /* a direction on the map, as seen from the camera (x right, y towards us), and back */
 static void cam_turn(float dx, float dy, float *x, float *y) { *x = dx * bc.c + dy * bc.s; *y = -dx * bc.s + dy * bc.c; }
 static void cam_unturn(float x, float y, float *dx, float *dy) { *dx = x * bc.c - y * bc.s; *dy = x * bc.s + y * bc.c; }
+/* the same, for something that stands h above the ground */
+static void lens_up(float x, float y, float h) { ln.ox = x; ln.oy = y; ln.flat = 0.62f; ln.k = cam_see(x, y, h, &ln.sx, &ln.sy, NULL); }
 static void lens_at(float x, float y) {
     if (!bc.on) { ln = (Lens){cam_x, cam_y, 1, 0, 0, 1}; return; }
     ln.ox = x; ln.oy = y; ln.flat = 0.62f;

@@ -257,10 +257,10 @@ static void step_puppets(float dt) {
         if (hypotf(dx, dy) > 1.6f) { if (mv && (foe < 0 || (v->type != E_MOB && !(v->flags & EF_ENGAGED)) || p->an < 0)) p->side = side_to(dx, dy); p->px = x; p->py = y; }
         int busy = p->an >= AN_HIT1 && p->an <= AN_ART3;
         if (foe >= 0 && !mv && !busy) p->side = side_to(V[foe].x - x, (V[foe].y - y) * 0.45f);
-        else if (!mv && foe < 0 && p->an < 0 && mine) { static const int s4[4] = {0, 4, 6, 2}; static int d0 = -1; if (d0 != my_dir) { d0 = my_dir; p->side = s4[my_dir & 3]; } }
+        else if (!mv && foe < 0 && p->an < 0 && mine) { static const int s4[4] = {0, 4, 6, 2}; static int d0 = -1; if (d0 != my_dir) { d0 = my_dir; if (!follow) p->side = s4[my_dir & 3]; } }
         if (v->flags & EF_CAST) p->cast_time = st_now;
         v->ox = v->oy = 0;
-        if (bc.on) leap(i, foe);
+        if (SCENE) leap(i, foe);
         else if (v->type == E_MOB && foe >= 0) {        /* room between it and the one it fights */
             const View *f = &V[foe];
             float ax = v->nx - (foe == my_ent ? my_x : f->nx), ay = v->ny - (foe == my_ent ? my_y : f->ny), want = MOBS[v->kind].radius + (v->kind == M_WARDEN ? 32.0f : 17.0f), k = clampf((want + 30 - hypotf(ax, ay)) / 24, 0, 1);

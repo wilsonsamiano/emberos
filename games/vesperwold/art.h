@@ -172,15 +172,6 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int cave = zone == Z_TOLL;
     switch (t) {
     case T_ROCK: {
-        int below = 0;
-        for (int d = 1; d <= 22 && !below; d++) if (tile_at(z, jx >> 4, (jy + d) >> 4) != T_ROCK) below = d;
-        if (below) {                                    /* the face of the cliff */
-            c = cave ? PX(82, 74, 104) : PX(140, 118, 104);
-            int crack = NOISE(0, x * 3, y / 3), lay = (y + n1 / 24) % 7 == 0;
-            float f = 0.62f + 0.02f * below + (crack > 170 ? 0.13f : crack < 80 ? -0.13f : 0) - (lay ? 0.1f : 0);
-            if (below > 19) f = cave ? 1.1f : 1.15f;
-            return mul(c, f);
-        }
         if (cave) return mix(PX(24, 20, 36), PX(34, 28, 50), n1 / 255.0f);
         int lx = (x + n1 / 16) % 14 - 7, ly = (y + n0 / 16 + ((x + n1 / 16) / 14 & 1) * 7) % 14 - 7, lit = -lx - ly * 2;
         c = lit > 8 ? PX(74, 126, 76) : lit > -4 ? PX(56, 104, 70) : lit > -13 ? PX(42, 82, 64) : PX(32, 62, 58);
@@ -210,23 +201,32 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
         return c; }
     }
 }
-static SDL_Texture *ground_tex[NZONES];
+static SDL_Texture *ground_tex[NZONES], *ground_far[NZONES];    /* and the same at a quarter of the size, for the distance */
 static SDL_Texture *ground(int zone) {
     if (ground_tex[zone]) return ground_tex[zone];
     const Zone *z = &ZN[zone];
     SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE, z->h * TILE);
     if (!t) return NULL;
     enum { ROWS = 16 };
-    u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * ROWS));
+    u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * (ROWS + 4)));
     if (!b) return NULL;
+    SDL_Texture *q = ground_far[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE / 4, z->h * TILE / 4);
     Uint32 t0 = SDL_GetTicks();
     for (int y0 = 0; y0 < z->h * TILE; y0 += ROWS) {
         for (int y = 0; y < ROWS; y++) for (int x = 0; x < z->w * TILE; x++) b[y * z->w * TILE + x] = ground_px(z, zone, x, y0 + y);
         SDL_Rect r = {0, y0, z->w * TILE, ROWS};
         SDL_UpdateTexture(t, &r, b, z->w * TILE * 4);
+        if (!q) continue;
+        u32 *o = b + z->w * TILE * ROWS;
+        for (int y = 0; y < ROWS / 4; y++) for (int x = 0; x < z->w * TILE / 4; x++) {
+            int R = 0, G = 0, B = 0;
+            for (int k = 0; k < 16; k++) { u32 c = b[(y * 4 + k / 4) * z->w * TILE + x * 4 + k % 4]; R += cr(c); G += cg(c); B += cb(c); }
+            o[y * z->w * TILE / 4 + x] = PX(R / 16, G / 16, B / 16);
+        }
+        r = (SDL_Rect){0, y0 / 4, z->w * TILE / 4, ROWS / 4}; SDL_UpdateTexture(q, &r, o, z->w * TILE);
     }
     free(b);
-    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest); if (q) SDL_SetTextureScaleMode(q, SDL_ScaleModeLinear);
     fprintf(stderr, "vesperwold: painted %s in %u ms\n", ZONE_NAMES[zone], SDL_GetTicks() - t0);
     return ground_tex[zone] = t;
 }
