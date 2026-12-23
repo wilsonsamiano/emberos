@@ -13,10 +13,9 @@ all: $(addprefix ember-,$(GAMES))
 
 ember-bastion: bastion/scene.h bastion/draw.h
 ember-vesperwold: $(wildcard vesperwold/*.h vesperwold/faces/*.png)
-ember-vesperwold: WARN += -Ivesperwold
 
 ember-%: %/main.c common/eg.h
-	$(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
+	$(CC) $(WARN) -Icommon -I$* $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
 
 # the Ports list: one launch script and one cover per game
 TITLE_tictactoe = Tic Tac Toe
@@ -42,7 +41,7 @@ PREFIX ?= /usr/local
 BUILD  ?= .
 install-desktop:
 	install -d $(BUILD) $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/ember/ports/images
-	for g in $(GAMES); do $(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $(BUILD)/ember-$$g $$g/main.c $(SDLLIBS) || exit 1; \
+	for g in $(GAMES); do $(CC) $(WARN) -Icommon -I$$g $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $(BUILD)/ember-$$g $$g/main.c $(SDLLIBS) || exit 1; \
 		install -m755 $(BUILD)/ember-$$g $(DESTDIR)$(PREFIX)/bin/; done
 	for g in aetherwake honeyace; do install -d $(DESTDIR)$(PREFIX)/share/ember/games/$$g; \
 		install -m644 $$g/assets/* $(DESTDIR)$(PREFIX)/share/ember/games/$$g/; done
