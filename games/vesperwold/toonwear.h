@@ -221,7 +221,7 @@ static void toon_wear(const Toon *t) {
         else { SHAPE(fade(a, sh(a), 110, 280, 180, 340), 172, 252, 146, 266, 116, 290, 96, 324, 92, 352, 92, 352, 126, 346, 160, 344, 196, 354, 196, 354, 194, 320, 182, 288); SHAPE(flat(sh(a)), 238, 254, 262, 268, 286, 292, 302, 324, 304, 350, 304, 350, 276, 344, 244, 342, 212, 354, 212, 354, 216, 320, 228, 288); LINE(li(a), 3, 124, 298, 110, 320, 104, 338); }
         gem_at(204, m ? 344 : 352, 7, HEX(0x8ac850), TGOLD);
         break;
-    default:                                            /* the Red Mage: black jacket, red breast, gold and a white cloth at the throat */
+    default:                                            /* the Cavalier: black jacket, red breast, gold and a white cloth at the throat */
         toon_torso(t, HEX(0x463c52));
         line_col = nk(a); line_w = 2.8f;
         if (m) { SHAPE(fade(a, sh(a), 150, 300, 260, 424), 138, 292, 138, 292, 150, 340, 176, 384, 184, 424, 184, 424, 230, 424, 230, 424, 236, 384, 260, 340, 270, 292, 270, 292, 206, 322); LINE(TGOLD, 6, 138, 293, 150, 340, 176, 384, 184, 424); LINE(TGOLD, 6, 270, 293, 260, 340, 236, 384, 230, 424); }

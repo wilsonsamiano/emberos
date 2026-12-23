@@ -29,7 +29,7 @@ static const Job JOBS[NJOBS] = {
     {"Mender", "MEN", "Heals, wards, and raises the fallen.", 44, 10, 34, 9, 7, 1.7f, 6, 1.8f, 10, 2.3f, 2.8f, 26},
     {"Kindler", "KIN", "Fire, frost and storm. Best right after a Link.", 40, 9, 40, 10, 6, 1.5f, 5, 1.5f, 12, 2.7f, 3.0f, 26},
     {"Strider", "STR", "A bow from far away. Closes Links safely.", 46, 11, 0, 0, 10, 2.4f, 6, 1.8f, 5, 1.2f, 2.8f, 112},
-    {"Red Mage", "RED", "Sword and spell. Strengthens friends, weakens monsters.", 47, 11, 26, 7, 8, 2.0f, 7, 1.9f, 8, 2.0f, 2.3f, 26},
+    {"Cavalier", "CAV", "Sword and spell. Strengthens friends, weakens monsters.", 47, 11, 26, 7, 8, 2.0f, 7, 1.9f, 8, 2.0f, 2.3f, 26},
 };
 
 /* ---------- actions ---------- */
