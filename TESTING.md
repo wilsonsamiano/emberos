@@ -140,7 +140,8 @@ photo of Settings › System › About.
 - [ ] Use as a PC controller, cable: Settings › Controls › Use as a PC controller › Connect with
       a USB-C cable, plugged straight into a computer. Linux and Windows see an Xbox 360
       controller, every button works, the handheld charges, M alone is the Xbox button. M + B
-      held a second stops it, and the USB port takes controllers and the USB drive again.
+      held a second stops it, whichever is pressed first; so do M + B pressed three times in a
+      row and M + START held 3 s, and the USB port takes controllers and the USB drive again.
 - [ ] The same over Bluetooth: the computer lists "Ember RG34XX" and pairs without a code. Steam
       shows an Xbox controller. Stop, start again: it comes back without pairing (note whether by
       itself or only with Connect). The handheld's own Bluetooth controllers and headphones

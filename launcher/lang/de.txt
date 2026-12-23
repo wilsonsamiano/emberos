@@ -595,7 +595,7 @@ Hidden: A shows it again	Ausgeblendet: A zeigt es wieder
 Hide	Verbergen
 Highest rated	Am besten bewertet
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
-Hold M + B for a second to stop	M + B eine Sekunde halten zum Beenden
+Hold M + B to stop, or M + START for 3 seconds	M + B halten zum Beenden, oder M + START 3 Sekunden
 Hold R2 / L2	R2 / L2 halten
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.

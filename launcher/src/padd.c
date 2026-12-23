@@ -639,7 +639,16 @@ static int manual_open(void) {
 /* M + START held 3 s with no game or port running: the launcher is restarted
    (init starts it again), for when it hangs. Like Knulli's soft reset. */
 static double restart_at;
+/* The handheld is a computer's controller (ember-gamepad): its own way out is
+   M + B; this one doesn't need ember-gamepadd to answer. */
+#define GAMEPAD_PID "/run/ember-gamepad.pid"
 static void restart_launcher(void) {
+    if (access(GAMEPAD_PID, F_OK) == 0) {
+        fprintf(stderr, "padd: M + START held: ending the PC controller mode\n");
+        pid_t g = fork();
+        if (g == 0) { execlp("ember-gamepad", "ember-gamepad", "stop", (char *)NULL); _exit(127); }
+        return;
+    }
     fprintf(stderr, "padd: M + START held: restarting the launcher\n");
     pid_t p = fork();
     if (p == 0) { execlp("killall", "killall", "ember", (char *)NULL); _exit(127); }
@@ -651,6 +660,9 @@ static int m_key(int bit, int code, int v) {
         if (v) {
             if (!m_down) { m_down = 1; m_used = 0; m_sent = 0; m_since = now(); }
             m_bits |= bit;
+            /* a computer's controller: M + B ends that, and B may well land
+               first, so M can't wait here for a button that is already down */
+            if (!m_sent && held[BTN_SOUTH] && access(GAMEPAD_PID, F_OK) == 0) { m_used = 1; press(BTN_MODE, 1, 1); m_sent = 1; }
             return 1;
         }
         m_bits &= ~bit;
