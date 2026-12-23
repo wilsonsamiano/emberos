@@ -743,7 +743,7 @@ static void draw_over(float t) {
 
 /* ---------- what the player is doing ---------- */
 static int bench;                                       /* the trade whose bench we stand at */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED };
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int menu_open(void);
 static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\nbehind %d\n", mu_on, scenes, behind); write_file("options.txt", t); }
@@ -772,12 +772,17 @@ static void next_target(int step) {
 }
 static int npc_here(void) { if (mine()->fly) return -1; for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && hypotf(my_x - NPCS[i].x * TILE - 8, my_y - NPCS[i].y * TILE - 12) < 30) return i; return -1; }
 static int waystone_here(void) { const Zone *z = &ZN[my_zone]; if (mine()->fly) return -1; for (int i = 0; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && hypotf(my_x - z->pr[i].x, my_y - z->pr[i].y) < 30) return i; return -1; }
+static const char *said_line;
+static int guest = -1;                                  /* whoever we are talking to stands beside the window */
+static double guest_t;
 static void sayings(void) {                             /* Aldith has nothing to sell */
     static const char *const s[] = {"Aldith: \"Stay by the light a while. It's only a light, but it's company.\"", "Aldith: \"If you hear someone counting, that's the snow. If it's your name, turn round.\"", "Aldith: \"Take the high road slowly. The ice keeps a list.\"", "Aldith: \"Have you eaten?\""};
     static int k;
-    add_log(LC_CHAT, s[me.story >= NBEATS && k++ % 2 == 0 ? 3 : k++ % 3]);
+    said_line = s[me.story >= NBEATS && k++ % 2 == 0 ? 3 : k++ % 3] + 8;
 }
-static void talk(int n) { if (tale_talk(n)) { snd_ok(); return; } static const u8 m[NNPCS] = {MN_CAPTAIN, MN_SHOP, MN_SHOP, MN_INN, MN_TAM, MN_WREN, MN_STABLE, MN_SHOP, MN_SHOP, MN_NONE, MN_SHOP}; if (n == N_ALDITH) { sayings(); snd_ok(); return; } shop_npc = n; open_menu(m[n]); snd_ok(); }
+static void talk(int n) {
+    guest = n; guest_t = now_s;
+    if (tale_talk(n)) { snd_ok(); return; } static const u8 m[NNPCS] = {MN_CAPTAIN, MN_SHOP, MN_SHOP, MN_INN, MN_TAM, MN_WREN, MN_STABLE, MN_SHOP, MN_SHOP, MN_NONE, MN_SHOP}; if (n == N_ALDITH) { sayings(); open_menu(MN_SAY); snd_ok(); return; } shop_npc = n; open_menu(m[n]); snd_ok(); }
 static void do_act(int a) {
     const Act *A = &ACTS[a];
     last_act = a;
@@ -1206,6 +1211,10 @@ static void sky_row(void) {
 static void run_menu(void) {
     int w = 360, x = eg.w - w - 12, y = 70, h = 330, c;
     char b[200];
+    if (guest >= 0 && menu != MN_BENCH) {               /* their lips move for as long as it takes to say what is written there */
+        bust_make(guest); busts_tick();
+        bust_draw(guest + 1, (eg.w - 452) / 2.0f, eg.h - 28, 300, 0, 1, now_s - guest_t < 2.2, (float)now_s);
+    }
     switch (menu) {
     case MN_ACT: {                                      /* one page of what is on the quick buttons and in the bag, then one a job */
         int page[NJOBS + 1], np = 0;
@@ -1314,7 +1323,7 @@ static void run_menu(void) {
             r->off = low;
         }
         if (!nrows) row(cap ? "\"Nothing for now. Lanternrest owes you more than it can pay.\"" : "Captain Ysolde, by the Beacon in Lanternrest, has work for you.", "%s", cap ? "Captain Ysolde" : "No tasks yet");
-        c = choose(eg.w / 2 - 270, 70, 540, 330, cap ? "Captain Ysolde" : "Tasks");
+        c = choose(cap ? eg.w - 452 : eg.w / 2 - 270, 70, cap ? 440 : 540, 330, cap ? "Captain Ysolde" : "Tasks");
         if (c >= 0 && cap && nrows && (me.q[row_v[c]] == Q_NONE || me.q[row_v[c]] == Q_READY)) ask(C_QUEST, row_v[c], 0);
         else if (c == -2) { if (cap) menu = MN_NONE; else open_menu(MN_MAIN); }
         break; }
@@ -1356,6 +1365,11 @@ static void run_menu(void) {
         if (c) { menu = MN_NONE; typing = 0; }
         break;
     case MN_MAP: draw_map(); if (eg_back() || eg_ok() || eg_pressed(EB_R2) || tap_x >= 0) { tap_x = -1; snd_back(); menu = MN_NONE; } break;
+    case MN_SAY:
+        rows_clear(); row(said_line, "Say goodbye");
+        c = choose(x, y + 60, w, 190, NPCS[N_ALDITH].name);
+        if (c >= 0 || c == -2) menu = MN_NONE;
+        break;
     case MN_SHOP:
         rows_clear();
         row(shop_npc == N_SMITH ? "\"Sharp end goes in the monster. I can't put it simpler.\"" : shop_npc == N_MAUD ? "\"North is stones, east is the mill, south is the sea. Down here is tea.\"" : shop_npc == N_INNIS ? "\"Mm.\"" : shop_npc == N_JOSS ? "\"Buy something, or don't, only stay and listen, I've nine winters saved up.\"" : "\"Coats, rings, draughts! If it keeps you alive, I have it.\"", "Buy"); row("Monsters drop things worth marks here.", "Sell"); if (shop_npc == N_SMITH) row("\"Use the corner bench. Mind the good hammer.\"", "Make something"); if (shop_npc == N_INNIS) sky_row(); row(NULL, "Goodbye");
@@ -1420,13 +1434,14 @@ static void run_menu(void) {
         break;
     case MN_WREN: {
         int l = beacon_level(realm.sparks), nx = 60 * (l + 1) * (l + 2) / 2;
-        window(eg.w / 2 - 260, 80, 520, 290, "Wren, keeper of the Beacon");
+        int X = eg.w - 436;
+        window(eg.w - 452, 80, 440, 320, "Wren, keeper of the Beacon");
         int Y = 120;
-        Y += wrap(eg.f_small, "\"Every monster you send home leaves a spark. I carry them up and feed the Beacon. The brighter it burns, the more you learn out there.\"", eg.w / 2 - 240, Y, 480, INK, 1) + 14;
+        Y += wrap(eg.f_small, "\"Every monster you send home leaves a spark. I carry them up and feed the Beacon. The brighter it burns, the more you learn out there.\"", X, Y, 408, INK, 1) + 14;
         if (l < 9) snprintf(b, sizeof b, "Beacon level %d: %d%% more experience for everyone.", l, l * 2); else snprintf(b, sizeof b, "The Beacon is as bright as it can be: %d%% more experience for everyone.", l * 2);
-        eg_text(eg.f_small, b, eg.w / 2 - 240, Y, GOLD, 0); Y += 28;
-        if (l < 9) { bar(eg.w / 2 - 240, Y, 480, 14, (float)realm.sparks / nx, FOC); Y += 20; snprintf(b, sizeof b, "%u of %d sparks to the next level", realm.sparks, nx); eg_text(eg.f_small, b, eg.w / 2 - 240, Y, SOFT, 0); Y += 26; }
-        snprintf(b, sizeof b, "Toll Wardens defeated in this world: %u", realm.wardens); eg_text(eg.f_small, b, eg.w / 2 - 240, Y, SOFT, 0);
+        Y += wrap(eg.f_small, b, X, Y, 408, GOLD, 1) + 10;
+        if (l < 9) { bar(X, Y, 408, 14, (float)realm.sparks / nx, FOC); Y += 20; snprintf(b, sizeof b, "%u of %d sparks to the next level", realm.sparks, nx); eg_text(eg.f_small, b, X, Y, SOFT, 0); Y += 26; }
+        snprintf(b, sizeof b, "Toll Wardens defeated in this world: %u", realm.wardens); eg_text(eg.f_small, b, X, Y, SOFT, 0);
         if (eg_back() || eg_ok() || tap_x >= 0) { tap_x = -1; snd_back(); menu = MN_NONE; }
         break; }
     case MN_WARP: {
@@ -1553,7 +1568,9 @@ static void run_title(float t) {
           const Move *m = move_of(draft.job, show[k]);
           int side = show[k] == AN_WALK ? (int)(u / 0.3125f) & 7 : show[k] == AN_IDLE ? 0 : 1;
           for (int j = 0; j < LEN(show); j++) cels_warm(who_look(draft.skin, draft.hair, draft.style, draft.job), show[j], show[j] == AN_IDLE ? 0 : 1);
-          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 316, 2); }
+          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 394, 2);
+          draft_look = (Look){draft.skin, draft.hair, draft.style, draft.job};     /* and up close */
+          bust_make(SP_DRAFT); busts_tick(); bust_draw(SP_DRAFT + 1, eg.w / 2.0f - 208, 292, 178, 0, 1, 0, t); }
         if (c == last) { if (editing) { me.skin = draft.skin; me.hair = draft.hair; me.style = draft.style; save_char(&me); load_chars(); go(SC_WHERE); } else go(SC_NAME); } else if (c == -2) go(editing ? SC_WHERE : SC_TITLE);
         break; }
     case SC_NAME:
@@ -1763,6 +1780,7 @@ int main(int argc, char **argv) {
             draw_world(t);
             if (tale.on) { tale_draw(eg.dt, told && (eg_ok() || eg_back()), told && eg_pressed(EB_START), told ? tap_x : -1, tap_y); tap_x = -1; }
             else { draw_over(t); draw_hud(); if (!menu) draw_fishing(t); }
+            if (!menu || tale.on) guest = -1;
             if (tale.on) { } else if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
             light_now(&night);
             /* the music follows the fight */
