@@ -67,7 +67,7 @@ static void pad(int inst, int mid, int voices, float vel, int layer) {
         int taken[6];
         for (int i = 0; i < voices; i++) {
             int best = prev[i], bd = 99;
-            for (int d = -7; d <= 7; d++) for (int t = 0; t < ch[k].n; t++) if ((prev[i] + d + 120) % 12 == ch[k].t[t]) { int far = abs(d) * 2 + abs(prev[i] + d - (mid + (i - voices / 2) * 4)), used = 0; for (int j = 0; j < i; j++) { if (taken[j] == prev[i] + d) used = 40; else if ((taken[j] - prev[i] - d) % 12 == 0) used += 5; } if (far + used < bd) { bd = far + used; best = prev[i] + d; } }
+            for (int d = -7; d <= 7; d++) for (int t = 0; t < ch[k].n; t++) if ((prev[i] + d + 120) % 12 == ch[k].t[t]) { int moved_by = abs(d) * 2 + abs(prev[i] + d - (mid + (i - voices / 2) * 4)), used = 0; for (int j = 0; j < i; j++) { if (taken[j] == prev[i] + d) used = 40; else if ((taken[j] - prev[i] - d) % 12 == 0) used += 5; } if (moved_by + used < bd) { bd = moved_by + used; best = prev[i] + d; } }
             taken[i] = prev[i] = best;
             put_ev(ch[k].at, ch[k].len * 0.99f, best, inst, vel, (i - (voices - 1) / 2.0f) * 0.42f, layer);
         }

@@ -112,10 +112,10 @@ static void boarbeast(Easel *e, Frame F, int an, float t, int old) {
     Mat *m = e->mat;
     float g = old ? 1.5f : 1.0f;
     m[MT_A] = matte(old ? 0x7c7480 : 0x94644a); m[MT_B] = matte(old ? 0xb4a6a0 : 0xc89468); m[MT_C] = matte(old ? 0x9c3c5c : 0x68a044); m[MT_D] = matte(old ? 0x4c4454 : 0x5c3c38); m[MT_E] = matte(0xd48c80); m[MT_WHITE] = matte(0xf8ecd0); m[MT_GLOW] = glowing(old ? 0xff5a40 : 0xffc850); m[MT_DARK] = matte(0x34242c); m[MT_WOOD] = matte(old ? 0x5c4048 : 0x6c5038);
-    float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), far = an == AN_ART1 ? 17 : 9;
+    float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), reach = an == AN_ART1 ? 17 : 9;
     e->k *= g;
     F.o = vmul(F.o, 1 / g);
-    Frame R = moved(F, 0, 0, hit * far / g - back * 5 - a.hurt * 4 - a.hop * 6);
+    Frame R = moved(F, 0, 0, hit * reach / g - back * 5 - a.hurt * 4 - a.hop * 6);
     float gal = a.walk ? sinf(a.w) : 0;
     Frame B = turned(moved(R, 0, 11.8f + a.walk * fabsf(cosf(a.w)) * 1.4f - back * 2.2f + a.hop * 4 + 0.25f * a.breath, 0), gal * 0.10f + back * 0.20f - hit * 0.16f - a.hurt * 0.22f, 0, 0);
     if (a.fall > 0) { R = moved(R, 0, -a.fall * 0.4f, 0); B = turned(moved(B, 0, -a.fall * 5.4f, 0), 0, a.fall * 1.45f, 0); }

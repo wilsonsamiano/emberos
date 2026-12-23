@@ -226,11 +226,11 @@ static void finish(Easel *e) {
             size_t p = (size_t)y * EP + (size_t)x;
             u32 c;
             if (!e->id[p]) {                            /* outside: the line around it */
-                int near = 0;
+                int edge = 0;
                 static const signed char o[12][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {2, 0}, {-2, 0}, {0, 2}, {0, -2}};
-                for (int q = 0; q < 12 && !near; q++) near = e->id[p + (size_t)(o[q][1] * EP + o[q][0])];
-                if (!near) continue;
-                const Mat *t = &e->mat[near - 1];
+                for (int q = 0; q < 12 && !edge; q++) edge = e->id[p + (size_t)(o[q][1] * EP + o[q][0])];
+                if (!edge) continue;
+                const Mat *t = &e->mat[edge - 1];
                 c = t->glow ? blendc(t->c[3], HEX(0x301840), 0.35f) : blendc(t->c[0], HEX(0x140c22), 0.55f);
             } else {
                 const Mat *t = &e->mat[e->id[p] - 1];
