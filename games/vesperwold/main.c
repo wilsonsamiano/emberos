@@ -5,7 +5,9 @@
  *   data.h   jobs, actions, items, monsters, quests
  *   world.h  the three maps      sim.h     the shared world (host side)
  *   net.h    messages, sockets   client.h  the link, saves
- *   art.h    all pictures        music.h   the tunes
+ *   art.h    the land, icons     music.h   the tunes, all sounds
+ *   figure.h paints a posed figure           hero.h, beast.h  who they are and how they move
+ *   puppet.h paints them as needed           stage.h  fights: moves, blows, effects
  *   main.c   screens and controls
  *
  *   ember-vesperwold             play
@@ -16,6 +18,7 @@
 #include "client.h"
 #include "art.h"
 #include "music.h"
+#include "stage.h"
 #ifdef VW_FONT
 #include "font.h"                       /* the font inside the program, for builds that travel alone */
 #endif
@@ -202,58 +205,124 @@ static int choose(int x, int y, int w, int h, const char *title) {
 
 /* ---------- pictures in the world ---------- */
 static SDL_Texture *world_tex, *big_tex;
-static int VWw, big_k, cam_x, cam_y;
-typedef struct { float x, y, vx, vy, t, life; u8 r, g, b, size; } Spark;
-static Spark sparks[260];
-static int spark_at;
-static void spark(float x, float y, float vx, float vy, float life, u32 c, int size) { sparks[spark_at++ % LEN(sparks)] = (Spark){x, y, vx, vy, 0, life, (u8)cr(c), (u8)cg(c), (u8)cb(c), (u8)size}; }
-static void burst(float x, float y, int n, float sp, float life, u32 c, u32 c2, int size) { for (int i = 0; i < n; i++) { float a = eg_rand() * 6.283f, v = sp * (0.3f + eg_rand()); spark(x, y, cosf(a) * v, sinf(a) * v * 0.8f - 12, life * (0.6f + eg_rand() * 0.6f), i & 1 ? c : c2, size); } }
+static int big_k;
 typedef struct { float x, y, t; char s[20]; Col c; int big; } Pop;
 static Pop pops[32];
 static int pop_at;
-static void pop(int e, const char *s, Col c, int big) { View *v = &V[e]; pops[pop_at++ % LEN(pops)] = (Pop){v->x + (eg_rand() - 0.5f) * 14, v->y - 34, 0, "", c, big}; snprintf(pops[(pop_at - 1) % LEN(pops)].s, sizeof pops[0].s, "%s", s); }
-typedef struct { float x, y, tx, ty, t; int act; } Shot;
-static Shot shots[12];
-static int shot_at;
-static float banner_t, shake;
+static void pop(int e, const char *s, Col c, int big) { View *v = &V[e]; pops[pop_at++ % LEN(pops)] = (Pop){v->x + (eg_rand() - 0.5f) * 14, v->y - (v->type == E_MOB ? fminf(TALL[v->kind], 60) : 36), 0, "", c, big}; snprintf(pops[(pop_at - 1) % LEN(pops)].s, sizeof pops[0].s, "%s", s); }
+static float banner_t, screen_flash;
+static u32 flash_col;
 static char banner[64], banner2[64];
 static float fight_t;
 static int boss_t;
+static float fight_len, win_t;                          /* how long this fight has gone on; a kill, soon to be a victory */
+static int win_big;
 static u32 elem_col(int e) { return e == EL_FIRE ? PX(255, 130, 50) : e == EL_FROST ? PX(140, 220, 255) : e == EL_STORM ? PX(250, 240, 120) : PX(190, 255, 200); }
-static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; memset(sparks, 0, sizeof sparks); }
-static void on_event(int ev, int src, int dst, int v, int w) {
-    (void)w;
+static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; stage_clear(); }
+static int mine_dead(void) { return my_ent >= 0 && V[my_ent].flags & EF_DEAD; }
+static void light_up(u32 c, float a) { flash_col = c; if (a > screen_flash) screen_flash = a; }
+/* a blow, spell or cure reaches the one it was meant for */
+static void touch_down(const Later *q) {
+    int src = q->src, dst = q->dst, v = q->v, act = q->act, ev = q->ev;
     View *d = &V[dst], *s = &V[src];
+    Puppet *p = &P[dst];
     char t[20];
     snprintf(t, sizeof t, "%d", v);
-    int mine = src == my_ent || dst == my_ent, party = d->type == E_PLAYER || d->type == E_COMP;
-    float vol = mine ? 1 : 0.45f;
-    if (!d->type) return;
+    if (!d->type || d->zone != my_zone) return;
+    int mine = src == my_ent || dst == my_ent, party = d->type == E_PLAYER || d->type == E_COMP, mob = s->type == E_MOB;
+    float vol = mine ? 1 : 0.45f, x = d->x, y = d->y, cy = y - chest(dst), dir = src == dst ? 0 : atan2f(d->y - s->y, d->x - s->x), pan = clampf((x - cam_x - VWw / 2.0f) / VWw, -0.5f, 0.5f), big = d->type == E_MOB ? clampf(MOBS[d->kind].radius / 11.0f, 0.9f, 1.9f) : 1;
+    u32 white = PX(255, 255, 255);
     switch (ev) {
-    case EV_HIT: case EV_CRIT: case EV_LINK: case EV_BURST:
-        if (ev == EV_LINK && v < 4 && v > 0) { snprintf(banner, sizeof banner, "%s!", LINKS[v]); snprintf(banner2, sizeof banner2, "%s spells burst", ELEMS[v]); banner_t = 1.8f; burst(d->x, d->y - 14, 34, 90, 0.7f, elem_col(v), PX(255, 255, 255), 2); for (int k = 0; k < 4; k++) eg_tone_at(k * 0.05f, 520 + 180.0f * k, 0.25f, EW_TRI, 0.16f, 0); shake = 0.2f; break; }
-        if (ev == EV_BURST && v < 4) { burst(d->x, d->y - 14, 44, 120, 0.8f, elem_col(v), PX(255, 255, 255), 2); eg_tone(180, 0.5f, EW_NOISE, 0.2f, 0); eg_tone(90, 0.5f, EW_SINE, 0.4f, -40); shake = 0.3f; break; }
+    case -2: if (P[dst].an < 0) start_move(dst, AN_DODGE); break;
+    case EV_HIT: case EV_CRIT: case EV_LINK: case EV_BURST: {
+        if (ev == EV_LINK && v < 4 && v > 0) {
+            snprintf(banner, sizeof banner, "%s!", LINKS[v]); snprintf(banner2, sizeof banner2, "%s spells burst", ELEMS[v]); banner_t = 1.8f;
+            fx(F_LINK, x, cy, 0.75f, 0, 34 * big, elem_col(v), 0); burst(x, cy, 34, 110, 0.8f, elem_col(v), white, 2); light_up(elem_col(v), 0.35f);
+            sfx(SX_LINK, 0.9f, pan, 0); shake = 0.25f; break;
+        }
+        if (ev == EV_BURST && v < 4) { fx(F_LINK, x, cy, 0.6f, 0, 46 * big, elem_col(v), 0); fx(F_RING, x, y, 0.6f, 0, 90, elem_col(v), 0); burst(x, cy, 50, 150, 0.9f, elem_col(v), white, 2); light_up(elem_col(v), 0.55f); sfx(SX_BURST, 1, pan, 0); shake = 0.4f; st_stop = 0.09f; break; }
+        int art = act >= 0 && ACTS[act].kind == K_ART, spell = act >= 0 && ACTS[act].kind == K_SPELL, special = mob && P[src].an == AN_ART1;
         pop(dst, t, party ? RGB(255, 120, 104) : ev == EV_HIT ? RGB(255, 255, 255) : ev == EV_CRIT ? RGB(255, 220, 110) : RGB(130, 245, 230), ev != EV_HIT);
-        d->flash = 0.14f;
-        burst(d->x, d->y - 12, 4, 50, 0.25f, PX(255, 240, 200), PX(255, 200, 120), 1);
-        eg_tone(party ? 150 : 230, 0.07f, EW_NOISE, 0.16f * vol, 0); eg_tone(party ? 130 : 200, 0.08f, EW_SQUARE, 0.1f * vol, -600);
-        if (dst == my_ent) { eg_rumble(0.4f, 0.3f, 70); if (ev == EV_CRIT) shake = 0.2f; }
-        if (dst == my_ent || src == my_ent) fight_t = 5;
-        if (src < MAXENT && ((s->type == E_MOB && s->kind == M_WARDEN) || (d->type == E_MOB && d->kind == M_WARDEN) || (d->type == E_MOB && d->kind == M_THORNBACK))) boss_t = 5;
+        d->flash = ev == EV_HIT ? 0.07f : 0.11f;
+        if (P[dst].an < 0 || P[dst].an == AN_HURT || P[dst].an == AN_DODGE) if (!p->was && !(d->flags & EF_CAST) && !(d->type == E_MOB && d->kind == M_WARDEN && !art)) { if (d->type == E_MOB && src < MAXENT) p->side = side_to(s->x - x, s->y - y); start_move(dst, AN_HURT); }
+        float back = art ? 5 : 2;
+        if (d->type == E_MOB) { d->x += cosf(dir) * back / big; d->y += sinf(dir) * back / big; }
+        /* what it looks and sounds like depends on who struck, and with what */
+        if (ev == EV_LINK || ev == EV_BURST) { fx(F_STAR, x, cy, 0.3f, eg_rand() * 3, 26 * big, white, 0); sfx(SX_CRUSH, 0.6f * vol, pan, 0); }
+        else if (spell) { spray(x, cy, dir, 8, 90, 0.4f, elem_col(ACTS[act].elem), white); }
+        else if (mob) {
+            u32 c = s->kind == M_WISP ? PX(110, 200, 255) : s->kind == M_BONES ? PX(120, 250, 220) : s->kind == M_WARDEN ? PX(255, 160, 70) : PX(255, 110, 80);
+            if (s->kind == M_WARDEN) { fx(F_CRACK, x, y, 1.6f, 0, special ? 60 : 36, c, 0); fx(F_RING, x, y, 0.45f, 0, 52, c, 0); fx(F_STAR, x, cy, 0.26f, dir, 30, c, 0); shake = 0.3f; sfx(SX_CRUSH, vol, pan, 0); if (!special) sfx(SX_BELL, 0.35f, pan, 0); }
+            else if (s->kind == M_WISP || s->kind == M_BONES) { fx(F_STAR, x, cy, 0.28f, eg_rand() * 3, special ? 30 : 20, c, 0); if (special) fx(F_RING, x, y, 0.5f, 0, 44, c, 0); sfx(special ? SX_FROST : SX_HURT, 0.7f * vol, pan, 0); }
+            else if (s->kind == M_BAT || s->kind == M_HOPPER) { fx(F_CLAW, x, cy, 0.3f, dir, special ? 22 : 15, c, 0); sfx(SX_CUT, 0.6f * vol, pan, 0); }
+            else { fx(F_STAR, x, cy, 0.24f, dir, special ? 30 : 20, c, 0); if (special) fx(F_RING, x, y, 0.4f, 0, 40, c, 0); sfx(SX_CRUSH, (special ? 0.9f : 0.6f) * vol, pan, 0); }
+            spray(x, cy, dir, special ? 16 : 7, 110, 0.4f, PX(255, 170, 120), white);
+            if (special) { shake = fmaxf(shake, 0.25f); if (party && dst == my_ent) light_up(PX(255, 60, 40), 0.3f); }
+        } else if (!art) {                              /* a common blow */
+            u32 c = s->kind == J_KINDLER ? PX(255, 150, 70) : s->kind == J_MENDER ? PX(130, 240, 220) : s->kind == J_DUELIST ? PX(255, 110, 120) : PX(130, 180, 255);
+            if (s->kind == J_STRIDER) { fx(F_STAB, x, cy, 0.2f, dir, 15, c, 0); sfx(SX_ARROW, 0.7f * vol, pan, 0); }
+            else if (s->kind == J_VANGUARD || s->kind == J_DUELIST) { fx(F_SLASH, x, cy, 0.24f, dir, (s->kind == J_DUELIST ? 19 : 23) * big, c, 0); sfx(SX_CUT, 0.75f * vol, pan, 0); }
+            else sfx(SX_HURT, 0.7f * vol, pan, 0);
+            fx(F_STAR, x, cy, 0.18f, eg_rand() * 3, (ev == EV_CRIT ? 26 : 16) * big, c, 0);
+            spray(x, cy, dir, ev == EV_CRIT ? 16 : 8, 120, 0.4f, PX(255, 230, 170), white);
+            if (ev == EV_CRIT) sfx(SX_CRUSH, 0.6f * vol, pan, 0);
+        }
+        if (art || special || ev == EV_CRIT) { if (mine) st_stop = art ? 0.085f : 0.06f; shake = fmaxf(shake, mine ? 0.2f : 0.08f); }
+        if (dst == my_ent) { eg_rumble(0.4f, 0.3f, 70); if (ev == EV_CRIT) shake = 0.25f; }
+        if (mine) fight_t = 5;
+        if (src < MAXENT && ((mob && s->kind == M_WARDEN) || (d->type == E_MOB && (d->kind == M_WARDEN || d->kind == M_THORNBACK)) || (mob && s->kind == M_THORNBACK))) boss_t = 5;
+        break; }
+    case EV_MISS: pop(dst, "miss", RGB(190, 190, 200), 0); sfx(SX_MISS, 0.5f * vol, pan, 0); break;
+    case EV_HEAL:
+        if (v > 0) pop(dst, t, RGB(140, 240, 150), 0);
+        for (int i = 0; i < 10; i++) spark(x + (eg_rand() - 0.5f) * 20, y - eg_rand() * 20, 0, -26 - eg_rand() * 20, 0.8f, PX(170, 255, 180), 1);
+        if (act < 0 && src != dst) fx(F_BEAM, x, y, 0.7f, 0, 13, PX(140, 255, 170), 0);
+        sfx(SX_HEAL, (src == dst ? 0.35f : 0.8f) * vol, pan, 0); break;
+    case EV_LEVEL:
+        if (dst == my_ent) { snprintf(banner, sizeof banner, "Level %d", v); snprintf(banner2, sizeof banner2, "%s", JOBS[clampi(d->kind, 0, NJOBS - 1)].name); banner_t = 2.6f; stinger(ST_LEVEL); light_up(PX(255, 230, 150), 0.4f); }
+        fx(F_BEAM, x, y, 1.5f, 0, 22, PX(255, 210, 110), 0); fx(F_RING, x, y, 0.9f, 0, 70, PX(255, 220, 120), 0); fx(F_RING, x, y, 0.9f, 0, 50, white, 0.2f); burst(x, y - 16, 50, 100, 1.1f, PX(255, 220, 120), white, 2);
+        if (P[dst].an < 0) start_move(dst, AN_CHEER);
         break;
-    case EV_MISS: pop(dst, "miss", RGB(190, 190, 200), 0); eg_tone(500, 0.06f, EW_NOISE, 0.04f * vol, 0); break;
-    case EV_HEAL: if (v > 0) pop(dst, t, RGB(140, 240, 150), 0); for (int i = 0; i < 10; i++) spark(d->x + (eg_rand() - 0.5f) * 16, d->y - eg_rand() * 20, 0, -26 - eg_rand() * 20, 0.8f, PX(170, 255, 180), 1); eg_tone(700, 0.18f, EW_SINE, 0.16f * vol, 500); break;
-    case EV_LEVEL: if (dst == my_ent) { snprintf(banner, sizeof banner, "Level %d", v); snprintf(banner2, sizeof banner2, "%s", JOBS[clampi(d->kind, 0, NJOBS - 1)].name); banner_t = 2.6f; } burst(d->x, d->y - 16, 50, 100, 1.1f, PX(255, 220, 120), PX(255, 255, 255), 2); for (int k = 0; k < 5; k++) { static const float n[5] = {523, 659, 784, 1047, 1319}; eg_tone_at(k * 0.09f, n[k], 0.3f, EW_TRI, 0.2f, 0); } break;
-    case EV_DIE: burst(d->x, d->y - 10, 22, 60, 0.6f, PX(220, 200, 240), PX(120, 90, 150), 2); eg_tone(party ? 300 : 180, 0.4f, EW_SAW, 0.12f, -300); if (dst == my_ent) { eg_rumble(1, 1, 400); music(MU_NONE); } break;
-    case EV_READY: if (dst == my_ent) { eg_tone(880, 0.07f, EW_SINE, 0.16f, 0); eg_tone_at(0.08f, 1320, 0.12f, EW_SINE, 0.16f, 0); } break;
+    case EV_DIE:
+        if (d->type == E_MOB) { if (fight_t > 0 && !(mine_dead())) { win_t = 0.75f; win_big |= d->kind == M_WARDEN || d->kind == M_THORNBACK; } sfx(SX_DIE, 0.7f, pan, 0); burst(x, cy, 16, 60, 0.6f, PX(220, 200, 240), PX(120, 90, 150), 2); fx(F_PUFF, x, y, 0.9f, 0, 16 * big, PX(150, 130, 190), 0.35f); if (d->kind == M_WARDEN) { for (int i = 0; i < 5; i++) fx(F_LINK, x + (eg_rand() - 0.5f) * 50, cy + (eg_rand() - 0.5f) * 50, 0.6f, 0, 26, PX(255, 170, 90), i * 0.16f); shake = 0.8f; st_stop = 0.2f; light_up(white, 0.7f); } }
+        else { sfx(SX_FALL, vol, pan, 0); fx(F_RING, x, y, 0.5f, 0, 34, PX(255, 110, 90), 0); }
+        if (dst == my_ent) { eg_rumble(1, 1, 400); light_up(PX(255, 40, 30), 0.5f); stinger(ST_LOST); fight_t = 0; }
+        break;
+    case EV_READY: if (dst == my_ent) { sfx(SX_READY, 0.8f, 0, 0); fx(F_RING, x, y, 0.5f, 0, 30, PX(255, 200, 90), 0); } break;
     case EV_FX: {
-        if (v >= NACTS) break;
-        const Act *A = &ACTS[v];
-        if (A->kind != K_ABIL && dst != src && hypotf(d->x - s->x, d->y - s->y) > 40) shots[shot_at++ % LEN(shots)] = (Shot){s->x, s->y - 16, d->x, d->y - 14, 0, v};
-        u32 c = A->elem ? elem_col(A->elem) : PX(255, 235, 190);
-        if (A->kind == K_ART) { for (int i = 0; i < 16; i++) { float a = -2.4f + i * 0.2f; spark(d->x + cosf(a) * 14, d->y - 14 + sinf(a) * 14, cosf(a) * 30, sinf(a) * 30, 0.3f, PX(255, 255, 255), 2); } eg_tone(420, 0.16f, EW_SAW, 0.12f, 1500); }
-        else if (A->kind == K_SPELL) { burst(d->x, d->y - 14, 26, 70, 0.6f, c, PX(255, 255, 255), 2); if (A->elem == EL_FIRE) eg_tone(120, 0.4f, EW_NOISE, 0.2f, 0); else if (A->elem == EL_FROST) { eg_tone(1500, 0.25f, EW_TRI, 0.1f, -1500); eg_tone(2100, 0.2f, EW_SINE, 0.1f, -1000); } else if (A->elem == EL_STORM) { eg_tone(90, 0.3f, EW_SAW, 0.25f, 300); eg_tone(60, 0.3f, EW_NOISE, 0.2f, 0); } }
-        else { burst(d->x, d->y - 14, 14, 40, 0.5f, PX(255, 190, 90), PX(255, 240, 200), 1); eg_tone(330, 0.2f, EW_SQUARE, 0.1f, 200); }
+        if (act < 0 || act >= NACTS) break;
+        const Act *A = &ACTS[act];
+        u32 ec = elem_col(A->elem);
+        switch (act) {
+        case A_BASH: fx(F_STAR, x, cy, 0.34f, 0.3f, 38 * big, PX(130, 180, 255), 0); fx(F_RING, x, cy, 0.35f, 0, 46 * big, PX(150, 200, 255), 0); sfx(SX_CLANG, vol, pan, 0); break;
+        case A_RALLY: fx(F_SLASH, x, cy, 0.36f, dir, 40 * big, PX(255, 190, 80), 0)->seed |= 1; fx(F_RING, x, y, 0.4f, 0, 48, PX(255, 200, 100), 0); sfx(SX_CUT, vol, pan, 0); sfx(SX_CLANG, 0.4f * vol, pan, 0); break;
+        case A_BREAK: fx(F_CRACK, x, y, 2.2f, 0, 60 * big, 0, 0); fx(F_STAR, x, y - 6, 0.3f, 0, 42 * big, PX(255, 160, 60), 0); fx(F_RING, x, y, 0.55f, 0, 84, PX(255, 200, 120), 0); fx(F_PUFF, x, y, 0.8f, 0, 34, PX(170, 140, 110), 0); burst(x, y, 30, 130, 0.7f, PX(190, 160, 130), PX(120, 96, 84), 2); sfx(SX_QUAKE, vol, pan, 0); shake = 0.45f; break;
+        case A_FANG: fx(F_SLASH, x, cy, 0.3f, dir - 0.7f, 28 * big, PX(255, 90, 110), 0)->seed |= 1; fx(F_SLASH, x, cy, 0.3f, dir + 0.7f, 28 * big, PX(255, 90, 110), 0.07f)->seed &= ~1u; sfx(SX_CUT, vol, pan, 0); sfx(SX_CUT, vol, pan, 0.07f); break;
+        case A_HEEL: fx(F_STAB, x, cy - 6, 0.3f, 1.57f, 30, PX(255, 150, 90), 0); fx(F_CRACK, x, y, 1.4f, 0, 36, 0, 0); fx(F_RING, x, y, 0.45f, 0, 60, PX(255, 170, 110), 0); sfx(SX_CRUSH, vol, pan, 0); shake = 0.3f; break;
+        case A_WALTZ: for (int i = 0; i < 6; i++) { fx(F_SLASH, x + (eg_rand() - 0.5f) * 10, cy + (eg_rand() - 0.5f) * 10, 0.3f, dir + i * 1.05f, (22 + i * 4) * big, i & 1 ? PX(255, 60, 90) : PX(255, 150, 170), i * 0.05f); sfx(SX_CUT, 0.7f * vol, pan, i * 0.05f); } fx(F_LINK, x, cy, 0.5f, 0, 32 * big, PX(255, 80, 110), 0.3f); for (int i = 0; i < 26; i++) spark(x + (eg_rand() - 0.5f) * 40, cy + (eg_rand() - 0.5f) * 30, (eg_rand() - 0.5f) * 70, -20 - eg_rand() * 40, 1.1f, i & 1 ? PX(255, 90, 110) : PX(255, 170, 180), 2); break;
+        case A_THRUST: fx(F_STAB, x, cy, 0.3f, dir, 34, PX(120, 240, 210), 0); fx(F_RING, x, cy, 0.3f, 0, 30, PX(150, 255, 220), 0); sfx(SX_PIERCE, vol, pan, 0); break;
+        case A_TAP: fx(F_STAB, x, cy, 0.3f, dir, 28, PX(250, 230, 110), 0); fx(F_STAR, x, cy, 0.35f, 0.4f, 32, PX(255, 240, 120), 0); sfx(SX_PIERCE, 0.7f * vol, pan, 0); sfx(SX_STORM, 0.35f * vol, pan, 0); break;
+        case A_LONG: fx(F_STAB, x, cy, 0.36f, dir, 46, PX(255, 210, 110), 0); fx(F_RING, x, cy, 0.35f, 0, 36, PX(255, 220, 140), 0); sfx(SX_PIERCE, vol, pan, 0); break;
+        case A_PIN: fx(F_STAB, x, cy, 0.3f, dir, 30, PX(120, 230, 160), 0); fx(F_RING, x, y, 0.6f, 0, 32, PX(120, 230, 160), 0); sfx(SX_ARROW, vol, pan, 0); break;
+        case A_STAR: fx(F_RAIN, x, y, 1.0f, 0, 34 * big, PX(170, 190, 255), 0); for (int i = 0; i < 6; i++) sfx(SX_ARROW, 0.6f * vol, pan, 0.18f + i * 0.09f); break;
+        default:
+            if (A->kind == K_SPELL) {
+                float k = act == A_EMBER2 || act == A_FROST2 ? 1.45f : 1;
+                if (A->fx == FX_DMG && A->elem == EL_FIRE) { fx(F_FLAMES, x, y + 2, 0.95f, 0, 15 * big * k, ec, 0); fx(F_RING, x, y, 0.4f, 0, 46 * k, PX(255, 140, 60), 0); fx(F_FLASH, x, cy, 0.3f, 0, 60 * k, PX(255, 150, 60), 0); sfx(SX_FIRE, vol, pan, 0); light_up(PX(255, 120, 40), 0.18f * k); }
+                else if (A->fx == FX_DMG && A->elem == EL_FROST) { fx(F_ICE, x, y + 3, 0.95f, 0, 15 * big * k, ec, 0); fx(F_RING, x, y, 0.4f, 0, 46 * k, ec, 0); burst(x, cy, 20, 90, 0.8f, ec, white, 1); sfx(SX_FROST, vol, pan, 0); }
+                else if (A->fx == FX_DMG && A->elem == EL_STORM) { fx(F_BOLT, x, y - 4, 0.55f, 0, 18 * big * k, ec, 0); fx(F_CRACK, x, y, 1.1f, 0, 26, 0, 0); burst(x, y - 6, 26, 130, 0.5f, ec, white, 1); sfx(SX_STORM, vol, pan, 0); light_up(PX(230, 230, 255), 0.4f); shake = 0.2f; }
+                else if (A->fx == FX_SLOW) { for (int i = 0; i < 3; i++) fx(F_RING, x, y, 0.7f, 0, 40, PX(120, 130, 220), i * 0.14f); sfx(SX_MIRE, vol, pan, 0); }
+                else {
+                    u32 c = A->fx == FX_WARD ? PX(120, 200, 255) : A->fx == FX_RAISE ? PX(255, 220, 130) : PX(130, 255, 170);
+                    for (int i = 0; i < MAXENT; i++) if (A->target == TG_PARTY ? (V[i].type == E_PLAYER || V[i].type == E_COMP) && V[i].zone == my_zone : i == dst) { fx(F_BEAM, V[i].x, V[i].y, A->fx == FX_RAISE ? 1.6f : 1.0f, 0, 17, c, 0); fx(F_RING, V[i].x, V[i].y, 0.6f, 0, 40, c, 0); burst(V[i].x, V[i].y - 12, 16, 40, 1.0f, c, white, 1); }
+                    sfx(A->fx == FX_WARD ? SX_WARD : SX_CURE, vol, pan, 0);
+                }
+            } else {
+                u32 c = act == A_TAUNT ? PX(255, 90, 70) : act == A_BRACE ? PX(140, 180, 255) : act == A_QUICK ? PX(255, 230, 110) : act == A_AIM ? PX(140, 240, 170) : PX(200, 170, 255);
+                fx(F_BEAM, s->x, s->y, 0.7f, 0, 14, c, 0); fx(F_RING, s->x, s->y, 0.5f, 0, act == A_TAUNT ? 80 : 40, c, 0); burst(s->x, s->y - 14, 14, 50, 0.6f, c, white, 1); sfx(SX_CHEER, 0.8f * vol, pan, 0);
+                if (act == A_TAUNT && dst != src) fx(F_STAR, x, cy - 12, 0.4f, 0, 18, c, 0.1f);
+            }
+        }
         break; }
     case EV_XP: break;
     }
@@ -264,19 +333,17 @@ static void glow(float x, float y, float r, u32 c, int a) {
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
     SDL_RenderCopy(eg.ren, glow_tex, NULL, &d);
 }
-static int target = -1, ally = -1;
 typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson */
 static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a)->y - ((const Drawn *)b)->y; return d < 0 ? -1 : d > 0; }
-static void draw_person(int skin, int hair, int style, int job, float x, float y, int dir, int f, int dead, int flash, int alpha) {
-    SDL_Texture *t = person_sheet(skin, hair, style, job);
-    if (!t) return;
-    int r = dir == 0 ? 0 : dir == 1 ? 1 : 2;
-    SDL_Rect s = {f * PW, r * PH, PW, PH}, d = {(int)x - PW / 2 - cam_x, (int)y - PH + 3 - cam_y, PW, PH};
-    SDL_SetTextureAlphaMod(t, (u8)alpha);
-    if (dead) d.y += 10;
-    if (flash) SDL_SetTextureColorMod(t, 255, 120, 110);
-    SDL_RenderCopyEx(eg.ren, t, &s, &d, dead ? 90 : 0, NULL, dir == 2 ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
-    SDL_SetTextureColorMod(t, 255, 255, 255); SDL_SetTextureAlphaMod(t, 255);
+/* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
+static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
+    if (!c || alpha <= 0) return;
+    SDL_FRect d = {floorf(x) - cam_x - c->ax * 0.5f, floorf(y) - cam_y - c->ay * 0.5f, c->w * 0.5f, c->h * 0.5f};
+    if (d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
+    SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
+    SDL_RenderCopyF(eg.ren, c->t, NULL, &d);
+    if (flash) { SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_ADD); SDL_SetTextureColorMod(c->t, 255, 235, 215); SDL_RenderCopyF(eg.ren, c->t, NULL, &d); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); }
+    SDL_SetTextureColorMod(c->t, 255, 255, 255); SDL_SetTextureAlphaMod(c->t, 255);
 }
 static void shadow(float x, float y, int w) { SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d); }
 /* the colour of the light: day, dusk, night, or under the ground */
@@ -297,16 +364,17 @@ static void draw_world(float t) {
     if (shake > 0) { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; shake -= eg.dt; }
     SDL_SetRenderTarget(eg.ren, world_tex);
     eg_clear(RGB(16, 12, 24));
+    SDL_RenderSetScale(eg.ren, FS, FS);                 /* the land in its own large pixels, the living in finer ones */
     SDL_Rect s = {cam_x, cam_y, VWw, 240}, d = {0, 0, VWw, 240};
-    if (g) SDL_RenderCopy(eg.ren, g, &s, &d);
+    float night;
+    u32 lc = light_now(&night), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
+    if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
     /* light on the water */
     for (int y = cam_y / TILE; y <= (cam_y + 240) / TILE; y++) for (int x = cam_x / TILE; x <= (cam_x + VWw) / TILE; x++) if (tile_at(z, x, y) == T_WATER && x < z->w && y < z->h) {
         u32 h = whash((u32)x, (u32)y, 3);
         float a = sinf(t * 1.6f + (h & 63) * 0.1f + x * 0.6f);
         if (h % 3 == 0 && a > 0.1f) { int w = 3 + (int)(a * 5); eg_rect(x * TILE + (int)(h >> 8 & 7) - cam_x, y * TILE + (int)(h >> 12 & 11) - cam_y, w, 1, my_zone == Z_TOLL ? RGBA(110, 170, 190, 110) : RGBA(214, 240, 248, 150)); }
     }
-    float night;
-    u32 lc = light_now(&night);
     static Drawn dr[MAXPROPS + MAXENT + NNPCS];
     int n = 0;
     for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
@@ -319,6 +387,7 @@ static void draw_world(float t) {
         Col c = e->type == E_MOB ? (V[my_ent >= 0 ? my_ent : 0].flags & EF_ENGAGED ? RGB(255, 96, 70) : RGB(255, 214, 110)) : RGB(130, 230, 160);
         for (int k = 0; k < 24; k++) { float a = k * 0.2618f + t; if (k % 6 < 4) eg_rect((int)(e->x + cosf(a) * r) - cam_x, (int)(e->y + sinf(a) * r * 0.42f) - cam_y, 2, 1, c); }
     }
+    draw_fx(1);
     for (int k = 0; k < n; k++) {
         if (dr[k].kind == 0) {
             const Prop *p = &z->pr[dr[k].i];
@@ -329,47 +398,42 @@ static void draw_world(float t) {
             SDL_Rect q = {p->x - w / 2 + sway - cam_x, p->y - h + 3 - cam_y, w, h};
             /* trees fade when they stand in front of us */
             int fade = (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_HOUSE || p->kind == PR_INN || p->kind == PR_SHOP || p->kind == PR_BEACON) && p->y > my_y && my_y > p->y - h + 12 && fabsf(p->x - my_x) < w / 2 - 2;
-            SDL_SetTextureAlphaMod(tx, fade ? 130 : 255);
+            if (!fade && target >= 0 && V[target].type && p->y > V[target].y && V[target].y > p->y - h + 12 && fabsf(p->x - V[target].x) < w / 2 && (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW)) fade = 1;
+            SDL_SetTextureAlphaMod(tx, fade ? 90 : 255); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
             SDL_RenderCopy(eg.ren, tx, NULL, &q);
         } else if (dr[k].kind == 2) {
             const Npc *p = &NPCS[dr[k].i];
             float x = p->x * TILE + 8, y = p->y * TILE + 12;
-            int dir = 0;
-            if (hypotf(my_x - x, my_y - y) < 60) dir = fabsf(my_x - x) > fabsf(my_y - y) ? (my_x < x ? 2 : 3) : my_y < y ? 1 : 0;
-            shadow(x, y, 18);
-            draw_person(p->skin, p->hair, p->style, p->look_job, x, y, dir, F_STAND, 0, 0, 255);
+            int side = hypotf(my_x - x, my_y - y) < 60 ? side_to(my_x - x, my_y - y) : (p->x * 7 + p->y) % 3 == 0 ? 7 : (p->x + p->y) % 3 == 0 ? 1 : 0;
+            shadow(x, y, 20);
+            draw_cel(cel_show(who_look(p->skin, p->hair, p->style, p->look_job), AN_IDLE, t + dr[k].i * 0.7f, side, NULL), x, y, 0, living, 1);
         } else {
-            View *e = &V[dr[k].i];
-            int mine = dr[k].i == my_ent, mv = mine ? my_moving : (e->flags & EF_MOVE) != 0, dir = mine && mv ? my_dir : e->dir;
-            if (mine && !mv && !(e->flags & EF_ENGAGED)) dir = my_dir;
-            if (e->type == E_MOB) {
-                const Mob *m = &MOBS[e->kind];
-                int f = e->flags & EF_SWING ? 3 : mv || e->kind == M_WISP || e->kind == M_BAT ? 1 + ((int)(t * 6 + dr[k].i) & 1) : (e->flags & EF_CAST) ? ((int)(t * 12) & 1 ? 3 : 0) : 0, big = e->kind == M_WARDEN ? 1 : 0;
-                float bob = e->kind == M_WISP || e->kind == M_BAT ? sinf(t * 3 + dr[k].i) * 2 - 2 : 0;
-                int px = 0;
-                if (e->target < MAXENT && e->target != 255 && V[e->target].type) px = V[e->target].x < e->x; else px = dir == 2 || (dir != 3 && (dr[k].i & 1));
-                SDL_Rect sr = {f * MW, 0, MW, MH}, q = {(int)e->x - MW / 2 - big * 8 - cam_x, (int)(e->y + bob) - 61 - big * 16 - cam_y, MW + big * 16, MH + big * 16};
-                SDL_Texture *tx = mob_tex[e->kind];
-                shadow(e->x, e->y, m->radius * 2 + 8);
-                if (e->flash > 0) SDL_SetTextureColorMod(tx, 255, 130, 120);
-                else if (e->buffs & 1 << B_SLOW) SDL_SetTextureColorMod(tx, 170, 200, 255);
-                SDL_SetTextureAlphaMod(tx, e->flags & EF_DEAD ? 110 : 255);
-                SDL_RenderCopyEx(eg.ren, tx, &sr, &q, 0, NULL, px ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
-                SDL_SetTextureColorMod(tx, 255, 255, 255); SDL_SetTextureAlphaMod(tx, 255);
-                if (e->flags & EF_CAST && e->kind == M_WARDEN) for (int a = 0; a < 40; a++) { float an = a * 0.157f; eg_rect((int)(e->x + cosf(an) * 92) - cam_x, (int)(e->y + sinf(an) * 92) - cam_y, 2, 2, (int)(t * 10) & 1 ? RGB(255, 110, 70) : RGB(255, 200, 110)); }
-            } else {
-                int f = e->flags & EF_DEAD ? F_STAND : e->flags & EF_REST ? F_KNEEL : e->flags & EF_CAST ? F_CAST : e->flags & EF_SWING ? F_SWING : mv ? 1 + ((int)(t * 7) & 1) : F_STAND;
-                if (e->flags & EF_CAST && eg_rand() < 0.4f) { int a = mine && cast_act < NACTS ? cast_act : A_MEND; spark(e->x + (eg_rand() - 0.5f) * 22, e->y - 2, 0, -40, 0.5f, elem_col(ACTS[a].elem), 1); }
+            int i = dr[k].i;
+            View *e = &V[i];
+            Puppet *p = &P[i];
+            if (!p->type) continue;
+            float mt, a = p->fade, lift = 0, go = 0;
+            int an = puppet_move(i, &mt);
+            u32 tint = e->type == E_MOB && e->kind == M_WISP ? PX(255, 255, 255) : living;
+            Cel *c = cel_show(view_who(e), an, mt, p->side, &p->last);
+            if (c) { go = c->go; lift = c->lift; }
+            if (e->type == E_MOB && p->was) { float u = (float)(st_now - p->dead_at); a *= clampf(1.7f - u, 0, 1); if (a > 0 && a < 1 && eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * MOBS[e->kind].radius * 2, e->y - eg_rand() * 12, 0, -34, 0.7f, eg_rand() < 0.5f ? PX(200, 180, 240) : PX(140, 110, 190), 1); }
+            if (e->buffs & 1 << B_SLOW && e->type == E_MOB) tint = mix(tint, PX(130, 170, 255), 0.6f);
+            if (e->type != E_MOB) {
+                if (e->flags & EF_CAST) { int ca = i == my_ent && cast_act < NACTS ? cast_act : e->kind == J_KINDLER ? A_EMBER : A_MEND; u32 col = elem_col(ACTS[ca].elem); draw_circle(e->x, e->y, t, 21, col, 0.75f); if (eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * 34, e->y + (eg_rand() - 0.5f) * 10, 0, -46, 0.6f, col, 1); }
                 if (e->buffs & (1 << B_BRACE | 1 << B_WARD | 1 << B_HASTE) && eg_rand() < 0.08f) spark(e->x + (eg_rand() - 0.5f) * 18, e->y - eg_rand() * 24, 0, -14, 0.6f, e->buffs & 1 << B_WARD ? PX(170, 230, 255) : PX(255, 210, 120), 1);
-                shadow(e->x, e->y, 18);
-                draw_person(e->skin, e->hair, e->style, e->kind, e->x, e->y, dir, f, (e->flags & EF_DEAD) != 0, e->flash > 0, 255);
+            } else if (e->flags & EF_CAST) {            /* it is about to do something bad */
+                float r = e->kind == M_WARDEN ? 92 : MOBS[e->kind].radius + 12;
+                vmode(SDL_BLENDMODE_ADD); vring(e->x, e->y, r, 5, e->kind == M_WARDEN ? 1 : 0.45f, (int)(t * 10) & 1 ? PX(255, 90, 50) : PX(255, 190, 90), 0.9f); vdisc(e->x, e->y, r, e->kind == M_WARDEN ? 1 : 0.45f, PX(255, 60, 30), 0.35f + 0.15f * sinf(t * 18)); vsend();
             }
+            float sd = side_dir(p->side);
+            SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a));
+            shadow(e->x + cosf(sd) * go, e->y + sinf(sd) * go * 0.6f, (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : 20) - (int)(lift * 0.5f));
+            SDL_SetTextureAlphaMod(shadow_tex, 255);
+            draw_cel(c, e->x, e->y, e->flash > 0 && !p->was, tint, a);
         }
     }
-    /* night falls over it all, then the lights */
-    SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_MOD);
-    SDL_SetRenderDrawColor(eg.ren, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc), 255);
-    SDL_RenderFillRect(eg.ren, &d);
+    /* the lights of the night */
     int la = (int)(night * 150);
     if (la > 4) {
         for (int i = 0; i < z->npr; i++) {
@@ -392,25 +456,23 @@ static void draw_world(float t) {
         } else if (p->kind == PR_TORCH) {
             if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > 200) continue;
             for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); eg_rect(p->x - 3 + k * 2 - cam_x, p->y - 19 - h - cam_y, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
-            glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 130);
+            glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
         }
     }
-    for (int i = 0; i < LEN(shots); i++) if (shots[i].act || shots[i].tx) {
-        Shot *h = &shots[i];
-        h->t += eg.dt * 3.2f;
-        if (h->t >= 1) { memset(h, 0, sizeof *h); continue; }
-        float x = h->x + (h->tx - h->x) * h->t, y = h->y + (h->ty - h->y) * h->t - sinf(h->t * 3.14f) * 10;
-        u32 c = ACTS[h->act].elem ? elem_col(ACTS[h->act].elem) : PX(250, 240, 220);
-        spark(x, y, 0, 0, 0.25f, c, 2);
-        glow(x, y, 14, c, 200);
-    }
+    /* the light of blows and spells on what is around */
+    for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF) { vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
+    draw_shots();
+    draw_fx(0);
     for (int i = 0; i < LEN(sparks); i++) if (sparks[i].life > 0) {
         Spark *p = &sparks[i];
         p->t += eg.dt;
         if (p->t >= p->life) { p->life = 0; continue; }
-        p->x += p->vx * eg.dt; p->y += p->vy * eg.dt; p->vy += 40 * eg.dt;
+        p->x += p->vx * eg.dt; p->y += p->vy * eg.dt; p->vy += p->fall * eg.dt;
         eg_rect((int)p->x - cam_x, (int)p->y - cam_y, p->size, p->size, RGBA(p->r, p->g, p->b, (u8)(255 * (1 - p->t / p->life))));
     }
+    if (screen_flash > 0) { SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_ADD); SDL_SetRenderDrawColor(eg.ren, (u8)(cr(flash_col) * screen_flash * 0.5f), (u8)(cg(flash_col) * screen_flash * 0.5f), (u8)(cb(flash_col) * screen_flash * 0.5f), 255); SDL_RenderFillRect(eg.ren, &d); screen_flash -= eg.dt * 2.2f; }
+    SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND);
+    SDL_RenderSetScale(eg.ren, 1, 1);
     if (big_tex) { SDL_SetRenderTarget(eg.ren, big_tex); SDL_RenderCopy(eg.ren, world_tex, NULL, NULL); }
     eg_to_screen();
     SDL_RenderCopy(eg.ren, big_tex ? big_tex : world_tex, NULL, NULL);
@@ -419,7 +481,7 @@ static void draw_world(float t) {
 static void draw_over(float t) {
     for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) {
         View *e = &V[i];
-        int x = ((int)e->x - cam_x) * 2, h = e->type == E_MOB ? (e->kind == M_WARDEN ? 76 : e->kind == M_THORNBACK ? 44 : e->kind == M_BONES ? 44 : 34) : e->flags & EF_DEAD ? 20 : 40, y = ((int)e->y - h - cam_y) * 2;
+        int x = ((int)e->x - cam_x) * 2, h = e->type == E_MOB ? (int)TALL[e->kind] : e->flags & EF_DEAD ? 20 : 46, y = ((int)e->y - h - cam_y) * 2;
         if (e->flags & EF_DEAD && e->type == E_MOB) continue;
         if (e->type != E_MOB && i != my_ent) shade_text(eg.f_small, e->name, x, y - 14, e->type == E_COMP ? RGB(180, 226, 190) : RGB(170, 210, 255), 1);
         if (e->type == E_MOB && (i == target || e->target != 255 || e->part < 1)) {
@@ -428,7 +490,7 @@ static void draw_over(float t) {
         }
     }
     for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) {
-        int x = (NPCS[i].x * TILE + 8 - cam_x) * 2, y = (NPCS[i].y * TILE + 12 - 42 - cam_y) * 2;
+        int x = (NPCS[i].x * TILE + 8 - cam_x) * 2, y = (NPCS[i].y * TILE + 12 - 46 - cam_y) * 2;
         shade_text(eg.f_small, NPCS[i].name, x, y - 12, RGB(255, 224, 160), 1);
         if (i == N_CAPTAIN) for (int q = 0; q < NQUESTS; q++) {
             int offer = me.q[q] == Q_NONE && (q == 0 || me.q[q - 1] == Q_DONE) && me.lvl[me.job] >= QUESTS[q].lvl;
@@ -452,7 +514,7 @@ static int menu_open(void);
 static void open_menu(int m) { menu = m; sel = top = 0; typing = 0; if (m == MN_TYPE) { typing = 1; typed[0] = 0; type_max = 100; } }
 static View *mine(void) { static View none; return my_ent >= 0 && V[my_ent].type ? &V[my_ent] : &none; }
 static int engaged(void) { return (mine()->flags & EF_ENGAGED) != 0; }
-static float vdist(const View *e) { return hypotf(e->x - my_x, e->y - my_y); }
+static float vdist(const View *e) { return hypotf(e->nx - my_x, e->ny - my_y); }
 static void next_target(int step) {
     int best = -1;
     float here = target >= 0 && V[target].type == E_MOB ? vdist(&V[target]) + target * 0.001f : -1, bd = 1e9f, nd = 1e9f;
@@ -495,7 +557,7 @@ static void play_input(void) {
     else if (engaged() && target >= FIRSTMOB && m->kind != J_MENDER && m->kind != J_KINDLER && !(m->flags & EF_CAST) && !dead) {
         View *e = &V[target];
         float d = vdist(e), want = JOBS[m->kind].range + MOBS[e->kind].radius - 6;
-        if (d > want) { dx = (e->x - my_x) / d; dy = (e->y - my_y) / d; l = 1; } else l = 0;
+        if (d > want) { dx = (e->nx - my_x) / d; dy = (e->ny - my_y) / d; l = 1; } else l = 0;
     } else l = 0;
     if (l > 0.3f && !dead) {
         float ox = my_x, oy = my_y;
@@ -782,10 +844,7 @@ static void run_menu(void) {
     case MN_STATUS: {
         window(40, 60, eg.w - 80, 350, me.name);
         int px = 60, py = 100;
-        cam_x = cam_y = 0;
-        SDL_Texture *t = person_sheet(me.skin, me.hair, me.style, me.job);
-        SDL_Rect s = {0, 0, PW, PH}, d = {px, py, PW * 4, PH * 4};
-        SDL_RenderCopy(eg.ren, t, &s, &d);
+        figure_at(who_look(me.skin, me.hair, me.style, me.job), AN_READY, now_s, 0, px + 80, py + 160, 2);
         View *m = mine();
         snprintf(b, sizeof b, "Level %d %s", me.lvl[me.job], JOBS[me.job].name); eg_text(eg.f_med, b, 240, 98, GOLD, 0);
         if (me.sub < NJOBS) { snprintf(b, sizeof b, "Support: level %d %s", sub_lvl(&me), JOBS[me.sub].name); eg_text(eg.f_small, b, 240, 130, SOFT, 0); } else eg_text(eg.f_small, me.support ? "No support job. Old Tam can set one." : "Support job: see the task Two Trades.", 240, 130, FAINT, 0);
@@ -973,8 +1032,13 @@ static void run_title(float t) {
         if (c >= 0 && c < 4) step = 1;
         if (step && sel < 4) { snd_move(); u8 *f[] = {&draft.job, &draft.skin, &draft.hair, &draft.style}; static const int m[] = {NJOBS, 5, 6, 3}; *f[sel] = (u8)((*f[sel] + step + m[sel]) % m[sel]); }
         window(eg.w / 2 - 320, 110, 224, 260, NULL);
-        SDL_Rect s = {((int)(t * 5) % 4 == 1 ? F_STEP1 : (int)(t * 5) % 4 == 3 ? F_STEP2 : F_STAND) * PW, ((int)(t / 1.6f) % 3) * PH, PW, PH}, d = {eg.w / 2 - 308, 138, PW * 5, PH * 5};
-        SDL_RenderCopy(eg.ren, person_sheet(draft.skin, draft.hair, draft.style, draft.job), &s, &d);
+        { /* turning about, then showing how it fights */
+          static const u8 show[] = {AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_READY, AN_ART1, AN_READY}; static const float len[] = {1.6f, 2.5f, 0.6f, 0.7f, 0.5f, 0.9f, 0.7f};
+          float u = fmodf(t, 7.5f); int k = 0; while (k < LEN(show) - 1 && u > len[k]) u -= len[k++];
+          const Move *m = move_of(draft.job, show[k]);
+          int side = show[k] == AN_WALK ? (int)(u / 0.3125f) & 7 : show[k] == AN_IDLE ? 0 : 1;
+          for (int j = 0; j < LEN(show); j++) cels_warm(who_look(draft.skin, draft.hair, draft.style, draft.job), show[j], show[j] == AN_IDLE ? 0 : 1);
+          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 316, 2); }
         if (c == 4) go(SC_NAME); else if (c == -2) go(SC_TITLE);
         break; }
     case SC_NAME:
@@ -1075,33 +1139,35 @@ int main(int argc, char **argv) {
     keys_on = !touch_on && !eg.pads[0];
 #endif
     VWw = eg.w / 2;
-    world_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw, 240);
+    world_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * FS, 240 * FS);
     if (!world_tex) { fprintf(stderr, "vesperwold: %s\n", SDL_GetError()); return 1; }
     SDL_SetTextureScaleMode(world_tex, SDL_ScaleModeNearest);
     int ow = 0, oh = 0;
     SDL_GetRendererOutputSize(eg.ren, &ow, &oh);
     if (!eg.rot && oh != 480 && !eg.script) {             /* other sizes: enlarge in whole steps, then smooth the rest */
-        big_k = clampi((oh + 239) / 240, 2, 5);
+        big_k = clampi((oh + 479) / 480, 1, 3) * FS;
         big_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * big_k, 240 * big_k);
         if (big_tex) SDL_SetTextureScaleMode(big_tex, SDL_ScaleModeLinear);
     }
+    music_start();
     make_art();
+    cels_start();
     load_chars();
     if (getenv("VESPERWOLD_CHAR")) for (int i = 0; i < nchars; i++) if (!strcmp(chars[i].name, getenv("VESPERWOLD_CHAR"))) {      /* for tests */
         me = chars[i]; name_device();
         now_s = SDL_GetTicks() / 1000.0;
         if (getenv("VESPERWOLD_JOIN")) start_away(getenv("VESPERWOLD_JOIN")); else start_own(1);
     }
-    float t = 0;
+    float t = 0, bt = 0;
     while (eg_frame()) {
         if (eg.script && !getenv("EG_REALTIME")) now_s += eg.dt; else now_s = SDL_GetTicks() / 1000.0;
         t += eg.dt;
         name_device();
         if (fight_t > 0) fight_t -= eg.dt;
-        static float bt;
         if (boss_t) { bt = 5; boss_t = 0; }
         if (bt > 0) bt -= eg.dt;
         client_update(eg.dt);
+        cels_tick(); step_puppets(eg.dt); run_later();
         if (playing && screen != SC_PLAY && my_ent >= 0) { screen = SC_PLAY; menu = MN_NONE; typing = 0; target = -1; last_act = -1; nlogs = 0; if (me.played < 5) { add_log(LC_GOOD, "Welcome to Lanternrest. Captain Ysolde, to the east of the Beacon, has work for you."); add_log(LC_SYS, "Menu > How to play explains the fighting."); } }
         if (screen == SC_PLAY && !playing && !L.retry_until) go(SC_TITLE);
         if (screen == SC_PLAY) {
@@ -1112,12 +1178,25 @@ int main(int argc, char **argv) {
             draw_world(t); draw_over(t); draw_hud();
             if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
             light_now(&night);
-            music(mine()->flags & EF_DEAD ? MU_NONE : bt > 0 ? MU_BOSS : fight_t > 0 || engaged() ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : MU_FEN);
+            /* the music follows the fight */
+            int war = bt > 0 || fight_t > 0 || engaged();
+            if (win_t > 0 && (win_t -= eg.dt) <= 0) {
+                int more = 0;
+                for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && V[i].zone == my_zone && !(V[i].flags & EF_DEAD) && V[i].target < FIRSTMOB) more = 1;
+                if (!more && !mine_dead()) { if (win_big || fight_len > 5) { stinger(win_big ? ST_TRIUMPH : ST_WIN); if (my_ent >= 0 && P[my_ent].an < 0 && !my_moving) start_move(my_ent, AN_CHEER); } fight_t = bt = 0; war = 0; }
+                win_big = 0;
+            }
+            fight_len = war ? fight_len + eg.dt : 0;
+            int warden = 0;
+            for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && V[i].kind == M_WARDEN && V[i].zone == my_zone && V[i].part < 0.5f) warden = 1;
+            music_layers((fight_len > 7 || bt > 0 ? 2 : 0) | (warden ? 4 : 0) | (war && mine()->mhp > 0 && mine()->hp < mine()->mhp * 0.35f ? 8 : 0));
+            music(mine_dead() ? MU_NONE : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : MU_FEN);
             if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); go(SC_TITLE); }
-        } else { run_title(t); music(MU_TOWN); }
+        } else { run_title(t); music(MU_TITLE); }
         eg_present();
     }
     if (playing) leave_world();
+    cels_stop();
     eg_quit();
     return 0;
 }

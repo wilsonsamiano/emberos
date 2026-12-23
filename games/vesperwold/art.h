@@ -1,5 +1,5 @@
-/* Vesperwold's pictures, all painted here when the game starts: no image
- * files. Shapes are laid down in a small pixel canvas with four-step shading
+/* Vesperwold's land, houses and icons, painted here when the game starts: no
+ * image files. The living are painted by figure.h. Shapes are laid down in a small pixel canvas with four-step shading
  * from a light in the upper left, then outlined. */
 #ifndef VW_ART_H
 #define VW_ART_H
@@ -64,221 +64,20 @@ static void outline(void) {
 static void grain(int x0, int y0, int w, int h, int every, float up, float dn, u32 s) {
     for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) { u32 c = pget(x, y); if (!(c >> 24)) continue; u32 k = whash(x, y, s) % (u32)every; if (k == 0) pset(x, y, mul(c, up)); else if (k == 1) pset(x, y, mul(c, dn)); }
 }
+/* at twice the size, with the steps in slanting edges filled in (Scale2x) */
 static SDL_Texture *cv_tex(void) {
-    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w, cv.h);
+    static u32 q[CMAX * CMAX * 4];
+    for (int y = 0; y < cv.h; y++) for (int x = 0; x < cv.w; x++) {
+        u32 c = pget(x, y), u = pget(x, y - 1), d = pget(x, y + 1), l = pget(x - 1, y), r = pget(x + 1, y), *o = q + y * 2 * cv.w * 2 + x * 2;
+        int e = u != d && l != r;
+        o[0] = e && l == u ? l : c; o[1] = e && u == r ? r : c; o[cv.w * 2] = e && l == d ? l : c; o[cv.w * 2 + 1] = e && d == r ? r : c;
+    }
+    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w * 2, cv.h * 2);
     if (!t) return NULL;
-    SDL_UpdateTexture(t, NULL, cv.p, cv.w * 4);
+    SDL_UpdateTexture(t, NULL, q, cv.w * 8);
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
     return t;
-}
-
-/* ---------- people: 3 directions (down, up, right) x 7 poses in one sheet ---------- */
-enum { F_STAND, F_STEP1, F_STEP2, F_SWING, F_CAST, F_KNEEL, NFRAMES };
-#define PW 40
-#define PH 40
-static const u32 SKINS[5] = {PX(255, 219, 184), PX(240, 192, 148), PX(206, 150, 104), PX(156, 104, 72), PX(108, 72, 54)};
-static const u32 HAIRS[6] = {PX(58, 42, 46), PX(140, 78, 40), PX(238, 190, 92), PX(206, 78, 48), PX(96, 128, 190), PX(218, 214, 226)};
-static const u32 JOBC[NJOBS] = {PX(126, 146, 178), PX(190, 58, 62), PX(236, 230, 216), PX(104, 74, 158), PX(84, 142, 82)};
-static void person(int dir, int f, int skin, int hair, int style, int job) {
-    cv_new(PW, PH);
-    Ramp sk = ramp(SKINS[skin % 5]), hr = ramp(HAIRS[hair % 6]), cl = ramp(JOBC[job]), boot = ramp(PX(92, 62, 48)), steel = ramp(PX(176, 188, 208)), gold = ramp(PX(232, 184, 84)), wood = ramp(PX(150, 100, 60)), dark = ramp(PX(66, 58, 84));
-    int robe = job == J_MENDER || job == J_KINDLER, cx = 20, dy = f == F_KNEEL ? 5 : 0, bob = f == F_STEP1 || f == F_STEP2 ? -1 : 0, side = dir == 2;
-    int y0 = 37;                                        /* the ground */
-    Ramp pants = job == J_VANGUARD ? steel : job == J_DUELIST ? dark : ramp(PX(120, 92, 66));
-    int l1 = f == F_STEP1 ? 2 : 0, l2 = f == F_STEP2 ? 2 : 0;
-    /* weapon behind the body when seen from the back */
-    int hx = side ? cx + 3 : cx + 7, hy = 26 + dy + bob;
-    if (f == F_SWING) { hx = side ? cx + 9 : cx + 6; hy = dir == 1 ? 19 : dir == 0 ? 29 : 24; }
-    if (f == F_CAST) { hx = side ? cx + 7 : cx + 8; hy = 19; }
-    /* legs */
-    if (f == F_KNEEL) { slab(cx - 5, y0 - 4, 5, 4, pants); slab(cx + 1, y0 - 4, 5, 4, pants); box(cx - 5, y0 - 1, 11, 1, boot.c[1]); }
-    else if (side) {
-        int a = f == F_STEP1 ? 3 : f == F_STEP2 ? -2 : 0;
-        slab(cx - 2 - a, y0 - 7, 4, 5, ramp(pants.c[1])); slab(cx - 2 - a, y0 - 2, 5, 2, ramp(boot.c[1]));
-        slab(cx - 1 + a, y0 - 7, 4, 5, pants); slab(cx - 1 + a, y0 - 2, 5, 2, boot);
-    } else {
-        slab(cx - 5, y0 - 7, 4, 5 - l1, pants); slab(cx - 5, y0 - 2 - l1, 4, 2, boot);
-        slab(cx + 1, y0 - 7, 4, 5 - l2, pants); slab(cx + 1, y0 - 2 - l2, 4, 2, boot);
-    }
-    int by = 20 + dy + bob;                             /* top of the body */
-    if (style == 1 && dir == 1) ell(cx, by + 1, 6.5f, 7, hr);
-    /* body */
-    int bw = side ? 8 : 11;
-    slab(cx - bw / 2, by, bw, 11, cl);
-    if (robe) { for (int j = 0; j < 9; j++) { int w = bw + j / 2; int sway = f == F_STEP1 ? j / 5 : f == F_STEP2 ? -j / 5 : 0; if (by + 7 + j < y0 - 1) slab(cx - w / 2 + sway, by + 7 + j, w, 1, cl); } box(cx - bw / 2 - 1, by + 8 + (f == F_KNEEL ? 0 : 6), bw + 3, 1, gold.c[2]); }
-    box(cx - bw / 2, by + 7, bw, 1, robe ? gold.c[1] : boot.c[1]);
-    if (!side && dir == 0) {
-        if (job == J_VANGUARD) { box(cx - 1, by + 1, 3, 6, steel.c[3]); }
-        if (job == J_DUELIST) { line(cx - 4, by, cx, by + 6, 1, cl.c[3]); line(cx + 4, by, cx, by + 6, 1, cl.c[1]); box(cx - 1, by, 3, 3, PX(240, 232, 220)); }
-        if (job == J_MENDER) { box(cx, by, 1, 12, gold.c[2]); }
-        if (job == J_KINDLER) { box(cx, by + 2, 1, 1, PX(255, 170, 60)); box(cx, by + 4, 1, 1, PX(255, 170, 60)); }
-        if (job == J_STRIDER) line(cx - 5, by, cx + 4, by + 7, 1, boot.c[2]);
-    }
-    if (job == J_STRIDER && dir == 1) { slab(cx - 1, by - 1, 4, 9, boot); box(cx - 1, by - 3, 1, 3, PX(240, 232, 220)); box(cx + 1, by - 4, 1, 4, PX(220, 90, 70)); }
-    /* the arm away from the weapon */
-    int ay = by + 1, sw = f == F_STEP1 ? 1 : f == F_STEP2 ? -1 : 0;
-    if (!side) { ell(cx - 7, ay + 3 + sw, 2.4f, 4, cl); box(cx - 8, ay + 6 + sw, 2, 2, sk.c[2]); }
-    /* head */
-    float hy0 = 12 + dy + bob;
-    if (style == 1 && dir != 1) { slab(cx - 8, (int)hy0, 3, 11, hr); if (!side) slab(cx + 6, (int)hy0, 3, 11, hr); }
-    if (style == 2 && side) ell(cx - 8, hy0 + 1, 3, 4.5f, hr);
-    ell(cx + 0.5f, hy0, 7.4f, 7.2f, sk);
-    if (dir == 0) {
-        box(cx - 4, (int)hy0 + 1, 2, 3, PX(38, 28, 48)); box(cx + 3, (int)hy0 + 1, 2, 3, PX(38, 28, 48));
-        pset(cx - 4, (int)hy0 + 1, PX(255, 255, 255)); pset(cx + 3, (int)hy0 + 1, PX(255, 255, 255));
-        pset(cx - 5, (int)hy0 + 4, mix(sk.c[2], PX(255, 110, 100), 0.45f)); pset(cx + 5, (int)hy0 + 4, mix(sk.c[2], PX(255, 110, 100), 0.45f));
-    } else if (side) { box(cx + 4, (int)hy0 + 1, 2, 3, PX(38, 28, 48)); pset(cx + 4, (int)hy0 + 1, PX(255, 255, 255)); }
-    /* hair: a cap over the head, open at the face */
-    for (int y = -9; y <= 7; y++) for (int x = -9; x <= 9; x++) {
-        float u = (x + 0.0f) / 8.2f, v = (y + 1.0f) / 8.0f;
-        if (u * u + v * v > 1) continue;
-        int face = dir == 0 ? y > -2 + (style == 2 ? abs(x) % 3 : (x + 9) % 4 == 0) && abs(x) < 7 - (y < 1) : side ? x > 0 - (y > 2) && y > -2 + (x % 3 == 0) : y > 6;
-        if (dir == 0 && y > 3 && style != 1) face = 1;
-        if (side && y > 4 && style != 1) face = 1;
-        if (!face) { float l = -u * 0.5f - v * 0.8f; pset(cx + x, (int)hy0 + y, hr.c[l > 0.5f ? 3 : l > -0.25f ? 2 : 1]); }
-    }
-    if (style == 2) for (int k = -2; k <= 2; k++) tri(cx + k * 3.0f - 2, hy0 - 6, cx + k * 3.0f + 2, hy0 - 6, cx + k * 4.4f, hy0 - 11 + abs(k), hr.c[2 + (k < 0)]);
-    /* headwear */
-    int top = (int)hy0;
-    if (job == J_VANGUARD) {
-        for (int y = -9; y <= -2; y++) for (int x = -9; x <= 9; x++) { float u = x / 8.8f, v = (y + 0.5f) / 9.0f; if (u * u + v * v <= 1) { float l = -u * 0.6f - v * 0.7f; pset(cx + x, top + y, steel.c[l > 0.7f ? 3 : l > 0.1f ? 2 : 1]); } }
-        box(cx - 8, top - 2, 17, 1, steel.c[1]);
-        if (dir != 2) { slab(cx - 9, top - 2, 2, 5, steel); slab(cx + 8, top - 2, 2, 5, steel); } else slab(cx - 7, top - 2, 6, 6, steel);
-        Ramp pl = ramp(PX(214, 66, 58)); ell(side ? cx - 4 : cx + 0.5f, top - 10, side ? 5 : 2, 3.4f, pl);
-    } else if (job == J_DUELIST) { box(cx - 7, top - 4, 16, 2, PX(236, 196, 92)); if (side || dir == 1) { line(cx - 7, top - 3, cx - 12, top + 1 + sw, 1, PX(236, 196, 92)); line(cx - 7, top - 2, cx - 11, top + 4, 1, PX(200, 150, 60)); } }
-    else if (job == J_MENDER) { box(cx - 7, top - 4, 16, 1, gold.c[2]); if (dir != 1) { int gx = side ? cx + 6 : cx; box(gx, top - 5, 2, 2, PX(120, 220, 220)); } }
-    else if (job == J_KINDLER) {
-        ell(cx + 0.5f, top - 4, 12, 3.2f, cl);
-        for (int k = 0; k < 11; k++) { int w = 13 - k; int lean = k * k / 22; slab(cx - w / 2 - lean, top - 6 - k, w, 1, cl); }
-        box(cx - 6, top - 6, 13, 1, PX(255, 170, 60));
-    } else if (job == J_STRIDER) {
-        for (int y = -9; y <= -3; y++) for (int x = -9; x <= 9; x++) { float u = x / 8.6f, v = (y + 0.5f) / 9.2f; if (u * u + v * v <= 1) pset(cx + x, top + y, cl.c[-u * 0.6f - v * 0.7f > 0.6f ? 3 : x > 4 ? 1 : 2]); }
-        if (side) box(cx + 2, top - 4, 10, 1, cl.c[1]); else box(cx - 9, top - 3, 19, 1, cl.c[1]);
-        line(cx - 5, top - 6, cx - 10, top - 12, 1, PX(236, 96, 72)); line(cx - 4, top - 6, cx - 9, top - 13, 1, PX(255, 190, 120));
-    }
-    /* weapon, then the hand and arm over it */
-    float ax = 0.75f, avy = 0.95f;                      /* which way it points */
-    if (side) { ax = 0.8f; avy = 0.7f; }
-    if (f == F_SWING) { ax = side ? 1 : 0.35f; avy = side ? 0.05f : dir == 1 ? -1 : 1; }
-    if (f == F_CAST) { ax = 0.15f; avy = -1; }
-    if (f != F_KNEEL) switch (job) {
-    case J_VANGUARD: line(hx, hy, hx + ax * 10, hy + avy * 10, 2, steel.c[3]); line(hx + 1, hy, hx + 1 + ax * 9, hy + avy * 9, 1, steel.c[1]); line(hx - avy * 2, hy + ax * 2, hx + avy * 3, hy - ax * 3, 1, gold.c[2]); break;
-    case J_DUELIST: line(hx, hy, hx + ax * 7, hy + avy * 7, 1, steel.c[3]); line(hx + 1, hy, hx + 1 + ax * 6, hy + avy * 6, 1, steel.c[1]);
-
-        if (!side) { line(cx - 8, hy, cx - 8 - ax * 6, hy + avy * 6, 1, steel.c[3]); }
-        break;
-    case J_MENDER: case J_KINDLER: {
-        float ln = job == J_MENDER ? 13 : 8;
-        if (f == F_STAND || f == F_STEP1 || f == F_STEP2) { ax = 0.05f; avy = -1; }
-        line(hx - ax * ln * 0.55f, hy - avy * ln * 0.55f, hx + ax * ln, hy + avy * ln, 1, wood.c[2]); line(hx + 1 - ax * ln * 0.55f, hy - avy * ln * 0.55f, hx + 1 + ax * ln, hy + avy * ln, 1, wood.c[1]);
-        ell(hx + ax * ln + 0.5f, hy + avy * ln, job == J_MENDER ? 2.6f : 2.2f, job == J_MENDER ? 2.6f : 2.2f, ramp(job == J_MENDER ? PX(120, 220, 210) : PX(255, 140, 50))); break; }
-    case J_STRIDER: { float bx = hx + 1; for (int k = -8; k <= 8; k++) { int o = (int)(4 - k * k / 16.0f); pset((int)bx + o, hy + k, wood.c[3]); pset((int)bx + o - 1, hy + k, wood.c[1]); } line(bx, hy - 8, bx - (f == F_SWING ? 0 : 0), hy + 8, 1, PX(230, 226, 214)); if (f == F_SWING) line(hx, hy, hx + 9, hy, 1, PX(240, 232, 220)); break; }
-    }
-    if (side) { ell(f == F_SWING || f == F_CAST ? cx + 4 : cx + 0.5f, f == F_CAST ? by + 1 : by + 4, f == F_SWING ? 5 : 2.6f, f == F_SWING ? 2.4f : 4, cl); box(hx - 1, hy - 1, 3, 3, sk.c[2]); }
-    else { ell(cx + 7.5f, f == F_CAST ? by : ay + 3 - sw, 2.4f, 4, cl); box(hx - 1, hy - 1, 3, 3, sk.c[2]); }
-    if (job == J_VANGUARD && f != F_KNEEL) {            /* shield on the other arm */
-        if (dir == 0) { ell(cx - 8, by + 6, 4.6f, 6, ramp(PX(74, 104, 168))); box(cx - 9, by + 2, 2, 9, gold.c[2]); }
-        else if (side) { ell(cx + 2, by + 7, 3.6f, 5.6f, ramp(PX(74, 104, 168))); box(cx + 2, by + 3, 1, 9, gold.c[2]); }
-        else ell(cx - 9, by + 6, 2.6f, 6, ramp(PX(74, 104, 168)));
-        if (!side) { ell(cx - 5.5f, by + 1.5f, 3, 2.4f, steel); ell(cx + 6.5f, by + 1.5f, 3, 2.4f, steel); }
-    }
-    outline();
-}
-typedef struct { int key; SDL_Texture *t; unsigned used; } Sheet;
-static Sheet sheets[20];
-static SDL_Texture *person_sheet(int skin, int hair, int style, int job) {
-    int key = 1 + skin + hair * 8 + style * 64 + job * 256, lru = 0;
-    for (int i = 0; i < LEN(sheets); i++) { if (sheets[i].key == key) { sheets[i].used = eg.frame; return sheets[i].t; } if (sheets[i].used < sheets[lru].used) lru = i; }
-    Sheet *s = &sheets[lru];
-    if (s->t) SDL_DestroyTexture(s->t);
-    s->t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, PW * NFRAMES, PH * 3);
-    if (!s->t) { s->key = 0; return NULL; }
-    SDL_SetTextureBlendMode(s->t, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(s->t, SDL_ScaleModeNearest);
-    for (int d = 0; d < 3; d++) for (int f = 0; f < NFRAMES; f++) { person(d, f, skin, hair, style, job); SDL_Rect r = {f * PW, d * PH, PW, PH}; SDL_UpdateTexture(s->t, &r, cv.p, PW * 4); }
-    s->key = key; s->used = eg.frame;
-    return s->t;
-}
-
-/* ---------- monsters: seen from the side, facing right; stand, two steps, strike ---------- */
-#define MW 64
-#define MH 64
-static SDL_Texture *mob_tex[NMOBS];
-static void boar(int f, float s, u32 col, u32 moss, int spikes) {
-    Ramp b = ramp(col), d = ramp(mul(col, 0.7f)), tusk = ramp(PX(244, 234, 208)), th = ramp(moss);
-    float cx = 30, g = 60, lean = f == 3 ? 5 : 0;
-    int a = f == 1 ? 2 : f == 2 ? -2 : 0;
-    for (int k = 0; k < 4; k++) { float x = cx + (k < 2 ? -11 : 7) * s + (k & 1 ? 5 : 0) * s + (k & 1 ? a : -a); slab((int)x, (int)(g - 8 * s), (int)(4 * s), (int)(8 * s), k & 1 ? d : b); }
-    ell(cx - 2 * s, g - 14 * s, 15 * s, 9.5f * s, b);
-    ell(cx + 6 * s + lean, g - 15 * s, 9 * s, 9 * s, b);
-    ell(cx + 14 * s + lean, g - 12 * s, 7.5f * s, 6.5f * s, b);
-    ell(cx + 20 * s + lean, g - 10 * s, 3 * s, 3.4f * s, ramp(PX(206, 140, 126)));
-    tri(cx + 9 * s + lean, g - 18 * s, cx + 13 * s + lean, g - 19 * s, cx + 8 * s + lean, g - 25 * s, d.c[2]);
-    line(cx + 17 * s + lean, g - 7 * s, cx + 21 * s + lean, g - 14 * s, s > 1.2f ? 3 : 2, tusk.c[3]);
-    box((int)(cx + 14 * s + lean), (int)(g - 14 * s), s > 1.2f ? 3 : 2, 2, PX(255, 210, 90));
-    for (int k = 0; k < spikes; k++) { float x = cx - 14 * s + k * 22 * s / spikes, y = g - 21 * s - (k > spikes / 4 && k < spikes * 3 / 4 ? 2 : 0) * s; tri(x - 2.5f * s, y + 4 * s, x + 2.5f * s, y + 4 * s, x - 2 * s, y - 4 * s, th.c[2 + (k & 1)]); }
-    line(cx - 16 * s, g - 15 * s, cx - 20 * s, g - 19 * s, 1, d.c[1]);
-}
-static void monster(int m, int f) {
-    cv_new(MW, MH);
-    float g = 60;                                       /* the ground */
-    int cx = 32;
-    if (m == M_HOPPER) {
-        Ramp b = ramp(PX(222, 184, 128)), w = ramp(PX(250, 236, 208)), d = ramp(PX(178, 130, 86));
-        float up = f == 1 ? 5 : f == 2 ? 1 : f == 3 ? 3 : 0, st = f == 3 ? 4 : 0;
-        ell(cx - 5, g - 3 - up * 0.6f, 6, 3, d);
-        ell(cx - 2, g - 9 - up, 9, 8, b); ell(cx - 1, g - 6 - up, 6, 5, w); ell(cx - 10, g - 9 - up, 3.6f, 3.6f, w);
-        ell(cx + 6 + st, g - 14 - up, 6.4f, 6, b);
-        float e = f == 1 ? 4 : 0;
-        ell(cx + 3 + st - e, g - 24 - up + e, 2.2f, 7, b); ell(cx + 8 + st - e, g - 24 - up + e, 2.2f, 7, d); box((int)(cx + 3 + st - e), (int)(g - 27 - up + e), 1, 6, PX(236, 150, 140));
-        box((int)(cx + 8 + st), (int)(g - 16 - up), 2, 3, PX(40, 26, 40)); pset((int)(cx + 8 + st), (int)(g - 16 - up), PX(255, 255, 255)); pset((int)(cx + 12 + st), (int)(g - 13 - up), PX(220, 100, 110));
-        ell(cx + 4 + st, g - 2 - up * 0.5f, 3.6f, 2, b);
-    } else if (m == M_BEETLE) {
-        Ramp s = ramp(PX(52, 142, 140)), h = ramp(PX(58, 62, 88)), y = ramp(PX(236, 196, 92));
-        float st = f == 3 ? 5 : 0;
-        for (int k = 0; k < 3; k++) { float x = cx - 9 + k * 8, q = ((f == 1) ^ (k & 1)) && f != 0 ? 2 : 0; line(x, g - 6, x + 2 - q, g, 2, h.c[2]); }
-        ell(cx + 10 + st, g - 7, 6, 5.4f, h); line(cx + 14 + st, g - 9, cx + 20 + st, g - 16, 2, h.c[3]); line(cx + 20 + st, g - 16, cx + 18 + st, g - 19, 1, h.c[3]);
-        ell(cx - 2 + st / 2, g - 10, 13, 9.5f, s); line(cx - 2 + st / 2, g - 19, cx + 5 + st / 2, g - 3, 1, s.c[0]);
-        ell(cx - 7 + st / 2, g - 12, 2.2f, 2, y); ell(cx - 1 + st / 2, g - 6, 1.8f, 1.6f, y); ell(cx + 5 + st / 2, g - 13, 1.8f, 1.8f, y);
-        box((int)(cx + 12 + st), (int)g - 9, 2, 2, PX(255, 120, 80));
-    } else if (m == M_BOAR) boar(f, 1.0f, PX(134, 92, 72), PX(110, 164, 72), 6);
-    else if (m == M_THORNBACK) boar(f, 1.45f, PX(118, 112, 116), PX(150, 60, 86), 9);
-    else if (m == M_WISP) {
-        float b = f == 1 ? -2 : f == 2 ? 2 : 0, r = f == 3 ? 10 : 8;
-        for (int k = 0; k < 3; k++) { float a = k * 2.1f + f; ell(cx + sinf(a) * 7, g - 14 + b + k * 4, 4.5f - k, 5 - k, ramp(PX(70, 150, 214))); }
-        ell(cx, g - 24 + b, r, r, ramp(PX(120, 204, 244))); ell(cx, g - 23 + b, r * 0.62f, r * 0.62f, ramp(PX(226, 250, 255)));
-        tri(cx - 6, g - 29 + b, cx + 6, g - 29 + b, cx - 3 + f, g - 42 + b, PX(120, 204, 244));
-        box(cx - 1, (int)(g - 25 + b), 2, 4, PX(30, 50, 100)); box(cx + 4, (int)(g - 25 + b), 2, 4, PX(30, 50, 100));
-    } else if (m == M_BAT) {
-        Ramp b = ramp(PX(116, 78, 132)), w = ramp(PX(82, 56, 104));
-        float fl = f == 0 ? 0 : f == 1 ? -8 : f == 2 ? 6 : -4, y = g - 24 + (f == 1 ? 2 : 0);
-        for (int s = -1; s <= 1; s += 2) { tri(cx, y - 2, cx + s * 20, y - 6 + fl, cx + s * 8, y + 7, w.c[s < 0 ? 2 : 1]); tri(cx + s * 20, y - 6 + fl, cx + s * 17, y + 6 + fl * 0.6f, cx + s * 8, y + 7, w.c[s < 0 ? 2 : 1]); line(cx, y - 2, cx + s * 20, y - 6 + fl, 1, b.c[3]); }
-        ell(cx, y, 6, 7, b); tri(cx - 5, y - 4, cx - 1, y - 6, cx - 5, y - 12, b.c[2]); tri(cx + 5, y - 4, cx + 1, y - 6, cx + 5, y - 12, b.c[1]);
-        box(cx, (int)y - 3, 2, 2, PX(255, 220, 90)); box(cx + 4, (int)y - 3, 1, 2, PX(255, 220, 90)); pset(cx + 1, (int)y + 2, PX(255, 255, 255)); pset(cx + 3, (int)y + 2, PX(255, 255, 255));
-    } else if (m == M_BONES) {
-        Ramp b = ramp(PX(224, 220, 196)), r = ramp(PX(64, 108, 112)), l = ramp(PX(250, 200, 90));
-        int st = f == 3 ? 4 : 0, a = f == 1 ? 2 : f == 2 ? -2 : 0;
-        for (int j = 0; j < 24; j++) { int w = 11 + j / 3; if (j > 20 && 1) { for (int i = 0; i < w; i++) if ((i + a) % 4) pset(cx - w / 2 + i, (int)g - 25 + j, r.c[1]); } else slab(cx - w / 2 + (j > 14 ? a / 2 : 0), (int)g - 25 + j, w, 1, r); }
-        for (int k = 0; k < 3; k++) box(cx - 3, (int)g - 23 + k * 3, 8, 1, b.c[2]);
-        ell(cx + 1 + st / 2, g - 33, 7.4f, 7, b); box(cx - 1 + st / 2, (int)g - 34, 3, 3, PX(30, 24, 44)); box(cx + 5 + st / 2, (int)g - 34, 3, 3, PX(30, 24, 44)); pset(cx + st / 2, (int)g - 33, PX(110, 240, 220)); pset(cx + 6 + st / 2, (int)g - 33, PX(110, 240, 220));
-        for (int k = 0; k < 4; k++) pset(cx + 1 + k * 2 + st / 2, (int)g - 28, PX(60, 50, 60));
-        ell(cx + 1 + st / 2, g - 39, 8.5f, 3, r);
-        line(cx + 5, g - 21, cx + 13 + st, g - 22 - st, 2, b.c[2]); line(cx + 13 + st, g - 22 - st, cx + 13 + st, g - 17 - st, 1, b.c[1]); ell(cx + 13.5f + st, g - 14 - st, 3.4f, 4, l);
-        slab(cx - 11, (int)g - 21, 6, 9, ramp(PX(140, 78, 58))); box(cx - 10, (int)g - 19, 4, 1, PX(244, 230, 190));
-    } else {
-        Ramp r = ramp(PX(74, 60, 104)), gd = ramp(PX(214, 168, 78)), b = ramp(PX(214, 206, 190));
-        int st = f == 3 ? 5 : 0, a = f == 1 ? 1 : f == 2 ? -1 : 0;
-        for (int j = 0; j < 42; j++) { int w = 16 + j / 2 + (j > 36 ? 2 : 0); slab(cx - w / 2 + (j > 24 ? a : 0) - 3, (int)g - 42 + j, w, 1, r); }
-        for (int k = 0; k < 5; k++) tri(cx - 21 + k * 8, g - 2, cx - 13 + k * 8, g - 2, cx - 17 + k * 8, g + 3, r.c[1]);
-        ell(cx - 12, g - 38, 7, 5, gd); ell(cx + 6, g - 38, 7, 5, gd); box(cx - 5, (int)g - 34, 3, 30, gd.c[1]); box(cx - 5, (int)g - 34, 1, 30, gd.c[3]);
-        ell(cx - 2 + st / 2, g - 47, 9, 9, r); ell(cx + 1 + st / 2, g - 45, 6, 6.5f, ramp(PX(26, 20, 40)));
-        box(cx + st / 2, (int)g - 47, 3, 2, PX(255, 120, 60)); box(cx + 5 + st / 2, (int)g - 47, 2, 2, PX(255, 120, 60));
-        line(cx - 8 + st / 2, g - 53, cx - 14 + st / 2, g - 60, 2, b.c[2]); line(cx + 4 + st / 2, g - 54, cx + 9 + st / 2, g - 61, 2, b.c[2]);
-        float by = f == 3 ? g - 46 : g - 26;            /* its bell */
-        line(cx + 8, g - 34, cx + 19, by - 8, 4, r.c[2]); ell(cx + 20, by - 1, 7, 7.5f, gd); box(cx + 13, (int)by + 4, 15, 3, gd.c[1]); box(cx + 13, (int)by + 4, 15, 1, gd.c[3]); ell(cx + 20.5f, by + 8, 2, 2, ramp(PX(120, 90, 60)));
-    }
-    outline();
 }
 
 /* ---------- things that stand about ---------- */
@@ -458,16 +257,11 @@ static void item_icon(int it) {
 }
 static void make_art(void) {
     make_noise();
-    for (int m = 0; m < NMOBS; m++) {
-        mob_tex[m] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, MW * 4, MH);
-        SDL_SetTextureBlendMode(mob_tex[m], SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(mob_tex[m], SDL_ScaleModeNearest);
-        for (int f = 0; f < 4; f++) { monster(m, f); SDL_Rect r = {f * MW, 0, MW, MH}; SDL_UpdateTexture(mob_tex[m], &r, cv.p, MW * 4); }
-    }
     for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
-    for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)((int)(a * 7.99f) * 255 / 8) << 24 | 0xFFFFFF; }
-    glow_tex = cv_tex(); SDL_SetTextureBlendMode(glow_tex, SDL_BLENDMODE_ADD);
+    for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }
+    glow_tex = cv_tex(); SDL_SetTextureBlendMode(glow_tex, SDL_BLENDMODE_ADD); SDL_SetTextureScaleMode(glow_tex, SDL_ScaleModeLinear);
     cv_new(24, 10);
     for (int y = 0; y < 10; y++) for (int x = 0; x < 24; x++) { float u = (x - 11.5f) / 12, v = (y - 4.5f) / 5; if (u * u + v * v < 1) cv.p[y * 24 + x] = 0x50140A28u; }
     shadow_tex = cv_tex();

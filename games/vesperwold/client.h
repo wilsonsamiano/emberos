@@ -9,7 +9,7 @@
 
 typedef struct {
     int type, kind, zone, lvl, flags, dir, target, buffs, link, skin, hair, style;
-    float hp, mhp, mp, mmp, focus, part, x, y, nx, ny, flash, walk;
+    float hp, mhp, mp, mmp, focus, part, x, y, nx, ny, flash, ox, oy;                  /* ox, oy: shown a little aside, to not stand inside its foe */
     char name[13];
     unsigned seen;
 } View;
@@ -199,7 +199,7 @@ static void on_message(int t, Rd *r) {
             e->type = tz >> 4; e->zone = tz & 15; e->kind = clampi(kind, 0, e->type == E_MOB ? NMOBS - 1 : NJOBS - 1); e->lvl = lvl; e->nx = x; e->ny = y;
             e->flags = r8(r); e->dir = r8(r) & 3; e->target = r8(r); e->part = r8(r) / 200.0f; e->buffs = r8(r); e->link = r8(r);
             if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) % 3; rstr(r, e->name, sizeof e->name); }
-            if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = 0; }
+            if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
             if (e->type < E_PLAYER || e->type > E_MOB || e->zone >= NZONES) e->type = E_NONE;
             e->seen = snap_no;
         }
@@ -247,9 +247,8 @@ static void client_update(float dt) {
     /* others glide to where they were last seen */
     for (int i = 0; i < MAXENT; i++) if (V[i].type) {
         View *e = &V[i];
-        float dx = e->nx - e->x, dy = e->ny - e->y, k = clampf(dt * 9, 0, 1);
+        float dx = e->nx + e->ox - e->x, dy = e->ny + e->oy - e->y, k = clampf(dt * 9, 0, 1);
         e->x += dx * k; e->y += dy * k;
-        if (e->flags & EF_MOVE) e->walk += dt * 7; else e->walk = 0;
         if (e->flash > 0) e->flash -= dt;
     }
     static double rs;

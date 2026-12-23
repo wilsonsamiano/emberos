@@ -120,6 +120,7 @@ EG eg;
 const void *eg_font_mem;
 int eg_font_mem_len;
 int (*eg_hook)(const SDL_Event *e);
+void (*eg_music)(float *lr, int frames);
 unsigned eg_touch_down;
 float eg_touch_x, eg_touch_y;
 
@@ -135,6 +136,9 @@ static void eg_audio_cb(void *ud, Uint8 *stream, int len) {
     Sint16 *out = (Sint16 *)stream;
     int frames = len / 4;
     const float rate = 48000.0f;
+    static float more[2 * 1024];
+    int own = eg_music && frames <= 1024;
+    if (own) eg_music(more, frames);
     for (int i = 0; i < frames; i++) {
         float mix = 0;
         for (int v = 0; v < 24; v++) {
@@ -162,8 +166,10 @@ static void eg_audio_cb(void *ud, Uint8 *stream, int len) {
             if (o->t >= o->dur) o->on = 0;
         }
         mix = tanhf(mix * 0.9f);                /* soft limit */
-        Sint16 v = (Sint16)(mix * 26000);
-        out[i * 2] = out[i * 2 + 1] = v;
+        for (int c = 0; c < 2; c++) {
+            float s = mix * 26000 + (own ? more[i * 2 + c] * 32000 : 0);
+            out[i * 2 + c] = (Sint16)(s > 32767 ? 32767 : s < -32767 ? -32767 : s);
+        }
     }
 }
 

@@ -68,7 +68,11 @@ per character. A file name is that character's secret: don't publish one.
 | `world.h` | the maps |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
-| `art.h`, `music.h` | every picture and tune |
+| `art.h` | the land, houses, trees and icons |
+| `figure.h`, `hero.h`, `beast.h` | the painter, and every pose of the five jobs and eight monsters |
+| `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
+| `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
+| `music.h` | the score, written as notes and chords, and which piece plays when |
 | `main.c` | screens and controls |
 | `app/` | the stand-alone apps; built by `.github/workflows/vesperwold.yml` |
 
