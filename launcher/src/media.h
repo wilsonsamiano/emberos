@@ -2158,6 +2158,8 @@ static unsigned vd_art_gen;
 static char vd_art_key[PATH_LEN];
 static pf_pid vd_thumb_pid;
 static char vd_thumb_for[PATH_LEN];
+static char vd_thumb_out[PATH_LEN + 64];
+static int vd_thumb_early;              /* looking at the first frame now: shorter than 10 s */
 
 static void vd_art_drop(void) {
     if (vd_art_tex && vd_art_gen == ren_gen) SDL_DestroyTexture(vd_art_tex);
@@ -2180,6 +2182,31 @@ static void vd_thumb_cache_path(const char *video, char *out, size_t n) {
     unsigned long h = 2166136261u;
     for (const char *c = video; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
     snprintf(out, n, "%s/cache/vthumbs/%08lx.jpg", G.data_dir, h & 0xffffffffu);
+}
+
+/* a frame from 10 s in, or the first one of a shorter video. Behind the menus
+   and the player, and under another name until it is whole. */
+static void vd_thumb_start(const char *video, int early) {
+    char part[PATH_LEN + 80];
+    snprintf(part, sizeof part, "%s.part", vd_thumb_out);
+    char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-ss", early ? "0" : "10", "-i", (char *)video,
+                    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "mjpeg", part, NULL};
+    vd_thumb_early = early;
+    vd_thumb_pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_LOW_PRIORITY);
+}
+
+/* 1 when the one that was being made is finished, with or without a picture */
+static int vd_thumb_done(void) {
+    if (vd_thumb_pid <= 0 || !pf_done(vd_thumb_pid, NULL)) return 0;
+    vd_thumb_pid = 0;
+    char part[PATH_LEN + 80];
+    struct stat st;
+    snprintf(part, sizeof part, "%s.part", vd_thumb_out);
+    if (stat(part, &st) == 0 && st.st_size > 0) { if (rename(part, vd_thumb_out) != 0) remove(part); return 1; }
+    remove(part);
+    if (vd_thumb_early) return 1;
+    vd_thumb_start(vd_thumb_for, 1);
+    return 0;
 }
 
 /* finds a sidecar picture (<video>.jpg/.png), folder cover (cover/folder/poster),
@@ -2213,10 +2240,9 @@ static int vd_art_find(const MdEnt *e, char *out, size_t n) {
         pf_mkdir(dir);
         snprintf(dir, sizeof dir, "%s/cache/vthumbs", G.data_dir);
         pf_mkdir(dir);
-        char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-ss", "10", "-i", (char *)e->path,
-                        "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", th, NULL};
-        vd_thumb_pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT);
         snprintf(vd_thumb_for, sizeof vd_thumb_for, "%s", e->path);
+        snprintf(vd_thumb_out, sizeof vd_thumb_out, "%s", th);
+        vd_thumb_start(e->path, 0);
     }
     /* fallback while thumbnail extracts or if extraction fails: folder cover */
     if (sl) {
@@ -2228,10 +2254,7 @@ static int vd_art_find(const MdEnt *e, char *out, size_t n) {
 }
 
 static SDL_Texture *vd_art_for(const MdEnt *e) {
-    if (vd_thumb_pid > 0 && pf_done(vd_thumb_pid, NULL)) {
-        vd_thumb_pid = 0;
-        if (!strcmp(vd_art_key, vd_thumb_for)) vd_art_drop();  /* reload now that thumb exists */
-    }
+    if (vd_thumb_done()) vd_art_drop();    /* look again: its picture is there, or it's the next one's turn */
     if (vd_art_gen != ren_gen) vd_art_drop();
     if (!strcmp(vd_art_key, e->path)) return vd_art_tex;
     /* debounce fast scrolling just like art_for() in main.c */
