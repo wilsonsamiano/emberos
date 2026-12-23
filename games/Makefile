@@ -7,12 +7,12 @@ CFLAGS  ?= -O2
 WARN     = -std=gnu11 -Wall -Wextra -Wno-format-truncation
 SDLFLAGS = $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 SDLLIBS  = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
-GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion vesperwold
+GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion brightguard
 
 all: $(addprefix ember-,$(GAMES))
 
 ember-bastion: bastion/scene.h bastion/draw.h
-ember-vesperwold: $(wildcard vesperwold/*.h vesperwold/faces/*.png vesperwold/dolls/*.png vesperwold/dolls/*.h)
+ember-brightguard: $(wildcard brightguard/*.h brightguard/faces/*.png brightguard/dolls/*.png brightguard/dolls/*.h)
 
 ember-%: %/main.c common/eg.h
 	$(CC) $(WARN) -Icommon -I$* $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
@@ -25,7 +25,7 @@ TITLE_honeyace = Honey Ace
 TITLE_emberling = Emberling
 TITLE_snake = Snake
 TITLE_bastion = Bastion
-TITLE_vesperwold = Vesperwold
+TITLE_brightguard = Brightguard
 
 install: all
 	install -d $(DESTDIR)/usr/bin $(DESTDIR)/usr/share/ember/ports/images
