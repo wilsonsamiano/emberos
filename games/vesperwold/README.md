@@ -63,6 +63,15 @@ nothing yet.) The other jobs also add a little HP, MP, attack, defence and magic
 The Actions menu has a page for each job; hold L2 or R2 there and press A, B, X
 or Y to put a skill on that quick button.
 
+## The story
+
+Chapter One, "The Letter", has thirteen scenes and runs from level 1 to the Toll
+Warden. Each character is at its own place in it, also in a friend's world. A
+gold mark shows where it goes on, on the map too; Menu > Story has the next
+step and the scenes seen so far. While a scene plays no monster comes after
+you. One answer near the end is kept for later chapters. Everyone's own tasks
+from Captain Ysolde go on beside it.
+
 ## Characters on disk
 
 In `saves/vesperwold` under the games folder when Ember is on the device (so
@@ -82,6 +91,8 @@ per character. A file name is that character's secret: don't publish one.
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `story.h` | the story: every line of every scene, and what has to happen before each |
+| `tale.h` | plays the scenes: camera, close-ups, words, and the mark over where the story goes on |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `VESPERWOLD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
 | `music.h` | the score, written as notes and chords, and which piece plays when |

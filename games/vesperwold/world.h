@@ -198,6 +198,7 @@ static void find_reach(Zone *z, int sx, int sy) {
 }
 static u32 fnv(u32 h, const void *p, size_t n) { const u8 *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
 static u32 vw_rules;                /* the fingerprint two devices compare */
+static u32 story_print(u32 h);      /* sim.h */
 static void make_worlds(void) {
     make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]);
     find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49);
@@ -211,6 +212,6 @@ static void make_worlds(void) {
     for (int i = 0; i < NMOBS; i++) HF("%s %.2f %.2f %.2f", MOBS[i].name, MOBS[i].hp, MOBS[i].atk, MOBS[i].def);
     for (int i = 0; i < NQUESTS; i++) HF("%s %d %d %d", QUESTS[i].name, QUESTS[i].need, QUESTS[i].marks, QUESTS[i].xp);
 #undef HF
-    vw_rules = h;
+    vw_rules = story_print(h);
 }
 #endif

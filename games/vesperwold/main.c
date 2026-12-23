@@ -3,6 +3,7 @@
  * network and hosted by one of their devices; there is no server to rent.
  *
  *   data.h   jobs, actions, items, monsters, quests
+ *   story.h  the story: every scene, and what leads to it
  *   world.h  the three maps      sim.h     the shared world (host side)
  *   net.h    messages, sockets   client.h  the link, saves
  *   art.h    the land, icons     music.h   the tunes, all sounds
@@ -19,7 +20,7 @@
 #include "art.h"
 #include "music.h"
 #include <fcntl.h>
-#include "life.h"
+#include "tale.h"
 #ifdef VW_FONT
 #include "font.h"                       /* the font inside the program, for builds that travel alone */
 #endif
@@ -541,8 +542,9 @@ static void draw_world(float t) {
         if (p->kind == PR_BEACON) {
             int lv = beacon_level(realm.sparks);
             float fl = 1 + 0.06f * sinf(t * 7);
-            glow(p->x, p->y - 92, (50 + lv * 9) * fl, PX(255, 170, 80), 120 + (int)(night * 100));
-            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 3 + (int)(4 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 6 + (int)(6 + 5 * sinf(a)), p->y - 88 - h, 3, h, k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+            int white = me.story >= NBEATS;             /* (since the last of the old hours) */
+            glow(p->x, p->y - 92, (50 + lv * 9) * fl, white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
+            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 3 + (int)(4 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 6 + (int)(6 + 5 * sinf(a)), p->y - 88 - h, 3, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
         } else if (p->kind == PR_TORCH) {
             if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > (bc.on ? 280 : 200) || (SCENE && ln.k > bc.f / (bc.dist + 14))) continue;
             for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); lrect(p->x - 3 + k * 2, p->y - 19 - h, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
@@ -600,6 +602,12 @@ static void draw_over(float t) {
             if (me.q[q] == Q_READY || offer) { shade_text(eg.f_med, me.q[q] == Q_READY ? "?" : "!", x, y - 38 + (int)(3 * sinf(t * 4)), GOLD, 1); break; }
         }
     }
+    float gx, gy;
+    if (!SCENE && goal_here(&gx, &gy)) {                /* where the story goes on */
+        const Beat *b = &STORY[me.story];
+        lens_at(gx, gy);
+        if (ln.k > 0.35f && (b->how == BT_TALK || b->how == BT_PLACE || b->zone != my_zone)) goal_mark((int)(lx(gx) * 2), (int)(ly(gy - 56) * 2) - 26 + (int)(4 * sinf(t * 3)));
+    }
     for (int i = 0; i < LEN(pops); i++) if (pops[i].s[0]) {
         Pop *p = &pops[i];
         p->t += eg.dt;
@@ -611,7 +619,7 @@ static void draw_over(float t) {
 }
 
 /* ---------- what the player is doing ---------- */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK };
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int row_v[80];
 static int menu_open(void);
@@ -638,7 +646,7 @@ static void next_target(int step) {
 }
 static int npc_here(void) { for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && hypotf(my_x - NPCS[i].x * TILE - 8, my_y - NPCS[i].y * TILE - 12) < 30) return i; return -1; }
 static int waystone_here(void) { const Zone *z = &ZN[my_zone]; for (int i = 0; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && hypotf(my_x - z->pr[i].x, my_y - z->pr[i].y) < 30) return i; return -1; }
-static void talk(int n) { static const u8 m[NNPCS] = {MN_CAPTAIN, MN_SHOP, MN_SHOP, MN_INN, MN_TAM, MN_WREN}; shop_npc = n; open_menu(m[n]); snd_ok(); }
+static void talk(int n) { if (tale_talk(n)) { snd_ok(); return; } static const u8 m[NNPCS] = {MN_CAPTAIN, MN_SHOP, MN_SHOP, MN_INN, MN_TAM, MN_WREN}; shop_npc = n; open_menu(m[n]); snd_ok(); }
 static void do_act(int a) {
     const Act *A = &ACTS[a];
     last_act = a;
@@ -824,6 +832,14 @@ static void draw_hud(void) {
     if (L.mode == L_AWAY) snprintf(b, sizeof b, "%.20s's world", L.host); else if (W.open) snprintf(b, sizeof b, others ? "%d playing" : "Open to others", others + 1); else b[0] = 0;
     if (b[0]) shade_text(eg.f_tiny, b, eg.w - 10, 28, RGB(150, 214, 180), 2);
     if (chain_n > 0 && chain_s > 0) { snprintf(b, sizeof b, "Chain %d  %ds", chain_n, chain_s); shade_text(eg.f_tiny, b, eg.w - 10, 44, GOLD, 2); }
+    /* the next step of the story, under it: at length while it is new, and when nothing else is going on */
+    if (me.story > 0 && me.story < NBEATS && !engaged() && !menu && target < 0) {
+        const Beat *s = &STORY[me.story];
+        if (s->need > 1) snprintf(b, sizeof b, "%s: %d of %d", s->goal, me.story_n, s->need); else snprintf(b, sizeof b, "%s", s->goal);
+        int gw = eg_text_w(eg.f_small, b);
+        gem(eg.w - 20 - gw, 73, 5, GOLD);
+        shade_text(eg.f_small, b, eg.w - 10, 62, tale_goal_t < 8 && (int)(tale_goal_t * 3) & 1 ? GOLD : INK, 2);
+    }
     /* what was said and done, bottom left */
     int lines = 0, lw = touch_on ? 360 : 440, ly = eg.h - (touch_on && !menu ? 78 : 32), x0 = touch_on ? eg.w / 2 - 190 : 8;
     for (int i = nlogs - 1; i >= 0 && lines < (SCENE ? 3 : 5); i--) {
@@ -971,6 +987,8 @@ static void draw_map(void) {
     for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) { eg_circle(x + NPCS[i].x * k + k / 2, y + NPCS[i].y * k + k / 2, 4, RGB(255, 214, 110)); eg_text(eg.f_tiny, NPCS[i].role, x + NPCS[i].x * k, y + NPCS[i].y * k + 5, RGB(30, 20, 34), 1); }
     for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].zone == my_zone) { Col c = i == my_ent ? RGB(255, 80, 60) : V[i].type == E_PLAYER ? RGB(70, 120, 255) : RGB(90, 190, 110); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 6, RGB(255, 255, 255)); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 4, c); }
 #undef AT
+    float gx, gy;
+    if (goal_here(&gx, &gy)) goal_mark(x + (int)(gx * k / TILE), y + (int)(gy * k / TILE) - 12);
     eg_text(eg.f_small, hint_text("B  Close"), eg.w / 2, y + h + 8, SOFT, 1);
 }
 static int host_firewall(void) {                          /* Omarchy and others switch ufw on: say so before someone wonders */
@@ -1051,7 +1069,7 @@ static void run_menu(void) {
         if (c >= 0) { ask(C_ACT, pick_act, row_v[c]); menu = MN_NONE; ally = -1; } else if (c == -2) { menu = MN_NONE; ally = -1; }
         break; }
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Tasks", MN_TASKS}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         for (int i = 0; i < LEN(it); i++) { Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
         c = choose(x + 60, 80, w - 60, 40 + nrows * 28, "Menu");
@@ -1097,6 +1115,19 @@ static void run_menu(void) {
         c = choose(eg.w / 2 - 270, 70, 540, 330, cap ? "Captain Ysolde" : "Tasks");
         if (c >= 0 && cap && nrows && (me.q[row_v[c]] == Q_NONE || me.q[row_v[c]] == Q_READY)) ask(C_QUEST, row_v[c], 0);
         else if (c == -2) { if (cap) menu = MN_NONE; else open_menu(MN_MAIN); }
+        break; }
+    case MN_STORY: {
+        rows_clear();
+        if (me.story < NBEATS) {
+            const Beat *s = &STORY[me.story];
+            snprintf(b, sizeof b, s->lvl > me.lvl[me.job] + 1 ? "Next: %s. Try it at about level %d." : "Next: %s.", s->goal, s->lvl);
+        } else snprintf(b, sizeof b, "Chapter Two: The Second Light. It is still being written.");
+        snprintf(help_buf[0], sizeof help_buf[0], "%s", b);
+        Row *r = row(help_buf[0], "%s", me.story < NBEATS ? STORY[me.story].goal : "Look north");
+        if (me.story < NBEATS && STORY[me.story].need > 1) snprintf(r->r, sizeof r->r, "%d of %d", me.story_n, STORY[me.story].need); else snprintf(r->r, sizeof r->r, "Next");
+        for (int q = me.story - 1; q >= 0; q--) { row_v[nrows] = q; r = row("Watch this scene again.", "%s", STORY[q].title); snprintf(r->r, sizeof r->r, "Again"); }
+        c = choose(eg.w / 2 - 270, 70, 540, 330, "Chapter One: The Letter");
+        if (c > 0) { menu = MN_NONE; tale_start(row_v[c], 1); } else if (c == -2) open_menu(MN_MAIN);
         break; }
     case MN_CHAT:
         rows_clear();
@@ -1463,16 +1494,21 @@ int main(int argc, char **argv) {
         client_update(eg.dt);
         tv_watch(argv);
         if (comps && playing && my_ent >= 0 && L.mode == L_OWN) { for (; *comps; comps++) if (*comps >= '0' && *comps < '0' + NJOBS) hire(&W.c[0], *comps - '0'); comps = NULL; }
-        cels_tick(); if (playing) scene_tick(eg.dt, menu != MN_NONE); else if (bc.on || swirl >= 0) scene_off(); step_puppets(eg.dt); run_later();
+        cels_tick(); if (tale.on && (!playing || screen != SC_PLAY || mine_dead())) tale_stop();
+        if (tale.on && tale.t > 0.3f && tale.out < 1) tale_cam(eg.dt); else if (playing) scene_tick(eg.dt, menu != MN_NONE); else if (bc.on || swirl >= 0) scene_off(); step_puppets(eg.dt); run_later();
         if (playing && screen != SC_PLAY && my_ent >= 0) { screen = SC_PLAY; menu = MN_NONE; typing = 0; target = -1; last_act = -1; nlogs = 0; if (me.played < 5) { add_log(LC_GOOD, "Welcome to Lanternrest. Captain Ysolde, to the east of the Beacon, has work for you."); add_log(LC_SYS, "Menu > How to play explains the fighting."); } }
         if (screen == SC_PLAY && !playing && !L.retry_until) go(SC_TITLE);
         if (screen == SC_PLAY) {
-            int was = menu;
-            if (!menu) { if (eg_pressed(EB_START) && !eg.down[EB_SELECT]) { open_menu(MN_MAIN); snd_ok(); } else if (eg_pressed(EB_SELECT) && !eg.down[EB_START]) { open_menu(MN_CHAT); snd_ok(); } }
-            if (menu == was) play_input();
+            int was = menu, told = tale.on;                /* (a press that opened a scene is not one in it) */
+            if (!told) tale_watch(eg.dt, menu || mine_dead());
+            if (tale.on) { my_moving = 0; turn_in = walk_vx = 0; }
+            else if (!menu) { if (eg_pressed(EB_START) && !eg.down[EB_SELECT]) { open_menu(MN_MAIN); snd_ok(); } else if (eg_pressed(EB_SELECT) && !eg.down[EB_START]) { open_menu(MN_CHAT); snd_ok(); } }
+            if (menu == was && !tale.on) play_input();
             float night;
-            draw_world(t); draw_over(t); draw_hud();
-            if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
+            draw_world(t);
+            if (tale.on) { tale_draw(eg.dt, told && (eg_ok() || eg_back()), told && eg_pressed(EB_START), told ? tap_x : -1, tap_y); tap_x = -1; }
+            else { draw_over(t); draw_hud(); }
+            if (tale.on) { } else if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
             light_now(&night);
             /* the music follows the fight */
             int war = bt > 0 || fight_t > 0 || engaged();
@@ -1486,7 +1522,7 @@ int main(int argc, char **argv) {
             int warden = 0;
             for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && V[i].kind == M_WARDEN && V[i].zone == my_zone && V[i].part < 0.5f) warden = 1;
             music_layers((fight_len > 7 || bt > 0 ? 2 : 0) | (warden ? 4 : 0) | (war && mine()->mhp > 0 && mine()->hp < mine()->mhp * 0.35f ? 8 : 0));
-            music(mine_dead() ? MU_NONE : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : MU_FEN);
+            music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : night > 0.6f ? MU_NIGHT : MU_FEN);
             if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); go(SC_TITLE); }
         } else { run_title(t); music(MU_TITLE); }
         eg_present();

@@ -279,6 +279,7 @@ static void item_icon(int it) {
     else if (it == I_COPPER) { ell(10, 11, 6, 6, ramp(PX(206, 122, 74))); ell(10, 11, 3.4f, 3.4f, (Ramp){{0, 0, 0, 0}}); ell(10, 4.5f, 2.4f, 2, ramp(PX(220, 90, 80))); }
     else if (it == I_BEAD) ell(10, 10, 6, 6, ramp(PX(80, 160, 220)));
     else if (it == I_FANG || it == I_TUSK) { for (int k = 0; k < 13; k++) box(5 + k * k / 20, 16 - k, 5 - k / 3, 1, PX(240, 230, 204)); if (it == I_FANG) box(4, 14, 7, 3, gd.c[2]); }
+    else if (it == I_LANTERN) { box(6, 6, 9, 10, PX(255, 250, 226)); box(8, 8, 5, 6, PX(255, 255, 255)); slab(5, 4, 11, 2, gd); slab(5, 16, 11, 2, gd); box(5, 6, 1, 10, gd.c[1]); box(15, 6, 1, 10, gd.c[1]); box(9, 2, 3, 2, gd.c[2]); }
     else if (it == I_BELL) { ell(10, 9, 5.5f, 6, gd); box(4, 13, 12, 2, gd.c[1]); ell(10, 16, 1.6f, 1.6f, wd); }
     else if (I->kind == IK_USE) { Ramp c = ramp(it == I_DRAUGHT ? PX(210, 70, 80) : PX(90, 170, 220)); ell(10, 12, 5.5f, 5.5f, c); box(8, 4, 4, 4, PX(220, 230, 236)); box(8, 2, 4, 2, wd.c[2]); pset(7, 10, PX(255, 255, 255)); }
     else if (it == I_PELT) { ell(10, 10, 7, 6, ramp(PX(222, 184, 128))); grain(0, 0, 20, 20, 5, 1.12f, 0.86f, 3); }

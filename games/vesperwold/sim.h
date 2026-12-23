@@ -4,7 +4,7 @@
  * sends each one back whenever it changes, and the player's device keeps it. */
 #ifndef VW_SIM_H
 #define VW_SIM_H
-#include "world.h"
+#include "story.h"
 #include "net.h"
 #include <time.h>
 
@@ -21,6 +21,7 @@ typedef struct {
     u8 skin, hair, style, job, lvl[NJOBS], weap[NJOBS], arm, charm, bag[NITEMS], q[NQUESTS], qn[NQUESTS], zone;
     u8 quick[NQUICK], seen[NACTS];          /* skills on the quick buttons (act + 1), and those offered a place there already */
     u32 xp[NJOBS], marks, played;
+    u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
     int x, y;
 } Char;
 enum { Q_NONE, Q_ON, Q_READY, Q_DONE };
@@ -41,6 +42,7 @@ static void char_text(const Char *c, char *o, int max) {
 #define ARR(key, a, cnt) do { P(key); for (int i_ = 0; i_ < (cnt); i_++) P(" %u", (unsigned)(a)[i_]); P("\n"); } while (0)
     P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d 255 0\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job);
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
+    P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
 #undef ARR
@@ -82,6 +84,7 @@ static int char_parse(Char *c, const char *t) {
         else ARR("seen", c->seen, NACTS, 0, 1);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
+        else if (!strcmp(ln, "story")) { c->story = clampi(v[0], 0, NBEATS); c->story_n = clampi(v[1], 0, 99); c->story_pick = clampi(v[2], 0, 2); }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
         else if (!strcmp(ln, "played")) c->played = (u32)clampi(v[0], 0, 2000000000);
         else if (!strcmp(ln, "at")) { c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 4000); c->y = clampi(v[2], 0, 4000); }
@@ -110,7 +113,7 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG };
 enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
@@ -126,7 +129,7 @@ typedef struct {
     float hp, mp, mhp, mmp, focus, atk, def, mag, delay, swing, next_hit, rest_t, think, dead_t, stuck;
     float buff[NBUFFS], rec[NACTS], threat[FIRSTMOB];
     int range, speed, target, owner, cast, cast_at, fought;
-    float cast_t, cast_len, hurt_at;
+    float cast_t, cast_len, hurt_at, hold;                /* hold: until then no monster comes after this one, who is watching a scene */
     int link_prop, link_by, burst;          /* on monsters: what the last art left open */
     float link_t, burst_t, tele_t;
     Spawn sp;
@@ -279,7 +282,10 @@ static void wake(int mi, int who) {
     }
 }
 static void give(Conn *c, int item, int n) { c->c.bag[item] = (u8)clampi(c->c.bag[item] + n, 0, 99); c->changed = 1; }
+static u32 story_print(u32 h) { char s[60]; for (int i = 0; i < NBEATS; i++) { const Beat *b = &STORY[i]; int n = snprintf(s, sizeof s, "%d %d %d %d %d", b->how, b->what, b->need, b->marks, b->xp); h = fnv(h, s, (size_t)n); } return h; }
 static void quest_kill(Conn *c, int mob) {
+    const Beat *b = &STORY[c->c.story < NBEATS ? c->c.story : 0];
+    if (c->c.story < NBEATS && b->how == BT_KILL && b->what == mob && c->c.story_n < b->need) { c->c.story_n++; c->changed = 1; if (b->need > 1) inform(c, LC_GOOD, "%s: %d of %d.", b->title, c->c.story_n, b->need); }
     for (int q = 0; q < NQUESTS; q++) if (c->c.q[q] == Q_ON && QUESTS[q].mob == mob) {
         c->c.qn[q]++; c->changed = 1;
         if (c->c.qn[q] >= QUESTS[q].need) { c->c.q[q] = Q_READY; inform(c, LC_GOOD, "%s: done. Tell Captain Ysolde in Lanternrest.", QUESTS[q].name); }
@@ -634,7 +640,7 @@ static void mob_tick(int i) {
         }
         if (m->aggro && (W.tick + i) % 6 == 0) for (int k = 0; k < FIRSTMOB; k++) {
             Ent *p = &W.e[k];
-            if (p->type != E_PLAYER || p->dead || p->zone != e->zone || p->lvl >= e->lvl + 6) continue;
+            if (p->type != E_PLAYER || p->dead || W.now < p->hold || p->zone != e->zone || p->lvl >= e->lvl + 6) continue;
             float see = e->kind == M_WARDEN ? 90 : 62;
             if (dist(p, e) < see) { say(e->zone, LC_BAD, "%s%s has noticed %s.", The(e), m->name, p->name); wake(i, k); break; }
         }
@@ -891,6 +897,21 @@ static void handle(Conn *c, int type, Rd *r) {
             inform(c, LC_GOOD, "Task done: %s. %d marks%s%s.", QUESTS[q].name, QUESTS[q].marks, QUESTS[q].item ? " and " : "", QUESTS[q].item ? ITEMS[QUESTS[q].item].name : "");
             gain_xp(c, QUESTS[q].xp);
         }
+        c->changed = 1;
+        break; }
+    case C_STORY: {                                      /* a scene has been played, or (255) is being played: nothing should come up from behind meanwhile */
+        int n = r8(r), pick = r8(r);
+        if (n == 255) { if (!e->engaged) e->hold = W.now + 6; return; }
+        if (n != h->story || n >= NBEATS || e->dead) return;
+        const Beat *b = &STORY[n];
+        float x, y;
+        beat_spot(b, &x, &y);
+        if (e->zone != b->zone || (b->how == BT_TALK && !near_npc(c, b->what)) || (b->how == BT_PLACE && hypotf(e->x - x, e->y - y) > 80) || (b->how == BT_KILL && h->story_n < b->need)) return;
+        if (n == STORY_ASKED) h->story_pick = (u8)clampi(pick, 1, 2);
+        h->story++; h->story_n = 0; h->marks += (u32)b->marks; if (h->marks > 999999) h->marks = 999999;
+        if (b->item) { give(c, b->item, 1); inform(c, LC_GOOD, "You are given the %s.", ITEMS[b->item].name); }
+        if (b->marks) inform(c, LC_GOOD, "%s: %d marks and %d experience.", b->title, b->marks, b->xp);
+        if (b->xp) gain_xp(c, b->xp);
         c->changed = 1;
         break; }
     case C_RETURN:

@@ -56,6 +56,7 @@ static Mat glowing(u32 c) { Mat m = matte(c); m.c[2] = m.c[1] = m.c[0] = c | 0xF
 typedef struct {
     int w, h, x0, y0, x1, y1;                           /* the part painted on */
     float k, ox, oy;                                    /* easel pixels for each unit, and where (0, 0) is */
+    float zoom, sink;                                   /* for a close-up: this much larger (0: as usual), the feet this far below the middle */
     Mat mat[NMT];
     float *z, *lum;
     u8 *id, *tag;                                       /* material + 1; body part, for the inner lines */
@@ -75,7 +76,7 @@ static Easel *easel_new(void) {
 static void easel_clear(Easel *e, float scale) {
     for (int y = e->y0; y <= e->y1; y++) memset(e->id + (size_t)y * EP + e->x0, 0, (size_t)(e->x1 - e->x0 + 1));
     e->w = e->h = EP; e->x0 = e->y0 = EP; e->x1 = e->y1 = -1;
-    e->k = scale * FS * SS; e->ox = EP / 2.0f; e->oy = EP * 0.78f; e->part = 0;
+    e->k = scale * FS * SS * (e->zoom > 0 ? e->zoom : 1); e->ox = EP / 2.0f; e->oy = e->zoom > 0 ? EP * 0.5f + e->sink * e->k : EP * 0.78f; e->part = 0;
 }
 static const V3 SUN = {-0.50f, 0.68f, 0.54f};
 static inline float shine(const Mat *m, V3 n) {

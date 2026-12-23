@@ -103,7 +103,7 @@ enum { IK_NONE, IK_WEAPON, IK_ARMOUR, IK_CHARM, IK_USE, IK_MAT };
 typedef struct { const char *name, *about; u8 kind, jobs, lvl; int a, b, price; } Item;     /* a, b: attack+magic, defence+hp, or hp+mp given back */
 enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STAFF1, I_STAFF2, I_STAFF3, I_WAND1, I_WAND2, I_WAND3, I_BOW1, I_BOW2, I_BOW3,
        I_CLOTH, I_PADDED, I_RING_MAIL, I_MANTLE, I_COPPER, I_BEAD, I_FANG, I_BELL, I_DRAUGHT, I_TEA, I_PELT, I_SHELL, I_TUSK, I_DUST, I_COIN,
-       I_RAPIER1, I_RAPIER2, I_RAPIER3, NITEMS };     /* only ever add at the end: bags are saved in this order */
+       I_RAPIER1, I_RAPIER2, I_RAPIER3, I_LANTERN, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
 #define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
@@ -117,6 +117,7 @@ static const Item ITEMS[NITEMS] = {
     [I_DRAUGHT] = {"Herb Draught", "Gives back 60 HP.", IK_USE, ANYJOB, 1, 60, 0, 18}, [I_TEA] = {"Clear Tea", "Gives back 30 MP.", IK_USE, ANYJOB, 1, 0, 30, 30},
     [I_PELT] = {"Soft Pelt", "Sells for a little.", IK_MAT, 0, 0, 0, 0, 8}, [I_SHELL] = {"Beetle Shell", "Bram the smith wants these.", IK_MAT, 0, 0, 0, 0, 14}, [I_TUSK] = {"Boar Tusk", "Sells well.", IK_MAT, 0, 0, 0, 0, 24}, [I_DUST] = {"Wisp Dust", "Glows in your bag.", IK_MAT, 0, 0, 0, 0, 32}, [I_COIN] = {"Drowned Coin", "The old toll, never collected.", IK_MAT, 0, 0, 0, 0, 48},
     [I_RAPIER1] = {"Bodkin", "Thin, and quick to take offence.", IK_WEAPON, JB(J_RED), 1, 3, 2, 10}, [I_RAPIER2] = {"Fencer's Rose", "The guard is a flower. The rest is not.", IK_WEAPON, JB(J_RED), 5, 8, 5, 260}, [I_RAPIER3] = {"Vesper Thorn", "It hums a note before each thrust.", IK_WEAPON, JB(J_RED), 10, 14, 10, 900},
+    [I_LANTERN] = {"Morning Lantern", "+10 to everything that matters. Lit from the white Beacon.", IK_CHARM, ANYJOB, 10, 10, 40, 0},
 };
 static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
