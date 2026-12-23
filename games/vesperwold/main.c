@@ -395,7 +395,9 @@ static SDL_Texture *prop_at(int kind, int var, float *w, float *h) {
     SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.9f && f ? f : smooth(prop_pic(my_zone, kind, var));
 }
 /* what of it hides those behind it: we look in under the leaves */
-static float trunk_w(int kind, float w) { return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
+static float trunk_w(int kind, float w) { if (my_ent >= 0 && P[my_ent].high > 12 && tree_no(kind) >= 0) return w * 0.45f; return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
+/* up among the crowns, one that brushes past the camera would be all there is to see */
+static float brushes(int kind, float dp) { return my_ent >= 0 && P[my_ent].high > 0 && tree_no(kind) >= 0 ? 1 - clampf(P[my_ent].high / 40, 0, 1) * (1 - clampf((dp - 130) / 90, 0, 1)) : 1; }
 static void shadow(float x, float y, int w) {
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
     SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d);
@@ -543,7 +545,7 @@ static void draw_world(float t) {
             lens_at(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64); tx = prop_at(kd, va, &w, &hh);
             u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (hh - 3) * ln.k, w * ln.k, hh * ln.k};
-            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((1500 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1))); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
+            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((1500 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1) * brushes(kd, dp))); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
             SDL_RenderCopyF(eg.ren, tx, NULL, &f); SDL_SetTextureAlphaMod(tx, 255);
             continue;
         }
@@ -553,7 +555,7 @@ static void draw_world(float t) {
             float dp = 14 - dr[k].y, w, h;
             lens_up(q->x, q->y, cliff_h(my_zone) - 4); tx = prop_at(q->kind, q->var, &w, &h);
             SDL_FRect f = {ln.sx - w * 0.5f * ln.k, ln.sy - (h - 3) * ln.k, w * ln.k, h * ln.k};
-            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((LAND_FAR - dp) / 160, 0, 1) * uncut(dp) * (1 - 0.9f * covers(ln.sx, trunk_w(q->kind, w) * ln.k, dp - 24)))); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
+            SDL_SetTextureAlphaMod(tx, (u8)(255 * clampf((LAND_FAR - dp) / 160, 0, 1) * uncut(dp) * brushes(q->kind, dp) * (1 - 0.9f * covers(ln.sx, trunk_w(q->kind, w) * ln.k, dp - 24)))); SDL_SetTextureColorMod(tx, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc));
             SDL_RenderCopyF(eg.ren, tx, NULL, &f); SDL_SetTextureAlphaMod(tx, 255);
             continue;
         }
@@ -569,7 +571,7 @@ static void draw_world(float t) {
             SDL_Rect q = {p->x - w / 2 + sway - cam_x, p->y - h + 3 - cam_y, w, h};
             if (bc.on) {                                /* what stands in the camera's way is left out, what is far off pales */
                 if (is_house(p->kind)) { draw_house(p, -dr[k].y, lc); gsend(); continue; }
-                float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
+                float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1) * brushes(p->kind, dp), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
                 SDL_FRect f = {lx(p->x - w / 2.0f + sway), ly(p->y - h + 3.0f), w * ln.k, h * ln.k};
                 if (follow) { if (h > 30) a = fminf(a, 1 - 0.8f * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
                 if (dp > LAND_FAR - 160) a = fminf(a, clampf((LAND_FAR - dp) / 160, 0, 1));
@@ -1568,9 +1570,9 @@ static void run_title(float t) {
           const Move *m = move_of(draft.job, show[k]);
           int side = show[k] == AN_WALK ? (int)(u / 0.3125f) & 7 : show[k] == AN_IDLE ? 0 : 1;
           for (int j = 0; j < LEN(show); j++) cels_warm(who_look(draft.skin, draft.hair, draft.style, draft.job), show[j], show[j] == AN_IDLE ? 0 : 1);
-          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 394, 2);
+          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 400, 1);
           draft_look = (Look){draft.skin, draft.hair, draft.style, draft.job};     /* and up close */
-          bust_make(SP_DRAFT); busts_tick(); bust_draw(SP_DRAFT + 1, eg.w / 2.0f - 208, 292, 178, 0, 1, 0, t); }
+          bust_make(SP_DRAFT); busts_tick(); bust_draw(SP_DRAFT + 1, eg.w / 2.0f - 208, 296, 182, 0, 1, 0, t); }
         if (c == last) { if (editing) { me.skin = draft.skin; me.hair = draft.hair; me.style = draft.style; save_char(&me); load_chars(); go(SC_WHERE); } else go(SC_NAME); } else if (c == -2) go(editing ? SC_WHERE : SC_TITLE);
         break; }
     case SC_NAME:
