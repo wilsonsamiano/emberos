@@ -390,9 +390,9 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
 static SDL_Texture *prop_at(int kind, int var, float *w, float *h) {
     int n = tree_no(kind);
     *w = prop_w[kind]; *h = prop_h[kind];
-    if (bc.on && n >= 0) { *w = tall_w[n][var & 3]; *h = tall_h[n][var & 3]; return tall_tex[snowy(my_zone)][n][var & 3][ln.k > 0.7f ? 0 : ln.k > 0.36f ? 1 : 2]; }
+    if (bc.on && n >= 0) { *w = tall_w[n][var & 3]; *h = tall_h[n][var & 3]; return tall_tex[snowy(my_zone)][n][var & 3][ln.k > 0.95f ? 0 : ln.k > 0.5f ? 1 : 2]; }
     if (bc.on) { *w *= grown(kind); *h *= grown(kind); }
-    SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.7f && f ? f : smooth(prop_pic(my_zone, kind, var));
+    SDL_Texture *f = prop_far[snowy(my_zone)][kind][var & 3]; return bc.on && ln.k < 0.9f && f ? f : smooth(prop_pic(my_zone, kind, var));
 }
 /* what of it hides those behind it: we look in under the leaves */
 static float trunk_w(int kind, float w) { return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
