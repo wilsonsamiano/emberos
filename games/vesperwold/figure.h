@@ -34,7 +34,7 @@ static inline Frame moved(Frame F, float x, float y, float z) { F.o = at(&F, x, 
 /* ---------- colours ---------- */
 #define TONES 6
 typedef struct { u32 c[TONES]; u8 metal, glow; } Mat;
-enum { MT_SKIN, MT_HAIR, MT_A, MT_B, MT_C, MT_D, MT_E, MT_STEEL, MT_GOLD, MT_LEATHER, MT_WOOD, MT_WHITE, MT_DARK, MT_GLOW, MT_GLOW2, MT_EYE, MT_MOUTH, MT_BLUSH, MT_IRIS, MT_EWHITE, MT_LIP, MT_SHADE, MT_BROW, NMT };
+enum { MT_SKIN, MT_HAIR, MT_A, MT_B, MT_C, MT_D, MT_E, MT_STEEL, MT_GOLD, MT_LEATHER, MT_WOOD, MT_WHITE, MT_DARK, MT_GLOW, MT_GLOW2, MT_EYE, MT_MOUTH, MT_BLUSH, MT_IRIS, MT_EWHITE, MT_LIP, MT_SHADE, MT_BROW, MT_HCOAT, MT_HPALE, MT_HDARK, MT_HHORN, MT_HBLANKET, MT_HLIGHT, NMT };
 static u32 rgbf(float r, float g, float b) { return 0xFF000000u | (u32)clampi((int)r, 0, 255) << 16 | (u32)clampi((int)g, 0, 255) << 8 | (u32)clampi((int)b, 0, 255); }
 static u32 blendc(u32 a, u32 b, float t) { return rgbf((a >> 16 & 255) + ((int)(b >> 16 & 255) - (int)(a >> 16 & 255)) * t, (a >> 8 & 255) + ((int)(b >> 8 & 255) - (int)(a >> 8 & 255)) * t, (a & 255) + ((int)(b & 255) - (int)(a & 255)) * t); }
 static u32 darker(u32 c, float f) { return rgbf((c >> 16 & 255) * f, (c >> 8 & 255) * f, (c & 255) * f); }

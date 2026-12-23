@@ -2,7 +2,8 @@
 
 A small 2D online role-playing world for up to six, with no server. Six jobs
 that each level on their own and add their skills together, men and women to
-play, parties, links and bursts, three places to explore and a beacon that every fight in the world helps to light.
+play, parties, links and bursts, animals to ride, five places to explore and a
+beacon that every fight in the world helps to light.
 It runs on Ember handhelds, Linux, Windows, macOS and Android, and everything
 in it, the pictures and the music included, is made by the code in this folder.
 
@@ -45,7 +46,8 @@ Joining needs nothing.
 | Choose a target | L / R | Q / W | Aim, or tap it |
 | Talk, fight, use an action | A | Enter | A |
 | Last action again | X | C | X |
-| Rest | Y | V | Rest |
+| Rest, get down | Y | V | Rest |
+| Call your lanternhart | Hold Y | Hold V | Hold Rest |
 | Stop, back | B | Esc | B |
 | Menu | START | P | Menu |
 | Chat | SELECT | Tab | Chat |
@@ -72,15 +74,36 @@ step and the scenes seen so far. While a scene plays no monster comes after
 you. One answer near the end is kept for later chapters. Everyone's own tasks
 from Captain Ysolde go on beside it.
 
+## Riding
+
+From level 5, Hollis's stable in Lanternrest trades a lanternhart for 6
+Feverleaf and 150 marks: four coats, and a name of your choosing. Holding Y (or
+Menu > Ride) calls it anywhere under the sky. It goes about one and a half times
+as fast as walking, monsters let riders pass, and companions ride along. A blow,
+a fight or fishing puts you back on your feet, and it won't come for five seconds
+after a blow.
+
+## Places
+
+| | Levels | |
+|---|---|---|
+| Lanternrest | | the town |
+| Goldenfen | 1 to 9 | marsh, river and mere |
+| The Sunken Tollhouse | 8 to 12 | below the fen, the Toll Warden at its end |
+| Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow King in its stone circle |
+| The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
+
+Waystones join them. The holder keeps them all running at once.
+
 ## Fishing, cooking and crafting
 
 Three trades, each with its own level up to 20, the same whatever job is worn.
 Menu > Fishing and crafts shows them, and the heaviest of every fish caught.
 
 - **Fishing**: Pell sells a rod. Beside any water A casts; when the float goes
-  under, A again, then hold A to reel and let go while the fish pulls. Ten fish,
+  under, A again, then hold A to reel and let go while the fish pulls. Thirteen fish,
   by water, by day or night, and by level. Bites come sooner in the rain.
-- **Picking**: herbs, ore and timber lie at 64 places in the three maps and grow
+- **Picking**: herbs, ore and timber lie at 128 places in the five maps and grow
   back a few minutes after someone takes them.
 - **Making**: Orla's kitchen turns fish into meals that last 15 minutes; Bram's
   workshop makes draughts, a better rod, armour, and a weapon for each job that
@@ -102,11 +125,11 @@ per character. A file name is that character's secret: don't publish one.
 | | |
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
-| `world.h` | the maps |
+| `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the two wide lands |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
-| `art.h` | the land, houses, trees and icons |
-| `figure.h`, `hero.h`, `beast.h` | the painter, and every pose of the six jobs, men and women, and eight monsters |
+| `art.h` | the land, houses, trees and icons. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
+| `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of fourteen monsters and of the lanternhart |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |

@@ -30,7 +30,7 @@ static void bust_make(int who) {                        /* painted when a scene 
     } else {
         Look k = {me.skin, me.hair, me.style, me.job};
         if (who < NNPCS) k = (Look){NPCS[who].skin, NPCS[who].hair, NPCS[who].style, NPCS[who].look_job};
-        hero(e, &k, AN_IDLE, 0.2f, who == SP_YOU ? -0.6f : 0.6f);      /* the two sides look at each other */
+        hero(e, &k, AN_IDLE, 0.2f, who == SP_YOU ? -0.6f : 0.6f, 0);      /* the two sides look at each other */
     }
     e->zoom = 0;
     if (e->sw < 1 || e->sh < 1) return;
@@ -213,7 +213,7 @@ static int goal_here(float *x, float *y) {
     if (me.story < 1 || me.story >= NBEATS) return 0;
     const Beat *b = &STORY[me.story];
     if (b->zone == my_zone) { beat_spot(b, x, y); return 1; }
-    int to = my_zone == Z_FEN ? b->zone : Z_FEN;
+    int to = my_zone == Z_FEN ? b->zone : my_zone == Z_SHORE ? Z_DOWN : Z_FEN;
     for (int i = 0; i < ZN[my_zone].nex; i++) if (ZN[my_zone].ex[i].to == to) { const Exit *e = &ZN[my_zone].ex[i]; *x = (e->x + e->w * 0.5f) * TILE; *y = (e->y + e->h * 0.5f) * TILE; return 1; }
     return 0;
 }

@@ -14,7 +14,7 @@ static float sc_yaw;                                    /* where the camera woul
 static u32 dim_c;
 static float swirl = -1;                                /* the way in, 0 to 1; the way out counts from 2 to 3 */
 static u32 elem_col(int e) { return e == EL_FIRE ? PX(255, 130, 50) : e == EL_FROST ? PX(140, 220, 255) : e == EL_STORM ? PX(250, 240, 120) : PX(190, 255, 200); }
-static SDL_Texture *world_tex, *snap_tex, *back_tex[2];
+static SDL_Texture *world_tex, *snap_tex, *back_tex[3];
 #define SWIRL_IN 0.42f
 
 
@@ -33,7 +33,7 @@ static void leap(int i, int foe) {
     if (foe < 0) { p->hx *= 0.8f; p->hy *= 0.8f; p->hop = 0; return; }
     const View *f = &V[foe];
     int mob = v->type == E_MOB ? v->kind : f->type == E_MOB ? f->kind : 0;
-    float r = MOBS[mob].radius + (mob == M_WARDEN ? 14.0f : 8.0f);
+    float r = MOBS[mob].radius + (is_boss(mob) ? 14.0f : 8.0f);
     if (v->type == E_MOB) {
         float ax = v->nx - (foe == my_ent ? my_x : f->nx), ay = v->ny - (foe == my_ent ? my_y : f->ny), l = hypotf(ax, ay), want = r + 40;
         if (l < 2) { cam_unturn(-0.5f * sc_side, -0.86f, &ax, &ay); l = 1; }
@@ -136,9 +136,9 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
 
 /* ---------- what lies behind ---------- */
 enum { BKW = 768, BKH = 128 };
-static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon */
+static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon; cave: 0 hills, 1 the hall's walls, 2 only the sky, over the sea */
     float a = x * 6.2831853f / BKW;
-    if (cave) {                                         /* the hall of the tollhouse: arches between buttresses */
+    if (cave == 1) {                                    /* the hall of the tollhouse: arches between buttresses */
         int c = x % 96, in = abs(c - 56), top = in < 26 ? 62 + (int)sqrtf((float)(26 * 26 - in * in)) : 0;
         float fade = clampf(1.05f - y / 118.0f, 0, 1);
         u32 k;
@@ -152,10 +152,10 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
     float far1 = 46 + 17 * sinf(a * 3 + 1) + 9 * sinf(a * 7 + 2) + 6 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
     int tc = x % 11 - 5, th = 9 + (int)(whash((u32)(x / 11), 5, 6) % 9);
     float trees = fmaxf(hill, hill - 4 + th - fabsf((float)tc) * 1.4f - (y & 1));
-    if (y < hill - 5) { u32 g = mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
-    if (y < trees) return NOISE(0, x * 2, y * 3) > 150 ? PX(66, 118, 78) : tc < -1 ? PX(74, 128, 82) : PX(48, 92, 72);
-    if (y < far2) { u32 g = mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
-    if (y < far1) {                                     /* mountains, lit from the left */
+    if (cave != 2 && y < hill - 5) { u32 g = mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
+    if (cave != 2 && y < trees) return NOISE(0, x * 2, y * 3) > 150 ? PX(66, 118, 78) : tc < -1 ? PX(74, 128, 82) : PX(48, 92, 72);
+    if (cave != 2 && y < far2) { u32 g = mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
+    if (cave != 2 && y < far1) {                                     /* mountains, lit from the left */
         float nx = 17 * 3 * cosf(a * 3 + 1) + 63 * cosf(a * 7 + 2) + 78 * cosf(a * 13), ridge = nx * 0.01f + (NOISE(0, x + y, y * 2) - 128) / 170.0f;
         u32 g = ridge > 0.15f ? PX(166, 178, 206) : ridge > -0.35f ? PX(136, 150, 188) : PX(112, 126, 170);
         if (y > 52 + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
@@ -201,6 +201,20 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
         u32 q = mix(PX(122, 136, 160), PX(176, 188, 200), clampf(y / hy, 0, 1)); q = PX(cr(q) * cr(c) / 255, cg(q) * cg(c) / 255, cb(q) * cb(c) / 255);
         eg_rect(0, y, VWw, (int)fminf(6, ceilf(hy) - y), RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), (u8)(255 * fminf(0.82f, 0.74f * wx_rain + 0.5f * wx_mist))));
     }
+    /* on the shore there is only water to the south */
+    static u8 sea[1024];
+    int coast = my_zone == Z_SHORE, sea_any = 0;
+    if (coast && (b = backdrop(2))) {
+        SDL_SetTextureColorMod(b, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureBlendMode(b, SDL_BLENDMODE_BLEND);
+        for (int x = 0; x < VWw && x < 1024; x += 4) {
+            float s = clampf((-cosf(bc.yaw + atanf((x + 2 - VWw / 2.0f - bc.sx) / bc.f)) + 0.10f) * 3.2f, 0, 1);
+            sea[x] = (u8)(255 * s * s * (3 - 2 * s)); sea_any |= sea[x];
+            if (!sea[x]) continue;
+            int u = ((int)(bc.yaw / 6.2831853f * BKW * 2) + BKW * 64 + x) % BKW;
+            SDL_Rect q = {u, 0, u + 4 > BKW ? BKW - u : 4, BKH}; SDL_FRect d = {x, hy - BKH + 1, 4, BKH};
+            SDL_SetTextureAlphaMod(b, (u8)(sea[x] * (1 - fminf(0.82f, 0.74f * wx_rain + 0.5f * wx_mist)))); SDL_RenderCopyF(eg.ren, b, &q, &d);
+        }
+    }
     /* the ground */
     u32 base = dimmed(cave ? PX(26, 22, 38) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
@@ -208,6 +222,10 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     if (!cave) for (int y = 0; y < 60 && y0 + y < 240; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
         u32 m = mix(PX(118, 166, 86), PX(96, 142, 72), y / 60.0f), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
+    }
+    if (sea_any) for (int y = 0; y < 60 && y0 + y < 240; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
+        u32 m = mix(PX(120, 186, 214), PX(66, 138, 184), clampf(y / 14.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
+        eg_rect(x, y0 + y, 4, 2, RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), sea[x]));
     }
     if (g) {
         SDL_Vertex v[6 * 64];
@@ -358,7 +376,7 @@ static float spirit_call(int src, int dst, int act, double at) {
             dim_t += land; swing_t += land; tall_t = (float)(at - st_now) + land + 0.25f;
             return land;
         }
-    } else if (!party && swing_t <= 0 && (dst == my_ent || V[src].kind == M_WARDEN)) { swing = -0.3f; swing_t = 0.8f; }
+    } else if (!party && swing_t <= 0 && (dst == my_ent || is_boss(V[src].kind))) { swing = -0.3f; swing_t = 0.8f; }
     return 0;
 }
 

@@ -8,8 +8,8 @@
 #ifndef VW_MUSIC_H
 #define VW_MUSIC_H
 #include "synth.h"
-enum { MU_NONE, MU_TOWN, MU_FEN, MU_NIGHT, MU_TOLL, MU_FIGHT, MU_BOSS, MU_TITLE, MU_WIN, MU_TRIUMPH, MU_LEVEL, MU_LOST, NTUNES };
-enum { SX_SWING, SX_WHOOSH, SX_CUT, SX_CRUSH, SX_PIERCE, SX_CLANG, SX_QUAKE, SX_BOW, SX_ARROW, SX_FIRE, SX_FROST, SX_STORM, SX_MIRE, SX_CURE, SX_WARD, SX_HEAL, SX_CHEER, SX_MISS, SX_HURT, SX_DIE, SX_FALL, SX_LINK, SX_BURST, SX_BELL, SX_READY, SX_SPLASH, SX_PLOP, SX_REEL, SX_HAMMER, SX_SNAP, NSX };
+enum { MU_NONE, MU_TOWN, MU_FEN, MU_NIGHT, MU_TOLL, MU_FIGHT, MU_BOSS, MU_TITLE, MU_WIN, MU_TRIUMPH, MU_LEVEL, MU_LOST, MU_DOWN, NTUNES };
+enum { SX_SWING, SX_WHOOSH, SX_CUT, SX_CRUSH, SX_PIERCE, SX_CLANG, SX_QUAKE, SX_BOW, SX_ARROW, SX_FIRE, SX_FROST, SX_STORM, SX_MIRE, SX_CURE, SX_WARD, SX_HEAL, SX_CHEER, SX_MISS, SX_HURT, SX_DIE, SX_FALL, SX_LINK, SX_BURST, SX_BELL, SX_READY, SX_SPLASH, SX_PLOP, SX_REEL, SX_HAMMER, SX_SNAP, SX_HOOF, SX_CALL, NSX };
 enum { ST_LEVEL, ST_WIN, ST_TRIUMPH, ST_LOST };
 
 /* ---------- writing it down ---------- */
@@ -381,6 +381,46 @@ static void write_title(void) {
     }
     song_end(t, 32);
 }
+/* ---------- the wide lands: hoofbeats, and a horn a long way off ---------- */
+static void write_down(void) {
+    static const char CA[] = "Em:6 G:6 D:6 A:6 C:6 G:6 Am7:6 Bsus4:3 B:3 ", CA2[] = "Em:6 G:6 D:6 A:6 C:6 D:6 Em:6 Em:6 ", CB[] = "C:6 D:6 G:6 Em:6 C:6 D:6 Bm:6 B7:6 ", CC[] = "G:6 D/F#:6 Em:6 C:6 G:6 D:6 C:6 D:6 ", CI[] = "Em:6 Em/D:6 Cmaj7:6 D:6 ";
+    static const char MA[] = "e5:2 b4:1 e5:2 f#5:1 g5:3 b5:2 a5:1 f#5:3 d5:2 f#5:1 a5:6 g5:2 e5:1 c5:2 e5:1 g5:3 d5:3 e5:2 g5:1 c6:2 b5:1 b5:3 a5:2 f#5:1",
+                      MA2[] = "e5:2 b4:1 e5:2 f#5:1 g5:3 b5:2 a5:1 f#5:3 d5:2 f#5:1 a5:6 g5:2 a5:1 b5:2 c6:1 b5:2 a5:1 f#5:3 e5:9 -:3",
+                      MB[] = "e5:3 g5:2 c6:1 b5:2 a5:1 d5:3 b5:4 d6:2 e6:6 e6:2 d6:1 c6:2 g5:1 a5:2 b5:1 a5:2 f#5:1 b5:6 a5:3 d#5:3",
+                      MC[] = "b5:4 d6:2 a5:4 d6:2 g5:4 b5:2 e6:6 d6:3 b5:2 g5:1 a5:3 f#5:2 d5:1 e5:3 g5:3 f#5:2 e5:1 d5:3";
+    song(MU_DOWN, 176, 0.82f, 1);
+    float e = chords(0, CI), t = 0;
+    bassline(IN_PIZZ, 40, "r--r-r", 1, 0.6f, 0); pad(IN_STRINGS, 64, 3, 0.26f, 0); beat(0, e, IN_TAIKO, "x--o-o", 1, 0.34f, -0.1f, 0, 60);
+    mel(0, IN_HORN, 0.66f, -0.35f, 0, 0, "b3:3 e4:3 g4:6 e4:3 g4:3 f#4:6"); swell(24, 4, 0.5f, 0); roll(21, 3, IN_TIMP, 40, 0.1f, 0.5f, 0, 0);
+    t = e;
+    static const char *const cs[8] = {CA, CA2, CB, CA2, CC, CC, CB, CA2}, *const ms[8] = {MA, MA2, MB, MA2, MC, MC, MB, MA2};
+    static const u8 lead[8] = {IN_FLUTE, IN_VIOLIN, IN_HORN, IN_VIOLIN, IN_CELLO, IN_VIOLIN, IN_HORN, IN_BRASS};
+    for (int s = 0; s < 8; s++) {
+        if (s == 5) key = 0;
+        e = chords(t, cs[s]);
+        int full = s == 2 || s == 3 || s >= 5, wide = s == 4 || s == 5;
+        /* the horse, or what passes for one here: low strings and small drums, two and two */
+        arp(IN_LOWS, 40, "0-00-1", 1, full ? 0.60f : 0.42f, 0.25f, 0);
+        bassline(IN_BASS, 28, full ? "r..r.5" : "r..r..", 1, 0.66f, 0);
+        beat(t, e - t, IN_TAIKO, full ? "X-xo-xx-xo-x" : "x--o-o", 1, full ? 0.46f : 0.32f, -0.1f, 0, 60);
+        if (full) beat(t, e - t, IN_SNARE, "o-oX-oo-oXoo", 1, 0.26f, 0.15f, 0, 60);
+        arp(IN_HARP, 55, "024342", 1, 0.40f, -0.4f, 0);
+        if (s) arp(IN_TREM, 64, full ? "210210" : "2--1--", 1, full ? 0.46f : 0.34f, -0.45f, 0);
+        pad(IN_STRINGS, 66, 4, full ? 0.48f : 0.32f, 0);
+        if (full) { pad(IN_HORN, 55, 3, 0.34f, 0); pad(IN_CHOIR, 69, 3, wide ? 0.50f : 0.36f, 0); hits(IN_STAB, 52, 3, "x--x-x", 1, 0.30f, 0.35f, 0); }
+        bassline(IN_TIMP, 40, full ? "r....5" : "r.....", 1, full ? 0.5f : 0.28f, 0);
+        if (s) { swell(t, 5, full ? 0.85f : 0.4f, 0); if (full) { tutti(t, 0.7f, 40, 0); rush(t - 2, 2, IN_VIOLIN, 67, 83, "ef#gabcd", 0.55f, -0.3f, 0); } }
+        mel(t, lead[s], s ? 0.86f : 0.80f, 0.05f, 0, lead[s] == IN_HORN || lead[s] == IN_CELLO ? -12 : 0, ms[s]);
+        if (s == 1) mel(t, IN_OBOE, 0.42f, 0.35f, 0, 0, "b4:6 d5:6 a4:6 c#5:6 e5:6 a4:6 g4:12");
+        if (s == 2 || s == 6) mel(t, IN_VIOLIN, 0.70f, -0.35f, 0, 0, MB);
+        if (s == 3) { mel(t, IN_HORN, 0.72f, -0.3f, 0, -12, MA2); mel(t, IN_FLUTE, 0.42f, 0.4f, 0, 12, MA2); }
+        if (s == 5) { mel(t, IN_HORN, 0.8f, -0.3f, 0, -12, MC); mel(t, IN_VIOLIN, 0.6f, 0.35f, 0, 12, MC); mel_under(t, IN_BRASS, 0.45f, 0.4f, 0, 0, MC); }
+        if (s == 6) mel(t, IN_BRASS, 0.62f, 0.3f, 0, 0, MB);
+        if (s == 7) { mel(t, IN_VIOLIN, 0.8f, -0.3f, 0, 12, MA2); mel(t, IN_HORN, 0.8f, -0.25f, 0, -12, MA2); mel_under(t, IN_BRASS, 0.55f, 0.4f, 0, 0, MA2); }
+        t = e;
+    }
+    song_end(t, 24);
+}
 /* ---------- short ones ---------- */
 static void write_short(void) {
     float t;
@@ -415,7 +455,7 @@ static float mu_sting_t;
 static SDL_atomic_t mu_written;
 static int music_write(void *u) {                       /* on its own thread: it takes a moment on a handheld */
     (void)u;
-    make_waves(); make_sections(); write_title(); write_town(); write_fen(); write_night(); write_toll(); write_fight(); write_boss(); write_short();
+    make_waves(); make_sections(); write_title(); write_town(); write_fen(); write_night(); write_toll(); write_fight(); write_boss(); write_short(); write_down();
     SDL_AtomicSet(&mu_written, 1);
     return 0;
 }
@@ -495,6 +535,8 @@ static void sfx(int k, float v, float pan, float wait) {
     case SX_PLOP: T(520, 190, 0.09f, 0.002f, 0.5f); N(1500, 700, 0.12f, 0.004f, 0.4f, 0.5f); break;
     case SX_REEL: N(3200, 2600, 0.03f, 0.001f, 0.35f, 0.3f); T(1500, 1300, 0.02f, 0.001f, 0.08f); break;
     case SX_HAMMER: M(1240, 1230, 0.5f, 0.001f, 0.22f); M(2210, 2200, 0.3f, 0.001f, 0.10f); T(180, 70, 0.1f, 0.001f, 0.7f); break;
+    case SX_HOOF: T(150, 62, 0.07f, 0.001f, 0.8f); N(900, 300, 0.05f, 0.001f, 0.5f, 0.6f); break;
+    case SX_CALL: M(620, 930, 0.34f, 0.03f, 0.30f); M(930, 1240, 0.30f, 0.05f, 0.16f); M(1860, 2480, 0.4f, 0.06f, 0.06f); break;
     case SX_SNAP: N(5200, 1100, 0.08f, 0.001f, 1.0f, 0.4f); T(760, 180, 0.16f, 0.001f, 0.4f); break;
     }
     sound_lock(0);

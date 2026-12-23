@@ -58,11 +58,13 @@ static int decor_at(const Zone *z, int tx, int ty, int *var, float *x, float *y)
     if (t == T_GRASS || t == T_MEADOW) {
         if (blocked(z, tx, ty)) return -1;
         int wood = wnoise(tx, ty, 8, 48) > 150, lush = wnoise(tx, ty, 5, 133);
-        if (t == T_MEADOW) k = q < 34 ? D_TALL : q < 50 ? D_BLOOM : q < 58 ? D_TUFT : -1;
+        if (t == T_MEADOW && my_zone == Z_DOWN) k = q < 52 ? D_TALL : q < 60 ? D_BLOOM : -1;       /* long grass, for the wind */
+        else if (t == T_MEADOW) k = q < 34 ? D_TALL : q < 50 ? D_BLOOM : q < 58 ? D_TUFT : -1;
         else if (wood) k = q < 18 ? D_FERN : q < 30 ? D_LEAVES : q < 37 ? D_CAP : q < 50 ? D_TUFT : -1;
         else k = lush > 150 ? (q < 24 ? D_TUFT : q < 38 ? D_CLOVER : q < 48 ? D_BLOOM : q < 54 ? D_TALL : -1) : q < 20 ? D_TUFT : q < 26 ? D_CLOVER : q < 29 ? D_PEBBLE : -1;
     } else if (t == T_PATH) k = q < 7 ? D_PEBBLE : -1;
-    else if (t == T_WATER) k = my_zone != Z_TOLL && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
+    else if (t == T_WATER) k = my_zone != Z_TOLL && my_zone != Z_SHORE && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
+    else if (t == T_SAND) k = q < 6 ? D_PEBBLE : -1;
     else if (t == T_MUD) k = q < 12 ? D_TALL : q < 22 ? D_PEBBLE : -1;
     else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < 14 ? D_GLOWCAP : -1;
     if (k < 0) return -1;
@@ -97,7 +99,7 @@ static void weather_tick(float dt) {
     static int was = -1;
     if (wx_force == -2) { const char *e = getenv("VESPERWOLD_WEATHER"); wx_force = e ? atoi(e) : -1; }
     int k = wx_force >= 0 ? wx_force : weather_now();
-    float dawn = my_zone == Z_FEN && daytime > 0.2f && daytime < 0.36f ? 0.55f : 0, e = was < 0 ? 1 : fminf(1, dt * 0.25f);     /* you walk into the weather there is; after that it comes and goes slowly */
+    float dawn = my_zone != Z_TOWN && daytime > 0.2f && daytime < 0.36f ? 0.55f : 0, e = was < 0 ? 1 : fminf(1, dt * 0.25f);     /* you walk into the weather there is; after that it comes and goes slowly */
     if (my_zone == Z_TOLL) { wx_rain = wx_mist = wx_wind = 0; was = -1; return; }
     was = 1;
     wx_rain += ((k == WX_RAIN) - wx_rain) * e; wx_mist += (fmaxf(k == WX_MIST, dawn) - wx_mist) * e; wx_wind += ((k == WX_BREEZE ? 1.0f : k == WX_RAIN ? 0.7f : 0.2f) - wx_wind) * e;

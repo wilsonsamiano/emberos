@@ -1,21 +1,25 @@
-/* Vesperwold's three zones. Every device builds the same maps from the same
+/* Vesperwold's zones, the first three here and the wide ones in lands.h. Every device builds the same maps from the same
  * whole-number arithmetic, so no map files are sent or shipped. */
 #ifndef VW_WORLD_H
 #define VW_WORLD_H
 #include "data.h"
 #include <time.h>
-enum { Z_TOWN, Z_FEN, Z_TOLL, NZONES };
-static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse"};
-enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD };
-enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, NPROPS };
+enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, NZONES };
+static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore"};
+enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND };
+enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, NPROPS };
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
 typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles; tx, ty: where you come out */
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
-enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, NNPCS };
+enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, NNPCS };
 typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; short x, y; } Npc;
 /* the weather, the same for everyone at the same time: 0 clear, 1 wind, 2 rain, 3 mist */
 static u32 whash(u32 x, u32 y, u32 s);
 static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
+static inline int indoors(int zone) { return zone == Z_TOLL; }
+/* the lanternharts at the stable: tile, coat, side */
+#define NSTALLS 3
+static const u8 STALLS[NSTALLS][4] = {{42, 13, 2, 7}, {38, 13, 1, 1}, {44, 15, 3, 6}};
 static const Npc NPCS[NNPCS] = {
     {"Captain Ysolde", "Quests", Z_TOWN, J_VANGUARD, 1, 2, 1, 29, 21},
     {"Bram", "Weapons", Z_TOWN, J_DUELIST, 3, 0, 6, 12, 15},
@@ -23,8 +27,11 @@ static const Npc NPCS[NNPCS] = {
     {"Orla", "Companions", Z_TOWN, J_MENDER, 4, 1, 1, 26, 11},
     {"Old Tam", "Jobs", Z_TOWN, J_KINDLER, 0, 5, 7, 36, 28},
     {"Wren", "Keeper of the Beacon", Z_TOWN, J_MENDER, 2, 3, 2, 21, 19},
+    {"Hollis", "Stable", Z_TOWN, J_STRIDER, 1, 4, 4, 40, 15},
+    {"Maud", "Road supplies", Z_DOWN, J_STRIDER, 3, 5, 1, 60, 59},
+    {"Innis", "Keeper of the light", Z_SHORE, J_VANGUARD, 1, 4, 7, 62, 33},
 };
-#define MAXPROPS 900
+#define MAXPROPS 1900
 typedef struct { int w, h; u8 *t, *block, *reach; Prop pr[MAXPROPS]; int npr; Exit ex[4]; int nex; Spawn sp[24]; int nsp; } Zone;
 static Zone ZN[NZONES];
 
@@ -107,8 +114,10 @@ static void make_town(Zone *z) {
     wprop(z, PR_WELL, 18, 25, 1, 1); wprop(z, PR_WAYSTONE, 32, 18, 1, 1);
     static const u8 lamps[][2] = {{19, 17}, {29, 17}, {19, 23}, {30, 23}, {37, 17}, {43, 17}, {43, 22}, {15, 17}, {16, 27}, {34, 29}, {22, 12}, {30, 12}};
     for (int i = 0; i < LEN(lamps); i++) wprop(z, PR_LAMP, lamps[i][0], lamps[i][1], 1, 1);
-    static const u8 trees[][2] = {{8, 9}, {17, 8}, {33, 7}, {41, 9}, {42, 13}, {41, 27}, {41, 33}, {33, 34}, {18, 34}, {7, 22}, {8, 19}, {17, 32}, {31, 32}, {20, 6}, {40, 31}, {6, 26}};
+    static const u8 trees[][2] = {{8, 9}, {17, 8}, {33, 7}, {41, 9}, {45, 11}, {41, 27}, {41, 33}, {33, 34}, {18, 34}, {7, 22}, {8, 19}, {17, 32}, {31, 32}, {20, 6}, {40, 31}, {6, 26}};
     for (int i = 0; i < LEN(trees); i++) if (!blocked(z, trees[i][0], trees[i][1])) wprop(z, i % 3 ? PR_TREE : PR_WILLOW, trees[i][0], trees[i][1], 1, 1);
+    for (int i = 0; i < NSTALLS; i++) for (int k = -1; k < 2; k++) z->block[STALLS[i][1] * z->w + STALLS[i][0] + k] = 1;
+    wprop(z, PR_CRATE, 40, 12, 1, 1); wprop(z, PR_CRATE, 41, 11, 1, 1);
     wprop(z, PR_CRATE, 8, 15, 1, 1); wprop(z, PR_CRATE, 15, 14, 1, 1); wprop(z, PR_CRATE, 31, 10, 1, 1);
     for (int i = 0; i < 90; i++) {
         int x = 4 + whash(i, 1, 21) % 40, y = 4 + whash(i, 2, 21) % 32;
@@ -135,6 +144,7 @@ static void make_fen(Zone *z) {
     wpath(z, 49, 38, 64, 38, 3, T_PATH, 41); wpath(z, 63, 38, 97, 20, 3, T_PATH, 42); wpath(z, 97, 20, 98, 9, 3, T_PATH, 43);
     wpath(z, 30, 39, 26, 14, 2, T_PATH, 44); wpath(z, 40, 39, 38, 66, 2, T_PATH, 45); wpath(z, 70, 38, 86, 62, 2, T_PATH, 46);
     wrect(z, 95, 4, 8, 6, T_ROCK); wrect(z, 98, 8, 3, 3, T_PATH);
+    wpath(z, 82, 32, 111, 45, 3, T_PATH, 49); wrect(z, 105, 44, 7, 5, T_PATH);       /* the old road east */
     zsolid(z);
     wprop(z, PR_GATE, 99, 9, 0, 0);
     wprop(z, PR_WAYSTONE, 8, 37, 1, 1); wprop(z, PR_WAYSTONE, 66, 36, 1, 1); wprop(z, PR_WAYSTONE, 95, 13, 1, 1);
@@ -154,6 +164,7 @@ static void make_fen(Zone *z) {
     }
     z->ex[z->nex++] = (Exit){0, 38, 1, 6, Z_TOWN, 44, 20};
     z->ex[z->nex++] = (Exit){98, 7, 3, 2, Z_TOLL, 8, 49};
+    z->ex[z->nex++] = (Exit){111, 43, 1, 7, Z_DOWN, 4, 61};
     static const Spawn sp[] = {{M_HOPPER, 16, 34, 7, 5}, {M_HOPPER, 18, 48, 8, 5}, {M_HOPPER, 30, 26, 8, 5}, {M_HOPPER, 34, 50, 7, 4}, {M_BEETLE, 25, 14, 7, 5}, {M_BEETLE, 44, 28, 7, 5}, {M_BEETLE, 38, 64, 8, 5},
                                {M_BEETLE, 34, 58, 5, 3}, {M_BOAR, 72, 28, 8, 5}, {M_BOAR, 82, 34, 8, 5}, {M_BOAR, 92, 28, 7, 4}, {M_WISP, 78, 56, 8, 5}, {M_WISP, 86, 66, 7, 4}, {M_WISP, 88, 42, 7, 3}, {M_THORNBACK, 104, 52, 3, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
@@ -186,6 +197,7 @@ static void make_toll(Zone *z) {
     static const Spawn sp[] = {{M_BAT, 10, 32, 4, 4}, {M_BAT, 28, 28, 5, 4}, {M_BONES, 25, 42, 4, 3}, {M_BONES, 45, 40, 5, 4}, {M_BAT, 12, 15, 5, 3}, {M_BONES, 31, 14, 4, 3}, {M_BONES, 49, 30, 5, 4}, {M_WARDEN, 49, 13, 1, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
+#include "lands.h"
 /* which tiles can be walked to from here: monsters appear only on those */
 static void find_reach(Zone *z, int sx, int sy) {
     int *q = malloc(sizeof(int) * (size_t)(z->w * z->h)), n = 0, h = 0;
@@ -205,8 +217,8 @@ static u32 vw_rules;                /* the fingerprint two devices compare */
 static u32 story_print(u32 h);      /* sim.h */
 static u32 craft_print(u32 h);      /* craft.h */
 static void make_worlds(void) {
-    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]);
-    find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49);
+    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]);
+    find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49); find_reach(&ZN[Z_DOWN], 4, 61); find_reach(&ZN[Z_SHORE], 32, 5);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];
@@ -215,6 +227,8 @@ static void make_worlds(void) {
     for (int i = 0; i < NACTS; i++) HF("%s %d %d %d %d %.2f %.2f %.2f %d", ACTS[i].name, ACTS[i].job, ACTS[i].lvl, ACTS[i].prop, ACTS[i].fx, ACTS[i].power, ACTS[i].cast, ACTS[i].recast, ACTS[i].mp);
     for (int i = 1; i < NITEMS; i++) HF("%s %d %d %d %d", ITEMS[i].name, ITEMS[i].lvl, ITEMS[i].a, ITEMS[i].b, ITEMS[i].price);
     for (int i = 0; i < NMOBS; i++) HF("%s %.2f %.2f %.2f", MOBS[i].name, MOBS[i].hp, MOBS[i].atk, MOBS[i].def);
+    HF("%d %d %d %d %d", NCOATS, RIDE_SPEED, STABLE_LVL, STABLE_HERBS, STABLE_MARKS);
+    for (int z = 0; z < NZONES; z++) for (int i = 0; i < ZN[z].nsp; i++) { const Spawn *p = &ZN[z].sp[i]; HF("%d %d %d %d %d", p->mob, p->x, p->y, p->r, p->n); }
     for (int i = 0; i < NQUESTS; i++) HF("%s %d %d %d", QUESTS[i].name, QUESTS[i].need, QUESTS[i].marks, QUESTS[i].xp);
 #undef HF
     vw_rules = craft_print(story_print(h));

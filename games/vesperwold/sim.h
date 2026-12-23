@@ -12,7 +12,7 @@
 #define MAXPLAYERS 6            /* a world is one party: players and hired companions, six in all */
 #define PARTY 6
 #define FIRSTMOB 16
-#define MAXENT 160
+#define MAXENT 240
 #define TICK 0.05f
 
 /* ---------- a character ---------- */
@@ -24,6 +24,7 @@ typedef struct {
     u32 xp[NJOBS], marks, played;
     u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
     u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
+    u8 ride; char steed[13];                /* the coat of its lanternhart, from 1, and what it is called */
     int x, y;
 } Char;
 enum { Q_NONE, Q_ON, Q_READY, Q_DONE };
@@ -46,6 +47,7 @@ static void char_text(const Char *c, char *o, int max) {
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
     ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
+    if (c->ride) P("ride %d %s\n", c->ride, c->steed);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
 #undef ARR
@@ -89,6 +91,7 @@ static int char_parse(Char *c, const char *t) {
         else ARR("seen", c->seen, NACTS, 0, 1);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
+        else if (!strcmp(ln, "ride")) { char *q = strchr(a, ' '); c->ride = (u8)clampi(v[0], 0, NCOATS); snprintf(c->steed, sizeof c->steed, "%.12s", q ? q + 1 : ""); if (!name_ok(c->steed)) snprintf(c->steed, sizeof c->steed, "%s", COATS[c->ride ? c->ride - 1 : 0].name); }
         else if (!strcmp(ln, "story")) { c->story = clampi(v[0], 0, NBEATS); c->story_n = clampi(v[1], 0, 99); c->story_pick = clampi(v[2], 0, 2); }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
         else if (!strcmp(ln, "played")) c->played = (u32)clampi(v[0], 0, 2000000000);
@@ -118,9 +121,9 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS };
-enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH };
+enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
 
 /* ---------- living things ---------- */
@@ -139,6 +142,7 @@ typedef struct {
     float link_t, burst_t, tele_t;
     Spawn sp;
     int slot;
+    u8 riding;                              /* the coat of what it rides, from 1 */
     u8 fishing, meal;                       /* meal: what it ate last, for meal_t more seconds */
     float meal_t;
 } Ent;
@@ -230,6 +234,7 @@ static void stats(Ent *e) {
     }
     e->hp = e->mhp * hp; e->mp = e->mmp * mp;
 }
+static void get_down(Ent *e) { e->riding = 0; }
 static void stop_cast(Ent *e) { e->cast = -1; e->cast_t = 0; }
 static void disengage(Ent *e) { e->engaged = 0; }
 
@@ -319,12 +324,13 @@ static void gain_xp(Conn *c, int xp) {
         for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && W.e[i].owner == c->ent) { W.e[i].lvl = e->lvl; stats(&W.e[i]); W.e[i].hp = W.e[i].mhp; W.e[i].mp = W.e[i].mmp; }
         event(-1, EV_LEVEL, c->ent, c->ent, e->lvl, 0);
         say(-1, LC_GOOD, "%s is now a level %d %s!", h->name, e->lvl, JOBS[j].name);
+        if (e->lvl == STABLE_LVL && !h->ride) inform(c, LC_GOOD, "Hollis at the stable, by Lanternrest's east gate, has been asking for you.");
         for (int a = 0; a < NACTS; a++) if (!h->seen[a] && knows(h, a)) inform(c, LC_GOOD, "You learned %s.", ACTS[a].name);
         learn(h);
     }
 }
 static const char *ename(const Ent *e) { return e->type == E_MOB ? MOBS[e->kind].name : e->name; }
-static const char *the(const Ent *e) { return e->type == E_MOB && e->kind != M_THORNBACK && e->kind != M_WARDEN ? "the " : ""; }
+static const char *the(const Ent *e) { return e->type == E_MOB && !is_great(e->kind) ? "the " : ""; }
 static const char *The(const Ent *e) { return *the(e) ? "The " : ""; }
 
 static void die(int i, int by) {
@@ -349,10 +355,10 @@ static void die(int i, int by) {
     float base = d <= -5 ? 0 : d < 0 ? 100 + d * 17 : 100 + d * 22;
     if (base > 220) base = 220;
     if (e->kind == M_THORNBACK) base *= 3;
-    if (e->kind == M_WARDEN) base *= 5;
+    if (is_boss(e->kind)) base *= 5;
     base *= 1 + 0.02f * beacon_level(W.realm.sparks);
     int before = beacon_level(W.realm.sparks);
-    W.realm.sparks += e->kind == M_WARDEN ? 40 : e->kind == M_THORNBACK ? 15 : 1;
+    W.realm.sparks += is_boss(e->kind) ? 40 : e->kind == M_THORNBACK ? 15 : 1;
     if (e->kind == M_WARDEN) W.realm.wardens++;
     if (beacon_level(W.realm.sparks) > before) say(-1, LC_GOOD, "The Beacon of Lanternrest burns brighter! It is now at level %d.", before + 1);
     for (int k = 0; k < LEN(W.c); k++) if (W.c[k].used && W.c[k].ready) {
@@ -381,7 +387,7 @@ static void hurt(int src, int dst, float v, int ev, float hate) {
     if (d->dead) return;
     if (v < 1) v = 1;
     if (v > 60000) v = 60000;
-    if (d->type != E_MOB && d->rest) d->rest = 0;
+    if (d->type != E_MOB) { d->rest = 0; get_down(d); }  /* a blow, and you are standing beside it */
     if (d->type == E_MOB) {                             /* a monster digs in against a crowd, so a party's fights last too */
         int n = 0;
         for (int k = 0; k < FIRSTMOB; k++) n += d->threat[k] > 0;
@@ -453,7 +459,7 @@ static void land(int i, int a, int t) {
         if (e->buff[B_AIM] > 0) { v *= 1.6f; e->buff[B_AIM] = 0; }
         say(e->zone, LC_FIGHT, "%s%s uses %s on %s%s for %d.", The(e), ename(e), A->name, the(d), ename(d), (int)v);
         int prev = d->link_t > 0 && d->link_by != i ? d->link_prop : 0, el = prev ? link_of(prev, A->prop) : 0;
-        if (A->fx == FX_STUN) { d->buff[B_STUN] = d->kind == M_WARDEN ? 1.5f : 2.5f; if (d->cast >= 0 || d->tele_t > 0) { stop_cast(d); d->tele_t = 0; d->focus = 0; say(e->zone, LC_GOOD, "%s%s is stunned and stops what it was doing.", The(d), ename(d)); } }
+        if (A->fx == FX_STUN) { d->buff[B_STUN] = is_boss(d->kind) ? 1.5f : 2.5f; if (d->cast >= 0 || d->tele_t > 0) { stop_cast(d); d->tele_t = 0; d->focus = 0; say(e->zone, LC_GOOD, "%s%s is stunned and stops what it was doing.", The(d), ename(d)); } }
         if (A->fx == FX_SLOW) d->buff[B_SLOW] = 12;
         hurt(i, t, v, EV_CRIT, e->kind == J_VANGUARD ? 1.8f : 1);
         if (!d->dead) {
@@ -498,7 +504,7 @@ static void land(int i, int a, int t) {
     case FX_THIN: case FX_DULL: case FX_SLEEP: {
         Ent *d = &W.e[t];
         wake(t, i); add_threat(d, i, 12);
-        if (A->fx == FX_SLEEP && (d->kind == M_WARDEN || d->kind == M_THORNBACK)) { say(e->zone, LC_BAD, "%s%s is not the sleeping kind.", The(d), ename(d)); break; }
+        if (A->fx == FX_SLEEP && is_great(d->kind)) { say(e->zone, LC_BAD, "%s%s is not the sleeping kind.", The(d), ename(d)); break; }
         d->buff[A->fx == FX_THIN ? B_THIN : A->fx == FX_DULL ? B_DULL : B_SLEEP] = A->power;
         if (A->fx == FX_SLEEP) { d->tele_t = 0; d->moving = 0; }
         say(e->zone, LC_FIGHT, "%s%s %s.", The(d), ename(d), A->fx == FX_THIN ? "loses some of its armour" : A->fx == FX_DULL ? "hits less hard" : "falls asleep");
@@ -577,7 +583,7 @@ static void comp_think(int i) {
             if (d->link_t > 0 && d->link_by != i && link_of(d->link_prop, ACTS[a].prop)) best = a;
         }
         if (best >= 0) { begin_act(i, best, tgt); return; }
-        if (plain >= 0 && (e->focus >= 180 || d->hp < d->mhp * 0.2f) && !(e->kind == J_VANGUARD && d->kind == M_WARDEN && e->focus < 280)) { begin_act(i, plain, tgt); return; }
+        if (plain >= 0 && (e->focus >= 180 || d->hp < d->mhp * 0.2f) && !(e->kind == J_VANGUARD && is_boss(d->kind) && e->focus < 280)) { begin_act(i, plain, tgt); return; }
     }
     if (e->kind == J_KINDLER && d->fought && d->threat[i] < 1e6f) {
         int pick = -1;
@@ -604,7 +610,8 @@ static void comp_tick(int i) {
     Ent *e = &W.e[i], *o = &W.e[e->owner];
     if (o->type != E_PLAYER) { e->type = E_NONE; return; }
     if (e->dead) { e->dead_t -= TICK; int fight = 0; for (int m = FIRSTMOB; m < MAXENT; m++) if (W.e[m].fought && !W.e[m].dead && W.e[m].type == E_MOB && W.e[m].zone == e->zone) fight = 1; if (e->dead_t <= 0 && !fight) { e->dead = 0; e->hp = e->mhp * 0.5f; e->mp = e->mmp * 0.5f; } if (e->dead) return; }
-    if (e->zone != o->zone || dist(e, o) > 240 || e->stuck > 1.5f) { e->zone = o->zone; e->x = o->x; e->y = o->y; e->stuck = 0; stop_cast(e); }
+    if (e->zone != o->zone || dist(e, o) > (o->riding ? 300 : 240) || e->stuck > 1.5f) { e->zone = o->zone; e->x = o->x; e->y = o->y; e->stuck = 0; stop_cast(e); }
+    e->riding = o->riding && !e->engaged ? (u8)(1 + (e->kind * 3 + 1) % NCOATS) : 0;
     if (e->cast >= 0 || e->buff[B_STUN] > 0) { e->moving = 0; return; }
     int k = 0;
     for (int j = 0; j < i; j++) k += W.e[j].type == E_COMP;
@@ -614,10 +621,10 @@ static void comp_tick(int i) {
         if (l > want + 3) walk_to(e, d->x, d->y, e->speed); else { e->moving = 0; face(e, d->x - e->x, d->y - e->y); }
     } else {
         static const float ox[] = {-16, 16, -8, 24, 0}, oy[] = {14, 12, 26, 26, 30};
-        float tx = o->x + ox[k % 5], ty = o->y + oy[k % 5];
+        float wide = e->riding ? 2.1f : 1, tx = o->x + ox[k % 5] * wide, ty = o->y + oy[k % 5] * wide;
         if (!can_stand(&ZN[e->zone], tx, ty)) { tx = o->x; ty = o->y; }
         float l = hypotf(tx - e->x, ty - e->y);
-        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, l > 40 ? 105 : 80); else e->moving = 0;
+        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, e->riding ? l > 50 ? RIDE_SPEED * 1.3f : RIDE_SPEED : l > 40 ? 105 : 80); else e->moving = 0;
     }
 }
 /* ---------- monsters ---------- */
@@ -625,8 +632,8 @@ static void mob_special(int i, int t) {
     Ent *e = &W.e[i], *d = &W.e[t];
     const Mob *m = &MOBS[e->kind];
     e->focus = 0; e->swing = 0.5f;
-    if (e->kind == M_WARDEN) {
-        say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
+    if (is_boss(e->kind)) {
+        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come round!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
         for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && !W.e[k].dead && W.e[k].zone == e->zone && dist(e, &W.e[k]) < 92) hurt(i, k, blow(e, &W.e[k], e->atk) * 2.4f, EV_CRIT, 0);
         return;
     }
@@ -634,7 +641,7 @@ static void mob_special(int i, int t) {
     float v = blow(e, d, e->atk) * (e->kind == M_THORNBACK ? 2.0f : 1.6f);
     if (m->magic) v = e->mag * 1.5f;
     hurt(i, t, v, EV_CRIT, 0);
-    if (e->kind == M_BAT || e->kind == M_WISP) e->hp = clampf(e->hp + v, 0, e->mhp);
+    if (e->kind == M_BAT || e->kind == M_WISP || e->kind == M_BELL) e->hp = clampf(e->hp + v, 0, e->mhp);
 }
 static void mob_calm(Ent *e) { e->fought = 0; e->linked = 0; e->target = -1; memset(e->threat, 0, sizeof e->threat); e->rest = 1; e->focus = 0; e->tele_t = 0; e->link_t = e->burst_t = 0; }
 static void mob_tick(int i) {
@@ -652,8 +659,8 @@ static void mob_tick(int i) {
         }
         if (m->aggro && (W.tick + i) % 6 == 0) for (int k = 0; k < FIRSTMOB; k++) {
             Ent *p = &W.e[k];
-            if (p->type != E_PLAYER || p->dead || W.now < p->hold || p->zone != e->zone || p->lvl >= e->lvl + 6) continue;
-            float see = e->kind == M_WARDEN ? 90 : 62;
+            if (p->type != E_PLAYER || p->dead || p->riding || W.now < p->hold || p->zone != e->zone || p->lvl >= e->lvl + 6) continue;
+            float see = is_boss(e->kind) ? 90 : 62;
             if (dist(p, e) < see) { say(e->zone, LC_BAD, "%s%s has noticed %s.", The(e), m->name, p->name); wake(i, k); break; }
         }
         if ((e->think -= TICK) <= 0) {
@@ -661,7 +668,7 @@ static void mob_tick(int i) {
             float a = frnd() * 6.283f, r = frnd() * 46;
             e->tx = e->hx + cosf(a) * r; e->ty = e->hy + sinf(a) * r;
         }
-        if (hypotf(e->tx - e->x, e->ty - e->y) > 3 && e->stuck < 0.5f && e->kind != M_WARDEN) walk_to(e, e->tx, e->ty, e->speed * 0.4f); else { e->moving = 0; e->stuck = 0; }
+        if (hypotf(e->tx - e->x, e->ty - e->y) > 3 && e->stuck < 0.5f && !is_boss(e->kind)) walk_to(e, e->tx, e->ty, e->speed * 0.4f); else { e->moving = 0; e->stuck = 0; }
         return;
     }
     int t = -1;
@@ -671,7 +678,7 @@ static void mob_tick(int i) {
         float v = e->threat[k] * (k == e->target ? 1.1f : 1);
         if (v > top) { top = v; t = k; }
     }
-    if (t < 0 || hypotf(e->x - e->hx, e->y - e->hy) > (e->kind == M_WARDEN ? 200 : 330) || (e->stuck > 4)) { mob_calm(e); e->stuck = 0; return; }
+    if (t < 0 || hypotf(e->x - e->hx, e->y - e->hy) > (is_boss(e->kind) ? 200 : 330) || (e->stuck > 4)) { mob_calm(e); e->stuck = 0; return; }
     e->target = t;
     Ent *d = &W.e[t];
     if (e->tele_t > 0) {                                /* a heavy blow on its way: time to stun it or step back */
@@ -684,7 +691,7 @@ static void mob_tick(int i) {
     if ((e->next_hit -= TICK * slow) <= 0 && l <= e->range + 6) {
         e->next_hit = e->delay;
         if (e->focus >= 100) {
-            if (e->kind == M_WARDEN) { e->tele_t = 3; say(e->zone, LC_BAD, "The Toll Warden raises its bell..."); }
+            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to turn..." : "The Toll Warden raises its bell..."); }
             else mob_special(i, t);
         } else strike(i, t);
     }
@@ -740,6 +747,7 @@ static void ent_tick(int i) {
 static void send_char(Conn *c) { char t[1600]; Ent *e = &W.e[c->ent]; if (c->ready) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); m_send(&m, &c->out); c->changed = 0; c->blob_at = W.now; }
 static void warp(Conn *c, int zone, float x, float y) {
     Ent *e = &W.e[c->ent];
+    if (indoors(zone)) get_down(e);
     e->zone = (u8)zone; e->x = x; e->y = y; e->engaged = 0; stop_cast(e); e->rest = 0;
     for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[c->ent] = 0;
     Msg m; m_begin(&m, S_WARP); w8(&m, zone); w16(&m, (int)x); w16(&m, (int)y); m_send(&m, &c->out);
@@ -804,6 +812,7 @@ static int hello(Conn *c, Rd *r) {
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
+static int near_shop(Conn *c) { return near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR) || near_npc(c, N_MAUD) || near_npc(c, N_INNIS); }
 /* ---------- the line in the water, and work ---------- */
 static void trade_gain(Conn *c, int t, int pts) {
     int was = trade_lvl(c->c.trade[t]);
@@ -843,7 +852,7 @@ static void land_fish(Conn *c) {
     give(c, f->item, 1);
     if (c->fish_w > best) h->fish[c->fish_k] = (u16)c->fish_w;
     inform(c, LC_GOOD, "%s, %d.%d lb%s", ITEMS[f->item].name, c->fish_w / 10, c->fish_w % 10, !best ? ". A new one for your log!" : c->fish_w > best ? ". Your heaviest yet!" : ".");
-    if (c->fish_k == NFISH - 1) say(-1, LC_GOOD, "%s has landed Old Candlewick, all %d pounds of it!", h->name, c->fish_w / 10);
+    if (FISH[c->fish_k].item == I_KINGFISH) say(-1, LC_GOOD, "%s has landed Old Candlewick, all %d pounds of it!", h->name, c->fish_w / 10);
     event(zone, EV_CATCH, c->ent, c->ent, f->item, !best ? 2 : c->fish_w > best);
     trade_gain(c, TR_FISH, clampi(5 + f->lvl - l, 1, 8));
 }
@@ -885,7 +894,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int d = r8(r), mv = r8(r);
         if (r->bad || e->dead || zone != e->zone) return;
         if (mv && c->fish_st) fish_end(c);
-        float l = hypotf(x - e->x, y - e->y), can = 30 + 130 * (float)(W.now - c->moved_at);
+        float l = hypotf(x - e->x, y - e->y), can = 30 + (e->riding ? 130 * RIDE_SPEED / 78 : 130) * (float)(W.now - c->moved_at);
         if (l > can || !can_stand(&ZN[e->zone], x, y)) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
         c->moved_at = W.now;
         if (mv) { e->rest = 0; if (l > 3 && e->cast >= 0) { stop_cast(e); inform(c, LC_BAD, "You moved, and lost the spell."); } }
@@ -897,12 +906,13 @@ static void handle(Conn *c, int type, Rd *r) {
     case C_ENGAGE: {
         int t = r8(r);
         if (e->dead) return;
-        if (t >= FIRSTMOB && t < MAXENT && W.e[t].type == E_MOB && !W.e[t].dead && W.e[t].zone == e->zone) { e->target = t; if (!e->engaged) e->next_hit = 0.5f; e->engaged = 1; e->rest = 0; } else { e->engaged = 0; e->target = -1; }
+        if (t >= FIRSTMOB && t < MAXENT && W.e[t].type == E_MOB && !W.e[t].dead && W.e[t].zone == e->zone) { get_down(e); e->target = t; if (!e->engaged) e->next_hit = 0.5f; e->engaged = 1; e->rest = 0; } else { e->engaged = 0; e->target = -1; }
         break; }
     case C_ACT: {
         int a = r8(r), t = r8(r);
         if (a >= NACTS || !knows(h, a)) return;
         const char *no = begin_act(c->ent, a, t);
+        if (!no) get_down(e);
         if (no) inform(c, LC_BAD, "%s: %s", ACTS[a].name, no);
         break; }
     case C_USE: {
@@ -917,7 +927,7 @@ static void handle(Conn *c, int type, Rd *r) {
         if (ITEMS[it].a) heal(c->ent, c->ent, ITEMS[it].a);
         if (ITEMS[it].b) { e->mp = clampf(e->mp + ITEMS[it].b, 0, e->mmp); inform(c, LC_SYS, "%s gives back %d MP.", ITEMS[it].name, ITEMS[it].b); }
         break; }
-    case C_REST: if (!e->dead && !e->engaged && W.now - e->hurt_at > 3) { e->rest = !e->rest; e->rest_t = 1; } else if (!e->dead) inform(c, LC_BAD, "You can't rest in a fight."); break;
+    case C_REST: if (!e->dead && !e->engaged && W.now - e->hurt_at > 3) { get_down(e); e->rest = !e->rest; e->rest_t = 1; } else if (!e->dead) inform(c, LC_BAD, "You can't rest in a fight."); break;
     case C_CHAT: {
         char s[121];
         rstr(r, s, sizeof s);
@@ -926,14 +936,14 @@ static void handle(Conn *c, int type, Rd *r) {
         break; }
     case C_BUY: {
         int it = r8(r);
-        if (it >= NITEMS || !in_shop(it) || !(near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR))) return;
+        if (it >= NITEMS || !in_shop(it) || !near_shop(c)) return;
         if (h->marks < (u32)ITEMS[it].price) { inform(c, LC_BAD, "You need %d marks.", ITEMS[it].price); return; }
         if (h->bag[it] >= 99) return;
         h->marks -= (u32)ITEMS[it].price; give(c, it, 1); inform(c, LC_GOOD, "You bought %s.", ITEMS[it].name);
         break; }
     case C_SELL: {
         int it = r8(r), n = r8(r);
-        if (it >= NITEMS || n < 1 || h->bag[it] < n || !ITEMS[it].price || !(near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR))) return;
+        if (it >= NITEMS || n < 1 || h->bag[it] < n || !ITEMS[it].price || !near_shop(c)) return;
         int worn = h->arm == it || h->charm == it;
         for (int j = 0; j < NJOBS; j++) worn |= h->weap[j] == it || START_WEAPON[j] == it;
         if (it == I_CLOTH || (worn && h->bag[it] - n < 1)) { inform(c, LC_BAD, "You are wearing that, or need it."); return; }
@@ -977,7 +987,7 @@ static void handle(Conn *c, int type, Rd *r) {
         break; }
     case C_STORY: {                                      /* a scene has been played, or (255) is being played: nothing should come up from behind meanwhile */
         int n = r8(r), pick = r8(r);
-        if (n == 255) { if (!e->engaged) e->hold = W.now + 6; return; }
+        if (n == 255) { get_down(e); if (!e->engaged) e->hold = W.now + 6; return; }
         if (n != h->story || n >= NBEATS || e->dead) return;
         const Beat *b = &STORY[n];
         float x, y;
@@ -997,7 +1007,7 @@ static void handle(Conn *c, int type, Rd *r) {
             if (c->fish_st || e->dead || e->engaged || !(h->bag[I_ROD1] || h->bag[I_ROD2])) return;
             if (W.now - e->hurt_at < 4) { inform(c, LC_BAD, "Not in a fight."); return; }
             if (!cast_spot(&ZN[e->zone], e->x, e->y, d, &d, &bx, &by)) return;
-            e->dir = (u8)d; e->fishing = 1; e->rest = 0; e->moving = 0;
+            get_down(e); e->dir = (u8)d; e->fishing = 1; e->rest = 0; e->moving = 0;
             cast_line(c, which_water(e->zone, bx, by));
         } else if (c->fish_st) {
             if (op == 1 && c->fish_st == 2 && W.now > c->fish_at - 59) land_fish(c);      /* (nobody lands one within a second) */
@@ -1027,6 +1037,30 @@ static void handle(Conn *c, int type, Rd *r) {
         event(e->zone, EV_MAKE, c->ent, c->ent, q->out, fine);
         if (fine) inform(c, LC_GOOD, gear ? "Fine work: %s, and half the material left over." : "Fine work: twice as much %s.", ITEMS[q->out].name); else if (q->n > 1) inform(c, LC_GOOD, "You made %s, %d of them.", ITEMS[q->out].name, q->n); else inform(c, LC_GOOD, "You made %s.", ITEMS[q->out].name);
         trade_gain(c, q->trade, clampi(6 + q->lvl - l, 1, 8) + hits);
+        break; }
+    case C_RIDE: {                                       /* up (1) or down (0) */
+        int up = r8(r);
+        if (r->bad || e->dead || !up == !e->riding) return;
+        if (!up) { get_down(e); event(e->zone, EV_MOUNT, c->ent, c->ent, 0, 0); return; }
+        if (!h->ride) return;
+        if (indoors(e->zone)) { inform(c, LC_BAD, "%s won't come down here. Outdoors, any time.", h->steed); return; }
+        if (e->engaged || e->cast >= 0 || W.now - e->hurt_at < 5) { inform(c, LC_BAD, "Not in a fight."); return; }
+        fish_end(c); e->rest = 0; e->riding = h->ride; event(e->zone, EV_MOUNT, c->ent, c->ent, 1, 0);
+        break; }
+    case C_STABLE: {                                     /* the first time it is earned, after that its coat and name are free to change */
+        int coat = r8(r), best = 0;
+        char s[14];
+        rstr(r, s, sizeof s);
+        if (r->bad || coat >= NCOATS || !name_ok(s) || e->dead || !near_npc(c, N_STABLE)) return;
+        for (int j = 0; j < NJOBS; j++) if (h->lvl[j] > best) best = h->lvl[j];
+        if (!h->ride) {
+            if (best < STABLE_LVL || h->bag[I_HERB] < STABLE_HERBS || h->marks < STABLE_MARKS) return;
+            h->bag[I_HERB] -= STABLE_HERBS; h->marks -= STABLE_MARKS;
+            say(-1, LC_GOOD, "%s has a lanternhart now. It answers to %s.", h->name, s);
+            event(e->zone, EV_READY, c->ent, c->ent, 0, 0);
+        }
+        h->ride = (u8)(coat + 1); snprintf(h->steed, sizeof h->steed, "%.12s", s); if (e->riding) e->riding = h->ride;
+        c->changed = 1;
         break; }
     case C_RETURN:
         if (e->dead) {
@@ -1091,7 +1125,7 @@ static void send_snap(Conn *c) {
         for (int k = 0; k < NBUFFS; k++) if (e->buff[k] > 0) b |= 1 << k;
         w16(&m, b);
         w8(&m, e->burst_t > 0 ? e->burst << 4 : e->link_t > 0 ? e->link_prop : 0);
-        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); wstr(&m, e->name); }
+        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); w8(&m, e->riding); wstr(&m, e->name); }
         n++;
     }
     m.d[at] = (u8)n;

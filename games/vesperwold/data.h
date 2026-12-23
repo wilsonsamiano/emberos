@@ -105,7 +105,8 @@ enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STA
        I_CLOTH, I_PADDED, I_RING_MAIL, I_MANTLE, I_COPPER, I_BEAD, I_FANG, I_BELL, I_DRAUGHT, I_TEA, I_PELT, I_SHELL, I_TUSK, I_DUST, I_COIN,
        I_RAPIER1, I_RAPIER2, I_RAPIER3, I_LANTERN,
        I_ROD1, I_ROD2, I_DACE, I_PERCH, I_CARP, I_TENCH, I_EEL, I_COD, I_PIKE, I_TROUT, I_LAMPREY, I_KINGFISH, I_BOOT, I_HERB, I_ORE, I_TIMBER,
-       I_SKEWER, I_SOUP, I_PIE, I_SMOKED, I_MOONLIT, I_FEAST, I_SWORD4, I_KNIFE4, I_STAFF4, I_WAND4, I_BOW4, I_RAPIER4, I_VEST, I_EELCOAT, I_NIGHTCOAT, I_KNOT, NITEMS };     /* only ever add at the end: bags are saved in this order */
+       I_SKEWER, I_SOUP, I_PIE, I_SMOKED, I_MOONLIT, I_FEAST, I_SWORD4, I_KNIFE4, I_STAFF4, I_WAND4, I_BOW4, I_RAPIER4, I_VEST, I_EELCOAT, I_NIGHTCOAT, I_KNOT,
+       I_WOOL, I_FEATHER, I_EMBERSTONE, I_CROWN, I_LENS, I_PEARL, I_HERRING, I_SKATE, I_SAILFISH, I_PASTY, I_CHOWDER, I_CLOAK, I_PEARLRING, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
 #define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
@@ -130,6 +131,11 @@ static const Item ITEMS[NITEMS] = {
     [I_WAND4] = {"Lampwick Wand", "Lights itself.", IK_WEAPON, JB(J_KINDLER), 13, 9, 25, 2400}, [I_BOW4] = {"Heron Bow", "Patient, then not.", IK_WEAPON, JB(J_STRIDER), 13, 25, 0, 2400}, [I_RAPIER4] = {"Crimson Vesper", "Red to the hilt before it is ever drawn.", IK_WEAPON, JB(J_RED), 13, 20, 15, 2400},
     [I_VEST] = {"Shellback Vest", "Bram laughs at it. It works.", IK_ARMOUR, ANYJOB, 5, 8, 14, 330}, [I_EELCOAT] = {"Eelskin Coat", "Blades slide off. So do handshakes.", IK_ARMOUR, ANYJOB, 10, 15, 27, 960}, [I_NIGHTCOAT] = {"Nightwater Coat", "Dark as the fen at midnight, and as quiet.", IK_ARMOUR, ANYJOB, 14, 22, 44, 2700},
     [I_KNOT] = {"Angler's Knot", "+18 HP. Fish bite sooner while you wear it.", IK_CHARM, ANYJOB, 1, 0, 18, 60},
+    [I_WOOL] = {"Downs Wool", "Warm before it is anything else.", IK_MAT, 0, 0, 0, 0, 26}, [I_FEATHER] = {"Kite Feather", "Points into the wind, whatever you do.", IK_MAT, 0, 0, 0, 0, 30}, [I_EMBERSTONE] = {"Hearthstone", "Lies in your hand like a loaf from the oven.", IK_MAT, 0, 0, 0, 0, 44},
+    [I_CROWN] = {"Ring of the Downs", "+8 to strength, +45 HP. Nine small stones, and they do turn.", IK_CHARM, ANYJOB, 12, 8, 45, 1500}, [I_LENS] = {"Lamp Lens", "Somewhere a ship is missing this light.", IK_MAT, 0, 0, 0, 0, 40}, [I_PEARL] = {"Drift Pearl", "It glows a little when the tide turns.", IK_MAT, 0, 0, 0, 0, 52},
+    [I_HERRING] = {"Saltlight Herring", "Never alone.", IK_MAT, 0, 0, 0, 0, 22}, [I_SKATE] = {"Lantern Skate", "Flat as a plate, and lit from below.", IK_MAT, 0, 0, 0, 0, 64}, [I_SAILFISH] = {"Evening Sail", "You see the fin first. Then you see your line go.", IK_MAT, 0, 0, 0, 0, 180},
+    [I_PASTY] = {"Shepherd's Pasty", "15 minutes: +5 strength, +36 HP.", IK_FOOD, 0, 0, 5, 36, 120}, [I_CHOWDER] = {"Keeper's Chowder", "15 minutes: +7 strength, +50 HP.", IK_FOOD, 0, 0, 7, 50, 210},
+    [I_CLOAK] = {"Harrow Cloak", "Three rams' worth of not being cold.", IK_ARMOUR, ANYJOB, 12, 19, 36, 1500}, [I_PEARLRING] = {"Drift Ring", "+6 to strength, +30 HP.", IK_CHARM, ANYJOB, 11, 6, 30, 900},
 };
 /* what the shops keep; the rest is found, caught or made */
 static inline int in_shop(int it) { return (it <= I_LANTERN && it != I_MANTLE && (ITEMS[it].kind == IK_WEAPON || ITEMS[it].kind == IK_ARMOUR || ITEMS[it].kind == IK_USE)) || it == I_COPPER || it == I_ROD1; }
@@ -137,7 +143,9 @@ static inline int sells_for(int it) { return ITEMS[it].kind == IK_MAT ? ITEMS[it
 static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
 /* ---------- monsters ---------- */
-enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, NMOBS };
+enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, M_RAM, M_KITE, M_STONE, M_KING, M_CRAB, M_BELL, NMOBS };
+static inline int is_boss(int kind) { return kind == M_WARDEN || kind == M_KING; }       /* these gather themselves for a blow all around */
+static inline int is_great(int kind) { return kind == M_THORNBACK || kind == M_WARDEN || kind == M_KING; }       /* there is one of each */
 typedef struct { const char *name, *special; u8 l0, l1, aggro, links, magic; float hp, atk, def, speed, delay; int radius; u8 drop, dropc, rare, rarec; int marks, respawn; } Mob;
 static const Mob MOBS[NMOBS] = {
     [M_HOPPER]    = {"Tuft Hopper", "Double Kick", 1, 3, 0, 0, 0, 0.72f, 0.85f, 0.8f, 40, 2.5f, 8, I_PELT, 45, I_DRAUGHT, 10, 5, 25},
@@ -148,7 +156,22 @@ static const Mob MOBS[NMOBS] = {
     [M_BAT]       = {"Toll Bat", "Blood Tithe", 8, 9, 1, 1, 0, 0.75f, 1.0f, 0.8f, 62, 2.0f, 8, I_PELT, 40, I_TEA, 12, 15, 35},
     [M_BONES]     = {"Drowned Clerk", "Past Due", 9, 12, 1, 0, 0, 1.15f, 1.1f, 1.1f, 44, 2.7f, 9, I_COIN, 45, I_DRAUGHT, 15, 24, 40},
     [M_WARDEN]    = {"The Toll Warden", "Final Toll", 14, 14, 1, 0, 0, 8.0f, 1.35f, 1.1f, 46, 2.7f, 18, I_COIN, 100, I_BELL, 40, 400, 300},
+    [M_RAM]       = {"Hushram", "Headlong", 9, 11, 0, 1, 0, 1.15f, 1.0f, 1.0f, 58, 2.5f, 11, I_WOOL, 55, I_DRAUGHT, 12, 22, 35},
+    [M_KITE]      = {"Barrow Kite", "Stoop", 10, 12, 1, 0, 0, 0.85f, 1.15f, 0.85f, 70, 2.1f, 9, I_FEATHER, 50, I_TEA, 12, 25, 35},
+    [M_STONE]     = {"Walking Stone", "Lean On", 12, 13, 1, 0, 0, 1.4f, 1.15f, 1.45f, 30, 3.3f, 11, I_EMBERSTONE, 40, I_ORE, 45, 32, 45},
+    [M_KING]      = {"The Harrow King", "Round Dance", 14, 14, 1, 0, 0, 7.0f, 1.3f, 1.3f, 38, 2.9f, 18, I_EMBERSTONE, 100, I_CROWN, 40, 420, 420},
+    [M_CRAB]      = {"Lamp Crab", "Snap Shut", 12, 14, 0, 1, 0, 1.1f, 1.1f, 1.35f, 36, 2.6f, 11, I_LENS, 50, I_DRAUGHT, 15, 34, 35},
+    [M_BELL]      = {"Driftbell", "Cold Sting", 13, 15, 1, 0, 1, 0.95f, 1.15f, 0.95f, 40, 2.6f, 9, I_PEARL, 40, I_TEA, 20, 38, 40},
 };
+
+/* ---------- lanternharts ---------- */
+#define NCOATS 4
+typedef struct { const char *coat, *name, *about; } Coat;               /* name: what Hollis calls it until you do */
+static const Coat COATS[NCOATS] = {{"Fawn", "Clover", "\"Steady. Eats apples whole.\""}, {"Ash", "Drizzle", "\"Likes the rain, and says so.\""}, {"Ember", "Rowan", "\"First to the gate, every morning.\""}, {"Midnight", "Sable", "\"You'll only ever see the lights.\""}};
+#define RIDE_SPEED 158                                   /* twice a walk */
+#define STABLE_LVL 5
+#define STABLE_HERBS 6
+#define STABLE_MARKS 150
 
 /* ---------- quests (Captain Ysolde hands them out in order) ---------- */
 typedef struct { const char *name, *ask, *thanks; u8 lvl, mob, need, item; int marks, xp; } Quest;
@@ -159,8 +182,11 @@ static const Quest QUESTS[] = {
     {"Lights on the Water", "Travellers follow the wisps by the south mere and don't come back. Put out four of them.", "Quieter already. One of them left this behind.", 6, M_WISP, 4, I_BEAD, 220, 450},
     {"Old Thornback", "One boar never dies of old age. It shows itself when enough of its kin have fallen. Bring friends.", "I didn't think I'd see the day. The whole town will hear of it.", 8, M_THORNBACK, 1, I_RING_MAIL, 400, 800},
     {"The Unpaid Toll", "Under the Sunken Tollhouse, the Warden still waits for its toll. When it raises its bell, stun it or stand clear. End it.", "Then the road north is free. Wear this. You've earned it.", 11, M_WARDEN, 1, I_MANTLE, 1000, 1500},
+    {"The Old Road East", "East of Goldenfen the land opens up. Good riding, if the hushrams let you by. Move five of them off the road, and tell me how Maud is keeping.", "So the road is open again. Maud sends wool, and her opinions.", 11, M_RAM, 5, I_TEA, 420, 900},
+    {"A Light in the Shallows", "The lighthouse lost its lamp in a storm, and now the lamps are walking about. Innis on the shore wants four crabs fewer.", "Innis wrote. Four words. That's a long letter, from Innis.", 12, M_CRAB, 4, I_CHOWDER, 600, 1200},
+    {"The King Under the Grass", "In the circle on Harrowdown one stone is taller than the rest, and some nights it isn't there. When the stones begin to turn, get out from among them. Take friends.", "I have looked at that hill every morning for thirty years. This morning it looked back.", 13, M_KING, 1, I_PEARLRING, 1400, 2200},
 };
-#define NQUESTS 6
+#define NQUESTS 9
 
 /* ---------- talking without a keyboard: ready-made phrases ---------- */
 static const char *const PHRASES[] = {"Hello!", "Follow me.", "Ready?", "Ready!", "Wait a moment.", "Let's rest.", "Help!", "Pull it here.", "I'll start the Link.", "You close the Link.", "Burst now!", "Low on MP.",

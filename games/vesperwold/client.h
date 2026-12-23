@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 
 typedef struct {
-    int type, kind, zone, lvl, flags, dir, target, buffs, link, skin, hair, style;
+    int type, kind, zone, lvl, flags, dir, target, buffs, link, skin, hair, style, ride;
     float hp, mhp, mp, mmp, focus, part, x, y, nx, ny, flash, ox, oy;                  /* ox, oy: shown a little aside, to not stand inside its foe */
     char name[13];
     unsigned seen;
@@ -202,7 +202,7 @@ static void on_message(int t, Rd *r) {
             int fresh = !e->type || e->type != tz >> 4 || e->kind != kind || snap_no - e->seen > 5;
             e->type = tz >> 4; e->zone = tz & 15; e->kind = clampi(kind, 0, e->type == E_MOB ? NMOBS - 1 : NJOBS - 1); e->lvl = lvl; e->nx = x; e->ny = y;
             e->flags = r8(r); e->dir = r8(r) & 3; e->target = r8(r); e->part = r8(r) / 200.0f; e->buffs = r16(r); e->link = r8(r);
-            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; rstr(r, e->name, sizeof e->name); }
+            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; e->ride = r8(r) % (NCOATS + 1); rstr(r, e->name, sizeof e->name); }
             if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
             if (e->type < E_PLAYER || e->type > E_MOB || e->zone >= NZONES) e->type = E_NONE;
             e->seen = snap_no;

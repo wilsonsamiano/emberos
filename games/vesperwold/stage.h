@@ -228,7 +228,7 @@ typedef struct {
     int flank;                                          /* which side of its foe it stands on, -1 left, 1 right */
 } Puppet;
 static Puppet P[MAXENT];
-static u32 view_who(const View *v) { return v->type == E_MOB ? WHO_MOB((u32)v->kind) : who_look(v->skin, v->hair, v->style, v->kind); }
+static u32 view_who(const View *v) { return v->type == E_MOB ? WHO_MOB((u32)v->kind) : who_look(v->skin, v->hair, v->style, v->kind) | (u32)v->ride << 13; }
 static int side_to(float dx, float dy) { return (int)lroundf(atan2f(dx, dy * 1.15f) / 0.785398f) & 7; }
 static float side_dir(int side) { float a = side * 0.785398f; return atan2f(cosf(a), sinf(a)); }
 static void start_move(int i, int an) { P[i].an = an; P[i].t = 0; }
@@ -249,6 +249,7 @@ static void step_puppets(float dt) {
         Puppet *p = &P[i];
         if (!v->type || v->zone != my_zone) { p->type = 0; continue; }
         u32 who = view_who(v);
+        if (p->type == v->type && p->type != E_MOB && p->look != (int)who && ((u32)p->look ^ who) < 1u << 16 && !(((u32)p->look ^ who) & 0x1fff)) { p->look = (int)who; p->an = -1; p->warm = 0; }      /* in and out of the saddle */
         if (p->type != v->type || p->look != (int)who) { memset(p, 0, sizeof *p); p->type = v->type; p->look = (int)who; p->an = -1; p->px = v->x; p->py = v->y; p->phase = eg_rand() * 3; p->land = p->fx_time = p->cast_time = -9; static const int s4[4] = {0, 4, 6, 2}; p->side = v->type == E_MOB ? (int)(eg_rand() * 8) & 7 : s4[v->dir & 3]; p->fade = 0; if (v->flags & EF_DEAD) { p->an = AN_FALL; p->t = 9; p->was = 1; } }
         p->fade = fminf(1, p->fade + dt * 5);
         int mine = i == my_ent, mv = mine ? my_moving : (v->flags & EF_MOVE) != 0, foe = foe_of(i);
@@ -264,7 +265,7 @@ static void step_puppets(float dt) {
         if (SCENE) leap(i, foe);
         else if (v->type == E_MOB && foe >= 0) {        /* room between it and the one it fights */
             const View *f = &V[foe];
-            float ax = v->nx - (foe == my_ent ? my_x : f->nx), ay = v->ny - (foe == my_ent ? my_y : f->ny), want = MOBS[v->kind].radius + (v->kind == M_WARDEN ? 32.0f : 17.0f), k = clampf((want + 30 - hypotf(ax, ay)) / 24, 0, 1);
+            float ax = v->nx - (foe == my_ent ? my_x : f->nx), ay = v->ny - (foe == my_ent ? my_y : f->ny), want = MOBS[v->kind].radius + (is_boss(v->kind) ? 32.0f : 17.0f), k = clampf((want + 30 - hypotf(ax, ay)) / 24, 0, 1);
             if (!p->flank || ax * p->flank < -8) p->flank = ax < -2 || (ax < 2 && i & 1) ? -1 : 1;
             if (ax * p->flank < want) v->ox = (want * p->flank - ax) * k;               /* side by side is how a fight reads best */
         }
@@ -343,8 +344,8 @@ static void run_later(void) {
     }
 }
 static void stage_clear(void) { memset(P, 0, sizeof P); memset(later, 0, sizeof later); memset(fxs, 0, sizeof fxs); memset(shots, 0, sizeof shots); memset(sparks, 0, sizeof sparks); }
-static float chest(int i) { const View *v = &V[i]; static const float h[NMOBS] = {[M_HOPPER] = 11, [M_BEETLE] = 10, [M_BOAR] = 13, [M_WISP] = 20, [M_THORNBACK] = 19, [M_BAT] = 22, [M_BONES] = 20, [M_WARDEN] = 34}; return v->type == E_MOB ? h[v->kind] : 17; }
-static const float TALL[NMOBS] = {[M_HOPPER] = 36, [M_BEETLE] = 32, [M_BOAR] = 36, [M_WISP] = 40, [M_THORNBACK] = 56, [M_BAT] = 42, [M_BONES] = 48, [M_WARDEN] = 88};
+static float chest(int i) { const View *v = &V[i]; static const float h[NMOBS] = {[M_HOPPER] = 11, [M_BEETLE] = 10, [M_BOAR] = 13, [M_WISP] = 20, [M_THORNBACK] = 19, [M_BAT] = 22, [M_BONES] = 20, [M_WARDEN] = 34, [M_RAM] = 16, [M_KITE] = 25, [M_STONE] = 20, [M_KING] = 32, [M_CRAB] = 14, [M_BELL] = 24}; return v->type == E_MOB ? h[v->kind] : 17; }
+static const float TALL[NMOBS] = {[M_HOPPER] = 36, [M_BEETLE] = 32, [M_BOAR] = 36, [M_WISP] = 40, [M_THORNBACK] = 56, [M_BAT] = 42, [M_BONES] = 48, [M_WARDEN] = 88, [M_RAM] = 42, [M_KITE] = 52, [M_STONE] = 52, [M_KING] = 92, [M_CRAB] = 46, [M_BELL] = 52};
 static void shoot(int kind, int src, int dst, double at, float dur, u32 c) { const View *s = &V[src], *d = &V[dst]; float a = atan2f(d->y - s->y, d->x - s->x); shots[shot_at++ % LEN(shots)] = (Shot){1, kind, s->x + cosf(a) * 13, s->y - 18 + sinf(a) * 6, d->x, d->y - chest(dst), s->x, s->y, d->x, d->y, dur, at, c}; }
 static float spirit_call(int src, int dst, int act, double at);
 /* src strikes at dst with a move; returns when it lands */

@@ -148,6 +148,47 @@ static void make_prop(int k, int v) {
     case PR_FENCE: cv_new(16, 16); slab(2, 4, 3, 11, ramp(PX(150, 110, 74))); break;
     case PR_WELL: { cv_new(34, 44); Ramp g = ramp(PX(146, 144, 156)), w = ramp(PX(130, 88, 58)); slab(5, 12, 3, 22, w); slab(26, 12, 3, 22, w); ell(17, 34, 14, 8, g); ell(17, 31, 13, 5, ramp(PX(172, 170, 180))); ell(17, 31, 9.5f, 3.2f, ramp(PX(46, 70, 110))); for (int y = 2; y < 13; y++) slab(17 - y - 2, y, y * 2 + 4, 1, ramp(PX(178, 82, 66))); outline(); break; }
     case PR_GATE: { cv_new(72, 60); Ramp g = ramp(PX(132, 128, 150)); slab(4, 10, 14, 48, g); slab(54, 10, 14, 48, g); for (int y = 10; y < 58; y += 7) { box(4, y, 14, 1, g.c[1]); box(54, y, 14, 1, g.c[1]); } slab(0, 2, 72, 10, g); box(18, 12, 36, 46, PX(18, 14, 28)); for (int k = 0; k < 9; k++) box(20 + k * 4, 12, 1, 8 + (k * 5) % 7, PX(74, 70, 92)); ell(36, 7, 5, 4, ramp(PX(214, 168, 78))); grain(0, 0, 72, 60, 11, 1.1f, 0.86f, s); outline(); break; }
+    case PR_MENHIR: {                                   /* taller than a man, and older than the road */
+        int h = 40 + v * 5, w = 13 + (v & 1) * 3;
+        cv_new(26, h + 6);
+        Ramp g = ramp(v & 2 ? PX(142, 138, 152) : PX(156, 148, 142));
+        for (int y = 0; y < h; y++) { float u = (float)y / h; int lean = (int)((1 - u) * (v - 1.5f) * 2.4f), hw = (int)(w * (u < 0.14f ? 0.55f + u * 3.2f : 1) * (0.82f + 0.18f * u)); slab(13 - hw / 2 + lean, y + 3, hw, 1, g); }
+        for (int i = 0; i < 6; i++) { int y = 8 + (int)(whash((u32)i, (u32)v, 21) % (u32)(h - 12)), x = 9 + (int)(whash((u32)i, (u32)v, 22) % 8); box(x, y, 3, 1, g.c[1]); box(x, y + 1, 2, 1, g.c[3]); }
+        for (int i = 0; i < 22; i++) { int x = 7 + (int)(whash((u32)i, (u32)v, 23) % 12), y = i < 12 ? 3 + (int)(whash((u32)i, (u32)v, 24) % 7) : h - 5 + (int)(whash((u32)i, (u32)v, 24) % 8); if (pget(x, y) >> 24) pset(x, y, i & 1 ? PX(124, 158, 84) : PX(150, 176, 92)); }
+        if (v == 3) for (int i = 0; i < 4; i++) { box(12, 15 + i * 6, 3, 1, PX(116, 214, 196)); box(i & 1 ? 11 : 15, 16 + i * 6, 1, 3, PX(116, 214, 196)); }
+        grain(0, 0, 26, h + 6, 9, 1.1f, 0.88f, s); outline(); break; }
+    case PR_HEATHER: { cv_new(20, 15); static const u32 c[4] = {PX(186, 108, 168), PX(160, 100, 184), PX(206, 132, 176), PX(170, 118, 196)}; ell(10, 11, 8, 3.4f, ramp(PX(92, 122, 74))); for (int i = 0; i < 26; i++) { int x = 2 + (int)(whash((u32)i, (u32)v, 5) % 16), y = 3 + (int)(whash((u32)i, (u32)v, 6) % 8) + abs(x - 10) / 4; box(x, y, 1, 2, i % 5 == 0 ? mix(c[v], PX(255, 236, 250), 0.5f) : i & 1 ? c[v] : mul(c[v], 0.8f)); } break; }
+    case PR_TENT: {
+        static const u32 c[4] = {PX(206, 92, 66), PX(70, 124, 142), PX(214, 160, 74), PX(126, 92, 150)};
+        cv_new(66, 48); Ramp r = ramp(c[v]);
+        for (int y = 6; y < 44; y++) { int hw = 3 + (y - 6) * 27 / 38; for (int x = -hw; x <= hw; x++) { int fold = (x * 40 / (hw + 6) + 40) % 10; pset(33 + x, y, (x < -hw + 2) ? r.c[3] : ((x + 200) * 5 / (hw * 2 + 1)) & 1 ? mix(r.c[2], PX(250, 236, 206), 0.55f) : r.c[fold == 0 ? 1 : 2]); } }
+        tri(24, 44, 42, 44, 33, 20, PX(64, 40, 44)); tri(33, 20, 42, 44, 46, 44, r.c[3]); line(33, 1, 33, 7, 2, PX(150, 100, 60)); tri(34, 1, 34, 6, 43, 3, PX(255, 214, 110)); box(3, 43, 60, 1, r.c[0]); outline(); break; }
+    case PR_MILL: {
+        cv_new(110, 124); Ramp st = ramp(PX(216, 200, 178)), ro = ramp(PX(150, 72, 62)), wd = ramp(PX(140, 98, 62));
+        for (int y = 44; y < 122; y++) { int w = 26 + (y - 44) * 16 / 78; for (int x = 0; x < w; x++) { int row = y / 7, seam = y % 7 == 6 || (x + (row & 1) * 6) % 12 == 0; float u = (float)x / w; pset(55 - w / 2 + x, y, st.c[seam && whash((u32)x / 12, (u32)row, 3) % 3 ? 1 : u < 0.22f ? 3 : u > 0.74f ? 1 : 2]); } }
+        for (int y = 24; y < 46; y++) { int hw = (y - 20) * 17 / 25; for (int x = -hw; x <= hw; x++) pset(55 + x, y, ro.c[y % 5 == 4 ? 1 : x < -hw / 3 ? 3 : x > hw / 2 ? 1 : 2]); }
+        box(48, 98, 14, 24, wd.c[1]); box(50, 100, 10, 22, PX(84, 50, 44)); window_px(51, 74, 8, 9); window_px(51, 54, 8, 8);
+        static const float a[4] = {0.42f, 1.99f, 3.56f, 5.13f};
+        for (int k = 0; k < 4; k++) {                   /* the sails */
+            float cx = cosf(a[k]), sy = sinf(a[k]), px = -sy, py = cx;
+            for (float q = 9; q < 42; q += 0.5f) for (float w = 1; w < 11; w += 0.5f) { int g = (int)q % 7 == 0 || (int)w % 5 == 0; pset((int)(55 + cx * q + px * w), (int)(42 + sy * q + py * w), g ? wd.c[1] : PX(246, 234, 206)); }
+            line(55, 42, 55 + cx * 44, 42 + sy * 44, 2, wd.c[2]);
+        }
+        ell(55.5f, 42.5f, 4, 4, wd); outline(); break; }
+    case PR_LIGHT: {
+        cv_new(76, 126); Ramp w = ramp(PX(238, 232, 222)), rd = ramp(PX(200, 74, 66)), g = ramp(PX(226, 176, 84)), st = ramp(PX(140, 134, 148));
+        for (int y = 32; y < 118; y++) { int hw = 11 + (y - 32) * 9 / 86, band = (y - 32) / 17 & 1; Ramp *c = band ? &rd : &w; for (int x = -hw; x <= hw; x++) { float u = (float)(x + hw) / (2 * hw); int d = (whash((u32)(x + 40) / 3, (u32)y / 4, 9) & 15) == 0; pset(34 + x, y, mul(c->c[u < 0.2f ? 3 : u > 0.72f ? 1 : 2], d ? 0.86f : 1)); } }
+        for (int i = 0; i < 4; i++) ell(16 + i * 12, 120, 9, 5, st);
+        slab(20, 29, 29, 4, g); box(24, 13, 21, 16, PX(255, 226, 140)); box(29, 15, 9, 13, PX(255, 250, 220)); for (int x = 24; x < 46; x += 5) box(x, 13, 1, 16, g.c[1]); for (int x = 19; x < 50; x += 4) box(x, 25, 1, 5, g.c[2]);
+        tri(20, 13, 49, 13, 34.5f, 0, rd.c[2]); tri(35, 13, 49, 13, 34.5f, 0, rd.c[1]); box(34, 0, 1, 3, g.c[3]);
+        box(29, 100, 11, 18, PX(84, 54, 50)); box(31, 102, 7, 16, PX(110, 72, 56)); window_px(31, 74, 7, 8); window_px(31, 48, 6, 7);
+        slab(52, 100, 20, 19, w); tri(49, 100, 75, 100, 62, 86, rd.c[2]); window_px(58, 106, 7, 7); outline(); break; }
+    case PR_BOAT: {
+        static const u32 c[4] = {PX(74, 134, 160), PX(196, 84, 70), PX(226, 184, 96), PX(98, 142, 104)};
+        cv_new(58, 40); Ramp r = ramp(c[v]), wd = ramp(PX(150, 104, 66));
+        for (int y = 0; y < 13; y++) { int x0 = 3 + y * y / 22, x1 = 54 - y * y / 14; for (int x = x0; x < x1; x++) pset(x, 24 + y, y < 2 ? wd.c[3] : y == 6 ? PX(246, 236, 212) : y > 9 ? r.c[1] : x < 14 ? r.c[3] : r.c[2]); }
+        box(8, 23, 42, 2, PX(74, 48, 44)); line(26, 24, 30, 2, 2, wd.c[2]); line(30, 4, 46, 21, 1, PX(226, 214, 190)); tri(28, 6, 26, 20, 12, 20, PX(236, 222, 190)); box(18, 21, 9, 4, wd.c[2]); box(36, 20, 7, 5, PX(170, 150, 110)); outline(); break; }
+    case PR_DRIFT: { cv_new(26, 14); Ramp r = ramp(PX(190, 174, 156)); if (v & 1) { line(2, 11, 22, 7, 3, r.c[2]); line(3, 10, 21, 6, 1, r.c[3]); line(14, 8, 18, 2, 2, r.c[2]); line(8, 10, 5, 5, 1, r.c[1]); } else { for (int k = 0; k < 3; k++) { int x = 3 + k * 7; ell(x + 2.0f, 9.0f - k % 2 * 3, 3, 2.6f, ramp(k == 1 ? PX(246, 176, 160) : PX(244, 226, 200))); pset(x + 1, 9 - k % 2 * 3, PX(255, 255, 255)); } line(17, 12, 24, 11, 1, PX(74, 120, 92)); } outline(); break; }
     case PR_BONES: { cv_new(18, 12); u32 b = PX(206, 200, 178); if (v & 1) { ell(6, 6, 4, 3.6f, ramp(b)); box(4, 6, 1, 2, PX(30, 24, 40)); box(7, 6, 1, 2, PX(30, 24, 40)); line(10, 9, 16, 6, 1, b); } else { line(2, 9, 13, 4, 1, b); line(3, 4, 14, 9, 1, mul(b, 0.8f)); } outline(); break; }
     }
 }
@@ -168,12 +209,12 @@ static void make_noise(void) {
         } }
 }
 #define NOISE(k, x, y) NZ[k][((y) & 255) * 256 + ((x) & 255)]
-static u8 *shade;                                        /* how dark it is under the trees, one value for 4x4 pixels */
+static __thread u8 *shade;                                        /* how dark it is under the trees, one value for 4x4 pixels */
 static void make_shade(const Zone *z) {
     int w = z->w * TILE / 4, h = z->h * TILE / 4;
     if (!(shade = calloc((size_t)w, (size_t)h))) return;
     for (int i = 0; i < z->npr; i++) {
-        int k = z->pr[i].kind, rx = k == PR_TREE || k == PR_WILLOW ? 9 : k == PR_PINE ? 7 : k == PR_BUSH || k == PR_STONE ? 4 : 0, cx = z->pr[i].x / 4 + 1, cy = z->pr[i].y / 4;
+        int k = z->pr[i].kind, rx = k == PR_TREE || k == PR_WILLOW ? 9 : k == PR_PINE ? 7 : k == PR_BUSH || k == PR_STONE || k == PR_MENHIR || k == PR_BOAT ? 4 : 0, cx = z->pr[i].x / 4 + 1, cy = z->pr[i].y / 4;
         for (int y = -rx; rx && y <= rx; y++) for (int x = -rx - 2; x <= rx + 2; x++) {
             int X = cx + x, Y = cy + y; float d = 1 - (x * x / (float)((rx + 2) * (rx + 2)) + y * y * 1.7f / (rx * rx));
             if (d > 0 && X >= 0 && Y >= 0 && X < w && Y < h) { int v = shade[Y * w + X] + (int)(150 * d); shade[Y * w + X] = (u8)(v > 200 ? 200 : v); }
@@ -212,9 +253,22 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     case T_COBBLE: { int row = y / 8, ox = x + (row & 1) * 6, sx = ox % 12, sy = y % 8; u32 k = whash((u32)(ox / 12), (u32)row, 8) & 63; c = cave ? PX(92, 88, 112) : PX(176, 164, 160); c = mul(c, 0.88f + k * 0.0035f); if (sx == 0 || sy == 0) return mul(c, 0.68f); if (sx == 1 || sy == 1) return mul(c, 1.1f); return c; }
     case T_CAVE: { c = mix(PX(70, 62, 88), PX(88, 78, 104), n1 / 255.0f); if (n2 > 150) c = mul(c, 1.08f); if (h % 37 == 0) c = mul(c, 0.75f); if (h % 61 == 1) c = mul(c, 1.25f); if (tile_at(z, jx >> 4, (jy - 5) >> 4) == T_ROCK) c = mul(c, 0.62f); return c; }
     case T_BRIDGE: { int p = x % 6; c = mul(PX(168, 118, 76), 0.86f + (whash((u32)(x / 6), 3, 4) & 31) * 0.009f); if (p == 0) return PX(92, 60, 50); if (tile_at(z, x >> 4, (y - 3) >> 4) != T_BRIDGE || tile_at(z, x >> 4, (y + 3) >> 4) != T_BRIDGE) return p % 3 ? PX(120, 80, 58) : PX(92, 60, 50); return c; }
+    case T_SAND: {
+        c = mix(PX(236, 214, 164), PX(222, 194, 142), n1 / 255.0f);
+        int wet = next_to(z, jx, jy, T_WATER);
+        if (wet <= 6) c = mix(c, PX(176, 148, 112), wet <= 3 ? 0.75f : 0.4f);
+        else if ((y + n1 / 9 + n2 / 7) % 11 == 0 && n0 > 110) c = mul(c, 0.93f);      /* the wind's own handwriting */
+        if (h % 67 == 0) c = PX(250, 236, 204); else if (h % 83 == 1) c = mul(c, 0.82f);
+        if (tile_at(z, jx >> 4, (jy - 6) >> 4) == T_ROCK) c = mul(c, 0.78f);
+        return c; }
     case T_MUD: c = mix(PX(122, 122, 78), PX(98, 104, 76), n1 / 255.0f); if (n0 > 190) c = PX(86, 110, 108); if (h % 29 == 0) c = mul(c, 0.8f); return c;
     default: {
         c = t == T_MEADOW ? mix(PX(170, 180, 84), PX(196, 184, 88), n2 / 255.0f) : mix(PX(88, 152, 78), PX(148, 186, 80), clampf((n2 - 60) / 140.0f, 0, 1));
+        if (zone == Z_DOWN) {                           /* gold and green, and purple where the heather is */
+            c = t == T_MEADOW ? mix(PX(206, 184, 92), PX(182, 178, 84), n2 / 255.0f) : mix(PX(128, 166, 78), PX(168, 184, 86), clampf((n2 - 60) / 140.0f, 0, 1));
+            int he = wnoise(jx >> 2, jy >> 2, 34, 159) + n0 / 8;
+            if (he > 196) c = mix(c, (h & 3) == 0 ? PX(206, 140, 186) : PX(158, 110, 146), he > 204 ? 0.62f : 0.32f);
+        } else if (zone == Z_SHORE) c = mix(c, PX(172, 188, 130), 0.4f);
         if (wnoise(jx >> 4, jy >> 4, 8, 48) > 150 && t != T_MEADOW) c = mix(c, PX(92, 140, 70), 0.3f);          /* the floor of a wood */
         int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, x, y, T_PATH);
         if (wet <= 3 + n0 / 60) c = wet <= 3 ? mix(PX(196, 176, 122), PX(214, 196, 142), n1 / 255.0f) : mix(c, PX(150, 160, 92), 0.6f);      /* a sandy bank */
@@ -228,42 +282,93 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     }
 }
 static SDL_Texture *ground_tex[NZONES], *ground_far[NZONES];    /* and the same at a quarter of the size, for the distance */
+static void ground_rows(const Zone *z, int zone, int y0, int n, u32 *b) {
+    for (int y = 0; y < n; y++) for (int x = 0; x < z->w * TILE; x++) {
+        u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0;
+        if (d) c = mix(c, PX(cr(c) * 122 / 255, cg(c) * 140 / 255, cb(c) * 160 / 255), (d + NOISE(0, x * 2, y0 * 2 + y * 2) / 4) / 40 * 40 / 255.0f);
+        b[y * z->w * TILE + x] = c;
+    }
+}
+/* The land next door is painted while you are still here, on a thread of its
+   own, and hung a little at a time: crossing over then takes no waiting. Lands
+   further off are let go again, since a wide one is 20 MB. */
+static struct { SDL_Thread *th; SDL_atomic_t rows, stop; int zone, hung; u32 *b; } ahead = {.zone = -1};
+static int ahead_run(void *u) {
+    (void)u;
+    const Zone *z = &ZN[ahead.zone];
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    make_shade(z);
+    for (int y = 0; y < z->h * TILE && !SDL_AtomicGet(&ahead.stop); y += 16) { ground_rows(z, ahead.zone, y, 16, ahead.b + (size_t)y * (size_t)(z->w * TILE)); SDL_AtomicSet(&ahead.rows, y + 16); }
+    free(shade); shade = NULL;
+    return 0;
+}
+static int ground_new(int zone) {
+    const Zone *z = &ZN[zone];
+    if (!(ground_tex[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE, z->h * TILE))) return 0;
+    SDL_SetTextureScaleMode(ground_tex[zone], SDL_ScaleModeNearest);
+    if ((ground_far[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE / 4, z->h * TILE / 4))) SDL_SetTextureScaleMode(ground_far[zone], SDL_ScaleModeLinear);
+    return 1;
+}
+static void ground_drop(int zone) { if (ground_tex[zone]) SDL_DestroyTexture(ground_tex[zone]); if (ground_far[zone]) SDL_DestroyTexture(ground_far[zone]); ground_tex[zone] = ground_far[zone] = NULL; }
+static void ground_hang(int zone, int y0, const u32 *b) { /* 16 rows */
+    const Zone *z = &ZN[zone];
+    int W = z->w * TILE;
+    SDL_Rect r = {0, y0, W, 16};
+    SDL_UpdateTexture(ground_tex[zone], &r, b, W * 4);
+    if (!ground_far[zone]) return;
+    static u32 o[4096];
+    if (W > 4096) return;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < W / 4; x++) {
+        int R = 0, G = 0, B = 0;
+        for (int k = 0; k < 16; k++) { u32 c = b[(y * 4 + k / 4) * W + x * 4 + k % 4]; R += cr(c); G += cg(c); B += cb(c); }
+        o[y * W / 4 + x] = PX(R / 16, G / 16, B / 16);
+    }
+    r = (SDL_Rect){0, y0 / 4, W / 4, 4}; SDL_UpdateTexture(ground_far[zone], &r, o, W);
+}
+static void ahead_end(void) { if (ahead.th) SDL_WaitThread(ahead.th, NULL); free(ahead.b); ahead.th = NULL; ahead.b = NULL; ahead.zone = -1; }
+static void ahead_stop(void) { SDL_AtomicSet(&ahead.stop, 1); ahead_end(); }
+static int next_door(int a, int b) { if (a == b) return 1; for (int i = 0; i < ZN[a].nex; i++) if (ZN[a].ex[i].to == b) return 1; return 0; }
+/* once a frame, from the land we stand in */
+static void ground_ahead(int here) {
+    if (ahead.zone >= 0) {
+        int W = ZN[ahead.zone].w * TILE, end = ZN[ahead.zone].h * TILE;
+        for (int k = 0; k < 2 && ahead.hung < end && ahead.hung < SDL_AtomicGet(&ahead.rows); k++, ahead.hung += 16) ground_hang(ahead.zone, ahead.hung, ahead.b + (size_t)ahead.hung * (size_t)W);
+        if (ahead.hung >= end) ahead_end();
+        return;
+    }
+    for (int z = 0; z < NZONES; z++) if (!next_door(here, z) && ground_tex[z]) { ground_drop(z); return; }
+    if (eg.script) return;                              /* (tests take each frame as it comes) */
+    for (int z = 0; z < NZONES; z++) if (next_door(here, z) && !ground_tex[z]) {
+        if (!(ahead.b = malloc(sizeof(u32) * (size_t)(ZN[z].w * TILE) * (size_t)(ZN[z].h * TILE)))) return;
+        if (!ground_new(z)) { free(ahead.b); ahead.b = NULL; return; }
+        ahead.zone = z; ahead.hung = 0; SDL_AtomicSet(&ahead.rows, 0); SDL_AtomicSet(&ahead.stop, 0);
+        if (!(ahead.th = SDL_CreateThread(ahead_run, "ground", NULL))) { ahead_end(); ground_drop(z); }
+        return;
+    }
+}
 static SDL_Texture *ground(int zone) {
+    if (ahead.zone == zone) {                           /* sooner than thought: wait for the rest */
+        Uint32 t0 = SDL_GetTicks();
+        while (ahead.hung < ZN[zone].h * TILE) { if (ahead.hung < SDL_AtomicGet(&ahead.rows)) { ground_hang(zone, ahead.hung, ahead.b + (size_t)ahead.hung * (size_t)(ZN[zone].w * TILE)); ahead.hung += 16; } else SDL_Delay(1); }
+        ahead_end();
+        fprintf(stderr, "vesperwold: waited %u ms for %s\n", SDL_GetTicks() - t0, ZONE_NAMES[zone]);
+    }
     if (ground_tex[zone]) return ground_tex[zone];
     const Zone *z = &ZN[zone];
-    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE, z->h * TILE);
-    if (!t) return NULL;
-    enum { ROWS = 16 };
-    u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * (ROWS + 4)));
+    u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * 16));
     if (!b) return NULL;
-    SDL_Texture *q = ground_far[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE / 4, z->h * TILE / 4);
+    if (!ground_new(zone)) { free(b); return NULL; }
     Uint32 t0 = SDL_GetTicks();
     make_shade(z);
-    for (int y0 = 0; y0 < z->h * TILE; y0 += ROWS) {
-        for (int y = 0; y < ROWS; y++) for (int x = 0; x < z->w * TILE; x++) {
-            u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0;
-            if (d) c = mix(c, PX(cr(c) * 122 / 255, cg(c) * 140 / 255, cb(c) * 160 / 255), (d + NOISE(0, x * 2, y0 * 2 + y * 2) / 4) / 40 * 40 / 255.0f);
-            b[y * z->w * TILE + x] = c;
-        }
-        SDL_Rect r = {0, y0, z->w * TILE, ROWS};
-        SDL_UpdateTexture(t, &r, b, z->w * TILE * 4);
-        if (!q) continue;
-        u32 *o = b + z->w * TILE * ROWS;
-        for (int y = 0; y < ROWS / 4; y++) for (int x = 0; x < z->w * TILE / 4; x++) {
-            int R = 0, G = 0, B = 0;
-            for (int k = 0; k < 16; k++) { u32 c = b[(y * 4 + k / 4) * z->w * TILE + x * 4 + k % 4]; R += cr(c); G += cg(c); B += cb(c); }
-            o[y * z->w * TILE / 4 + x] = PX(R / 16, G / 16, B / 16);
-        }
-        r = (SDL_Rect){0, y0 / 4, z->w * TILE / 4, ROWS / 4}; SDL_UpdateTexture(q, &r, o, z->w * TILE);
-    }
+    for (int y = 0; y < z->h * TILE; y += 16) { ground_rows(z, zone, y, 16, b); ground_hang(zone, y, b); }
     free(b); free(shade); shade = NULL;
-    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest); if (q) SDL_SetTextureScaleMode(q, SDL_ScaleModeLinear);
     fprintf(stderr, "vesperwold: painted %s in %u ms\n", ZONE_NAMES[zone], SDL_GetTicks() - t0);
-    return ground_tex[zone] = t;
+    return ground_tex[zone];
 }
 
 static SDL_Texture *glow_tex, *shadow_tex, *icon_tex[NITEMS];
 static void item_icon(int it) {
+    static const u8 like[NITEMS] = {[I_HERRING] = I_DACE, [I_SAILFISH] = I_PIKE};      /* the same shape in another coat */
     const Item *I = &ITEMS[it];
     cv_new(20, 20);
     Ramp st = ramp(PX(186, 198, 216)), gd = ramp(PX(232, 184, 84)), wd = ramp(PX(150, 100, 60));
@@ -276,17 +381,18 @@ static void item_icon(int it) {
     else if ((it >= I_WAND1 && it <= I_WAND3) || it == I_WAND4) { line(6, 16, 12, 8, 2, wd.c[2]); ell(13, 6, 3, 3, ramp(gem)); pset(17, 3, gem); pset(9, 3, gem); }
     else if ((it >= I_BOW1 && it <= I_BOW3) || it == I_BOW4) { for (int k = -8; k <= 8; k++) box(12 - k * k / 9, 10 + k, 2, 1, wd.c[2 + tier % 2]); line(5, 2, 5, 18, 1, PX(236, 232, 220)); box(12, 9, 2, 3, gem); }
     else if ((it >= I_RAPIER1 && it <= I_RAPIER3) || it == I_RAPIER4) { line(7, 13, 17, 3, 1, st.c[3]); line(3, 17, 6, 14, 2, wd.c[1]); ell(7, 13, 3.6f, 3.6f, gd); ell(7, 13, 1.6f, 1.6f, ramp(gem)); }
-    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : it == I_VEST ? PX(52, 142, 140) : it == I_EELCOAT ? PX(100, 92, 74) : it == I_NIGHTCOAT ? PX(48, 54, 104) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
+    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : it == I_VEST ? PX(52, 142, 140) : it == I_EELCOAT ? PX(100, 92, 74) : it == I_NIGHTCOAT ? PX(48, 54, 104) : it == I_CLOAK ? PX(214, 196, 160) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
     else if (it == I_COPPER) { ell(10, 11, 6, 6, ramp(PX(206, 122, 74))); ell(10, 11, 3.4f, 3.4f, (Ramp){{0, 0, 0, 0}}); ell(10, 4.5f, 2.4f, 2, ramp(PX(220, 90, 80))); }
     else if (it == I_BEAD) ell(10, 10, 6, 6, ramp(PX(80, 160, 220)));
     else if (it == I_FANG || it == I_TUSK) { for (int k = 0; k < 13; k++) box(5 + k * k / 20, 16 - k, 5 - k / 3, 1, PX(240, 230, 204)); if (it == I_FANG) box(4, 14, 7, 3, gd.c[2]); }
     else if (it == I_LANTERN) { box(6, 6, 9, 10, PX(255, 250, 226)); box(8, 8, 5, 6, PX(255, 255, 255)); slab(5, 4, 11, 2, gd); slab(5, 16, 11, 2, gd); box(5, 6, 1, 10, gd.c[1]); box(15, 6, 1, 10, gd.c[1]); box(9, 2, 3, 2, gd.c[2]); }
     else if (it == I_BELL) { ell(10, 9, 5.5f, 6, gd); box(4, 13, 12, 2, gd.c[1]); ell(10, 16, 1.6f, 1.6f, wd); }
     else if (it == I_ROD1 || it == I_ROD2) { line(4, 17, 15, 3, 2, it == I_ROD2 ? PX(170, 72, 50) : wd.c[2]); ell(6, 13, 2, 2, st); for (int k = 0; k < 9; k++) pset(16, 3 + k, PX(236, 232, 220)); box(15, 12, 3, 3, PX(226, 80, 70)); }
-    else if (it >= I_DACE && it <= I_KINGFISH) {        /* one shape, ten coats: eels are long, and the great ones deep */
+    else if ((it >= I_DACE && it <= I_KINGFISH) || like[it]) {        /* one shape, ten coats: eels are long, and the great ones deep */
         static const u32 body[] = {PX(176, 194, 210), PX(150, 176, 84), PX(236, 138, 64), PX(226, 186, 76), PX(108, 100, 82), PX(206, 196, 214), PX(98, 142, 96), PX(150, 176, 240), PX(120, 82, 110), PX(250, 206, 110)}, fin[] = {PX(120, 140, 170), PX(200, 80, 60), PX(250, 220, 150), PX(180, 120, 50), PX(70, 64, 60), PX(150, 130, 170), PX(200, 180, 90), PX(230, 236, 255), PX(80, 50, 80), PX(230, 90, 50)};
-        int f = it - I_DACE;
-        Ramp b = ramp(body[f]);
+        int was = it, f = (like[it] ? like[it] : it) - I_DACE;
+        Ramp b = ramp(was == I_HERRING ? PX(150, 196, 226) : was == I_SAILFISH ? PX(84, 92, 176) : body[f]);
+        if (like[it]) it = like[it];
         if (it == I_EEL || it == I_LAMPREY) { for (int k = 0; k < 15; k++) { int y = 10 + (int)lroundf(3.4f * sinf(k * 0.55f)); box(2 + k, y - 1, 2, 4 - k / 8, b.c[2]); pset(2 + k, y - 1, b.c[3]); pset(2 + k, y + 2 - k / 8, b.c[1]); } pset(3, 10, PX(20, 16, 24)); }
         else {
             int slim = it == I_DACE || it == I_PIKE || it == I_TROUT, big = it == I_KINGFISH, top = big ? 6 : slim ? 3 : 5, x0 = it == I_DACE ? 4 : 1;
@@ -301,17 +407,26 @@ static void item_icon(int it) {
             box(8, 10 + top - 1, 3, 2, fin[f]); line(6, 11, 8, 13, 1, mul(fin[f], 0.8f)); line(5, 8, 5, 12, 1, b.c[0]);
             box(x0 + 1, 8, 2, 2, it == I_COD ? b.c[1] : PX(250, 246, 230)); if (it != I_COD) pset(x0 + 1, 9, PX(20, 16, 24));
             if (it == I_PERCH || it == I_PIKE) for (int k = 0; k < 4; k++) line(7 + k * 2, 8, 7 + k * 2, 10, 1, b.c[0]);
+            if (was == I_SAILFISH) for (int k = 0; k < 8; k++) line(5 + k, 7, 6 + k, 1 + abs(k - 2) / 2, 1, k & 1 ? PX(250, 170, 110) : PX(236, 120, 110));
             if (it == I_TROUT || it == I_CARP || big) for (int k = 0; k < 4; k++) pset(7 + k * 2, 8 + k % 2 * 2, fin[f]);
         }
     }
+    else if (it == I_WOOL) { Ramp c = ramp(PX(244, 234, 214)); for (int k = 0; k < 7; k++) ell(5 + k * 1.7f, 9 + (k * 5) % 6, 3.8f, 3.6f, c); grain(0, 0, 20, 20, 6, 1.05f, 0.9f, 3); }
+    else if (it == I_FEATHER) { for (int k = 0; k < 14; k++) { int w = k < 3 ? k : k > 10 ? 1 : 3; line(16 - k - w * 0.7f, 3 + k - w * 0.7f, 16 - k + w * 0.7f, 3 + k + w * 0.7f, 1, k % 4 == 3 ? PX(98, 52, 60) : PX(208, 132, 72)); } line(16, 3, 2, 17, 1, PX(250, 232, 196)); }
+    else if (it == I_EMBERSTONE) { ell(10, 11, 7, 6, ramp(PX(140, 124, 132))); line(7, 9, 10, 12, 1, PX(255, 190, 90)); line(10, 12, 13, 9, 1, PX(255, 150, 70)); line(10, 12, 10, 15, 1, PX(255, 226, 150)); }
+    else if (it == I_CROWN) { ell(10, 11, 7, 5.6f, gd); ell(10, 11, 4.4f, 3.2f, (Ramp){{0, 0, 0, 0}}); for (int k = 0; k < 5; k++) box(3 + k * 3, 3 + abs(k - 2), 2, 5, k & 1 ? PX(180, 176, 196) : PX(140, 136, 160)); }
+    else if (it == I_LENS) { ell(10, 10, 7, 7, ramp(PX(108, 152, 160))); ell(10, 10, 5.2f, 5.2f, ramp(PX(255, 224, 140))); ell(8.5f, 8.5f, 2, 2, ramp(PX(255, 252, 230))); }
+    else if (it == I_PEARL) { ell(10, 10, 5.6f, 5.6f, ramp(PX(222, 190, 246))); box(7, 7, 3, 2, PX(255, 255, 255)); pset(13, 13, PX(160, 230, 240)); }
+    else if (it == I_PEARLRING) { ell(10, 12, 6, 6, ramp(PX(170, 180, 206))); ell(10, 12, 3.6f, 3.6f, (Ramp){{0, 0, 0, 0}}); ell(10, 5, 3.2f, 3.2f, ramp(PX(222, 190, 246))); pset(9, 4, PX(255, 255, 255)); }
+    else if (it == I_SKATE) { Ramp b = ramp(PX(196, 160, 116)); for (int y = 0; y < 13; y++) { int w = y < 6 ? 2 + y : 14 - y; box(9 - w, 2 + y, w * 2 + 1, 1, b.c[y < 4 ? 3 : 2]); } line(9, 14, 14, 18, 1, b.c[1]); box(7, 5, 1, 2, PX(20, 16, 24)); box(11, 5, 1, 2, PX(20, 16, 24)); for (int k = 0; k < 3; k++) pset(5 + k * 4, 9, PX(255, 240, 170)); }
     else if (it == I_BOOT) { slab(6, 3, 6, 9, wd); slab(6, 11, 11, 5, wd); box(6, 16, 11, 1, PX(60, 40, 30)); box(6, 3, 6, 2, wd.c[3]); }
     else if (it == I_HERB) { Ramp g = ramp(PX(96, 176, 92)); line(10, 18, 10, 6, 1, g.c[1]); ell(6, 11, 3.4f, 2.2f, g); ell(14, 9, 3.4f, 2.2f, g); ell(10, 4.5f, 2.6f, 3, g); pset(10, 3, PX(250, 236, 150)); pset(6, 10, g.c[3]); }
     else if (it == I_ORE) { ell(8, 12, 6, 5, ramp(PX(130, 116, 120))); ell(14, 10, 4, 4, ramp(PX(112, 100, 108))); box(6, 10, 3, 2, PX(220, 110, 70)); box(11, 13, 2, 2, PX(240, 150, 90)); box(14, 8, 2, 2, PX(210, 96, 60)); }
     else if (it == I_TIMBER) { for (int k = 0; k < 3; k++) { slab(2 + k, 13 - k * 4, 14, 4, wd); ell(16.5f + k * 0.6f, 14.5f - k * 4, 2, 2, ramp(PX(226, 186, 130))); } }
     else if (it == I_SKEWER) { line(3, 17, 17, 3, 1, wd.c[3]); ell(10, 10, 5, 3, ramp(PX(204, 140, 80))); box(6, 9, 1, 2, PX(90, 50, 40)); line(9, 8, 9, 12, 1, PX(120, 70, 46)); line(12, 8, 12, 11, 1, PX(120, 70, 46)); }
     else if (I->kind == IK_FOOD) {
-        u32 c = it == I_SOUP ? PX(150, 190, 96) : it == I_PIE ? PX(232, 172, 90) : it == I_SMOKED ? PX(170, 96, 60) : it == I_MOONLIT ? PX(170, 190, 246) : PX(250, 200, 100);
-        ell(10, 13, 8, 4, ramp(PX(206, 200, 214))); ell(10, 11, 6.2f, 3, ramp(c)); if (it != I_SOUP) ell(10, 9, 4.6f, 2.8f, ramp(c));
+        u32 c = it == I_SOUP ? PX(150, 190, 96) : it == I_PIE ? PX(232, 172, 90) : it == I_SMOKED ? PX(170, 96, 60) : it == I_MOONLIT ? PX(170, 190, 246) : it == I_PASTY ? PX(222, 160, 84) : it == I_CHOWDER ? PX(246, 228, 180) : PX(250, 200, 100);
+        ell(10, 13, 8, 4, ramp(PX(206, 200, 214))); ell(10, 11, 6.2f, 3, ramp(c)); if (it != I_SOUP && it != I_CHOWDER) ell(10, 9, 4.6f, 2.8f, ramp(c));
         pset(8, 8, PX(255, 255, 255)); box(12, 8, 2, 1, PX(96, 176, 92)); for (int k = 0; k < 3; k++) pset(7 + k * 3, 3 + k % 2, PX(230, 230, 240));
     }
     else if (it == I_KNOT) { ell(10, 11, 5.5f, 5.5f, ramp(PX(214, 186, 130))); ell(10, 11, 2.6f, 2.6f, (Ramp){{0, 0, 0, 0}}); line(5, 5, 15, 17, 1, PX(140, 100, 60)); box(9, 3, 3, 4, PX(226, 80, 70)); }

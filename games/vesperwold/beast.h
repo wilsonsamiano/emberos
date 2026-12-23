@@ -283,6 +283,7 @@ static void warden(Easel *e, Frame F, int an, float t) {
     e->part = 17; { Frame c = moved(K, 0, 4.2f, 0); egg(e, &c, 5.6f, 1.2f, 5.7f, MT_GOLD, NULL, NULL); for (int i = 0; i < 5; i++) { float g = (i - 2) * 0.62f; limb(e, at(&c, sinf(g) * 5.2f, 0.4f, cosf(g) * 5.2f), at(&c, sinf(g) * 5.9f, 4.4f - abs(i - 2) * 0.6f, cosf(g) * 5.6f), 1.0f, 0.2f, MT_GOLD); } }
     for (int i = 0; i < 4; i++) { V3 p = at(&T, -7 + i * 4.5f, 2, 5.6f); e->part = 18; limb(e, p, vmad(vmad(p, F.u, -6 - i % 2 * 3), F.r, sinf(t * 3 + i)), 0.7f, 0.3f, MT_E); }
 }
+#include "wilds.h"
 static void beast(Easel *e, int kind, int an, float t, float facing) {
     /* a little toward us, so that we see its face */
     if (facing == 2) facing = 1.5f; else if (facing == 6) facing = 6.5f;
@@ -298,8 +299,16 @@ static void beast(Easel *e, int kind, int an, float t, float facing) {
     case M_WISP: wisp(e, F, an, t); break;
     case M_BAT: batbeast(e, F, an, t); break;
     case M_BONES: clerk(e, F, an, t); break;
+    case M_RAM: hushram(e, F, an, t); break;
+    case M_KITE: barrowkite(e, F, an, t); break;
+    case M_STONE: walkstone(e, F, an, t, 0); break;
+    case M_KING: walkstone(e, F, an, t, 1); break;
+    case M_CRAB: lampcrab(e, F, an, t); break;
+    case M_BELL: driftbell(e, F, an, t); break;
     default: warden(e, F, an, t); break;
     }
     finish(e);
 }
+/* one that waits without a rider */
+static void steed(Easel *e, int coat, int go, float t, float facing) { if (facing == 2) facing = 1.6f; else if (facing == 6) facing = 6.4f; easel_clear(e, FIGSCALE); hart(e, standing(facing), coat, go, t, RIDE[go].len, NULL, NULL); finish(e); }
 #endif
