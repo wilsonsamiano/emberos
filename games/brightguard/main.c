@@ -655,8 +655,9 @@ static void draw_world(float t) {
             int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks);
             float fl = 1 + 0.06f * sinf(t * 7);
             int white = my_zone == Z_TOWN && me.story >= CHAPTER_TWO;       /* (since the last of the old hours) */
-            glow(p->x, p->y - 148, (60 + lv * 10) * fl, white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
-            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 6 + (int)(7 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 9 + (int)(8 + 8 * sinf(a)), p->y - 138 - h, 4, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+            glow(p->x, p->y - (bc.on ? 158 : 148), (60 + lv * 10) * fl, white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
+            int up = bc.on ? 154 : 138;     /* seen from below, over the wall of the lamp room */
+            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 6 + (int)(7 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 9 + (int)(8 + 8 * sinf(a)), p->y - up - h, 4, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
         } else if (p->kind == PR_TORCH) {
             if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > (bc.on ? 280 : 200) || (SCENE && ln.k > bc.f / (bc.dist + 14))) continue;
             for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); lrect(p->x - 3 + k * 2, p->y - 19 - h, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
@@ -1532,26 +1533,24 @@ static void run_title(float t) {
         break;
     case SC_NEW: {
         rows_clear();
-        static const char *const sn[] = {"Porcelain", "Sand", "Copper", "Umber", "Night"}, *const hn[] = {"Soot", "Chestnut", "Wheat", "Rust", "Slate blue", "Silver"}, *const st[] = {"Short", "Long", "Wild", "Short", "Long", "Wild", "Short, bearded", "Long, bearded"};
+        static const char *const sn[] = {"Porcelain", "Sand", "Copper", "Umber", "Night"}, *const hn[] = {"Soot", "Chestnut", "Wheat", "Rust", "Slate blue", "Silver"};
         int man = draft.style >= 3, first = editing;     /* (a job is changed in town, not here) */
         Row *r;
         if (!editing) { r = row(JOBS[draft.job].about, "Job"); snprintf(r->r, sizeof r->r, "< %s >", JOBS[draft.job].name); }
         r = row("Left and right change it.", "Body"); snprintf(r->r, sizeof r->r, "< %s >", man ? "Man" : "Woman");
         r = row("Left and right change it.", "Skin"); snprintf(r->r, sizeof r->r, "< %s >", sn[draft.skin]);
         r = row("Left and right change it.", "Hair"); snprintf(r->r, sizeof r->r, "< %s >", hn[draft.hair]);
-        r = row("Left and right change it.", "Hair style"); snprintf(r->r, sizeof r->r, "< %s >", st[draft.style]);
         if (editing) row("Nothing else about your character changes.", "Done"); else row("You can change jobs later. Every job keeps its own level.", "Choose a name");
         int step = eg_pressed(EB_RIGHT) - eg_pressed(EB_LEFT);
         c = choose(eg.w / 2 - 80, 110, 400, 300, editing ? "Change your looks" : "New character");
-        int at = sel + first, last = 5 - first;
+        int at = sel + first, last = 4 - first;
         if (c >= 0 && c < last) step = 1;
         if (step && sel < last) {
             snd_move();
             if (at == 0) draft.job = (u8)((draft.job + step + NJOBS) % NJOBS);
             else if (at == 1) draft.style = (u8)(man ? draft.style % 3 : draft.style + 3);
             else if (at == 2) draft.skin = (u8)((draft.skin + step + 5) % 5);
-            else if (at == 3) draft.hair = (u8)((draft.hair + step + 6) % 6);
-            else draft.style = (u8)(man ? 3 + (draft.style - 3 + step + 5) % 5 : (draft.style + step + 3) % 3);
+            else draft.hair = (u8)((draft.hair + step + 6) % 6);
         }
         window(eg.w / 2 - 320, 110, 224, 300, NULL);
         { /* turning about, then showing how it fights */

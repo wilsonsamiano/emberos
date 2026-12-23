@@ -76,8 +76,8 @@ static void busts_tick(void) {
 static void bust_draw(int who, float x, int bottom, float tall, int left, int lit, int talks, float t) {
     for (int i = 0; i < BUSTS; i++) if (busts[i].who == who && busts[i].t) {
         float k = tall / busts[i].h, w = busts[i].w * k, breath = 1.2f * sinf(t * 1.9f + who), lean = lit ? 1 : 0.96f;
-        int misty = who == SP_EDRIC + 1, blink = fmodf(t + who * 1.7f, 4.3f) < 0.13f, a = 0;
-        u8 c = lit ? 255 : 128, al = misty ? (u8)(206 + 24 * sinf(t * 1.7f)) : 255;
+        int blink = fmodf(t + who * 1.7f, 4.3f) < 0.13f, a = 0;
+        u8 c = lit ? 255 : 128;
         if (talks) { static const u8 M[8] = {1, 2, 0, 1, 2, 1, 0, 2}; a = M[(int)(t * 9) & 7]; }
         w *= lean; k *= lean;
         SDL_FRect d = {x - w / 2, bottom - tall * lean + 3 + breath, w, tall * lean};
@@ -90,7 +90,7 @@ static void bust_draw(int who, float x, int bottom, float tall, int left, int li
             if (!p) continue;
             SDL_FRect q = d;
             if (j) { SDL_Rect r = face_part(busts[i].scale); q = (SDL_FRect){left ? d.x + w - (r.x + r.w) * k : d.x + r.x * k, d.y + r.y * k, r.w * k, r.h * k}; }
-            SDL_SetTextureColorMod(p, c, c, lit ? 255 : 150); SDL_SetTextureAlphaMod(p, al);
+            SDL_SetTextureColorMod(p, c, c, lit ? 255 : 150); SDL_SetTextureAlphaMod(p, 255);
             SDL_RenderCopyExF(eg.ren, p, NULL, &q, 0, NULL, left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
         }
         SDL_RenderSetClipRect(eg.ren, had ? &was : NULL);
