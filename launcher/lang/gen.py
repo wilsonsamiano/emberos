@@ -1460,6 +1460,17 @@ T = {
 "Bluetooth can't act as a controller": ("Bluetooth no puede actuar como mando", "O Bluetooth não pode agir como controle", "Bluetooth ne peut pas servir de manette", "Bluetooth kann kein Controller sein"),
 "The controls stopped answering": ("Los controles dejaron de responder", "Os controles pararam de responder", "Les commandes ne répondent plus", "Die Steuerung antwortet nicht mehr"),
 "The controls aren't available": ("Los controles no están disponibles", "Os controles não estão disponíveis", "Les commandes ne sont pas disponibles", "Die Steuerung ist nicht verfügbar"),
+"Your music": ("Tu música", "Suas músicas", "Ta musique", "Deine Musik"),
+"Movies and videos": ("Películas y vídeos", "Filmes e vídeos", "Films et vidéos", "Filme und Videos"),
+"Your pictures": ("Tus fotos", "Suas fotos", "Tes photos", "Deine Bilder"),
+"Besides games, it has folders for your own files:": ("Además de juegos, tiene carpetas para tus archivos:", "Além de jogos, tem pastas para seus arquivos:", "En plus des jeux, elle a des dossiers pour tes fichiers :", "Neben Spielen hat sie Ordner für eigene Dateien:"),
+"Both cards are on the computer": ("Las dos tarjetas están en el ordenador", "Os dois cartões estão no computador", "Les deux cartes sont sur l'ordinateur", "Beide Karten sind am Computer"),
+"Ember OS update (.img.xz file)": ("Actualización (archivo .img.xz)", "Atualização (arquivo .img.xz)", "Mise à jour (fichier .img.xz)", "Update (.img.xz-Datei)"),
+"Found an update on the card. Getting it ready...": ("Actualización encontrada en la tarjeta. Preparándola...", "Atualização encontrada no cartão. Preparando...", "Mise à jour trouvée sur la carte. Préparation...", "Update auf der Karte gefunden. Wird vorbereitet..."),
+"Found an update on the card": ("Actualización encontrada en la tarjeta", "Atualização encontrada no cartão", "Mise à jour trouvée sur la carte", "Update auf der Karte gefunden"),
+"Unpacking and checking it. You can keep using Ember.": ("Descomprimiendo y comprobando. Puedes seguir usando Ember.", "Descompactando e verificando. Você pode continuar usando o Ember.", "Extraction et vérification. Tu peux continuer à utiliser Ember.", "Wird entpackt und geprüft. Du kannst Ember weiter benutzen."),
+"The update file can't be used: see Settings > Update Ember OS": ("El archivo de actualización no sirve: mira Ajustes > Actualizar", "O arquivo de atualização não serve: veja Ajustes > Atualizar", "Fichier de mise à jour inutilisable : voir Réglages > Mise à jour", "Update-Datei unbrauchbar: siehe Einstellungen > Update"),
+"No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder.": ("¿Sin Wi-Fi? Descarga en un ordenador el archivo .img.xz de tu consola, conéctala con Ajustes > Red > Usar la tarjeta en un ordenador y copia el archivo en la carpeta update.", "Sem Wi-Fi? Baixe em um computador o arquivo .img.xz do seu portátil, conecte-o com Ajustes > Rede > Usar o cartão em um computador e copie o arquivo para a pasta update.", "Pas de Wi-Fi ? Télécharge sur un ordinateur le fichier .img.xz de ta console, branche-la avec Réglages > Réseau > Utiliser la carte sur un ordinateur et copie le fichier dans le dossier update.", "Kein WLAN? Lade am Computer die .img.xz-Datei für dein Gerät, verbinde es über Einstellungen > Netzwerk > Karte am Computer nutzen und kopiere die Datei in den Ordner update."),
 }
 codes = ["es", "pt", "fr", "de"]
 for i, c in enumerate(codes):
