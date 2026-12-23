@@ -5,7 +5,18 @@
 
 /* job, man, file. A new sheet gets a line here and its three in dolls/all.h */
 #define DOLL_SHEETS(X) \
-    X(J_RED, 1, "hero-red-mage-man")
+    X(J_RED, 1, "hero-red-mage-man") \
+    X(J_RED, 0, "hero-red-mage-woman") \
+    X(J_VANGUARD, 1, "hero-vanguard-man") \
+    X(J_VANGUARD, 0, "hero-vanguard-woman") \
+    X(J_DUELIST, 1, "hero-duelist-man") \
+    X(J_DUELIST, 0, "hero-duelist-woman") \
+    X(J_MENDER, 1, "hero-mender-man") \
+    X(J_MENDER, 0, "hero-mender-woman") \
+    X(J_KINDLER, 1, "hero-kindler-man") \
+    X(J_KINDLER, 0, "hero-kindler-woman") \
+    X(J_STRIDER, 1, "hero-strider-man") \
+    X(J_STRIDER, 0, "hero-strider-woman")
 #define X(job, man, file) FACE(doll_##job##_##man, "dolls/" file ".png") FACE(dlook_##job##_##man, "dolls/" file "-look.png")
 DOLL_SHEETS(X)
 #undef X

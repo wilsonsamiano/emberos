@@ -122,7 +122,11 @@ def build(name, sheet, views, bones, unit, out, want=6.0):
             crops.append((bleed(shrink(c, k)), shrink(l, k), [((x - x0) * k, (y - y0) * k) for x, y in v["joints"][q]], 1 if src else 0))
             if p == "body":
                 spots.append([((x - x0) * k, (y - y0) * k) for x, y in (v["joints"]["arm_r"][0], v["joints"][v.get("far", {}).get("arm_l", "arm_l")][0])])
-    unit = want
+    pack(name, crops, spots, bones, want, out)
+
+
+def pack(name, crops, spots, bones, unit, out):
+    """crops: picture, look, joints and shade of the six pieces of each view; spots: the shoulders on each body"""
     # shelves, tallest first
     W, x, y, shelf, at = 1024, 1, 1, 0, {}
     for i in sorted(range(len(crops)), key=lambda i: -crops[i][0].shape[0]):

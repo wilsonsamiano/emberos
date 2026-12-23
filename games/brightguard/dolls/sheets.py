@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""The outlines and joints of every turnaround sheet, in the sheet's own pixels.
-    python3 sheets.py <folder with the sheets> [name]
+"""Cuts the turnaround sheets. The first one was outlined by hand, below, in the
+sheet's own pixels; the others have a few points each in heroes.py.
+    python3 sheets.py <folder with the sheets> [name ...]
 makes the files in this folder that dolls.h builds in."""
 import sys, os
 import numpy as np
 from PIL import Image, ImageFilter
 from cut import build, inside
+import wire
+from heroes import HEROES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -110,10 +113,16 @@ def looks(img, faces):
     return np.dstack([skin * 255, hair * 255, skin * 0]).astype(np.uint8)
 
 
+def sheet(name):
+    return np.array(Image.open(os.path.join(sys.argv[1], name + "-sheet.png")).convert("RGBA"))
+
+
 if __name__ == "__main__":
+    only = sys.argv[2:]
     for name, make in SHEETS.items():
-        if len(sys.argv) > 2 and sys.argv[2] != name:
-            continue
-        img = np.array(Image.open(os.path.join(sys.argv[1], name + "-sheet.png")).convert("RGBA"))
-        d = make()
-        build(name, (img, looks(img, d["faces"])), d["views"], d["bones"], d["unit"], HERE)
+        if not only or name in only:
+            img, d = sheet(name), make()
+            build(name, (img, looks(img, d["faces"])), d["views"], d["bones"], d["unit"], HERE)
+    for name, h in HEROES.items():
+        if not only or name in only:
+            wire.build(name, sheet(name), h, HERE)
