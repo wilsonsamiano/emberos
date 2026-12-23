@@ -67,8 +67,16 @@ static void follow_tick(float dt, int panel) {
     /* up in the air the eye goes up with us, and looks at the ground ahead */
     float up = my_ent >= 0 ? P[my_ent].high / HIGH_BEHIND : 0, tilt = FOLLOW_TILT + 0.18f * up, eye = FOLLOW_DIST * sinf(FOLLOW_TILT) + (HIGH_BEHIND + 34) * up;
     float want = eye / sinf(tilt);
-    if (up < 0.2f) { float r = fmaxf(96, step_back(my_x, my_y, -sinf(bc.yaw), cosf(bc.yaw), want * cosf(tilt)) / cosf(tilt)); if (r < want) want = r; }      /* a wall behind us: it comes closer rather than look through it */
-    bc.dist += (want - bc.dist) * fminf(1, dt * (want < bc.dist ? 7 : 2.2f)); bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
+    /* a wall behind us: it comes closer rather than look through it. It feels for walls to both sides
+     * as well, so it has begun to move before the wall is there, and never starts or stops with a jerk */
+    static float pull;
+    if (up < 0.2f) {
+        float sum = 0, all = 0;
+        for (int i = -4; i <= 4; i++) { float a = bc.yaw + i * 0.16f, w = 5 - abs(i); sum += w * fmaxf(130, step_back(my_x, my_y, -sinf(a), cosf(a), want * cosf(tilt)) / cosf(tilt)); all += w; }
+        want = fminf(want, sum / all);
+    }
+    if (fabsf(want - bc.dist) > 200) pull = 0;
+    pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
     if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(FOLLOW_TILT) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
     bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     bc.sy = cam_sy;
