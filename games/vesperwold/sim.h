@@ -794,7 +794,7 @@ static int hello(Conn *c, Rd *r) {
     while (s < FIRSTMOB && W.e[s].type != E_NONE) s++;
     Ent *e = &W.e[s];
     memset(e, 0, sizeof *e);
-    e->type = E_PLAYER; e->cast = -1; e->target = -1;
+    e->type = E_PLAYER; e->cast = -1; e->target = -1; e->hurt_at = -99;
     c->ent = s; c->ready = 1; c->joined = c->moved_at = W.now;
     e->zone = c->c.zone; e->x = (float)c->c.x; e->y = (float)c->c.y;
     learn(&c->c); apply_char(c); e->hp = e->mhp; e->mp = e->mmp;
