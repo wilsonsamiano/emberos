@@ -1339,6 +1339,7 @@ Your game files:	Tus archivos del juego:
 Your games	Tus juegos
 Your games as shelves of boxes: Favorites, collections, each console.	Tus juegos en estantes de cajas: Favoritos, colecciones, cada consola.
 Your games card is on the computer	Tu tarjeta de juegos está en el ordenador
+Your games see an Xbox controller. M is the Xbox button. One device at a time: to use another, turn off Bluetooth on this one first.	Tus juegos ven un mando de Xbox. M es el botón Xbox. Un dispositivo a la vez: para usar otro, apaga antes el Bluetooth de este.
 Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.	Tus juegos ven un mando de Xbox. M es el botón Xbox. La pantalla se atenúa mientras juegas.
 Your name in netplay	Tu nombre en línea
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Tus fotos y un marco de fotos para casa. Añádelas desde la página Fotos de la app complementaria.
