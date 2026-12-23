@@ -629,7 +629,7 @@ static void draw_world(float t) {
             SDL_SetTextureAlphaMod(shadow_tex, 255);
             if (p->high > 0) up = lens_on(i, X, Y);
             draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
-            if (an == AN_FISH) draw_line(i, t, mt, p->vs);
+            if (an == AN_FISH && V[i].flags & EF_FISH) draw_line(i, t, mt, p->vs);
         }
     }
     gsend(); stand_off(); lens_at(my_x, my_y);
