@@ -125,24 +125,32 @@ static void draw_faces(int zone, u32 lc) {
 /* ---------- pictures laid on upright and sloping faces ---------- */
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 typedef struct { float x, y, h, u, v; } P3;
-static SDL_Vertex gvb[6 * 128];
+static SDL_Vertex gvb[6 * 256];
 static int ngvb;
 static SDL_Texture *gvt;
 static int land_quads;                                  /* how many were drawn, for measuring */
 static void gsend(void) { if (ngvb) SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0); ngvb = 0; }
 static SDL_Color lit(u32 c, float f, float a) { return (SDL_Color){(u8)clampf(cr(c) * f, 0, 255), (u8)clampf(cg(c) * f, 0, 255), (u8)clampf(cb(c) * f, 0, 255), (u8)(255 * a)}; }
-/* a, b, c, d around the face; cut into nx by ny so that the picture keeps its perspective */
+/* a, b, c, d around the face; cut into nx by ny so that the picture keeps its perspective: inside one piece it is laid flat,
+ * and pieces that are too large slide about when the camera turns */
+enum { NXMAX = 20, NYMAX = 12 };
 static void face3(SDL_Texture *t, P3 a, P3 b, P3 c, P3 d, int nx, int ny, SDL_Color q) {
-    SDL_Vertex v[7][5];
-    if (gvt != t || ngvb + nx * ny * 6 > LEN(gvb)) gsend();
+    static SDL_Vertex v[NXMAX + 1][NYMAX + 1];
+    static u8 ok[NXMAX + 1][NYMAX + 1];
+    nx = clampi(nx, 1, NXMAX); ny = clampi(ny, 1, NYMAX);
+    if (gvt != t) gsend();
     gvt = t;
     for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) {
         float p = (float)i / nx, s = (float)j / ny, w0 = (1 - p) * (1 - s), w1 = p * (1 - s), w2 = p * s, w3 = (1 - p) * s;
         SDL_Vertex *o = &v[i][j];
-        if (cam_see(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3, a.h * w0 + b.h * w1 + c.h * w2 + d.h * w3, &o->position.x, &o->position.y, NULL) <= 0) return;
+        ok[i][j] = cam_see(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3, a.h * w0 + b.h * w1 + c.h * w2 + d.h * w3, &o->position.x, &o->position.y, NULL) > 0;
         o->tex_coord = (SDL_FPoint){a.u * w0 + b.u * w1 + c.u * w2 + d.u * w3, a.v * w0 + b.v * w1 + c.v * w2 + d.v * w3}; o->color = q;
     }
-    for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) { SDL_Vertex *o = &gvb[ngvb]; o[0] = v[i][j]; o[1] = v[i + 1][j]; o[2] = v[i + 1][j + 1]; o[3] = v[i][j]; o[4] = v[i + 1][j + 1]; o[5] = v[i][j + 1]; ngvb += 6; land_quads++; }
+    for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) {
+        if (!(ok[i][j] && ok[i + 1][j] && ok[i + 1][j + 1] && ok[i][j + 1])) continue;                 /* this piece reaches behind us */
+        if (ngvb + 6 > LEN(gvb)) gsend();
+        SDL_Vertex *o = &gvb[ngvb]; o[0] = v[i][j]; o[1] = v[i + 1][j]; o[2] = v[i + 1][j + 1]; o[3] = v[i][j]; o[4] = v[i + 1][j + 1]; o[5] = v[i][j + 1]; ngvb += 6; land_quads++;
+    }
 }
 static float eye_x, eye_y;
 static void eye_set(void) { eye_x = bc.x - bc.dist * bc.cp * bc.s; eye_y = bc.y + bc.dist * bc.cp * bc.c; }
@@ -150,6 +158,20 @@ static void eye_set(void) { eye_x = bc.x - bc.dist * bc.cp * bc.s; eye_y = bc.y 
 static float air(float d, int cave) { return cave ? clampf(1.22f - d / 420, 0.16f, 1.1f) : 1; }
 /* something this wide at sx would cover the hero (in a fight: those who fight) */
 static int in_front(float sx, float half) { return fabsf(sx - VWw / 2.0f - bc.sx) < half + (follow ? 14 : 110); }
+/* the same, with soft edges: how much something at this depth stands in the way, 0 to 1 */
+static float covers(float sx, float half, float depth) { return clampf((half + (follow ? 20 : 116) - fabsf(sx - VWw / 2.0f - bc.sx)) / 12, 0, 1) * clampf((hero_d - 4 - depth) / 14, 0, 1); }
+/* A cliff between the eye and the hero is cut away, with its trees: 0 not, 1 quite. Beside us it stays. */
+static float cut;
+static void cut_tick(float dt) {
+    const Zone *z = &ZN[my_zone];
+    static int was = -1;
+    float dx = eye_x - my_x, dy = eye_y - my_y, l = hypotf(dx, dy), h = my_ent >= 0 ? P[my_ent].high : 0;
+    int hit = 0;
+    if (!indoors(my_zone) && h < 20) for (float d = 10; d < l + 14 && !hit; d += 6) { int tx = (int)floorf((my_x + dx / l * d) / TILE), ty = (int)floorf((my_y + dy / l * d) / TILE); hit = tx >= 0 && ty >= 0 && tx < z->w && ty < z->h && tile_at(z, tx, ty) == T_ROCK; }
+    if (was != my_zone) { was = my_zone; cut = (float)hit; }
+    cut += clampf(hit - cut, -dt * 4, dt * 4);
+}
+static float uncut(float depth) { return 1 - cut * clampf((hero_d - 6 - depth) / 24, 0, 1); }
 /* below the ground: is there a wall between us and this spot? */
 static int walled(float x, float y) {
     const Zone *z = &ZN[my_zone];
@@ -170,13 +192,14 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc) {
     float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
-    if (depth < hero_d - 4 && in_front(sx, 12 * bc.f / depth)) a = 0.22f;          /* it stands between us and the hero */
-    if (zone != Z_TOLL) a *= clampf((LAND_FAR - depth) / 160, 0, 1);
-    float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) - 3.0f);
+    a = 1 - 0.78f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
+    if (zone != Z_TOLL) a *= clampf((LAND_FAR - depth) / 160, 0, 1) * uncut(depth);
+    if (a < 0.02f) return;
+    float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, depth < 120 ? 3 : 1, 1, lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
 }
 
-/* from the air one sees the tops of the cliffs too: as many tiles in a row as belong together */
+/* the tops of the cliffs, which the trees on them stand on: two tiles in a row where they belong together */
 typedef struct { short x, y, n; } Top;
 static Top *tops[NZONES];
 static int ntops[NZONES];
@@ -185,42 +208,84 @@ static void find_tops(int zone) {
     if (tops[zone] || !(tops[zone] = malloc(sizeof(Top) * (size_t)(z->w * z->h)))) return;
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
         int n = 0;
-        while (n < 4 && x + n < z->w && z->t[y * z->w + x + n] == T_ROCK) n++;
+        while (n < 2 && x + n < z->w && z->t[y * z->w + x + n] == T_ROCK) n++;
         if (n) { tops[zone][ntops[zone]++] = (Top){(short)x, (short)y, (short)n}; x += n - 1; }
     }
 }
 static void draw_top(int zone, const Top *o, float depth, u32 lc) {
     const Zone *z = &ZN[zone];
     SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
-    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((LAND_FAR - depth) / 160, 0, 1), u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
-    if (t) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 4 : 1, 1, lit(lc, 1.05f, a));
+    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((LAND_FAR - depth) / 160, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
+    cam_see(x + o->n * 8, y + 8, h, &sx, &sy, NULL);
+    a *= 1 - 0.78f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
+    if (t && a > 0.02f) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 3 : 1, depth < 140 ? 2 : 1, lit(lc, 1.05f, a));
 }
 
-/* ---------- houses: the painted front, wrapped round a box with a roof ---------- */
-static int is_house(int kind) { return kind == PR_HOUSE || kind == PR_SHOP || kind == PR_INN; }
-static void draw_house(const Prop *p, SDL_Texture *t, float depth, u32 lc) {
-    float w = prop_w[p->kind], h = prop_h[p->kind], wy = h - (int)h * 45 / 100, rt = p->kind == PR_INN ? 8 : 6, W = w / 2 - 6, D = p->kind == PR_INN ? 60 : 44, wall = h - wy + 1, top = wall + (p->kind == PR_INN ? 34 : 26), a = 1, sx, sy;
-    float x0 = p->x - W, x1 = p->x + W, y1 = p->y + 2, y0 = y1 - D, o = 5, eave = wall - 3, rx = W - D * 0.42f, ym = (y0 + y1) / 2;
+/* ---------- houses: a box under a roof, papered with homes.h ---------- */
+typedef struct { float x0, y0, x1, y1; } Plot;
+static Plot plot_of(const Prop *p) { const Home *o = home_of(p->kind); return (Plot){p->x - o->W, p->y + 2 - o->D, p->x + o->W, p->y + 2}; }
+/* what stands on our side of a wall that we see comes after the house, everything else before it */
+static int before_house(const Plot *q, float x, float y) { return !((eye_y > q->y1 && y >= q->y1) || (eye_y < q->y0 && y <= q->y0) || (eye_x < q->x0 && x <= q->x0) || (eye_x > q->x1 && x >= q->x1)); }
+static int house_seen(const Prop *p, float *depth) {
+    const Home *o = home_of(p->kind);
+    float cx = p->x, cy = p->y + 2 - o->D / 2.0f, dx = cx - bc.x, dy = cy - bc.y, sx, sy, dp, lo = 1e9f, hi = -1e9f;
+    int any = 0;
+    *depth = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
+    if (*depth > LAND_FAR) return 0;
+    for (int i = 0; i < 8; i++) if (cam_see(cx + (i & 1 ? o->W : -o->W), cy + (i & 2 ? o->D : -o->D) / 2.0f, i & 4 ? o->wall + o->rise : 0, &sx, &sy, &dp) > 0) { any++; lo = fminf(lo, sx); hi = fmaxf(hi, sx); }
+    return any && (any < 8 || (hi > -10 && lo < VWw + 10));
+}
+/* does the line from the hero to the eye go through it? */
+static int house_hides(const Plot *q) {
+    float t0 = 0, t1 = 1, d[2] = {eye_x - my_x, eye_y - my_y}, o[2] = {my_x, my_y}, lo[2] = {q->x0 - 8, q->y0 - 8}, hi[2] = {q->x1 + 8, q->y1 + 4};
+    for (int a = 0; a < 2; a++) {
+        if (fabsf(d[a]) < 0.01f) { if (o[a] < lo[a] || o[a] > hi[a]) return 0; continue; }
+        float s0 = (lo[a] - o[a]) / d[a], s1 = (hi[a] - o[a]) / d[a];
+        if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
+        t0 = fmaxf(t0, s0); t1 = fminf(t1, s1);
+    }
+    return t1 > t0;
+}
+static float house_a[MAXPROPS];                         /* one in the way turns to glass, slowly */
+static void draw_house(const Prop *p, float depth, u32 lc) {
+    static int was = -1;
+    const Home *o = home_of(p->kind);
+    Plot q = plot_of(p);
+    int id = (int)(p - ZN[my_zone].pr), S = eye_y > q.y1, N = eye_y < q.y0, Wd = eye_x < q.x0, E = eye_x > q.x1;
+    float sx, sy, e = EAVES, wall = o->wall, top = wall + o->rise, eave = wall - 3, D = o->D, W2 = o->W * 2, ym = (q.y0 + q.y1) / 2, pw = home_pw(o), ph = home_ph(o), rl = floorf(home_slope(o));
+    if (was != my_zone) { was = my_zone; for (int i = 0; i < MAXPROPS; i++) house_a[i] = 1; }
     cam_see(p->x, ym, 0, &sx, &sy, NULL);
-    if (depth < hero_d - 10 && in_front(sx, W * bc.f / depth)) a = 0.25f;
-#define U(x_) ((x_) / w)
-#define V_(y_) ((y_) / h)
-    int S = eye_y > y1, N = eye_y < y0, Wd = eye_x < x0, E = eye_x > x1;
-    float vt = V_(wy + 1), vb_ = V_(h - 1), s0 = U(6), s1 = U(29);
-    if (N) for (int i = 0; i < 3; i++) { float q0 = x1 + (x0 - x1) * i / 3, q1 = x1 + (x0 - x1) * (i + 1) / 3; face3(t, (P3){q0, y0, wall, i & 1 ? s1 : s0, vt}, (P3){q1, y0, wall, i & 1 ? s0 : s1, vt}, (P3){q1, y0, 0, i & 1 ? s0 : s1, vb_}, (P3){q0, y0, 0, i & 1 ? s1 : s0, vb_}, 2, 2, lit(lc, 0.72f, a)); }
-    if (Wd || E) for (int i = 0; i < 2; i++) { float x = Wd ? x0 : x1, q0 = y0 + D * i / 2, q1 = y0 + D * (i + 1) / 2; face3(t, (P3){x, q0, wall, i ? s1 : s0, vt}, (P3){x, q1, wall, i ? s0 : s1, vt}, (P3){x, q1, 0, i ? s0 : s1, vb_}, (P3){x, q0, 0, i ? s1 : s0, vb_}, 2, 2, lit(lc, Wd ? 0.80f : 0.88f, a)); }
-    if (S) face3(t, (P3){x0, y1, wall, U(6), vt}, (P3){x1, y1, wall, U(w - 6), vt}, (P3){x1, y1, 0, U(w - 6), vb_}, (P3){x0, y1, 0, U(6), vb_}, 6, 2, lit(lc, 1, a));
-    /* the roof slopes to all four sides; a side shows when the eye is above its plane */
-    float eh = bc.dist * bc.sp, X0 = x0 - o, X1 = x1 + o, Y0 = y0 - o, Y1 = y1 + o, sl = (top - eave) / (Y1 - ym), sx_ = (top - eave) / (X1 - p->x - rx), r0 = p->x - rx, r1 = p->x + rx, ta = V_(rt + 1), tb = V_(wy);
-    int Rs = eh > eave + (Y1 - eye_y) * sl, Rn = eh > eave + (eye_y - Y0) * sl, Rw = eh > eave + (eye_x - X0) * sx_, Re = eh > eave + (X1 - eye_x) * sx_;
+    float beside = hypotf(fmaxf(0, fmaxf(q.x0 - eye_x, eye_x - q.x1)), fmaxf(0, fmaxf(q.y0 - eye_y, eye_y - q.y1)));      /* so close to the eye that it would only be in the way */
+    float to = (my_ent < 0 || P[my_ent].high < 60) && (house_hides(&q) || beside < 46 || (!follow && depth < hero_d + 40 && in_front(sx, o->W * bc.f / fmaxf(depth, 24)))) ? 0.14f : 1, near_d = fmaxf(24, depth - o->W * 0.7f), px = bc.f / near_d;
+    house_a[id] += clampf(to - house_a[id], -eg.dt * 3.5f, eg.dt * 3.5f);
+    float a = house_a[id] * clampf((LAND_FAR - depth) / 160, 0, 1);
+    if (a < 0.01f) return;
+    SDL_Texture *t = home_pic(p->kind, p->var, snowy(my_zone), px * FS >= 2.6f ? 0 : px * FS >= 1.25f ? 1 : 2);
+    int g = px > 2 ? 9 : px > 1 ? 12 : 20, uh = (int)(wall / g) / 2 + 1;           /* the size of a piece */
+#define U(x_) ((x_) / pw)
+#define V_(y_) ((y_) / ph)
+    float f0 = V_(0.5f), f1 = V_(wall - 0.25f), s0 = V_(wall + 1.5f), s1 = V_(wall * 2 + 0.75f), r0 = V_(wall * 2 + 2.5f), r1 = V_(wall * 2 + 2 + rl - 0.5f);
+    if (N) for (int i = 0; i < 2; i++) { float m = p->x, a0 = i ? m : q.x1, a1 = i ? q.x0 : m, u = U(D * 0.5f), l = o->W / D; face3(t, (P3){a0, q.y0, wall, u - U(D * 0.5f * fminf(l, 1)), s0}, (P3){a1, q.y0, wall, u + U(D * 0.5f * fminf(l, 1)), s0}, (P3){a1, q.y0, 0, u + U(D * 0.5f * fminf(l, 1)), s1}, (P3){a0, q.y0, 0, u - U(D * 0.5f * fminf(l, 1)), s1}, o->W / g + 1, uh, lit(lc, 0.72f, a)); }
+    if (Wd || E) { float x = Wd ? q.x0 : q.x1; face3(t, (P3){x, q.y0, wall, U(0.5f), s0}, (P3){x, q.y1, wall, U(D - 0.5f), s0}, (P3){x, q.y1, 0, U(D - 0.5f), s1}, (P3){x, q.y0, 0, U(0.5f), s1}, o->D / g + 1, uh, lit(lc, Wd ? 0.80f : 0.88f, a)); }
+    if (S) face3(t, (P3){q.x0, q.y1, wall, U(0.5f), f0}, (P3){q.x1, q.y1, wall, U(W2 - 0.5f), f0}, (P3){q.x1, q.y1, 0, U(W2 - 0.5f), f1}, (P3){q.x0, q.y1, 0, U(0.5f), f1}, (int)W2 / g + 1, uh, lit(lc, 1, a));
+    /* the roof slopes to all four sides; a side shows when the eye is above its plane. The shingles run level on each. */
+    float eh = bc.dist * bc.sp, X0 = q.x0 - e, X1 = q.x1 + e, Y0 = q.y0 - e, Y1 = q.y1 + e, hd = (Y1 - Y0) / 2, in = hd * 0.8f, R0 = X0 + in, R1 = X1 - in, sl = (top - eave) / hd, sx_ = (top - eave) / in, rw = X1 - X0;
+    int Rs = eh > eave + (Y1 - eye_y) * sl, Rn = eh > eave + (eye_y - Y0) * sl, Rw = eh > eave + (eye_x - X0) * sx_, Re = eh > eave + (X1 - eye_x) * sx_, nr = (int)rw / g + 1, nd = (int)(Y1 - Y0) / g + 1, nh = (int)rl / g + 1;
+    float mu = U(hd);
     for (int far1 = 1; far1 >= 0; far1--) {             /* the ones turned away come first */
-        if (Rn && far1 == S) face3(t, (P3){r1, ym, top, U(w * 0.14f), ta}, (P3){r0, ym, top, U(w * 0.86f), ta}, (P3){X0, Y0, eave, 1, tb}, (P3){X1, Y0, eave, 0, tb}, 4, 2, lit(lc, 0.72f, a));
-        if (Rs && far1 != S) face3(t, (P3){r0, ym, top, U(w * 0.14f), ta}, (P3){r1, ym, top, U(w * 0.86f), ta}, (P3){X1, Y1, eave, 1, tb}, (P3){X0, Y1, eave, 0, tb}, 4, 2, lit(lc, 1.04f, a));
+        if (Rn && far1 == S) face3(t, (P3){R1, ym, top, U(in), r0}, (P3){R0, ym, top, U(rw - in), r0}, (P3){X0, Y0, eave, U(rw), r1}, (P3){X1, Y0, eave, 0, r1}, nr, nh, lit(lc, 0.72f, a));
+        if (Rs && far1 != S) face3(t, (P3){R0, ym, top, U(in), r0}, (P3){R1, ym, top, U(rw - in), r0}, (P3){X1, Y1, eave, U(rw), r1}, (P3){X0, Y1, eave, 0, r1}, nr, nh, lit(lc, 1.04f, a));
         if (!far1) {
-            if (Rw) face3(t, (P3){r0, ym, top, U(w * 0.48f), ta}, (P3){r0, ym, top, U(w * 0.52f), ta}, (P3){X0, Y1, eave, U(w * 0.74f), tb}, (P3){X0, Y0, eave, U(w * 0.26f), tb}, 2, 3, lit(lc, 0.84f, a));
-            if (Re) face3(t, (P3){r1, ym, top, U(w * 0.48f), ta}, (P3){r1, ym, top, U(w * 0.52f), ta}, (P3){X1, Y0, eave, U(w * 0.74f), tb}, (P3){X1, Y1, eave, U(w * 0.26f), tb}, 2, 3, lit(lc, 0.92f, a));
+            if (Rw) face3(t, (P3){R0, ym, top, mu, r0}, (P3){R0, ym, top, mu, r0}, (P3){X0, Y1, eave, mu * 2, r1}, (P3){X0, Y0, eave, 0, r1}, nd, nh, lit(lc, 0.84f, a));
+            if (Re) face3(t, (P3){R1, ym, top, mu, r0}, (P3){R1, ym, top, mu, r0}, (P3){X1, Y0, eave, mu * 2, r1}, (P3){X1, Y1, eave, 0, r1}, nd, nh, lit(lc, 0.92f, a));
         }
     }
+    /* the chimney stands on the ridge */
+    float cx = p->x + o->W * 0.34f, c0 = cx - 7, c1 = cx + 7, z0 = ym - 6, z1 = ym + 6, hb = top - 8, ht = top + 18, k0 = U(D + 2.5f), k1 = U(D + 1.5f + SMOKE_W), k2 = V_(wall + 1.5f), k3 = V_(wall + 0.5f + SMOKE_H);
+    if (eye_y > z1) face3(t, (P3){c0, z1, ht, k0, k2}, (P3){c1, z1, ht, k1, k2}, (P3){c1, z1, hb, k1, k3}, (P3){c0, z1, hb, k0, k3}, 1, 2, lit(lc, 1, a));
+    if (eye_y < z0) face3(t, (P3){c1, z0, ht, k0, k2}, (P3){c0, z0, ht, k1, k2}, (P3){c0, z0, hb, k1, k3}, (P3){c1, z0, hb, k0, k3}, 1, 2, lit(lc, 0.72f, a));
+    if (eye_x < c0) face3(t, (P3){c0, z0, ht, k0, k2}, (P3){c0, z1, ht, k1, k2}, (P3){c0, z1, hb, k1, k3}, (P3){c0, z0, hb, k0, k3}, 1, 2, lit(lc, 0.8f, a));
+    if (eye_x > c1) face3(t, (P3){c1, z1, ht, k0, k2}, (P3){c1, z0, ht, k1, k2}, (P3){c1, z0, hb, k1, k3}, (P3){c1, z1, hb, k0, k3}, 1, 2, lit(lc, 0.9f, a));
 #undef U
 #undef V_
 }

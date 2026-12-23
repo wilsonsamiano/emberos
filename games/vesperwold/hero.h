@@ -194,7 +194,7 @@ static const u32 HHAIR[6] = {0x3e3040, 0x8e5030, 0xf0c060, 0xd05432, 0x6484c4, 0
 static void hero_mats(Easel *e, const Look *k) {
     static const u32 A[NJOBS] = {0x3c62b0, 0xc03440, 0xf2ead8, 0x6a409c, 0x4a8a4c, 0xc02034}, B[NJOBS] = {0x8a97b4, 0x3a3048, 0x6fb8b4, 0x35284e, 0xd2b27a, 0xf0e8de}, C[NJOBS] = {0xd8483e, 0xf4ead4, 0xd8b45c, 0xf08a34, 0x7a4c34, 0x34283a};
     Mat *m = e->mat;
-    m[MT_SKIN] = matte(HSKIN[k->skin % 5]); m[MT_SKIN].c[0] = HEX(0x7a3a3e); m[MT_SKIN].c[1] = blendc(HSKIN[k->skin % 5], HEX(0x8a3c40), 0.5f);
+    m[MT_SKIN] = matte(HSKIN[k->skin % 5]); m[MT_SKIN].soft = 1; m[MT_SKIN].c[0] = HEX(0x7a3a3e); m[MT_SKIN].c[1] = blendc(HSKIN[k->skin % 5], HEX(0x8a3c40), 0.5f);
     m[MT_HAIR] = matte(HHAIR[k->hair % 6]);
     m[MT_A] = matte(A[k->job]); m[MT_B] = matte(B[k->job]); m[MT_C] = matte(C[k->job]); m[MT_D] = matte(k->job == J_RED ? 0x40364a : 0x4c4058); m[MT_E] = matte(k->job == J_RED ? 0x776c80 : 0xe8dcc8);
     m[MT_STEEL] = metal(0xaebcd6); m[MT_GOLD] = metal(0xe4b04a); m[MT_LEATHER] = matte(0x80523a); m[MT_WOOD] = matte(0xa06c40); m[MT_WHITE] = matte(0xf6f2ea); m[MT_DARK] = matte(0x2c2438);
@@ -203,56 +203,18 @@ static void hero_mats(Easel *e, const Look *k) {
     m[MT_MOUTH] = matte(0x9c3c44); for (int i = 0; i < TONES; i++) m[MT_MOUTH].c[i] = HEX(0x8c343c);
     for (int i = 1; i < 3; i++) m[MT_SKIN].c[i] = blendc(m[MT_SKIN].c[i], m[MT_SKIN].c[3], 0.25f);
     m[MT_GLOW].c[3] = k->job == J_KINDLER ? HEX(0xffa040) : m[MT_GLOW].c[3];
-    u32 sk = HSKIN[k->skin % 5];
-    static const u32 IRIS[6] = {0x4a86d8, 0x4c9a50, 0x3f7fd0, 0x3e9a78, 0x9a5cd0, 0xc8862c};
-    m[MT_BLUSH] = is_man(k) ? matte(blendc(sk, blendc(HHAIR[k->hair % 6], HEX(0x3c3448), 0.6f), 0.17f)) : matte(blendc(sk, HEX(0xe85c58), 0.24f));
-    m[MT_BROW] = matte(blendc(HHAIR[k->hair % 6], HEX(0x2a1e38), k->hair == 0 ? 0.2f : 0.62f));
-    m[MT_IRIS] = m[MT_EWHITE] = m[MT_LIP] = m[MT_SHADE] = m[MT_EYE];       /* these keep their colour in any light */
-    for (int i = 0; i < TONES; i++) { m[MT_IRIS].c[i] = HEX(is_man(k) && (k->hair + hairdo(k)) % 6 == 4 ? 0x8894a8 : IRIS[(k->hair + hairdo(k)) % 6]); m[MT_EWHITE].c[i] = HEX(0xf4f0f4); m[MT_LIP].c[i] = blendc(sk, HEX(hairdo(k) == 1 && !is_man(k) ? 0xc02c48 : 0x7c2430), is_man(k) ? 0.72f : hairdo(k) == 1 ? 0.72f : 0.78f); m[MT_SHADE].c[i] = blendc(sk, HEX(0x8a3c40), 0.42f); }
 }
-/* the face, painted on a skull and a jaw as one: measured from the middle of
-   the head in the figure's own units, whichever of the two is being painted */
-typedef struct { const Look *k; int face; V3 at, size; } FaceArg;
-static int face_skin(const void *arg, V3 q) {
-    const FaceArg *a = arg;
-    float x = q.x * a->size.x + a->at.x, y = q.y * a->size.y + a->at.y, ax = fabsf(x);
-    if (q.z < 0.15f) return MT_SKIN;
-    if (is_man(a->k)) {                                /* a heavier brow over narrower eyes, a longer nose, a broad mouth, and a beard for some */
-        float mx = (ax - 2.45f) / 1.35f, my = (y + 0.75f) / 1.05f, r2 = mx * mx + my * my, ix = x - (x > 0 ? 2.35f : -2.35f);
-        if (a->face == 2) { if (fabsf(mx) < 1.05f && fabsf(my + 0.1f) < 0.26f) return MT_EYE; }
-        else {
-            if (r2 < 1.25f && my > 0.42f) return MT_EYE;
-            if (r2 < 1) { if (fabsf(ix) < 0.72f) return ix < 0 && ix > -0.62f && my > -0.35f && my < 0.42f ? MT_EWHITE : my < -0.25f ? MT_IRIS : MT_EYE; return MT_EWHITE; }
-        }
-        float b0 = 1.12f + (a->face == 1 ? (ax - 2.6f) * 0.40f - 0.15f : a->face == 2 ? (2.6f - ax) * 0.22f : (ax - 2.4f) * 0.10f);
-        if (ax > 0.95f && ax < 4.3f && fabsf(y - b0) < 0.52f - 0.05f * ax) return MT_BROW;
-        if (x > -0.2f && x < 1.0f && y > -3.35f && y < -2.8f) return MT_SHADE;
-        if (a->face == 1) { float ox = x / 1.4f, oy = (y + 4.55f) / 0.95f; if (ox * ox + oy * oy < 1) return oy > 0.40f ? MT_EWHITE : MT_MOUTH; }
-        else if (ax < 1.5f && fabsf(y + 4.55f) < 0.36f) return MT_LIP;
-        if (bearded(a->k)) { if ((y < -3.35f && ax < 2.3f && y > -4.2f) || y < -5.0f || (ax > 2.1f && y < -2.6f - (4.6f - ax) * 0.4f)) return MT_HAIR; }
-        else if (y < -5.1f && ax < 1.1f && y > -5.5f) return MT_SHADE;     /* the chin */
-        else if (y < -3.5f - (4.5f - ax) * 0.25f) return MT_BLUSH;         /* a shadow of stubble */
-        return MT_SKIN;
-    }
-    float dx = (ax - 2.5f) / 1.42f, dy = (y + 0.95f) / 1.62f, rr = dx * dx + dy * dy;        /* dx runs outward */
-    int lady = hairdo(a->k) == 1;
-    if (a->face == 2) { if (fabsf(dx) < 1.1f && fabsf(dy + 0.35f - dx * dx * 0.28f) < 0.20f) return MT_EYE; }
-    else {
-        if (rr < 1.12f && dy > 0.50f - 0.10f * dx) return MT_EYE;                             /* the lid and its lashes */
-        if (dx > 0.62f && dx < (lady ? 1.45f : 1.2f) && fabsf(dy - 0.42f - (lady ? (dx - 0.6f) * 0.5f : 0)) < 0.20f) return MT_EYE;
-        if (rr < 1) {
-            float sx = x - (x > 0 ? 2.5f : -2.5f) + (x > 0 ? 0.12f : -0.12f);
-            if (fabsf(sx) < 0.88f) { if (sx < 0.05f && sx > -0.72f && dy > -0.05f && dy < 0.50f) return MT_EWHITE; return dy > -0.30f && fabsf(sx) < 0.80f ? MT_EYE : MT_IRIS; }
-            return MT_EWHITE;
-        }
-    }
-    float by = 1.65f + (a->face == 1 ? (ax - 2.6f) * 0.42f - 0.35f : a->face == 2 ? (2.6f - ax) * 0.25f : -(ax - 2.4f) * (ax - 2.4f) * 0.10f);
-    if (ax > 1.2f && ax < 4.0f && fabsf(y - by) < (lady ? 0.27f : 0.38f)) return MT_BROW;
-    if (x > -0.15f && x < 0.75f && y > -3.35f && y < -2.85f) return MT_SHADE;                 /* under the nose */
-    if (a->face == 1) { float mx = x / 1.15f, my = (y + 4.35f) / 0.95f; if (mx * mx + my * my < 1) return my > 0.45f ? MT_EWHITE : MT_MOUTH; }
-    else if (ax < 1.15f && fabsf(y + 4.45f - x * x * 0.2f) < 0.42f) return MT_LIP;
-    if (ax > 3.1f && ax < 4.5f && fabsf(y + 3.1f) < 0.5f) return MT_BLUSH;
-    return MT_SKIN;
+#include "visage.h"
+static Visage visage_of(const Look *k, int mood, float gaze, float fine) {
+    static const u32 IRIS[6] = {0x4a7cc0, 0x5c8a4c, 0x4a7ab8, 0x4c8c74, 0x7a6ab4, 0x9c6c30};
+    u32 h = (u32)(k->skin * 7 + k->hair * 31 + k->style * 101 + 5) * 2654435761u;
+#define VARY(b, by) (1 + (((h >> (b) & 15) / 7.5f) - 1) * (by))
+    Visage v = {.man = is_man(k), .beard = bearded(k), .longb = bearded(k) && hairdo(k) == 1, .old = k->hair % 6 == 5 && is_man(k), .lips = !is_man(k) && hairdo(k) == 1, .mood = mood,
+        .jaw = VARY(4, 0.07f), .nose = VARY(8, 0.09f), .wing = VARY(12, 0.14f), .brow = VARY(16, 1) - 1, .set = VARY(20, 0.04f), .tilt = VARY(24, 0.8f) - 0.6f * is_man(k), .mouth = VARY(28, 0.09f), .cheek = VARY(6, 1) - 1,
+        .gaze = gaze, .fine = fine, .skin = HSKIN[k->skin % 5], .hair = HHAIR[k->hair % 6], .iris = HEX(IRIS[(k->hair + hairdo(k)) % 6])};
+#undef VARY
+    if (k->skin >= 3) v.iris = blendc(v.iris, HEX(0x6a4020), 0.6f);
+    return v;
 }
 static int hair_skin(const void *arg, V3 q) {
     const Look *k = arg;
@@ -477,14 +439,11 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), man ? 3.3f : 1.9f, man ? 3.1f : 1.8f, MT_SKIN);
     Frame hd = turned(moved(D, 0, 7.0f, 0.2f), -0.17f, 0, 0);      /* chin up a little: we look down on them */
     e->part = 8;
-    float jaw = man ? 4.75f : hd_ == 1 ? 3.7f : hd_ == 0 ? 4.2f : 4.0f, jh = man ? 4.25f : 4.0f, sk = man ? 5.45f : 5.6f;
-    FaceArg fa = {k, (int)(p.face + 0.5f), {0, 0.4f, 0}, {sk, 5.6f, 5.6f}}, fj = {k, fa.face, {0, -3.0f, 0.9f}, {jaw, jh, 4.6f}};
-    { Frame q = moved(hd, 0, 0.4f, 0); egg(e, &q, sk, 5.6f, 5.6f, MT_SKIN, face_skin, &fa); q = moved(hd, 0, -3.0f, 0.9f); egg(e, &q, jaw, jh, 4.6f, MT_SKIN, face_skin, &fj); }
-    if (man) {                                          /* a square chin, and a nose with a bridge */
-        limb(e, at(&hd, -1.5f, -6.0f, 3.7f), at(&hd, 1.5f, -6.0f, 3.7f), 1.35f, 1.35f, bearded(k) ? MT_HAIR : MT_BLUSH);
-        limb(e, at(&hd, 0, 0.1f, 5.1f), at(&hd, 0, -2.4f, 6.1f), 0.45f, 0.82f, MT_SKIN);
-        if (bearded(k)) { float dn = hd_ == 1 ? 4.2f : 1.6f; for (int i = -1; i <= 1; i++) limb(e, at(&hd, i * 2.2f, -5.6f, 3.5f - abs(i) * 0.8f), at(&hd, i * 1.1f, -6.6f - dn + abs(i) * 0.9f, 4.1f), 2.0f, 0.6f, MT_HAIR); }
-    } else limb(e, at(&hd, 0, -1.1f, 5.3f), at(&hd, 0, -2.4f, 5.9f), 0.35f, 0.62f, MT_SKIN);
+    if (hd.f.z > -0.30f) { Visage v = visage_of(k, (int)(p.face + 0.5f), clampf(hd.r.z * 0.45f, -0.26f, 0.26f), 1.15f / e->k); visage(e, &hd, &v); }
+    else {                                              /* from behind: a skull, a jaw, and the beard that shows past it */
+        Frame q = moved(hd, 0, 0.6f, -0.2f); egg(e, &q, 5.35f, 5.7f, 5.6f, MT_SKIN, NULL, NULL);
+        limb(e, at(&hd, -2.4f, -4.2f, 1.2f), at(&hd, 2.4f, -4.2f, 1.2f), man ? 2.5f : 1.8f, man ? 2.5f : 1.8f, bearded(k) ? MT_HAIR : MT_SKIN);
+    }
     if (job != J_VANGUARD && job != J_STRIDER) for (int s = -1; s <= 1; s += 2) { Frame q = moved(hd, s * 5.5f, -1.5f, -0.5f); egg(e, &q, 0.9f, 1.8f, 1.2f, MT_SKIN, NULL, NULL); }
     e->part = 9;
     { Frame q = moved(hd, 0, 0.5f, -0.35f); if (job != J_VANGUARD) egg(e, &q, job == J_STRIDER ? 6.3f : 6.7f, job == J_STRIDER ? 6.4f : 6.8f, job == J_STRIDER ? 6.2f : 6.6f, MT_HAIR, hair_skin, k); }

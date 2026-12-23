@@ -15,7 +15,7 @@ static u32 mix(u32 a, u32 b, float t) { return PX((int)(cr(a) + (cr(b) - cr(a)) 
 static u32 mul(u32 a, float f) { return PX(clampi((int)(cr(a) * f), 0, 255), clampi((int)(cg(a) * f), 0, 255), clampi((int)(cb(a) * f), 0, 255)); }
 static Ramp ramp(u32 c) { return (Ramp){{mix(mul(c, 0.42f), PX(40, 22, 70), 0.3f), mix(mul(c, 0.72f), PX(60, 34, 90), 0.14f), c, mix(c, PX(255, 246, 205), 0.4f)}}; }
 
-#define CMAX 144
+#define CMAX 304
 typedef struct { int w, h; u32 p[CMAX * CMAX]; } Canvas;
 static Canvas cv;
 static void cv_new(int w, int h) { cv.w = w; cv.h = h; memset(cv.p, 0, sizeof(u32) * (size_t)(w * h)); }
@@ -94,45 +94,18 @@ static void canopy(float cx, float cy, float r, u32 col, u32 s) {
     for (int i = 0; i < 6; i++) ell(cx + o[i][0] * r, cy + o[i][1] * r, o[i][2] * r, o[i][2] * r * 0.92f, c);
     grain((int)(cx - r * 1.3f), (int)(cy - r * 1.3f), (int)(r * 2.6f), (int)(r * 2.8f), 7, 1.13f, 0.86f, s);
 }
-static void window_px(int x, int y, int w, int h) { box(x - 1, y - 1, w + 2, h + 2, PX(84, 54, 44)); box(x, y, w, h, PX(255, 214, 120)); box(x, y, w, 1, PX(255, 240, 180)); box(x + w / 2, y, 1, h, PX(120, 78, 52)); }
-static void house(int w, int h, u32 roof, int inn) {
-    cv_new(w, h);
-    Ramp ro = ramp(roof), wd = ramp(PX(126, 80, 54));
-    int wy = h - h * 45 / 100, m = 6;
-    box(m, wy - 6, w - m * 2, h - wy + 5, PX(232, 214, 182));
-    for (int y = wy - 6; y < h - 1; y++) for (int x = m; x < w - m; x++) if (whash(x / 2, y, 3) % 11 == 0) pset(x, y, PX(214, 192, 158));
-    for (int y = h - 7; y < h - 1; y++) for (int x = m; x < w - m; x++) pset(x, y, (x + (y / 3 & 1) * 4) % 8 == 0 || y % 3 == 0 ? PX(96, 92, 104) : PX(142, 138, 146));
-    for (int x = m; x < w - m; x += (w - m * 2 - 3) / (inn ? 5 : 3)) slab(x, wy - 6, 3, h - wy + 5, wd);
-    box(m, wy + (h - wy) / 2 - 4, w - 2 * m, 2, wd.c[2]);
-    int dx = w / 2 - 6;                                 /* the door */
-    slab(dx - 1, h - 21, 14, 20, wd); box(dx + 1, h - 19, 10, 18, PX(96, 56, 44)); box(dx + 6, h - 19, 1, 18, PX(72, 40, 36)); box(dx + 9, h - 10, 1, 2, PX(240, 200, 90));
-    window_px(m + 8, h - 21, 9, 9); window_px(w - m - 17, h - 21, 9, 9);
-    if (inn) { window_px(m + 26, h - 21, 9, 9); window_px(w - m - 35, h - 21, 9, 9); }
-    /* the roof: rows of shingles, the ridge lit */
-    int rt = inn ? 8 : 6;
-    for (int y = rt; y < wy; y++) {
-        float k = (float)(y - rt) / (wy - rt);
-        int in = (int)((1 - k) * (w * 0.13f));
-        for (int x = in; x < w - in; x++) { int row = (y - rt) / 5, seam = (x + (row & 1) * 4) % 8 == 0, lip = (y - rt) % 5 == 4; u32 c = ro.c[lip ? 1 : seam ? 1 : (whash(x / 8, row, 5) % 5 == 0) ? 3 : 2]; if (x > w - in - w / 8) c = mul(c, 0.86f); pset(x, y, c); }
-    }
-    box((int)(w * 0.13f), rt - 1, w - 2 * (int)(w * 0.13f), 3, ro.c[3]); box(0, wy, w, 1, ro.c[0]); box(m, wy + 1, w - 2 * m, 2, PX(150, 118, 92));
-    slab(w - w / 4, 0, 9, rt + 9, ramp(PX(150, 122, 116)));
-    if (inn) { for (int k = 0; k < 2; k++) { int x = k ? w * 2 / 3 : w / 4; tri(x - 11, wy - 12, x + 11, wy - 12, x, wy - 28, ro.c[3]); box(x - 7, wy - 14, 15, 11, PX(232, 214, 182)); window_px(x - 3, wy - 12, 7, 7); } }
-    outline();
-}
+#include "homes.h"
 /* snow lies on whatever faces up, and on what is already the lightest */
 static void snow_on(int k, int v) {
     static u32 o[CMAX * CMAX];
-    int deep = k == PR_HOUSE ? 4 : k == PR_PINE || k == PR_TREE || k == PR_BUSH || k == PR_WILLOW || k == PR_WELL || k == PR_WAYSTONE ? 3 : 2, roof = k == PR_HOUSE ? cv.h * 55 / 100 : 0;
+    int deep = k == PR_PINE || k == PR_TREE || k == PR_BUSH || k == PR_WILLOW || k == PR_WELL || k == PR_WAYSTONE ? 3 : 2;
     memcpy(o, cv.p, sizeof(u32) * (size_t)(cv.w * cv.h));
     for (int y = 0; y < cv.h - 3; y++) for (int x = 0; x < cv.w; x++) {
         u32 c = o[y * cv.w + x];
         if (!(c >> 24)) continue;
         int up = 0, d = deep + (int)(whash((u32)x / 2, (u32)v, 61) % 2);
         for (int j = 1; j <= d && !up; j++) if (y - j < 0 || !(o[(y - j) * cv.w + x] >> 24)) up = j;
-        int bright = (int)(cr(c) + cg(c) * 2 + cb(c)) / 4;
         if (up) pset(x, y, up == 1 ? PX(176, 192, 222) : up == 2 ? PX(255, 255, 255) : PX(232, 240, 252));
-        else if (k == PR_HOUSE && y < roof && (y < roof - 9 ? whash((u32)x / 4, (u32)y / 3, 62) % 40 : y < roof - 3 ? whash((u32)x / 4, 1, 62) % 4 : whash((u32)x / 4, 1, 62) % 2)) pset(x, y, mix(PX(212, 226, 246), PX(250, 252, 255), clampf((bright - 60) / 90.0f, 0, 1)));
         else if ((k == PR_PINE || k == PR_TREE || k == PR_WILLOW || k == PR_BUSH) && y < cv.h * 78 / 100) { int row = (y + (int)(whash((u32)x / 3, 5, 63) % 3)) % 13; if (row < 5 && whash((u32)x / 2, (u32)y / 2, 64) % 4) pset(x, y, row < 2 ? PX(250, 252, 255) : PX(206, 220, 242)); else pset(x, y, mix(c, PX(84, 120, 140), 0.35f)); }
     }
 }
@@ -148,16 +121,14 @@ static void make_prop(int k, int v) {
     case PR_FLOWER: { cv_new(16, 14); static const u32 c[4] = {PX(255, 236, 150), PX(244, 146, 168), PX(172, 160, 250), PX(255, 255, 255)}; for (int i = 0; i < 4; i++) { int x = 2 + (int)(whash(i, v, 5) % 11), y = 3 + (int)(whash(i, v, 6) % 7); box(x, y + 1, 1, 4, PX(74, 130, 62)); pset(x - 1, y, c[v]); pset(x + 1, y, c[v]); pset(x, y - 1, c[v]); pset(x, y + 1, c[v]); pset(x, y, PX(240, 170, 60)); } break; }
     case PR_LAMP: { cv_new(16, 44); Ramp p = ramp(PX(82, 76, 98)); slab(7, 14, 3, 28, p); slab(5, 40, 7, 3, p); box(4, 5, 9, 9, PX(255, 214, 120)); box(5, 6, 4, 5, PX(255, 246, 206)); box(3, 4, 11, 1, p.c[2]); tri(3, 4, 14, 4, 8.5f, -1, p.c[2]); box(3, 14, 11, 1, p.c[1]); outline(); break; }
     case PR_TORCH: { cv_new(16, 34); Ramp p = ramp(PX(120, 84, 60)); slab(7, 14, 3, 18, p); slab(4, 30, 9, 3, ramp(PX(100, 96, 110))); slab(5, 11, 7, 4, ramp(PX(100, 96, 110))); outline(); break; }
-    case PR_HOUSE: { static const u32 c[4] = {PX(178, 82, 66), PX(86, 116, 158), PX(160, 112, 62), PX(112, 132, 88)}; house(84, 78, c[v], 0); break; }
-    case PR_SHOP: { house(84, 78, PX(92, 104, 128), 0); Ramp w = ramp(PX(150, 100, 60)); slab(58, 50, 14, 11, w); line(60, 58, 69, 52, 2, PX(220, 226, 236)); line(61, 53, 68, 59, 1, PX(110, 80, 60)); outline(); break; }
-    case PR_INN: house(124, 104, PX(196, 104, 60), 1); break;
+    case PR_HOUSE: case PR_SHOP: case PR_INN: home_sprite(k, v, 0); break;
     case PR_BEACON: {
-        cv_new(64, 118);
+        cv_new(100, 184);
         Ramp s1 = ramp(PX(190, 178, 172)), g = ramp(PX(226, 176, 84));
-        for (int y = 38; y < 112; y++) { int w = 22 + (y - 38) / 5; for (int x = 0; x < w; x++) { int row = y / 6, seam = y % 6 == 5 || (x + (row & 1) * 5) % 10 == 0; float u = (float)x / w; pset(32 - w / 2 + x, y, s1.c[seam ? 1 : u < 0.2f ? 3 : u > 0.75f ? 1 : 2]); } }
-        slab(12, 108, 40, 8, s1); slab(16, 32, 32, 6, s1); slab(18, 28, 28, 4, g);
-        slab(20, 12, 3, 17, g); slab(41, 12, 3, 17, g); tri(14, 12, 50, 12, 32, -4, PX(150, 74, 66)); tri(32, 12, 50, 12, 32, -4, PX(116, 54, 62)); box(14, 12, 37, 2, g.c[3]);
-        box(27, 84, 11, 25, PX(74, 48, 50)); ell(32.5f, 85, 5.5f, 5, ramp(PX(74, 48, 50))); box(29, 54, 7, 9, PX(255, 214, 120)); outline(); break; }
+        for (int y = 58; y < 174; y++) { int w = 34 + (y - 58) / 5; for (int x = 0; x < w; x++) { int row = y / 7, u = (x + (row & 1) * 6) % 13, seam = y % 7 == 6 || u == 0; float q = (float)x / w; pset(50 - w / 2 + x, y, mul(s1.c[seam ? 1 : q < 0.2f ? 3 : q > 0.75f ? 1 : 2], 0.95f + (whash((u32)(x + (row & 1) * 6) / 13, (u32)row, 2) & 7) * 0.012f)); } }
+        slab(17, 172, 66, 10, s1); slab(23, 166, 54, 6, s1); slab(24, 50, 52, 9, s1); slab(28, 44, 44, 6, g); for (int x = 26; x < 74; x += 6) box(x, 38, 2, 7, g.c[2]); box(25, 37, 50, 2, g.c[3]);
+        slab(31, 18, 4, 26, g); slab(65, 18, 4, 26, g); tri(20, 19, 80, 19, 50, -6, PX(150, 74, 66)); tri(50, 19, 80, 19, 50, -6, PX(116, 54, 62)); for (int y = 4; y < 18; y += 5) for (int x = 20; x < 80; x++) if (pget(x, y) >> 24) pset(x, y, mul(pget(x, y), 0.82f)); box(20, 18, 60, 3, g.c[3]);
+        home_door(50, 174, 24, 45); home_window(45, 100, 10, 15, PX(112, 72, 50), 0, 0); home_window(46, 70, 8, 12, PX(112, 72, 50), 0, 0); outline(); break; }
     case PR_WAYSTONE: { cv_new(24, 40); Ramp g = ramp(PX(134, 142, 172)); for (int y = 4; y < 36; y++) { int w = 9 + y / 6 - (y < 8 ? 8 - y : 0); slab(12 - w / 2, y, w, 1, g); } slab(3, 35, 18, 4, g); for (int i = 0; i < 4; i++) { box(11, 10 + i * 6, 3, 1, PX(130, 240, 230)); box(i & 1 ? 10 : 13, 12 + i * 6, 1, 2, PX(130, 240, 230)); } outline(); break; }
     case PR_PILLAR: { cv_new(26, 62); Ramp g = ramp(PX(120, 124, 146)); slab(6, 8, 14, 48, g); for (int y = 8; y < 56; y++) { pset(10, y, g.c[1]); pset(15, y, g.c[1]); } slab(3, 3, 20, 6, g); slab(3, 55, 20, 6, g); if (v & 1) { box(4, 1, 12, 9, 0); box(5, 8, 12, 6, 0); } grain(0, 0, 26, 62, 9, 1.12f, 0.85f, s); outline(); break; }
     case PR_CRATE: { cv_new(20, 20); Ramp w = ramp(PX(164, 116, 72)); if (v & 1) { slab(2, 4, 16, 14, w); box(2, 4, 16, 2, w.c[3]); line(3, 7, 16, 17, 1, w.c[1]); box(2, 10, 16, 1, w.c[1]); } else { ell(10, 12, 8, 7, w); box(3, 9, 14, 1, PX(100, 100, 114)); box(3, 14, 14, 1, PX(100, 100, 114)); ell(10, 6, 7, 2.6f, ramp(PX(126, 86, 56))); } outline(); break; }
@@ -176,29 +147,29 @@ static void make_prop(int k, int v) {
     case PR_HEATHER: { cv_new(20, 15); static const u32 c[4] = {PX(186, 108, 168), PX(160, 100, 184), PX(206, 132, 176), PX(170, 118, 196)}; ell(10, 11, 8, 3.4f, ramp(PX(92, 122, 74))); for (int i = 0; i < 26; i++) { int x = 2 + (int)(whash((u32)i, (u32)v, 5) % 16), y = 3 + (int)(whash((u32)i, (u32)v, 6) % 8) + abs(x - 10) / 4; box(x, y, 1, 2, i % 5 == 0 ? mix(c[v], PX(255, 236, 250), 0.5f) : i & 1 ? c[v] : mul(c[v], 0.8f)); } break; }
     case PR_TENT: {
         static const u32 c[4] = {PX(206, 92, 66), PX(70, 124, 142), PX(214, 160, 74), PX(126, 92, 150)};
-        cv_new(66, 48); Ramp r = ramp(c[v]);
-        for (int y = 6; y < 44; y++) { int hw = 3 + (y - 6) * 27 / 38; for (int x = -hw; x <= hw; x++) { int fold = (x * 40 / (hw + 6) + 40) % 10; pset(33 + x, y, (x < -hw + 2) ? r.c[3] : ((x + 200) * 5 / (hw * 2 + 1)) & 1 ? mix(r.c[2], PX(250, 236, 206), 0.55f) : r.c[fold == 0 ? 1 : 2]); } }
-        tri(24, 44, 42, 44, 33, 20, PX(64, 40, 44)); tri(33, 20, 42, 44, 46, 44, r.c[3]); line(33, 1, 33, 7, 2, PX(150, 100, 60)); tri(34, 1, 34, 6, 43, 3, PX(255, 214, 110)); box(3, 43, 60, 1, r.c[0]); outline(); break; }
+        cv_new(102, 76); Ramp r = ramp(c[v]);
+        for (int y = 9; y < 71; y++) { int hw = 4 + (y - 9) * 43 / 62; for (int x = -hw; x <= hw; x++) { int fold = (x * 60 / (hw + 9) + 60) % 12; pset(51 + x, y, (x < -hw + 3) ? r.c[3] : ((x + 300) * 7 / (hw * 2 + 1)) & 1 ? mix(r.c[2], PX(250, 236, 206), 0.55f) : r.c[fold == 0 ? 1 : 2]); } }
+        tri(36, 71, 66, 71, 51, 24, PX(64, 40, 44)); tri(51, 24, 66, 71, 72, 71, r.c[3]); line(51, 1, 51, 10, 2, PX(150, 100, 60)); tri(52, 1, 52, 9, 66, 5, PX(255, 214, 110)); box(4, 70, 94, 1, r.c[0]); outline(); break; }
     case PR_MILL: {
-        cv_new(110, 124); Ramp st = ramp(PX(216, 200, 178)), ro = ramp(PX(150, 72, 62)), wd = ramp(PX(140, 98, 62));
-        for (int y = 44; y < 122; y++) { int w = 26 + (y - 44) * 16 / 78; for (int x = 0; x < w; x++) { int row = y / 7, seam = y % 7 == 6 || (x + (row & 1) * 6) % 12 == 0; float u = (float)x / w; pset(55 - w / 2 + x, y, st.c[seam && whash((u32)x / 12, (u32)row, 3) % 3 ? 1 : u < 0.22f ? 3 : u > 0.74f ? 1 : 2]); } }
-        for (int y = 24; y < 46; y++) { int hw = (y - 20) * 17 / 25; for (int x = -hw; x <= hw; x++) pset(55 + x, y, ro.c[y % 5 == 4 ? 1 : x < -hw / 3 ? 3 : x > hw / 2 ? 1 : 2]); }
-        box(48, 98, 14, 24, wd.c[1]); box(50, 100, 10, 22, PX(84, 50, 44)); window_px(51, 74, 8, 9); window_px(51, 54, 8, 8);
+        cv_new(168, 188); Ramp st = ramp(PX(216, 200, 178)), ro = ramp(PX(150, 72, 62)), wd = ramp(PX(140, 98, 62));
+        for (int y = 66; y < 186; y++) { int w = 42 + (y - 66) * 24 / 120; for (int x = 0; x < w; x++) { int row = y / 8, seam = y % 8 == 7 || (x + (row & 1) * 7) % 14 == 0; float u = (float)x / w; pset(84 - w / 2 + x, y, st.c[seam && whash((u32)x / 14, (u32)row, 3) % 3 ? 1 : u < 0.22f ? 3 : u > 0.74f ? 1 : 2]); } }
+        for (int y = 36; y < 69; y++) { int hw = (y - 30) * 26 / 38; for (int x = -hw; x <= hw; x++) pset(84 + x, y, ro.c[y % 6 == 5 ? 1 : x < -hw / 3 ? 3 : x > hw / 2 ? 1 : 2]); }
+        home_door(84, 186, 24, 45); home_window(78, 112, 12, 16, PX(150, 72, 62), 0, 0); home_window(79, 82, 10, 13, PX(150, 72, 62), 0, 0);
         static const float a[4] = {0.42f, 1.99f, 3.56f, 5.13f};
         for (int k = 0; k < 4; k++) {                   /* the sails */
             float cx = cosf(a[k]), sy = sinf(a[k]), px = -sy, py = cx;
-            for (float q = 9; q < 42; q += 0.5f) for (float w = 1; w < 11; w += 0.5f) { int g = (int)q % 7 == 0 || (int)w % 5 == 0; pset((int)(55 + cx * q + px * w), (int)(42 + sy * q + py * w), g ? wd.c[1] : PX(246, 234, 206)); }
-            line(55, 42, 55 + cx * 44, 42 + sy * 44, 2, wd.c[2]);
+            for (float q = 13; q < 64; q += 0.5f) for (float w = 1; w < 17; w += 0.5f) { int g = (int)q % 8 == 0 || (int)w % 5 == 0; pset((int)(84 + cx * q + px * w), (int)(64 + sy * q + py * w), g ? wd.c[1] : PX(246, 234, 206)); }
+            line(84, 64, 84 + cx * 67, 64 + sy * 67, 3, wd.c[2]);
         }
-        ell(55.5f, 42.5f, 4, 4, wd); outline(); break; }
+        ell(84.5f, 64.5f, 6, 6, wd); outline(); break; }
     case PR_LIGHT: {
-        cv_new(76, 126); Ramp w = ramp(PX(238, 232, 222)), rd = ramp(PX(200, 74, 66)), g = ramp(PX(226, 176, 84)), st = ramp(PX(140, 134, 148));
-        for (int y = 32; y < 118; y++) { int hw = 11 + (y - 32) * 9 / 86, band = (y - 32) / 17 & 1; Ramp *c = band ? &rd : &w; for (int x = -hw; x <= hw; x++) { float u = (float)(x + hw) / (2 * hw); int d = (whash((u32)(x + 40) / 3, (u32)y / 4, 9) & 15) == 0; pset(34 + x, y, mul(c->c[u < 0.2f ? 3 : u > 0.72f ? 1 : 2], d ? 0.86f : 1)); } }
-        for (int i = 0; i < 4; i++) ell(16 + i * 12, 120, 9, 5, st);
-        slab(20, 29, 29, 4, g); box(24, 13, 21, 16, PX(255, 226, 140)); box(29, 15, 9, 13, PX(255, 250, 220)); for (int x = 24; x < 46; x += 5) box(x, 13, 1, 16, g.c[1]); for (int x = 19; x < 50; x += 4) box(x, 25, 1, 5, g.c[2]);
-        tri(20, 13, 49, 13, 34.5f, 0, rd.c[2]); tri(35, 13, 49, 13, 34.5f, 0, rd.c[1]); box(34, 0, 1, 3, g.c[3]);
-        box(29, 100, 11, 18, PX(84, 54, 50)); box(31, 102, 7, 16, PX(110, 72, 56)); window_px(31, 74, 7, 8); window_px(31, 48, 6, 7);
-        slab(52, 100, 20, 19, w); tri(49, 100, 75, 100, 62, 86, rd.c[2]); window_px(58, 106, 7, 7); outline(); break; }
+        cv_new(116, 192); Ramp w = ramp(PX(238, 232, 222)), rd = ramp(PX(200, 74, 66)), g = ramp(PX(226, 176, 84)), st = ramp(PX(140, 134, 148));
+        for (int y = 50; y < 182; y++) { int hw = 17 + (y - 50) * 13 / 132, band = (y - 50) / 26 & 1; Ramp *c = band ? &rd : &w; for (int x = -hw; x <= hw; x++) { float u = (float)(x + hw) / (2 * hw); int d = (whash((u32)(x + 60) / 3, (u32)y / 4, 9) & 15) == 0; pset(52 + x, y, mul(c->c[u < 0.2f ? 3 : u > 0.72f ? 1 : 2], d ? 0.86f : 1)); } }
+        for (int i = 0; i < 6; i++) ell(18 + i * 15, 185, 11, 6, st);
+        slab(30, 45, 45, 6, g); box(36, 20, 33, 25, PX(255, 226, 140)); box(44, 23, 14, 20, PX(255, 250, 220)); for (int x = 36; x < 70; x += 8) box(x, 20, 2, 25, g.c[1]); for (int x = 28; x < 77; x += 5) box(x, 38, 1, 8, g.c[2]); box(27, 37, 51, 1, g.c[3]);
+        tri(30, 20, 75, 20, 52.5f, 0, rd.c[2]); tri(53, 20, 75, 20, 52.5f, 0, rd.c[1]); box(52, 0, 1, 4, g.c[3]);
+        home_door(52, 182, 24, 45); home_window(47, 114, 10, 13, PX(84, 112, 152), 0, 0); home_window(48, 76, 8, 11, PX(84, 112, 152), 0, 0);
+        slab(80, 150, 32, 34, w); tri(76, 150, 115, 150, 96, 128, rd.c[2]); home_window(91, 158, 10, 13, PX(84, 112, 152), 0, 0); outline(); break; }
     case PR_BOAT: {
         static const u32 c[4] = {PX(74, 134, 160), PX(196, 84, 70), PX(226, 184, 96), PX(98, 142, 104)};
         cv_new(58, 40); Ramp r = ramp(c[v]), wd = ramp(PX(150, 104, 66));
@@ -479,7 +450,7 @@ static void item_icon(int it) {
 }
 static void make_art(void) {
     make_noise();
-    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
+    for (int k = 0; k < NPROPS; k++) for (int v = 0; v < 4; v++) { cv_new(1, 1); make_prop(k, v); prop_tex[k][v] = cv_tex(); if (is_house(k)) home_sprite(k, v, 1); else if (cv.w > 1) snow_on(k, v); prop_snow[k][v] = cv_tex(); prop_w[k] = cv.w; prop_h[k] = cv.h; }
     for (int i = 1; i < NITEMS; i++) { item_icon(i); icon_tex[i] = cv_tex(); }
     cv_new(64, 64);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float d = hypotf(x - 31.5f, y - 31.5f) / 32; float a = d < 1 ? (1 - d) * (1 - d) : 0; cv.p[y * 64 + x] = (u32)(a * 255) << 24 | 0xFFFFFF; }

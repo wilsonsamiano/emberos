@@ -37,7 +37,7 @@ static void char_new(Char *c, const char *name, u32 r1, u32 r2) {
     for (int j = 0; j < NJOBS; j++) { c->lvl[j] = 1; c->weap[j] = START_WEAPON[j]; }
     c->arm = I_CLOTH; c->marks = 40; c->bag[I_DRAUGHT] = 3; c->bag[I_CLOTH] = 1;
     for (int j = 0; j < NJOBS; j++) c->bag[START_WEAPON[j]] = 1;
-    c->zone = Z_TOWN; c->x = 25 * TILE; c->y = 23 * TILE;
+    c->zone = Z_TOWN; c->x = 34 * TILE; c->y = 32 * TILE;
 }
 /* as text, a "key value value..." line each: easy to look at, and new keys don't break old saves */
 static void char_text(const Char *c, char *o, int max) {
@@ -107,7 +107,7 @@ static int char_parse(Char *c, const char *t) {
     }
     if (ITEMS[c->arm].kind != IK_ARMOUR || !c->bag[c->arm]) { c->arm = I_CLOTH; c->bag[I_CLOTH] = 1; }
     if (c->charm && (ITEMS[c->charm].kind != IK_CHARM || !c->bag[c->charm])) c->charm = 0;
-    if (!can_stand(&ZN[c->zone], (float)c->x, (float)c->y)) { c->zone = Z_TOWN; c->x = 25 * TILE; c->y = 23 * TILE; }
+    if (!can_stand(&ZN[c->zone], (float)c->x, (float)c->y)) { c->zone = Z_TOWN; c->x = 34 * TILE; c->y = 32 * TILE; }
     return strlen(c->id) == 16 && name_ok(c->name);
 }
 /* Every job levels on its own, and what any of them has taught stays, whichever
@@ -1098,7 +1098,7 @@ static void handle(Conn *c, int type, Rd *r) {
             u32 lose = (u32)(xp_need(e->lvl) / 12);
             h->xp[h->job] = h->xp[h->job] > lose ? h->xp[h->job] - lose : 0;
             e->dead = 0; e->hp = e->mhp; e->mp = e->mmp;
-            warp(c, Z_TOWN, 32 * TILE + 8, 20 * TILE);
+            warp(c, Z_TOWN, 44 * TILE + 8, 27 * TILE);
             inform(c, LC_SYS, "You wake beside the waystone in Lanternrest.");
         }
         break;

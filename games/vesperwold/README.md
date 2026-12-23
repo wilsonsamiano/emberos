@@ -138,11 +138,13 @@ per character. A file name is that character's secret: don't publish one.
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
-| `art.h` | the land, houses, trees and icons. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
+| `homes.h` | houses, seen from above and piece by piece for the walking view. A villager comes up to the lintel of a door, and the footprint in `world.h` is as large as the walls |
+| `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
 | `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the lanternhart |
+| `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
-| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. A house or a cliff that comes between you and the camera turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |

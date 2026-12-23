@@ -33,7 +33,7 @@ static inline Frame moved(Frame F, float x, float y, float z) { F.o = at(&F, x, 
 
 /* ---------- colours ---------- */
 #define TONES 6
-typedef struct { u32 c[TONES]; u8 metal, glow; } Mat;
+typedef struct { u32 c[TONES]; u8 metal, glow, soft; } Mat;       /* soft: one tone runs into the next, as on skin */
 enum { MT_SKIN, MT_HAIR, MT_A, MT_B, MT_C, MT_D, MT_E, MT_STEEL, MT_GOLD, MT_LEATHER, MT_WOOD, MT_WHITE, MT_DARK, MT_GLOW, MT_GLOW2, MT_EYE, MT_MOUTH, MT_BLUSH, MT_IRIS, MT_EWHITE, MT_LIP, MT_SHADE, MT_BROW, MT_HCOAT, MT_HPALE, MT_HDARK, MT_HHORN, MT_HBLANKET, MT_HLIGHT, NMT };
 static u32 rgbf(float r, float g, float b) { return 0xFF000000u | (u32)clampi((int)r, 0, 255) << 16 | (u32)clampi((int)g, 0, 255) << 8 | (u32)clampi((int)b, 0, 255); }
 static u32 blendc(u32 a, u32 b, float t) { return rgbf((a >> 16 & 255) + ((int)(b >> 16 & 255) - (int)(a >> 16 & 255)) * t, (a >> 8 & 255) + ((int)(b >> 8 & 255) - (int)(a >> 8 & 255)) * t, (a & 255) + ((int)(b & 255) - (int)(a & 255)) * t); }
@@ -42,7 +42,7 @@ static u32 darker(u32 c, float f) { return rgbf((c >> 16 & 255) * f, (c >> 8 & 2
 /* shadows lean to violet, lights to warm yellow */
 static Mat matte(u32 c) {
     c |= 0xFF000000u;
-    Mat m = {{blendc(darker(c, 0.30f), HEX(0x241540), 0.42f), blendc(darker(c, 0.52f), HEX(0x3a2058), 0.28f), blendc(darker(c, 0.77f), HEX(0x5a3468), 0.13f), c, blendc(c, HEX(0xfff0c4), 0.24f), blendc(c, HEX(0xfff6d8), 0.42f)}, 0, 0};
+    Mat m = {{blendc(darker(c, 0.30f), HEX(0x241540), 0.42f), blendc(darker(c, 0.52f), HEX(0x3a2058), 0.28f), blendc(darker(c, 0.77f), HEX(0x5a3468), 0.13f), c, blendc(c, HEX(0xfff0c4), 0.24f), blendc(c, HEX(0xfff6d8), 0.42f)}, 0, 0, 0};
     return m;
 }
 static Mat metal(u32 c) { Mat m = matte(c); m.c[0] = blendc(darker(c, 0.26f), HEX(0x1c1840), 0.5f); m.c[5] = blendc(c, HEX(0xffffff), 0.86f); m.metal = 1; return m; }
@@ -60,6 +60,7 @@ typedef struct {
     Mat mat[NMT];
     float *z, *lum;
     u8 *id, *tag;                                       /* material + 1; body part, for the inner lines */
+    u32 *over;                                          /* what is painted on top, with how thickly: faces */
     u32 *out;                                           /* the sprite */
     int sw, sh, ax, ay;                                 /* its size, and where the feet are in it */
     u8 part;
@@ -68,8 +69,8 @@ static Easel *easel_new(void) {
     Easel *e = calloc(1, sizeof *e);
     if (!e) return NULL;
     size_t n = (size_t)EP * EP;
-    e->z = malloc(n * sizeof(float)); e->lum = malloc(n * sizeof(float)); e->id = calloc(n, 1); e->tag = calloc(n, 1); e->out = malloc((size_t)(EW * FS) * (EW * FS) * sizeof(u32));
-    if (!e->z || !e->lum || !e->id || !e->tag || !e->out) { free(e->z); free(e->lum); free(e->id); free(e->tag); free(e->out); free(e); return NULL; }
+    e->z = malloc(n * sizeof(float)); e->lum = malloc(n * sizeof(float)); e->id = calloc(n, 1); e->tag = calloc(n, 1); e->over = malloc(n * sizeof(u32)); e->out = malloc((size_t)(EW * FS) * (EW * FS) * sizeof(u32));
+    if (!e->z || !e->lum || !e->id || !e->tag || !e->over || !e->out) { free(e->z); free(e->lum); free(e->id); free(e->tag); free(e->over); free(e->out); free(e); return NULL; }
     e->x0 = e->y0 = EP; e->x1 = e->y1 = -1;
     return e;
 }
@@ -88,7 +89,7 @@ static inline float shine(const Mat *m, V3 n) {
 static inline void put(Easel *e, int x, int y, float z, V3 n, int mat, float add) {
     size_t i = (size_t)y * EP + (size_t)x;
     if (e->id[i] && e->z[i] >= z) return;
-    e->z[i] = z; e->id[i] = (u8)(mat + 1); e->tag[i] = e->part; e->lum[i] = shine(&e->mat[mat], n) + add;
+    e->z[i] = z; e->id[i] = (u8)(mat + 1); e->tag[i] = e->part; e->over[i] = 0; e->lum[i] = shine(&e->mat[mat], n) + add;
 }
 static int span(Easel *e, float a, float b, float c, float d, int *x0, int *y0, int *x1, int *y1) {   /* in units: left, bottom, right, top */
     *x0 = (int)floorf(e->ox + a * e->k); *x1 = (int)ceilf(e->ox + c * e->k); *y0 = (int)floorf(e->oy - d * e->k); *y1 = (int)ceilf(e->oy - b * e->k);
@@ -243,16 +244,19 @@ static void finish(Easel *e) {
                         if (sx < 0 || sy < 0 || sx >= EP || sy >= EP) break;
                         size_t s = (size_t)sy * EP + (size_t)sx;
                         float dz = e->id[s] ? e->z[s] - z - SUN.z * q * 1.3f : 0;
-                        if (dz > 0.7f && dz < 9) { l -= 0.17f; break; }
+                        if (dz > 0.7f && dz < 9) { l -= t->soft ? 0.12f : 0.17f; break; }
                     }
                     /* a line where one part passes in front of another */
                     int ln = 0;
                     static const signed char o[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
                     for (int q = 0; q < 4; q++) { size_t s = p + (size_t)(o[q][1] * EP + o[q][0]); if (e->id[s]) { float dz = e->z[s] - z; if (dz > (e->tag[s] != e->tag[p] ? 0.9f : 2.2f)) ln = 1; } }
-                    if (ln) l = l * 0.4f - 0.08f;
+                    if (ln) l = t->soft ? l * 0.62f - 0.04f : l * 0.4f - 0.08f;
                 }
                 int n = l < 0.10f ? 0 : l < 0.27f ? 1 : l < 0.46f ? 2 : l < 0.70f ? 3 : l < 0.86f ? 4 : 5;
                 c = t->c[n];
+                if (t->soft) { static const float mid[TONES] = {0.02f, 0.18f, 0.36f, 0.58f, 0.78f, 0.96f}; int j = 0; while (j < TONES - 2 && l > mid[j + 1]) j++; c = blendc(t->c[j], t->c[j + 1], clampf((l - mid[j]) / (mid[j + 1] - mid[j]), 0, 1)); }
+                u32 ov = e->over[p];
+                if (ov >> 24) c = blendc(c, darker(ov, clampf(0.60f + l * 0.72f, 0.68f, 1.0f)), (ov >> 24) / 255.0f);
             }
             a++; r += (int)(c >> 16 & 255); g += (int)(c >> 8 & 255); b += (int)(c & 255);
         }

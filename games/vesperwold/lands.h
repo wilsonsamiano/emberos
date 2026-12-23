@@ -32,8 +32,8 @@ static void make_down(Zone *z) {
     zsolid(z);
     wprop(z, PR_WAYSTONE, 51, 57, 1, 1); wprop(z, PR_WAYSTONE, 116, 44, 1, 1); wprop(z, PR_WAYSTONE, 152, 86, 1, 1);
     /* Maud's camp at the crossing, the mill, the shepherd's house */
-    wprop(z, PR_TENT, 58, 56, 4, 2); wprop(z, PR_TENT, 64, 57, 4, 2); wprop(z, PR_LAMP, 61, 58, 1, 1); wprop(z, PR_LAMP, 52, 64, 1, 1); wprop(z, PR_CRATE, 56, 57, 1, 1); wprop(z, PR_CRATE, 61, 56, 1, 1); wprop(z, PR_CRATE, 66, 58, 1, 1); wprop(z, PR_WELL, 48, 65, 1, 1);
-    wprop(z, PR_MILL, 144, 82, 3, 2); wprop(z, PR_CRATE, 147, 83, 1, 1); wprop(z, PR_LAMP, 150, 90, 1, 1); wprop(z, PR_HOUSE, 30, 43, 5, 3); wprop(z, PR_WELL, 35, 45, 1, 1);
+    wprop(z, PR_TENT, 58, 56, 5, 3); wprop(z, PR_TENT, 64, 57, 5, 3); wprop(z, PR_LAMP, 61, 58, 1, 1); wprop(z, PR_LAMP, 52, 64, 1, 1); wprop(z, PR_CRATE, 56, 57, 1, 1); wprop(z, PR_CRATE, 61, 56, 1, 1); wprop(z, PR_CRATE, 66, 58, 1, 1); wprop(z, PR_WELL, 48, 65, 1, 1);
+    wprop(z, PR_MILL, 144, 82, 5, 3); wprop(z, PR_CRATE, 147, 83, 1, 1); wprop(z, PR_LAMP, 150, 90, 1, 1); whouse(z, PR_HOUSE, 30, 43); wprop(z, PR_WELL, 35, 45, 1, 1);
     /* the circle, and the stones that walked away from it */
     wring(z, 124, 30, 10, 7, 16, PR_MENHIR, 1); wring(z, 124, 30, 4, 3, 4, PR_MENHIR, 0);
     static const u8 st[][2] = {{140, 40}, {146, 34}, {152, 27}, {100, 22}, {96, 28}, {110, 14}, {34, 78}, {40, 76}, {46, 79}, {22, 70}, {90, 92}, {96, 96}, {102, 92}, {160, 60}, {164, 66}, {158, 70}, {66, 40}, {70, 44}, {20, 102}, {118, 100}};
@@ -84,8 +84,8 @@ static void make_shore(Zone *z) {
     for (int y = 47; y < 56; y++) if (tile_at(z, 64, y) == T_SAND && tile_at(z, 68, y) == T_SAND) wrect(z, 65, y, 3, 1, T_SAND);
     zsolid(z);
     wprop(z, PR_WAYSTONE, 57, 32, 1, 1); wprop(z, PR_WAYSTONE, 128, 48, 1, 1);
-    wprop(z, PR_HOUSE, 66, 31, 5, 3); wprop(z, PR_HOUSE, 75, 32, 5, 3); wprop(z, PR_TENT, 54, 38, 4, 2); wprop(z, PR_CRATE, 69, 45, 1, 1); wprop(z, PR_CRATE, 70, 46, 1, 1); wprop(z, PR_CRATE, 57, 39, 1, 1); wprop(z, PR_WELL, 71, 38, 1, 1);
-    wprop(z, PR_LIGHT, 135, 52, 3, 2);
+    whouse(z, PR_HOUSE, 66, 31); whouse(z, PR_HOUSE, 78, 32); wprop(z, PR_TENT, 54, 38, 5, 3); wprop(z, PR_CRATE, 69, 45, 1, 1); wprop(z, PR_CRATE, 70, 46, 1, 1); wprop(z, PR_CRATE, 57, 39, 1, 1); wprop(z, PR_WELL, 71, 38, 1, 1);
+    wprop(z, PR_LIGHT, 135, 52, 5, 3);
     static const u8 bo[][2] = {{60, 47}, {74, 48}, {82, 49}, {26, 46}, {148, 52}}, la[][2] = {{60, 33}, {64, 42}, {80, 38}, {124, 40}, {130, 55}, {28, 12}, {36, 24}};
     for (int i = 0; i < LEN(bo); i++) if (!blocked(z, bo[i][0], bo[i][1]) && !blocked(z, bo[i][0] - 1, bo[i][1])) wprop(z, PR_BOAT, bo[i][0], bo[i][1], 3, 1);
     for (int i = 0; i < LEN(la); i++) if (!blocked(z, la[i][0], la[i][1]) && tile_at(z, la[i][0], la[i][1]) != T_PATH) wprop(z, PR_LAMP, la[i][0], la[i][1], 1, 1);
@@ -126,8 +126,8 @@ static void make_fell(Zone *z) {
     wblob(z, 98, 20, 7, 5, T_ICE, 220);
     zsolid(z);
     wprop(z, PR_WAYSTONE, 57, 94, 1, 1); wprop(z, PR_WAYSTONE, 67, 51, 1, 1); wprop(z, PR_WAYSTONE, 91, 36, 1, 1);
-    wprop(z, PR_BEACON, 62, 51, 3, 2);
-    wprop(z, PR_HOUSE, 52, 50, 5, 3); wprop(z, PR_HOUSE, 73, 54, 5, 3); wprop(z, PR_HOUSE, 55, 60, 5, 3); wprop(z, PR_HOUSE, 71, 47, 5, 3); wprop(z, PR_WELL, 66, 59, 1, 1);
+    wprop(z, PR_BEACON, 62, 51, 5, 3);
+    whouse(z, PR_HOUSE, 52, 50); whouse(z, PR_HOUSE, 73, 54); whouse(z, PR_HOUSE, 55, 60); whouse(z, PR_HOUSE, 71, 47); wprop(z, PR_WELL, 66, 59, 1, 1);
     wprop(z, PR_CRATE, 76, 56, 1, 1); wprop(z, PR_CRATE, 77, 55, 1, 1); wprop(z, PR_CRATE, 68, 55, 1, 1); wprop(z, PR_CRATE, 52, 62, 1, 1); wprop(z, PR_CRATE, 51, 61, 1, 1);
     static const u8 la[][2] = {{57, 55}, {66, 55}, {58, 88}, {64, 82}, {58, 74}, {64, 66}, {76, 50}, {46, 50}, {88, 44}};
     for (int i = 0; i < LEN(la); i++) if (!blocked(z, la[i][0], la[i][1]) && tile_at(z, la[i][0], la[i][1]) != T_PATH) wprop(z, PR_LAMP, la[i][0], la[i][1], 1, 1);
