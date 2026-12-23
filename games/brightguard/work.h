@@ -114,14 +114,14 @@ static void draw_pick(int i, float t, u32 lc) {
     if (g < 0.35f) { float r = 3.4f * sinf(g / 0.35f * 3.1416f), x = p->x + 3 - (float)(i % 3) * 3, y = p->y - 9 + (float)(i % 2) * 3; lrect(x - r, y - 0.4f, r * 2, 0.8f, RGB(255, 252, 220)); lrect(x - 0.4f, y - r, 0.8f, r * 2, RGB(255, 252, 220)); }
 }
 static void draw_fishing(float t) {
-    int cx = eg.w / 2, y = eg.h - 108, w = 300;
+    int cx = eg.w / 2, y = upright ? eg.h - 482 : touch_on ? eg.h - 176 : eg.h - 108, w = 300;
     char b[90];
     if (!fs.st) return;
     if (fs.st == FS_WAIT) return;
     lens_at(my_x, my_y);
     if (fs.st == FS_BITE) {
         shade_text(eg.f_big, "!", clampi((int)(lx(my_x) * 2), 40, eg.w - 40), (int)(ly(my_y - 52) * 2) - 30 + (int)(5 * sinf(t * 20)), RGB(255, 220, 110), 1);
-        shade_text(eg.f_med, touch_on ? "Tap now!" : hint_text("A  Now!"), cx, eg.h - 116, GOLD, 1);
+        shade_text(eg.f_med, touch_on ? "Tap now!" : hint_text("A  Now!"), cx, y - 8, GOLD, 1);
         return;
     }
     if (fs.st == FS_FIGHT) {
@@ -158,7 +158,7 @@ static void wk_start(int r) { memset(&wk, 0, sizeof wk); wk.on = 1; wk.r = r; wk
 /* three strokes, each to land in the bright part; 1 while it goes on */
 static int wk_run(float dt) {
     const Recipe *q = &RECIPES[wk.r];
-    int w = 420, x = eg.w / 2 - w / 2, y = 110, cook = q->trade == TR_COOK;
+    int w = 420, x = eg.w / 2 - w / 2, y = upright ? (eg.h - 210) / 2 : 110, cook = q->trade == TR_COOK;
     char b[90];
     if (!wk.on) return 0;
     snprintf(b, sizeof b, "%s", ITEMS[q->out].name);

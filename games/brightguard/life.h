@@ -141,7 +141,7 @@ static u32 weather_light(u32 lc) { lc = mix(lc, PX(cr(lc) * 176 / 255, cg(lc) * 
 static void ground_life(const Zone *z, float t, float night) {
     int cave = my_zone == Z_TOLL;
     float ox = fmodf(t * 2.6f + 3 * sinf(t * 0.5f), 64), oy = fmodf(t * 1.7f, 64), wa = cave ? 0.3f : 0.62f - 0.25f * night;
-    int X0 = cam_x / TILE, X1 = (cam_x + VWw) / TILE, Y0 = cam_y / TILE, Y1 = (cam_y + 240) / TILE;
+    int X0 = cam_x / TILE, X1 = (cam_x + VWw) / TILE, Y0 = cam_y / TILE, Y1 = (cam_y + VWh) / TILE;
     if (bc.on) { X0 = (int)(bc.x / TILE) - 26; X1 = X0 + 52; Y0 = (int)(bc.y / TILE) - 26; Y1 = Y0 + 52; }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
     SDL_Color wc = {255, 255, 255, 255};
@@ -153,7 +153,7 @@ static void ground_life(const Zone *z, float t, float night) {
             if (!bc.on) { SDL_Rect s = {u, v, TILE, TILE}, d = {x * TILE - cam_x, y * TILE - cam_y, TILE, TILE}; SDL_RenderCopy(eg.ren, wave_tex, &s, &d); continue; }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
             float sx, sy, dp, k = cam_see(x * TILE + 8, y * TILE + 8, 0, &sx, &sy, &dp), fx = x * TILE, fy = y * TILE;
-            if (k <= 0 || dp > 430 * reach || sx < -16 * k || sx > VWw + 16 * k || sy > 240 + 16 * k) continue;
+            if (k <= 0 || dp > 430 * reach || sx < -16 * k || sx > VWw + 16 * k || sy > VWh + 16 * k) continue;
             wc.a = (u8)(255 * wa * clampf((430 * reach - dp) / 160, 0, 1));
             face3(wave_tex, (P3){fx, fy, 0, u / 128.0f, v / 128.0f}, (P3){fx + 16, fy, 0, (u + 16) / 128.0f, v / 128.0f}, (P3){fx + 16, fy + 16, 0, (u + 16) / 128.0f, (v + 16) / 128.0f}, (P3){fx, fy + 16, 0, u / 128.0f, (v + 16) / 128.0f}, 1, 1, wc);
 #endif
@@ -163,7 +163,7 @@ static void ground_life(const Zone *z, float t, float night) {
     float ca = (1 - night) * (1 - wx_rain) * (1 - 0.7f * wx_mist) * 0.20f;
     if (!cave && cloud_tex && reach > 0.9f && ca > 0.02f) for (int i = 0; i < 5; i++) {
         float W = z->w * TILE + 700.0f, H = z->h * TILE + 400.0f, sz = 300 + 60 * (i % 3), x = fmodf(i * W / 5 * 1.7f + t * (7 + 8 * wx_wind), W) - 350, y = fmodf(i * H * 0.37f + 60 + t * 2, H) - 200;
-        if (!bc.on) { SDL_FRect d = {x - cam_x, y - cam_y, sz, sz * 0.8f}; if (d.x < VWw && d.x + d.w > 0 && d.y < 240 && d.y + d.h > 0) { SDL_SetTextureAlphaMod(cloud_tex, (u8)(255 * ca)); SDL_RenderCopyF(eg.ren, cloud_tex, NULL, &d); } continue; }
+        if (!bc.on) { SDL_FRect d = {x - cam_x, y - cam_y, sz, sz * 0.8f}; if (d.x < VWw && d.x + d.w > 0 && d.y < VWh && d.y + d.h > 0) { SDL_SetTextureAlphaMod(cloud_tex, (u8)(255 * ca)); SDL_RenderCopyF(eg.ren, cloud_tex, NULL, &d); } continue; }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
         SDL_SetTextureAlphaMod(cloud_tex, 255); wc.a = (u8)(255 * ca);
         if (hypotf(x + sz / 2 - bc.x, y + sz * 0.4f - bc.y) < 760) for (int a = 0; a < 6; a++) for (int b = 0; b < 5; b++) { float x0 = x + sz * a / 6, x1 = x + sz * (a + 1) / 6, y0 = y + sz * 0.8f * b / 5, y1 = y + sz * 0.8f * (b + 1) / 5; face3(cloud_tex, (P3){x0, y0, 0, a / 6.0f, b / 5.0f}, (P3){x1, y0, 0, (a + 1) / 6.0f, b / 5.0f}, (P3){x1, y1, 0, (a + 1) / 6.0f, (b + 1) / 5.0f}, (P3){x0, y1, 0, a / 6.0f, (b + 1) / 5.0f}, 1, 1, wc); }
@@ -203,22 +203,22 @@ static void air_life(const Zone *z, float t, float night) {
         int n = 70 + (int)(190 * wx_rain), nr = 0;
         for (int i = 0; i < n; i++) {
             u32 h = whash((u32)i, 5, 37);
-            float d = 0.5f + (h >> 20 & 7) * 0.14f, y = fmodf(t * (26 + 30 * wx_wind + 22 * wx_rain) * d + (h & 1023), 250) - 5, x = fmodf((float)(h >> 9 & 1023) - t * (8 + 70 * wx_wind) * d + 7 * sinf(t * 1.1f + (float)(h & 63)) + 1e5f, VWw + 8.0f) - 4;
+            float d = 0.5f + (h >> 20 & 7) * 0.14f, y = fmodf(t * (26 + 30 * wx_wind + 22 * wx_rain) * d + (h & 1023) * (VWh > 300 ? 3 : 1), VWh + 10.0f) - 5, x = fmodf((float)(h >> 9 & 1023) - t * (8 + 70 * wx_wind) * d + 7 * sinf(t * 1.1f + (float)(h & 63)) + 1e5f, VWw + 8.0f) - 4;
             float s = d > 1.1f ? 2 : d > 0.8f ? 1.5f : 1;
             r[nr++] = (SDL_FRect){x, y, s, s};
         }
         SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(eg.ren, 255, 255, 255, (u8)(230 - 70 * night)); SDL_RenderFillRectsF(eg.ren, r, nr);
-        eg_rect(0, 0, VWw, 240, RGBA(196, 210, 236, (u8)(56 * wx_rain)));
+        eg_rect(0, 0, VWw, VWh, RGBA(196, 210, 236, (u8)(56 * wx_rain)));
     }
     /* leaves on the wind */
     else if (wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(16 * wx_wind); i++) {
-        float p = i * 37.7f, u = fmodf(t * (46 + i % 5 * 9) + p * 11, VWw + 40.0f) - 20, v = fmodf(p * 5 + t * 14, 230) + 9 * sinf(t * 2.3f + p);
+        float p = i * 37.7f, u = fmodf(t * (46 + i % 5 * 9) + p * 11, VWw + 40.0f) - 20, v = fmodf(p * 5 + t * 14, VWh - 10.0f) + 9 * sinf(t * 2.3f + p);
         Col c = i % 3 == 0 ? RGB(222, 150, 62) : i % 3 == 1 ? RGB(142, 178, 78) : RGB(204, 106, 58);
         eg_rect((int)u, (int)v, sinf(t * 6 + p) > 0 ? 3 : 2, sinf(t * 6 + p) > 0 ? 1 : 2, c);
     }
     if (wx_mist > 0.03f) {
         Col m = {(u8)(224 - 110 * night), (u8)(234 - 104 * night), (u8)(238 - 70 * night), 0};
-        for (int y = (int)fmaxf(0, hy - 40); y < 240; y += 4) { float a = bc.on ? clampf(1 - fabsf(y - hy - 4) / 70, 0, 1) * 0.62f : 0.16f + 0.10f * sinf(y * 0.06f + t * 0.4f); m.a = (u8)(255 * a * wx_mist); eg_rect(0, y, VWw, 4, m); }
+        for (int y = (int)fmaxf(0, hy - 40); y < VWh; y += 4) { float a = bc.on ? clampf(1 - fabsf(y - hy - 4) / 70, 0, 1) * 0.62f : 0.16f + 0.10f * sinf(y * 0.06f + t * 0.4f); m.a = (u8)(255 * a * wx_mist); eg_rect(0, y, VWw, 4, m); }
     }
     if (wx_rain > 0.03f && !snowy(my_zone)) {
         SDL_FRect r[220];
@@ -226,7 +226,7 @@ static void air_life(const Zone *z, float t, float night) {
         Col c = RGBA(196, 220, 246, (u8)(120 - 30 * night));
         for (int i = 0; i < n; i++) {
             u32 h = whash((u32)i, 3, 29);
-            float sp = 330 + (h >> 10 & 127), y = fmodf(t * sp + (h & 1023), 262) - 16, x = fmodf((float)(h >> 7 & 1023) - t * 60 - y * 0.16f + 1e5f, VWw + 20.0f) - 10;
+            float sp = 330 + (h >> 10 & 127), y = fmodf(t * sp + (h & 1023) * (VWh > 300 ? 3 : 1), VWh + 22.0f) - 16, x = fmodf((float)(h >> 7 & 1023) - t * 60 - y * 0.16f + 1e5f, VWw + 20.0f) - 10;
             int l = 5 + (h >> 20 & 3) * 2;
             r[nr++] = (SDL_FRect){floorf(x), floorf(y), 1, (float)(l / 2)}; r[nr++] = (SDL_FRect){floorf(x) - 1, floorf(y) + l / 2, 1, (float)(l / 2)};
         }
@@ -236,7 +236,7 @@ static void air_life(const Zone *z, float t, float night) {
             float x = my_x + (int)(h % 420) - 210, y = my_y + (int)(h / 420 % 260) - 150, w = 1.5f + 4 * f;
             lens_at(x, y); if (ln.k > 0) lrect(x - w / 2, y, w, 1 / fmaxf(1, ln.k), RGBA(214, 232, 250, (u8)(150 * (1 - f))));
         }
-        eg_rect(0, 0, VWw, 240, RGBA(70, 90, 130, (u8)(26 * wx_rain)));
+        eg_rect(0, 0, VWw, VWh, RGBA(70, 90, 130, (u8)(26 * wx_rain)));
     }
 }
 #endif

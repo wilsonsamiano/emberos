@@ -121,14 +121,14 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
         else if (my_moving) rate = 1.0f;
     }
     if (foe < 0) { yaw = bc.yaw + 0.7f * dt * sc_side; rate = 60; dist = 112; gx = my_x; gy = my_y; }      /* it is over: once around the one who won */
-    dist *= 1 + 0.32f * tall;
+    dist *= (1 + 0.32f * tall) * (upright ? 1.16f : 1);
     float e = 1 - powf(1 - sc_in, 3);
     if (sc_in < 1) { rate = 3.6f; dist *= 1 + 0.9f * (1 - e); }
     bc.yaw += wrap_pi(yaw - bc.yaw) * fminf(1, dt * rate);
     bc.dist += (dist - bc.dist) * fminf(1, dt * (sc_in < 1 ? 5.0f : 3.0f));
     bc.x += (gx - bc.x) * fminf(1, dt * 5); bc.y += (gy - bc.y) * fminf(1, dt * 5);
-    bc.pitch = 0.30f + 0.30f * (1 - e); cam_sy += (158 - cam_sy) * fminf(1, dt * 4); bc.sy = cam_sy + 26 * tall;
-    bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
+    bc.pitch = 0.30f + 0.30f * (1 - e); cam_sy += (158 - cam_sy) * fminf(1, dt * 4); bc.sy = cam_sy + 26 * tall + down_by();
+    bc.sx += ((panel && !upright ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     cam_set(); hero_d = bc.dist;
 #else
     (void)dt; (void)panel;
@@ -165,7 +165,7 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
     }
     float up = clampf((y + dith * 2) / 118.0f, 0, 1);
     u32 sky = mix(PX(226, 240, 240), PX(94, 156, 226), floorf(up * 9) / 9);
-    int cl = NOISE(2, x, y * 3) + NOISE(1, x, y * 2) / 2;
+    int cl = NOISE(2, x, y * 3) + NOISE(1, x, y * 2) / 2 - (y > 92 ? (y - 92) * 6 : 0);   /* clear sky at the top, so that it can go on above */
     if (cl > 236 && y > 40) sky = mix(sky, cl > 262 ? PX(255, 255, 255) : PX(226, 236, 250), 0.85f);
     return sky;
 }
@@ -220,12 +220,12 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     /* the ground */
     u32 base = dimmed(cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
-    eg_rect(0, y0, VWw, 240 - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
-    if (!cave) for (int y = 0; y0 + y < 240; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
+    eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
+    if (!cave) for (int y = 0; y0 + y < VWh; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
         u32 m = snowy(my_zone) ? mix(PX(238, 244, 253), PX(224, 233, 248), clampf(y / 34.0f, 0, 1)) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
     }
-    if (sea_any) for (int y = 0; y < 110 && y0 + y < 240; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
+    if (sea_any) for (int y = 0; y < 110 && y0 + y < VWh; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
         u32 m = mix(PX(120, 186, 214), PX(66, 138, 184), clampf(y / 14.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(x, y0 + y, 4, 2, RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), sea[x]));
     }
@@ -234,7 +234,7 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
         int n = 0;
         SDL_Texture *use = g, *low = ground_far[my_zone];
         SDL_SetTextureColorMod(g, 255, 255, 255);
-        for (int y = y0; y < 240; y++) {
+        for (int y = y0; y < VWh; y++) {
             SDL_Texture *want = low && bc.dist * bc.sp * bc.f / ((y + 0.5f - hy) * (y + 0.5f - hy) * bc.cp + 0.01f) > 2.6f ? low : g;     /* where a line of the screen covers more than that of the map */
             if (want != use) { if (n) SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0); n = 0; use = want; }
             float X[2][2], Y[2][2];                     /* top and bottom of the line, left and right */
@@ -394,16 +394,16 @@ static void draw_swirl(void) {
         float u = swirl, cx = VWw / 2.0f, zoom = 1 + 1.6f * u * u;
         int n = 0;
         for (int y = 0; y <= GY; y++) for (int x = 0; x <= GX; x++) {
-            float X = (float)x / GX * VWw - cx, Y = (float)y / GY * 240 - 120, r = hypotf(X, Y) / 215, g = u * u * 5.0f * (1.15f - fminf(r, 1.15f)), c = cosf(g) * zoom, s = sinf(g) * zoom;
+            float X = (float)x / GX * VWw - cx, Y = (float)y / GY * VWh - VWh / 2.0f, r = hypotf(X, Y) / 215, g = u * u * 5.0f * (1.15f - fminf(r, 1.15f)), c = cosf(g) * zoom, s = sinf(g) * zoom;
             u8 k = (u8)(255 * (1 - 0.55f * u));
-            v[y * (GX + 1) + x] = (SDL_Vertex){{cx + X * c - Y * s, 120 + X * s + Y * c}, {k, k, (u8)fminf(255, k + 30), 255}, {(float)x / GX, (float)y / GY}};
+            v[y * (GX + 1) + x] = (SDL_Vertex){{cx + X * c - Y * s, VWh / 2.0f + X * s + Y * c}, {k, k, (u8)fminf(255, k + 30), 255}, {(float)x / GX, (float)y / GY}};
         }
         for (int y = 0; y < GY; y++) for (int x = 0; x < GX; x++) { int a = y * (GX + 1) + x; ix[n++] = a; ix[n++] = a + 1; ix[n++] = a + GX + 1; ix[n++] = a + 1; ix[n++] = a + GX + 2; ix[n++] = a + GX + 1; }
-        eg_rect(0, 0, VWw, 240, RGB(10, 6, 18));
+        eg_rect(0, 0, VWw, VWh, RGB(10, 6, 18));
         SDL_RenderGeometry(eg.ren, snap_tex, v, LEN(v), ix, n);
         float w = clampf((u - 0.6f) / 0.4f, 0, 1);
-        if (w > 0) eg_rect(0, 0, VWw, 240, RGBA(255, 250, 236, (u8)(235 * w * w)));
-    } else if (SCENE && sc_in < 0.25f && !behind) eg_rect(0, 0, VWw, 240, RGBA(255, 250, 236, (u8)(235 * (1 - sc_in * 4))));
+        if (w > 0) eg_rect(0, 0, VWw, VWh, RGBA(255, 250, 236, (u8)(235 * w * w)));
+    } else if (SCENE && sc_in < 0.25f && !behind) eg_rect(0, 0, VWw, VWh, RGBA(255, 250, 236, (u8)(235 * (1 - sc_in * 4))));
 #endif
 }
 #endif

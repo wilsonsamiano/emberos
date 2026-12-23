@@ -66,13 +66,14 @@ static int wrap(TTF_Font *f, const char *s, int x, int y, int w, Col c, int draw
 static int keys_on;
 static const char *hint_text(const char *s) {
     static const char *const k[][2] = {{"A", "Enter"}, {"B", "Esc"}, {"X", "C"}, {"Y", "V"}, {"L/R", "Q/W"}, {"L", "Q"}, {"R", "W"}, {"START", "P"}, {"SELECT", "Tab"}};
+    static const char *const t[][2] = {{"A", "the big button"}, {"B", "Stop"}, {"X", "Fly"}, {"Y", "Rest"}, {"L/R", "Aim"}, {"L", "Aim"}, {"R", "Aim"}, {"START", "Menu"}, {"SELECT", "Chat"}};
     static char o[500];
     size_t n = 0;
-    if (!keys_on) return eg_hint(s);
+    if (!keys_on && !touch_on) return eg_hint(s);
     while (*s && n + 80 < sizeof o) {
         size_t w = strcspn(s, " .,"), i = 0;
         for (; w && i < LEN(k); i++) if (strlen(k[i][0]) == w && !strncmp(s, k[i][0], w) && (s[w] != 0 || i > 1)) break;
-        if (w && i < LEN(k)) n += (size_t)snprintf(o + n, sizeof o - n, "%s", k[i][1]);
+        if (w && i < LEN(k)) n += (size_t)snprintf(o + n, sizeof o - n, "%s", (touch_on ? t : k)[i][1]);
         else { if (w > 60) w = 60; memcpy(o + n, s, w); n += w; }
         s += w;
         if (*s) o[n++] = *s++;
@@ -82,25 +83,40 @@ static const char *hint_text(const char *s) {
 }
 
 /* ---------- touch and mouse ---------- */
-static int touch_on, tap_x = -1, tap_y, taps;          /* a tap waiting to be used, in screen units */
+static int tap_x = -1, tap_y, taps;          /* a tap waiting to be used, in screen units */
 static struct { int on, kind; SDL_FingerID id; float x0, y0; } fing[8];
 static int typing;                                      /* the keyboard writes text just now */
 static char typed[128];
 static int type_max = 120;
 static void type_add(const char *s) { size_t n = strlen(typed); while (*s && (int)n < type_max) { if ((u8)*s >= 32 && (u8)*s < 127) typed[n++] = *s; s++; } typed[n] = 0; }
 static int type_done;
+enum { PB_RIDE = 20 };                                  /* the button that calls your vesperwing: no controller has it */
 typedef struct { int b, x, y, r; const char *s; } Pad;
+static const char *pad_says(int b, const char *s);     /* what a button does just now */
 static int pads(Pad *p) {
     int w = eg.w, h = eg.h;
-    Pad a[] = {{EB_A, w - 52, h - 112, 36, "A"}, {EB_B, w - 118, h - 62, 32, "B"}, {EB_X, w - 122, h - 146, 28, "X"}, {EB_Y, w - 46, h - 190, 26, "Rest"}, {EB_R, w - 36, 208, 26, "Aim"}, {EB_START, w - 40, 92, 26, "Menu"}, {EB_SELECT, w - 40, 150, 26, "Chat"}};
-    memcpy(p, a, sizeof a);
-    return LEN(a);
+    Pad a[] = {{EB_A, w - 52, h - 112, 36, "A"}, {EB_B, w - 118, h - 62, 32, "B"}, {EB_X, w - 122, h - 146, 28, "X"}, {EB_Y, w - 46, h - 190, 26, "Rest"}, {EB_R, w - 36, 208, 26, "Aim"}, {EB_START, w - 40, 92, 26, "Menu"}, {EB_SELECT, w - 40, 150, 26, "Chat"}, {PB_RIDE, w - 104, 262, 24, "Ride"}};
+    /* held upright: one bow of buttons around each thumb */
+    Pad u[] = {{EB_A, w - 70, h - 150, 44, "A"}, {EB_B, w - 158, h - 84, 34, "B"}, {EB_X, w - 166, h - 182, 32, "X"}, {EB_Y, w - 58, h - 250, 30, "Rest"}, {EB_R, w - 138, h - 262, 28, "Aim"}, {EB_START, w - 230, h - 68, 27, "Menu"}, {EB_SELECT, w - 292, h - 68, 27, "Chat"}, {PB_RIDE, 42, h - 262, 28, "Ride"}};
+    int n = LEN(a);
+    memcpy(p, upright ? u : a, sizeof a);
+    for (int i = 0; i < n; i++) p[i].s = pad_says(p[i].b, p[i].s);
+    int k = 0;                                           /* those with nothing to do just now aren't there */
+    for (int i = 0; i < n; i++) if (p[i].s && p[i].s[0]) p[k++] = p[i];
+    return k;
 }
 static int stick_on;
 static int menu_open(void);
 static int quick_key = -1;                              /* one of the keys 3 to 0, or of the row on a touch screen */
 static int quick_touch(float x, float y);
+static int list_at = -9, list_moved;                     /* the frame a list was last on screen: a finger may push it, so it counts as a tap only when it lifts */
+static float list_drag;
+static int pad_ride;                                   /* it was pressed */
+
+static int refit;                                       /* the device was turned, or the window has another size */
 static int on_input(const SDL_Event *e) {
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) refit = 1;
+    if (e->type == SDL_RENDER_TARGETS_RESET) refit = 1;
     if (e->type == SDL_FINGERDOWN || e->type == SDL_FINGERMOTION || e->type == SDL_FINGERUP) {
         float x = e->tfinger.x * eg.w, y = e->tfinger.y * eg.h;
         int i = 0;
@@ -112,10 +128,11 @@ static int on_input(const SDL_Event *e) {
             Pad p[10];
             int n = pads(p);
             if (!menu_open()) {
-                for (int k = 0; k < n; k++) if (hypotf(x - p[k].x, y - p[k].y) < p[k].r + 8) { eg_touch_down |= 1u << p[k].b; fing[i].kind = 100 + p[k].b; return 1; }
+                for (int k = 0; k < n; k++) if (hypotf(x - p[k].x, y - p[k].y) < p[k].r + 8) { eg_touch_down |= 1u << p[k].b; fing[i].kind = 100 + p[k].b; if (p[k].b == PB_RIDE) pad_ride = 1; return 1; }
                 if ((quick_key = quick_touch(x, y)) >= 0) { fing[i].kind = 99; return 1; }
-                if (x < eg.w * 0.4f && y > eg.h * 0.4f) { fing[i].kind = 1; return 1; }
+                if (x < eg.w * 0.42f && (upright ? y > eg.h - 300 : y > eg.h * 0.4f)) { fing[i].kind = 1; return 1; }
             }
+            if (eg.frame - list_at < 3) { fing[i].kind = 3; list_moved = 0; return 1; }
             fing[i].kind = 2;
             tap_x = (int)x; tap_y = (int)y; taps++;
             return 1;
@@ -123,9 +140,12 @@ static int on_input(const SDL_Event *e) {
         while (i < 8 && !(fing[i].on && fing[i].id == e->tfinger.fingerId)) i++;
         if (i == 8) return 1;
         if (e->type == SDL_FINGERUP) {
+            if (fing[i].kind == 3 && !list_moved) { tap_x = (int)fing[i].x0; tap_y = (int)fing[i].y0; taps++; }
             if (fing[i].kind >= 100) eg_touch_down &= ~(1u << (fing[i].kind - 100));
             if (fing[i].kind == 1) { eg_touch_x = eg_touch_y = 0; stick_on = 0; }
             fing[i].on = 0;
+        } else if (fing[i].kind == 3) {
+            if (list_moved || fabsf(y - fing[i].y0) > 14) { list_moved = 1; list_drag += y - fing[i].y0; fing[i].y0 = y; }
         } else if (fing[i].kind == 2) { turn_drag += (fing[i].x0 - x) / eg.w; fing[i].x0 = x;
         } else if (fing[i].kind == 1) {
             float dx = (x - fing[i].x0) / 46, dy = (y - fing[i].y0) / 46, l = hypotf(dx, dy);
@@ -137,6 +157,7 @@ static int on_input(const SDL_Event *e) {
     if (e->type == SDL_MOUSEBUTTONDOWN && e->button.which != SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) { tap_x = e->button.x; tap_y = e->button.y; taps++; return 1; }
     if (e->type == SDL_MOUSEMOTION && e->motion.which != SDL_TOUCH_MOUSEID && e->motion.state & SDL_BUTTON_LMASK) turn_drag -= (float)e->motion.xrel / eg.w;
     if (e->type == SDL_MOUSEMOTION) { static int shown; if (!shown && !touch_on) { shown = 1; SDL_ShowCursor(SDL_ENABLE); } return 1; }
+    if (e->type == SDL_MOUSEWHEEL) { list_drag += e->wheel.y * 40; return 1; }
     if (e->type == SDL_CONTROLLERBUTTONDOWN) touch_on = keys_on = 0;
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym != SDLK_AC_BACK) { touch_on = 0; keys_on = 1; }
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F11) { SDL_SetWindowFullscreen(eg.win, SDL_GetWindowFlags(eg.win) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); return 1; }
@@ -177,10 +198,20 @@ static Row *row(const char *help, const char *f, ...) {
 }
 /* draws the rows and lets the player choose: the row chosen, -1 none yet, -2 back */
 static int quiet_keys;                                  /* the buttons mean something else just now */
+static SDL_Rect slab_at = {0, 540, 480, 0};               /* where the last list was: whoever talks stands on its edge */
+static int sheet_up;                                    /* room to leave under it */
+static void to_sheet(int *x, int *y, int *w, int h) {   /* held upright, windows rise from the bottom, where the thumbs are */
+    if (upright) { *x = 8; *w = eg.w - 16; *y = eg.h - 10 - sheet_up - h; }
+    slab_at = (SDL_Rect){*x, *y, *w, h};
+}
 static int choose(int x, int y, int w, int h, const char *title) {
-    int lh = 28, foot = 0;
+    int lh = touch_on ? upright ? 42 : 36 : 28, foot = 0, ty = (lh - 28) / 2;
+    if (upright) w = eg.w - 16;
     for (int i = 0; i < nrows; i++) if (rows[i].help) { int k = wrap(eg.f_small, rows[i].help, 0, 0, w - 28, INK, 0); if (k > foot) foot = k; }
     if (foot) foot += 12;
+    if (upright) h = clampi(40 + foot + nrows * lh, 120, eg.h * 62 / 100); else if (touch_on) h = clampi(40 + foot + nrows * lh, h, eg.h - 34 - sheet_up - y > h ? eg.h - 34 - sheet_up - y : h);
+    to_sheet(&x, &y, &w, h);
+    list_at = eg.frame;
     int vis = (h - 38 - foot) / lh, got = -1;
     if (sel >= nrows) sel = nrows - 1;
     if (sel < 0) sel = 0;
@@ -188,6 +219,11 @@ static int choose(int x, int y, int w, int h, const char *title) {
         if (eg_pressed(EB_DOWN)) { sel = (sel + 1) % nrows; snd_move(); }
         if (eg_pressed(EB_UP)) { sel = (sel + nrows - 1) % nrows; snd_move(); }
         if (nrows > vis) { if (eg_pressed(EB_R)) { sel = clampi(sel + vis, 0, nrows - 1); snd_move(); } if (eg_pressed(EB_L)) { sel = clampi(sel - vis, 0, nrows - 1); snd_move(); } }
+    }
+    while (fabsf(list_drag) >= lh) {                     /* pushed by a finger or a wheel: what is chosen stays in sight */
+        int d = list_drag > 0 ? -1 : 1;
+        list_drag += d * lh;
+        if (top + d >= 0 && top + d + vis <= nrows) { top += d; sel = clampi(sel, top, top + vis - 1); }
     }
     if (sel < top) top = sel;
     if (sel >= top + vis) top = sel - vis + 1;
@@ -198,6 +234,7 @@ static int choose(int x, int y, int w, int h, const char *title) {
         if (tapped(x + 2, ry - 2, w - 4, lh)) { sel = i; got = i; }
         if (i == sel) { eg_rect(x + 6, ry - 2, w - 12, lh - 2, RGBA(214, 138, 74, 90)); eg_rect(x + 6, ry - 2, 3, lh - 2, GOLD); }
         int tx = x + 18;
+        ry += ty;
         if (rows[i].icon) { SDL_Rect d = {tx - 4, ry - 1, 24, 24}; SDL_RenderCopy(eg.ren, icon_tex[rows[i].icon], NULL, &d); tx += 26; }
         eg_text(eg.f_small, rows[i].s, tx, ry + 1, rows[i].off ? FAINT : i == sel ? RGB(255, 255, 255) : INK, 0);
         if (rows[i].r[0]) eg_text(eg.f_small, rows[i].r, x + w - 16, ry + 1, rows[i].off ? FAINT : GOLD, 2);
@@ -205,8 +242,8 @@ static int choose(int x, int y, int w, int h, const char *title) {
     if (top > 0) eg_text(eg.f_tiny, "\xe2\x96\xb2", x + w / 2, y + 26, GOLD, 1);
     if (top + vis < nrows) eg_text(eg.f_tiny, "\xe2\x96\xbc", x + w / 2, y + 32 + vis * lh, GOLD, 1);
     if (foot && nrows && rows[sel].help) { eg_rect(x + 10, y + h - foot - 2, w - 20, 1, RGB(110, 84, 74)); wrap(eg.f_small, rows[sel].help, x + 14, y + h - foot + 4, w - 28, SOFT, 1); }
-    if (touch_on) { eg_rect(x + w - 34, y + 2, 32, 26, RGBA(150, 70, 60, 220)); eg_text(eg.f_small, "X", x + w - 18, y + 4, INK, 1); }
-    if (touch_on && tapped(x + w - 44, y - 6, 50, 42)) got = -2;
+    if (touch_on) { eg_rect(x + w - 46, y + 2, 44, 26, RGBA(150, 70, 60, 220)); eg_text(eg.f_small, "X", x + w - 24, y + 4, INK, 1); }
+    if (touch_on && tapped(x + w - 60, y - 14, 66, 48)) got = -2;
     if (!quiet_keys && eg_ok() && nrows) got = sel;
     if (!quiet_keys && eg_back()) got = -2;
     if (tap_x >= 0) { if (!touch_on || (tap_x >= x && tap_x < x + w && tap_y >= y && tap_y < y + h)) tap_x = -1; else { tap_x = -1; got = -2; } }
@@ -370,7 +407,7 @@ static void touch_down(const Later *q) {
 }
 static void glow(float x, float y, float r, u32 c, int a) {
     SDL_FRect d = {lx(x - r), ly(y - r), r * 2 * ln.k, r * 2 * ln.k};
-    if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
+    if (ln.k <= 0 || d.x > VWw || d.y > VWh || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
     SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
@@ -381,7 +418,7 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
     if (!c || alpha <= 0) return;
     float k = c->px1;
     SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * k * ln.k, ly(y) - c->ay * k * ln.k, c->w * k * ln.k, c->h * k * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * k, floorf(y) - cam_y - c->ay * k, c->w * k, c->h * k};
-    if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
+    if (ln.k <= 0 || d.x > VWw || d.y > VWh || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
     SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
     if (flash) { SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_ADD); SDL_SetTextureColorMod(c->t, 255, 235, 215); SDL_RenderCopyF(eg.ren, c->t, NULL, &d); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); }
@@ -454,13 +491,13 @@ static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
     SDL_Texture *g = ground(my_zone);
     ground_ahead(my_zone); smooth(g);
-    cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * 0.6f) : 0), 0, z->h * TILE - 240);
+    cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (int)down_by() * 3 / 4 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * 0.6f) : 0), 0, z->h * TILE - VWh);
     if (shake > 0) { if (bc.on) { bc.sy += eg_randi(5) - 2; bc.x += eg_randi(3) - 1; } else { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; } shake -= eg.dt; }
     lens_at(my_x, my_y);
     SDL_SetRenderTarget(eg.ren, world_tex);
     eg_clear(RGB(16, 12, 24));
     SDL_RenderSetScale(eg.ren, FS, FS);                 /* the land in its own large pixels, the living in finer ones */
-    SDL_Rect s = {cam_x, cam_y, VWw, 240}, d = {0, 0, VWw, 240};
+    SDL_Rect s = {cam_x, cam_y, VWw, VWh}, d = {0, 0, VWw, VWh};
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
@@ -493,18 +530,18 @@ static void draw_world(float t) {
         }
         if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < 270) dr[n++] = (Drawn){-dp - 6, 8, i}; }
     } else {
-        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
+        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + VWh) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0) + (P[i].high > 12 ? 400 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN) dr[n++] = (Drawn){STALLS[i][1] * TILE + 12.0f, 7, i};
     }
-    if (!bc.on) for (int ty = cam_y / TILE; ty <= (cam_y + 250) / TILE; ty++) for (int tx = cam_x / TILE - 1; tx <= (cam_x + VWw) / TILE + 1; tx++) {      /* from above the small plants lie under everything else */
+    if (!bc.on) for (int ty = cam_y / TILE; ty <= (cam_y + VWh + 10) / TILE; ty++) for (int tx = cam_x / TILE - 1; tx <= (cam_x + VWw) / TILE + 1; tx++) {      /* from above the small plants lie under everything else */
         int v, kd; float x, y;
         if ((kd = decor_at(z, tx, ty, &v, &x, &y)) >= 0) draw_decor(kd, v, x, y, t, wx_wind, lc, 1);
     }
     for (int i = 0; i < npicks && n < LEN(dr); i++) if (PICKS[i].zone == my_zone && picks_up[i / 8] >> (i % 8) & 1) {
         float sx, sy, dp;
-        if (!bc.on) { if (abs(PICKS[i].x - cam_x - VWw / 2) < VWw / 2 + 12 && abs(PICKS[i].y - cam_y - 120) < 140) dr[n++] = (Drawn){PICKS[i].y, 6, i}; }
+        if (!bc.on) { if (abs(PICKS[i].x - cam_x - VWw / 2) < VWw / 2 + 12 && abs(PICKS[i].y - cam_y - VWh / 2) < VWh / 2 + 20) dr[n++] = (Drawn){PICKS[i].y, 6, i}; }
         else if (cam_see(PICKS[i].x, PICKS[i].y, 0, &sx, &sy, &dp) > 0 && dp > 60 && dp < 520) dr[n++] = (Drawn){-dp, 6, i};
     }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
@@ -739,8 +776,28 @@ static int bench;                                       /* the trade whose bench
 enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int menu_open(void);
-static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\nbehind %d\n", mu_on, scenes, behind); write_file("options.txt", t); }
-static void load_options(void) { char t[100]; int a = 1, b = 1, c = 0; if (read_file("options.txt", t, sizeof t) && sscanf(t, "music %d scenes %d behind %d", &a, &b, &c) >= 2) { mu_on = a != 0; scenes = b != 0; behind = c != 0; } }
+/* phones and tablets: the picture turns with the device, or stays as the player likes it (GameActivity.java) */
+#ifdef __ANDROID__
+#include <jni.h>
+enum { CAN_TURN = 1 };
+#else
+enum { CAN_TURN = 0 };
+#endif
+static int turn_how;
+static const char *const TURNS[] = {"Turns with you", "Upright", "Flat"};
+static void set_turn(void) {
+#ifdef __ANDROID__
+    JNIEnv *e = SDL_AndroidGetJNIEnv();
+    jobject a = SDL_AndroidGetActivity();
+    if (!e || !a) return;
+    jclass c = (*e)->GetObjectClass(e, a);
+    jmethodID m = (*e)->GetMethodID(e, c, "turn", "(I)V");
+    if (m) (*e)->CallVoidMethod(e, a, m, (jint)turn_how); else (*e)->ExceptionClear(e);
+    (*e)->DeleteLocalRef(e, c); (*e)->DeleteLocalRef(e, a);
+#endif
+}
+static void save_options(void) { char t[80]; snprintf(t, sizeof t, "music %d\nscenes %d\nbehind %d\nturn %d\n", mu_on, scenes, behind, turn_how); write_file("options.txt", t); }
+static void load_options(void) { char t[100]; int a = 1, b = 1, c = 0, d = 0; if (read_file("options.txt", t, sizeof t) && sscanf(t, "music %d scenes %d behind %d turn %d", &a, &b, &c, &d) >= 2) { turn_how = d > 0 && d < LEN(TURNS) ? d : 0; mu_on = a != 0; scenes = b != 0; behind = c != 0; } }
 static int coat_pick;
 static void stable_ask(const char *name) { Msg m; m_begin(&m, C_STABLE); w8(&m, coat_pick); wstr(&m, name); m_send(&m, to_host()); L.sent = now_s; }
 static void open_menu(int m) { menu = m; sel = top = 0; typing = 0; if (m == MN_STEED) { typing = 1; snprintf(typed, sizeof typed, "%s", me.ride ? me.steed : COATS[coat_pick].name); type_max = 12; } if (m == MN_TYPE) { typing = 1; typed[0] = 0; type_max = 100; } }
@@ -753,7 +810,7 @@ static void next_target(int step) {
     int best = -1;
     float here = target >= 0 && V[target].type == E_MOB ? vdist(&V[target]) + target * 0.001f : -1, bd = 1e9f, nd = 1e9f;
     int nearest = -1;
-    for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone && (bc.on ? in_view(&V[i]) : fabsf(V[i].x - cam_x - VWw / 2) < VWw / 2 + 8 && fabsf(V[i].y - cam_y - 120) < 128)) {
+    for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone && (bc.on ? in_view(&V[i]) : fabsf(V[i].x - cam_x - VWw / 2) < VWw / 2 + 8 && fabsf(V[i].y - cam_y - VWh / 2) < VWh / 2 + 8)) {
         float d = vdist(&V[i]) + i * 0.001f;
         if (d < nd) { nd = d; nearest = i; }
         float k = step > 0 ? d - here : here - d;
@@ -792,9 +849,10 @@ static const char *const QN[4] = {"A", "B", "X", "Y"};
 static int quick_side = -1, quick_used;
 static float quick_held;
 static int quick_slot_at(int k, int *x, int *y, int *w, int *h) {       /* the touch screen's row */
-    int cell = clampi((eg.w - 164) / NQUICK, 40, 62), at = eg.w / 2 - 4 * cell - 10;     /* clear of the B button */
+    int cell = clampi((eg.w - 164) / NQUICK, 40, 70), at = eg.w / 2 - 4 * cell - 10;     /* clear of the B button */
     if (at > eg.w - 156 - NQUICK * cell) at = eg.w - 156 - NQUICK * cell;
     *w = cell - 4; *h = 40; *x = at + k * cell; *y = eg.h - 74;
+    if (upright) { *w = 113; *h = 38; *x = 8 + k % 4 * 117; *y = eg.h - 382 + k / 4 * 42; }
     return me.quick[k] > 0;
 }
 static int quick_touch(float x, float y) { for (int k = 0; k < NQUICK; k++) { int X, Y, w, h; if (quick_slot_at(k, &X, &Y, &w, &h) && x >= X && x < X + w + 4 && y >= Y - 4 && y < Y + h + 4) return k; } return -1; }
@@ -873,6 +931,7 @@ static void play_input(void) {
         (void)ox; (void)oy;
     }
     if (menu) { quick_side = quick_key = -1; return; }
+    if (pad_ride) { pad_ride = 0; if (me.ride && !m->ride && !indoors(my_zone)) ask(C_RIDE, 1, 0); return; }
     if (m->fly) { fly_input(); return; }
     if (quick_input()) return;
     if (tap_x >= 0) {                                    /* a tap on someone */
@@ -916,6 +975,20 @@ static void play_input(void) {
         else if (y_held >= 0 && !eg_held(EB_Y)) { ask(C_REST, 0, 0); y_held = -1; }
     }
 }
+/* on a touch screen the buttons say what they do here */
+static const char *pad_says(int b, const char *s) {
+    if (!playing || my_ent < 0) return b == PB_RIDE ? NULL : s;
+    View *m = mine();
+    int n = npc_here(), fight = engaged();
+    switch (b) {
+    case EB_A: return fs.st ? "Reel" : fight ? "Act" : m->fly ? "" : n >= 0 ? "Talk" : waystone_here() >= 0 ? "Travel" : pick_here() >= 0 && target < 0 ? "Pick" : target >= 0 ? "Fight" : has_rod() && fight_t <= 0 && water_here() ? "Fish" : "Act";
+    case EB_B: return fs.st || fight ? "Stop" : "Back";
+    case EB_X: return m->fly ? "Land" : m->ride ? me.wings && !indoors(my_zone) ? "Fly" : "" : "Again";
+    case EB_Y: return m->ride ? "Down" : "Rest";
+    case PB_RIDE: return me.ride && !m->ride && !fight && !indoors(my_zone) ? "Ride" : NULL;
+    default: return s;
+    }
+}
 static const char *con_text(int lvl) { int d = lvl - me.lvl[me.job]; return d <= -5 ? "Too easy" : d <= -3 ? "Easy" : d <= -1 ? "Fair" : d == 0 ? "An even match" : d <= 2 ? "Tough" : d <= 4 ? "Very tough" : "Deadly"; }
 static Col con_col(int lvl) { int d = lvl - me.lvl[me.job]; return d <= -5 ? FAINT : d <= -1 ? RGB(150, 226, 150) : d == 0 ? INK : d <= 2 ? RGB(255, 206, 110) : RGB(255, 120, 96); }
 
@@ -939,6 +1012,7 @@ static void quick_box(int k, int x, int y, int w, int h, const char *key) {
         char n[24];
         snprintf(n, sizeof n, "%s", A->name);
         char *s = strchr(n, ' ');
+        if (w > 100) s = NULL;                          /* room for the whole name */
         if (s) *s++ = 0;
         if (rec[a]) { char b[8]; snprintf(b, sizeof b, "%ds", rec[a]); eg_text(eg.f_small, b, x + w / 2, y + 9, FAINT, 1); }
         else { eg_text(eg.f_tiny, n, x + w / 2 + 1, y + (s ? 3 : 12), no ? FAINT : INK, 1); if (s) eg_text(eg.f_tiny, s, x + w / 2 + 1, y + 20, no ? FAINT : INK, 1); }
@@ -991,15 +1065,16 @@ static void draw_hud(void) {
     /* the target, top middle */
     if (target >= 0 && V[target].type == E_MOB) {
         View *e = &V[target];
-        int w = 270, x = eg.w / 2 - w / 2 + 40;
-        eg_rect(x, 8, w, e->link ? 64 : 46, RGBA(28, 22, 38, 190));
+        int w = 270, x = eg.w / 2 - w / 2 + 40, Y = 0;
+        if (upright) { w = eg.w - 210; x = 204; Y = 26; }
+        eg_rect(x, Y + 8, w, e->link ? 64 : 46, RGBA(28, 22, 38, 190));
         char b[80];
         snprintf(b, sizeof b, "%s", MOBS[e->kind].name);
-        eg_text(eg.f_small, b, x + 8, 9, INK, 0);
-        if (!is_boss(e->kind)) eg_text(eg.f_tiny, con_text(e->lvl), x + w - 8, 13, con_col(e->lvl), 2); else eg_text(eg.f_tiny, "Bring friends", x + w - 8, 13, RGB(255, 120, 96), 2);
-        bar(x + 8, 32, w - 16, 12, e->part, HPC);
-        if (e->link >> 4) { snprintf(b, sizeof b, "%s spells burst!", ELEMS[clampi(e->link >> 4, 0, 4)]); eg_text(eg.f_small, b, x + w / 2, 47, LOGC[LC_LINK], 1); }
-        else if (e->link) { int p = clampi(e->link, 1, 3); snprintf(b, sizeof b, "%s open: %s links", PROPS[p], PROPS[p % 3 + 1]); eg_text(eg.f_small, b, x + w / 2, 47, LOGC[LC_LINK], 1); }
+        eg_text(eg.f_small, b, x + 8, Y + 9, INK, 0);
+        if (!is_boss(e->kind)) eg_text(eg.f_tiny, con_text(e->lvl), x + w - 8, Y + 13, con_col(e->lvl), 2); else eg_text(eg.f_tiny, "Bring friends", x + w - 8, Y + 13, RGB(255, 120, 96), 2);
+        bar(x + 8, Y + 32, w - 16, 12, e->part, HPC);
+        if (e->link >> 4) { snprintf(b, sizeof b, "%s spells burst!", ELEMS[clampi(e->link >> 4, 0, 4)]); eg_text(eg.f_small, b, x + w / 2, Y + 47, LOGC[LC_LINK], 1); }
+        else if (e->link) { int p = clampi(e->link, 1, 3); snprintf(b, sizeof b, "%s open: %s links", PROPS[p], PROPS[p % 3 + 1]); eg_text(eg.f_small, b, x + w / 2, Y + 47, LOGC[LC_LINK], 1); }
     }
     /* where and when, top right */
     int others = 0;
@@ -1010,17 +1085,24 @@ static void draw_hud(void) {
     shade_text(eg.f_small, b, eg.w - 10, 6, SOFT, 2);
     if (L.mode == L_AWAY) snprintf(b, sizeof b, "%.20s's world", L.host); else if (W.open) snprintf(b, sizeof b, others ? "%d playing" : "Open to others", others + 1); else b[0] = 0;
     if (b[0]) shade_text(eg.f_tiny, b, eg.w - 10, 28, RGB(150, 214, 180), 2);
-    if (chain_n > 0 && chain_s > 0) { snprintf(b, sizeof b, "Chain %d  %ds", chain_n, chain_s); shade_text(eg.f_tiny, b, eg.w - 10, 44, GOLD, 2); }
+    if (chain_n > 0 && chain_s > 0) { snprintf(b, sizeof b, "Chain %d  %ds", chain_n, chain_s); shade_text(eg.f_tiny, b, eg.w - 10, upright ? 102 : 44, GOLD, 2); }
     /* the next step of the story, under it: at length while it is new, and when nothing else is going on */
     if (me.story > 0 && me.story < NBEATS && !engaged() && !menu && target < 0) {
         const Beat *s = &STORY[me.story];
         if (s->need > 1) snprintf(b, sizeof b, "%s: %d of %d", s->goal, me.story_n, s->need); else snprintf(b, sizeof b, "%s", s->goal);
         int gw = eg_text_w(eg.f_small, b);
-        gem(eg.w - 20 - gw, 73, 5, GOLD);
-        shade_text(eg.f_small, b, eg.w - 10, 62, tale_goal_t < 8 && (int)(tale_goal_t * 3) & 1 ? GOLD : INK, 2);
+        if (upright) {                                  /* beside the party, in as many lines as it takes */
+            int gh = wrap(eg.f_small, b, 0, 0, eg.w - 240, INK, 0);
+            eg_rect(204, 34, eg.w - 210, gh + 6, RGBA(28, 22, 38, 150)); gem(216, 47, 5, GOLD);
+            wrap(eg.f_small, b, 228, 36, eg.w - 240, tale_goal_t < 8 && (int)(tale_goal_t * 3) & 1 ? GOLD : INK, 1);
+        } else {
+        gem(eg.w - (touch_on ? 80 : 20) - gw, 73, 5, GOLD);
+        shade_text(eg.f_small, b, eg.w - (touch_on ? 70 : 10), 62, tale_goal_t < 8 && (int)(tale_goal_t * 3) & 1 ? GOLD : INK, 2);
+        }
     }
     /* what was said and done, bottom left */
     int lines = 0, lw = touch_on ? 360 : 440, ly = eg.h - (touch_on && !menu ? 78 : 32), x0 = touch_on ? eg.w / 2 - 190 : 8;
+    if (upright) { lw = eg.w - 16; x0 = 8; if (touch_on && !menu) ly = eg.h - 390; }
     for (int i = nlogs - 1; i >= 0 && lines < (SCENE ? 3 : 5); i--) {
         double age = now_s - logs[i].at;
         if (age > 14) break;
@@ -1047,25 +1129,29 @@ static void draw_hud(void) {
     else if (mine()->ride) { snprintf(hb, sizeof hb, me.wings && !indoors(my_zone) ? "X  Fly     Y  Get down     START  Menu     SELECT  Chat" : "Y  Get down     START  Menu     SELECT  Chat"); hint = hb; }
     else if (me.ride && !indoors(my_zone)) { snprintf(hb, sizeof hb, "Y  Rest, hold: call %s     L/R  Target     START  Menu", me.steed); hint = hb; }
     else hint = follow ? "L/R  Target, hold to turn     Y  Rest     START  Menu" : "L/R  Target     Y  Rest     START  Menu     SELECT  Chat";
-    if (!touch_on) eg_text(eg.f_small, hint_text(hint), 12, eg.h - 24, SOFT, 0);
+    if (!touch_on && upright) { eg_rect(0, eg.h - 62, eg.w, 34, RGBA(28, 22, 38, 214)); wrap(eg.f_tiny, hint_text(hint), 12, eg.h - 60, eg.w - 24, SOFT, 1); }
+    else if (!touch_on) eg_text(eg.f_small, hint_text(hint), 12, eg.h - 24, SOFT, 0);
     snprintf(b, sizeof b, "%u marks", me.marks);
-    if (touch_on && fs.st == FS_WAIT) shade_text(eg.f_small, "Wait for the float to go under", eg.w / 2, eg.h - 26, SOFT, 1);
-    if (touch_on || eg_text_w(eg.f_small, hint_text(hint)) + eg_text_w(eg.f_small, b) < eg.w - 40) eg_text(eg.f_small, b, eg.w - 10, eg.h - 24, GOLD, 2);
+    if (touch_on && fs.st == FS_WAIT) shade_text(eg.f_small, "Wait for the float to go under", eg.w / 2, upright ? eg.h - 412 : eg.h - 26, SOFT, 1);
+    if (touch_on || upright || eg_text_w(eg.f_small, hint_text(hint)) + eg_text_w(eg.f_small, b) < eg.w - 40) eg_text(eg.f_small, b, eg.w - 10, eg.h - 24, GOLD, 2);
     draw_quick();
     /* casting */
-    if (cast_act < NACTS) { int w = 200, x = eg.w / 2 - w / 2; eg_rect(x - 6, 330, w + 12, 34, RGBA(28, 22, 38, 210)); eg_text(eg.f_small, ACTS[cast_act].name, eg.w / 2, 330, INK, 1); bar(x, 351, w, 8, cast_pct / 100.0f, MPC); }
+    if (cast_act < NACTS) { int w = 200, x = eg.w / 2 - w / 2, Y = upright ? eg.h - 426 : 330; eg_rect(x - 6, Y, w + 12, 34, RGBA(28, 22, 38, 210)); eg_text(eg.f_small, ACTS[cast_act].name, eg.w / 2, Y, INK, 1); bar(x, Y + 21, w, 8, cast_pct / 100.0f, MPC); }
     if (L.retry_until) { window(eg.w / 2 - 170, 200, 340, 60, NULL); eg_text(eg.f_small, "Lost the host. Finding the world again...", eg.w / 2, 220, INK, 1); }
     if (banner_t > 0) {
         banner_t -= eg.dt;
         float k = clampf(banner_t * 2, 0, 1);
         Col c = GOLD, c2 = INK;
         c.a = (u8)(((int)(k * 8)) * 31); c2.a = c.a;
-        if (c.a > 0) { eg_text(eg.f_big, banner, eg.w / 2 + 2, 98 + 3, RGBA(16, 10, 22, c.a), 1); eg_text(eg.f_big, banner, eg.w / 2, 98, c, 1); if (banner2[0]) eg_text(eg.f_med, banner2, eg.w / 2, 146, c2, 1); }
+        int Y = upright ? 190 : 98;
+        TTF_Font *bf = eg_text_w(eg.f_big, banner) > eg.w - 12 ? eg.f_med : eg.f_big;
+        if (c.a > 0) { eg_text(bf, banner, eg.w / 2 + 2, Y + 3, RGBA(16, 10, 22, c.a), 1); eg_text(bf, banner, eg.w / 2, Y, c, 1); if (banner2[0]) eg_text(eg.f_med, banner2, eg.w / 2, Y + 48, c2, 1); }
     }
     if (touch_on && !menu) {
         Pad p[10];
         int np = pads(p);
-        for (int i = 0; i < np; i++) { int on = eg_touch_down >> p[i].b & 1; eg_circle(p[i].x, p[i].y, p[i].r, on ? RGBA(255, 190, 100, 190) : RGBA(30, 22, 40, 140)); eg_ring(p[i].x, p[i].y, p[i].r, 2, RGBA(255, 220, 160, 150)); eg_text(p[i].r > 30 ? eg.f_med : eg.f_tiny, p[i].s, p[i].x, p[i].y - (p[i].r > 30 ? 15 : 8), INK, 1); }
+        for (int i = 0; i < np; i++) { int on = eg_touch_down >> p[i].b & 1; eg_circle(p[i].x, p[i].y, p[i].r, on ? RGBA(255, 190, 100, 190) : RGBA(30, 22, 40, 140)); eg_ring(p[i].x, p[i].y, p[i].r, 2, RGBA(255, 220, 160, 150)); eg_text(p[i].r > 30 && !p[i].s[1] ? eg.f_med : eg.f_tiny, p[i].s, p[i].x, p[i].y - (p[i].r > 30 && !p[i].s[1] ? 15 : 8), INK, 1); }
+        if (!stick_on) { int X = upright ? 96 : 92, Y = eg.h - (upright ? 150 : 128); eg_ring(X, Y, 50, 2, RGBA(255, 220, 160, 70)); eg_circle(X, Y, 20, RGBA(255, 220, 160, 50)); }
         for (int i = 0; i < 8; i++) if (fing[i].on && fing[i].kind == 1) { eg_ring(fing[i].x0, fing[i].y0, 50, 3, RGBA(255, 220, 160, 120)); eg_circle(fing[i].x0 + eg_touch_x * 40, fing[i].y0 + eg_touch_y * 40, 22, RGBA(255, 220, 160, 130)); }
     }
 }
@@ -1075,8 +1161,10 @@ static const char *const KEYROWS[] = {"1234567890", "qwertyuiop", "asdfghjkl'", 
 static int key_x, key_y, key_up = 1;
 /* 1 when done, -1 when given up */
 static int type_screen(const char *title, const char *help) {
-    int w = 560, x = eg.w / 2 - w / 2, y = 84, cw = 52, ch = 46;
-    window(x, y, w, 356, title);
+    int w = 560, x = eg.w / 2 - w / 2, y = 84, cw = 52, ch = 46, H = 356;
+    if (upright) { cw = 43; ch = 60; H = 426; }
+    to_sheet(&x, &y, &w, H);
+    window(x, y, w, H, title);
     eg_rect(x + 14, y + 36, w - 28, 34, RGBA(12, 8, 18, 220));
     char show[140];
     snprintf(show, sizeof show, "%s%s", typed, eg.frame / 30 % 2 ? "_" : "");
@@ -1099,7 +1187,7 @@ static int type_screen(const char *title, const char *help) {
         if (!lab) { one[0] = (char)code; one[1] = 0; lab = one; }
         int on = key_y == r && key_x == c;
         eg_rect(kx, ky, kw, ch - 4, on ? RGB(214, 138, 74) : RGBA(70, 56, 80, 230));
-        eg_text(strlen(lab) > 1 ? eg.f_small : eg.f_med, lab, kx + kw / 2, ky + (strlen(lab) > 1 ? 9 : 5), INK, 1);
+        eg_text(strlen(lab) > 1 ? eg.f_small : eg.f_med, lab, kx + kw / 2, ky + (ch - 46) / 2 + (strlen(lab) > 1 ? 9 : 5), INK, 1);
         if (tapped(kx, ky, kw, ch - 4)) { key_x = c; key_y = r; press = code; }
         else if (on && eg_ok()) press = code;
     }
@@ -1114,10 +1202,11 @@ static int type_screen(const char *title, const char *help) {
     if (press == 1) key_up = !key_up;
     else if (press == 2) { size_t n = strlen(typed); if (n) typed[n - 1] = 0; else snd_no(); }
     else if (press >= 32) { char s[2] = {(char)press, 0}; type_add(s); snd_move(); if (key_up && press != ' ') key_up = 0; }
-    eg_text(eg.f_tiny, hint_text(help), eg.w / 2, y + 326, SOFT, 1);
+    if (!touch_on) eg_text(eg.f_tiny, hint_text(help), eg.w / 2, y + H - 30, SOFT, 1);
     if (press == 3 || eg_pressed(EB_START) || type_done) { type_done = 0; snd_ok(); return 1; }
     if (eg_back()) { snd_back(); return -1; }
-    if (touch_on && tapped(x + w - 44, y - 6, 50, 42)) return -1;
+    if (touch_on) { eg_rect(x + w - 46, y + 2, 44, 26, RGBA(150, 70, 60, 220)); eg_text(eg.f_small, "X", x + w - 24, y + 4, INK, 1); }
+    if (touch_on && tapped(x + w - 60, y - 14, 66, 48)) return -1;
     tap_x = -1;
     return 0;
 }
@@ -1162,8 +1251,9 @@ static void draw_map(void) {
         free(b);
     }
     int k = clampi(360 / z->h, 1, 8);
-    if (z->w * k > eg.w - 60) k = (eg.w - 60) / z->w;
-    int w = z->w * k, h = z->h * k, x = eg.w / 2 - w / 2, y = 56;
+    if (upright) k = 8;
+    if (z->w * k > eg.w - (upright ? 30 : 60)) k = (eg.w - (upright ? 30 : 60)) / z->w;
+    int w = z->w * k, h = z->h * k, x = eg.w / 2 - w / 2, y = upright ? (eg.h - h) / 2 : 56;
     window(x - 10, y - 32, w + 20, h + 66, ZONE_NAMES[my_zone]);
     SDL_Rect d = {x, y, w, h};
     SDL_RenderCopy(eg.ren, mt[my_zone], NULL, &d);
@@ -1175,7 +1265,7 @@ static void draw_map(void) {
 #undef AT
     float gx, gy;
     if (goal_here(&gx, &gy)) goal_mark(x + (int)(gx * k / TILE), y + (int)(gy * k / TILE) - 12);
-    eg_text(eg.f_small, hint_text("B  Close"), eg.w / 2, y + h + 8, SOFT, 1);
+    eg_text(eg.f_small, touch_on ? "Tap to close" : hint_text("B  Close"), eg.w / 2, y + h + 8, SOFT, 1);
 }
 static int host_firewall(void) {                          /* Omarchy and others switch ufw on: say so before someone wonders */
 #ifdef __linux__
@@ -1207,7 +1297,8 @@ static void run_menu(void) {
     char b[200];
     if (guest >= 0 && menu != MN_BENCH) {               /* their lips move for as long as it takes to say what is written there */
         bust_make(guest); busts_tick();
-        bust_draw(guest + 1, (eg.w - 452) / 2.0f, eg.h - 28, 300, 0, 1, now_s - guest_t < 2.2, (float)now_s);
+        if (upright) { static int edge; edge = menu ? slab_at.y : edge; bust_draw(guest + 1, eg.w / 2.0f, edge + 4, fminf(440, edge - 100), 0, 1, now_s - guest_t < 2.2, (float)now_s); }
+        else bust_draw(guest + 1, (eg.w - 452) / 2.0f, eg.h - 28, 300, 0, 1, now_s - guest_t < 2.2, (float)now_s);
     }
     switch (menu) {
     case MN_ACT: {                                      /* one page of what is on the quick buttons and in the bag, then one a job */
@@ -1217,7 +1308,7 @@ static void run_menu(void) {
         if (act_page >= np) act_page = 0;
         int side = eg_held(EB_L2) ? 0 : eg_held(EB_R2) ? 1 : -1, turn = side < 0 ? (eg_pressed(EB_RIGHT) || eg_pressed(EB_R)) - (eg_pressed(EB_LEFT) || eg_pressed(EB_L)) : 0;
         if (turn) { act_page = (act_page + turn + np) % np; sel = top = 0; snd_move(); }
-        for (int k = 0; k < np; k++) if (tapped(eg.w - 332 + k * (324 / np), 376, 324 / np, 28)) { act_page = k; sel = top = 0; tap_x = -1; snd_move(); }
+        for (int k = 0; k < np; k++) if (tapped(slab_at.x + k * (slab_at.w / np), slab_at.y + slab_at.h, slab_at.w / np, touch_on ? 44 : 28)) { act_page = k; sel = top = 0; tap_x = -1; snd_move(); }
         rows_clear();
         for (int pass = 0; pass < 3; pass++) for (int a = 0; a < NACTS; a++) if (ACTS[a].kind == (pass == 0 ? K_ART : pass == 1 ? K_SPELL : K_ABIL) && knows(&me, a)) {
             int q = -1;
@@ -1237,12 +1328,14 @@ static void run_menu(void) {
         if (set >= 0 && nrows && sel < nrows && row_v[sel] < 100) { ask(C_SLOT, set, row_v[sel] + 1); snprintf(b, sizeof b, "%s is on %s + %s now.", ACTS[row_v[sel]].name, side ? "R2" : "L2", QN[set % 4]); add_log(LC_GOOD, b); snd_ok(); }
         snprintf(b, sizeof b, "%s", page[act_page] < 0 ? "Quick skills" : JOBS[page[act_page]].name);
         quiet_keys = side >= 0;
+        sheet_up = touch_on ? upright ? 46 : 38 : upright ? 28 : 0;
         c = choose(X, Y, W_, 290, b);
-        quiet_keys = 0;
+        sheet_up = quiet_keys = 0;
+        X = slab_at.x; W_ = slab_at.w; Y = slab_at.y + slab_at.h - 290;
         for (int k = 0; k < np; k++) {                  /* the pages, along the bottom */
             int tw = W_ / np, tx = X + k * tw;
-            eg_rect(tx, Y + 292, tw - 2, 24, k == act_page ? RGBA(214, 138, 74, 230) : RGBA(28, 22, 38, 210));
-            eg_text(eg.f_tiny, page[k] < 0 ? "Quick" : JOBS[page[k]].abbr, tx + tw / 2, Y + 296, k == act_page ? RGB(255, 255, 255) : SOFT, 1);
+            eg_rect(tx, Y + 292, tw - 2, touch_on ? 36 : 24, k == act_page ? RGBA(214, 138, 74, 230) : RGBA(28, 22, 38, 210));
+            eg_text(eg.f_tiny, page[k] < 0 ? "Quick" : JOBS[page[k]].abbr, tx + tw / 2, Y + (touch_on ? 302 : 296), k == act_page ? RGB(255, 255, 255) : SOFT, 1);
         }
         if (!touch_on) shade_text(eg.f_tiny, side >= 0 ? "Press A, B, X or Y to put this skill there" : hint_text("L/R  Job     Hold L2 or R2  Set button"), X + W_ / 2, Y + 319, SOFT, 1);
         if (c >= 0) { int v = row_v[c]; menu = MN_NONE; if (v == 200) open_menu(MN_SLOTS); else if (v >= 100) ask(C_USE, v - 100, 0); else do_act(v); }
@@ -1273,13 +1366,13 @@ static void run_menu(void) {
         break; }
     case MN_TOUR: case MN_PLACES: case MN_BEATS: case MN_FOES: tour_menu(menu); break;
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         int down = mine()->ride, no = !me.ride || indoors(my_zone);
-        for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : it[i].m == -4 && no) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
+        for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : (it[i].m == -4 && no) || (it[i].m == -5 && !CAN_TURN)) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -5) snprintf(r->r, sizeof r->r, "%s", TURNS[turn_how]); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
         c = choose(x + 60, 30, w - 60, 40 + nrows * 28, "Menu");
         if (c >= 0) c = row_v[c];
-        if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
+        if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -5) { turn_how = (turn_how + 1) % LEN(TURNS); save_options(); set_turn(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
         break; }
     case MN_BAG:
         list_items(0);
@@ -1288,17 +1381,19 @@ static void run_menu(void) {
         if (c >= 0) { int it = row_v[c]; if (ITEMS[it].kind == IK_USE || ITEMS[it].kind == IK_FOOD) ask(C_USE, it, 0); else if (ITEMS[it].kind < IK_USE) ask(C_EQUIP, it, 0); } else if (c == -2) menu = MN_NONE;
         break;
     case MN_STATUS: {
-        window(40, 60, eg.w - 80, 350, me.name);
-        int px = 60, py = 100;
+        int SX = 40, SY = 60, SW = eg.w - 80, px = 60, py = 100, TX = 240, line = 24;
+        if (upright) { to_sheet(&SX, &SY, &SW, 470); py = SY + 40; px = 14; TX = 176; }
+        window(SX, SY, SW, upright ? 470 : 350, me.name);
+        int TW = SX + SW - TX - 14, Q = SY + 38;
         figure_at(who_look(me.skin, me.hair, me.style, me.job), AN_READY, now_s, 0, px + 80, py + 160, 2);
         View *m = mine();
-        snprintf(b, sizeof b, "Level %d %s", me.lvl[me.job], JOBS[me.job].name); eg_text(eg.f_med, b, 240, 98, GOLD, 0);
-        { int n = 0; for (int a = 0; a < NACTS; a++) n += knows(&me, a); snprintf(b, sizeof b, "%d of %d skills, yours in every job", n, NACTS); eg_text(eg.f_small, b, 240, 130, SOFT, 0); }
-        snprintf(b, sizeof b, "HP %d     MP %d     Focus %d", (int)m->mhp, (int)m->mmp, (int)m->focus); eg_text(eg.f_small, b, 240, 158, INK, 0);
-        snprintf(b, sizeof b, "Experience %u of %d", me.xp[me.job], xp_need(me.lvl[me.job])); eg_text(eg.f_small, b, 240, 182, INK, 0);
-        snprintf(b, sizeof b, "%s,  %s%s%s", ITEMS[me.weap[me.job]].name, ITEMS[me.arm].name, me.charm ? ",  " : "", me.charm ? ITEMS[me.charm].name : ""); eg_text(eg.f_small, b, 240, 206, INK, 0);
-        for (int j = 0; j < NJOBS; j++) { snprintf(b, sizeof b, "%s", JOBS[j].name); int X = 64 + (j % 3) * 200, Y = 280 + (j / 3) * 28; eg_text(eg.f_small, b, X, Y, j == me.job ? GOLD : SOFT, 0); snprintf(b, sizeof b, "%d", me.lvl[j]); eg_text(eg.f_small, b, X + 130, Y, INK, 2); }
-        snprintf(b, sizeof b, "Played %u h %02u min", me.played / 3600, me.played / 60 % 60); eg_text(eg.f_small, b, 64, 372, FAINT, 0);
+        snprintf(b, sizeof b, "Level %d %s", me.lvl[me.job], JOBS[me.job].name); eg_text(eg.f_med, b, TX, Q, GOLD, 0); Q += 32;
+        { int n = 0; for (int a = 0; a < NACTS; a++) n += knows(&me, a); snprintf(b, sizeof b, "%d of %d skills, yours in every job", n, NACTS); Q += wrap(eg.f_small, b, TX, Q, TW, SOFT, 1) + 6; }
+        snprintf(b, sizeof b, "HP %d     MP %d     Focus %d", (int)m->mhp, (int)m->mmp, (int)m->focus); Q += wrap(eg.f_small, b, TX, Q, TW, INK, 1) + 2;
+        snprintf(b, sizeof b, "Experience %u of %d", me.xp[me.job], xp_need(me.lvl[me.job])); eg_text(eg.f_small, b, TX, Q, INK, 0); Q += line;
+        snprintf(b, sizeof b, "%s,  %s%s%s", ITEMS[me.weap[me.job]].name, ITEMS[me.arm].name, me.charm ? ",  " : "", me.charm ? ITEMS[me.charm].name : ""); wrap(eg.f_small, b, TX, Q, TW, INK, 1);
+        for (int j = 0; j < NJOBS; j++) { snprintf(b, sizeof b, "%s", JOBS[j].name); int X = upright ? 26 + (j % 2) * 226 : 64 + (j % 3) * 200, Y = upright ? SY + 306 + (j / 2) * 34 : 280 + (j / 3) * 28; eg_text(eg.f_small, b, X, Y, j == me.job ? GOLD : SOFT, 0); snprintf(b, sizeof b, "%d", me.lvl[j]); eg_text(eg.f_small, b, X + (upright ? 190 : 130), Y, INK, 2); }
+        snprintf(b, sizeof b, "Played %u h %02u min", me.played / 3600, me.played / 60 % 60); eg_text(eg.f_small, b, upright ? 26 : 64, upright ? SY + 432 : 372, FAINT, 0);
         if (eg_back() || eg_ok() || tap_x >= 0) { tap_x = -1; snd_back(); open_menu(MN_MAIN); }
         break; }
     case MN_TASKS: case MN_CAPTAIN: {
@@ -1416,6 +1511,7 @@ static void run_menu(void) {
         rows_clear();
         for (int k = 0; k < NCOATS; k++) { Row *r = row(COATS[k].about, "%s", COATS[k].coat); if (me.ride == k + 1) snprintf(r->r, sizeof r->r, "now"); }
         int px = 24, pw = x - 84;
+        if (upright) { px = 8; pw = eg.w - 16; y = slab_at.y - 340; }
         window(px, y, pw, 330, NULL);
         figure_at(WHO_STEED(clampi(sel, 0, NCOATS - 1)), AN_WALK, now_s, (int)(now_s / 1.4) & 7, px + pw / 2, y + 270, 1.6f);
         c = choose(x - 40, y, w + 40, 260, me.ride ? "Which plumage?" : "Which one keeps looking at you?");
@@ -1429,9 +1525,10 @@ static void run_menu(void) {
         break;
     case MN_WREN: {
         int l = beacon_level(realm.sparks), nx = 60 * (l + 1) * (l + 2) / 2;
-        int X = eg.w - 436;
-        window(eg.w - 452, 80, 440, 320, "Wren, keeper of the Beacon");
-        int Y = 120;
+        int X = eg.w - 452, Y = 80, W_ = 440;
+        to_sheet(&X, &Y, &W_, 320);
+        window(X, Y, W_, 320, "Wren, keeper of the Beacon");
+        X += 16; Y += 40;
         Y += wrap(eg.f_small, "\"Every monster you send home leaves a spark. I carry them up and feed the Beacon. The brighter it burns, the more you learn out there.\"", X, Y, 408, INK, 1) + 14;
         if (l < 9) snprintf(b, sizeof b, "Beacon level %d: %d%% more experience for everyone.", l, l * 2); else snprintf(b, sizeof b, "The Beacon is as bright as it can be: %d%% more experience for everyone.", l * 2);
         Y += wrap(eg.f_small, b, X, Y, 408, GOLD, 1) + 10;
@@ -1471,21 +1568,73 @@ static void run_menu(void) {
         if (c == 0) { ask(C_RETURN, 0, 0); menu = MN_NONE; }
         break;
     case MN_HELP: {
-        window(30, 40, eg.w - 60, 390, "How to play");
-        static const char *const t[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops. Hold L2 or R2 and press A, B, X or Y for eight quick skills of your choice.",
+        static const char *const touch[] = {"Walk with your left thumb anywhere on the left. Tap a person or a monster, or use the big button on the right: it always says what it does here.",
+            "Fight: tap a monster, then Fight. You hit by yourself. Act opens your actions, Again repeats the last one, Stop lets go. The eight skills above the buttons are yours to choose: Act, then Change the buttons.",
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
-            "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. A Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
+            "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. The Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
+            "Rest gives HP and MP back, quickest in Lanternrest. A red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: push the picture sideways to turn it.",
+            "From level 5 Hollis at the stable has a vesperwing for you: Ride calls it, Down gets you off. From level 12 Innis on the Saltlight Shore can get it to fly again: then Fly takes you up and Land brings you back.",
+            "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays.",
+            "Fishing: buy a rod from Pell, stand by water, press Fish. When it bites tap at once, then hold to reel and let go while it pulls. Cook at the inn, craft at Bram's.",
+            "Hold the device upright or flat, as you like: the game turns with it. To keep it one way, choose Menu > Screen."};
+        static const char *const pads_[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops. Hold L2 or R2 and press A, B, X or Y for eight quick skills of your choice.",
+            "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
+            "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. The Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
             "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: hold L or R to turn it.",
             "From level 5 Hollis at the stable has a vesperwing for you, a bird taller than you are. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
             "From level 12 Innis on the Saltlight Shore can get it to fly again. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
             "Beat monsters of your level or above without a long break for a chain: more experience each time.",
             "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};
-        int Y = 76;
-        for (int i = 0; i < LEN(t); i++) Y += wrap(eg.f_small, hint_text(t[i]), 48, Y, eg.w - 96, i & 1 ? SOFT : INK, 1) + 6;
+        const char *const *t = touch_on ? touch : pads_;
+        int nt = touch_on ? LEN(touch) - !CAN_TURN : LEN(pads_);
+        int M = upright ? 10 : 30, Y = 20, H = eg.h - 40, all = 0;
+        window(M, Y, eg.w - 2 * M, H, "How to play");
+        for (int i = 0; i < nt; i++) all += wrap(eg.f_small, touch_on ? t[i] : hint_text(t[i]), 0, 0, eg.w - 2 * M - 36, INK, 0) + 6;
+        TTF_Font *f = all > H - 44 ? eg.f_tiny : eg.f_small;
+        Y += 36;
+        for (int i = 0; i < nt; i++) Y += wrap(f, touch_on ? t[i] : hint_text(t[i]), M + 18, Y, eg.w - 2 * M - 36, i & 1 ? SOFT : INK, 1) + 6;
         if (eg_back() || eg_ok() || tap_x >= 0) { tap_x = -1; snd_back(); if (menu_from == MN_MAIN) open_menu(MN_MAIN); else menu = MN_NONE; menu_from = 0; }
         break; }
     }
+}
+
+/* ---------- the shape of the picture ---------- */
+/* The short side is always 480 of our pixels: held flat the picture is as wide
+ * as the screen, held upright as high as it. Called again when a device turns
+ * or a window changes its shape. On a panel that eg.h turns, nothing changes. */
+static SDL_Texture *target_tex(int w, int h, SDL_ScaleMode m) {
+    SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (t) SDL_SetTextureScaleMode(t, m);
+    return t;
+}
+static int fit_screen(void) {
+    int ow = 0, oh = 0, was_w = eg.w, was_h = eg.h;
+    const char *sz = getenv("EG_SIZE");
+    SDL_GetRendererOutputSize(eg.ren, &ow, &oh);
+    if (eg.script && sz) (void)sscanf(sz, "%dx%d", &ow, &oh);
+    if (!eg.rot && ow > 0 && oh > 0) {
+        if (oh * 10 > ow * 11) { eg.w = 480; eg.h = clampi(480 * oh / ow, 640, 1080) & ~1; }
+        else { eg.h = 480; eg.w = clampi((ow * 480 / oh + 1) & ~1, 640, 960); }
+        if (eg.w != was_w || eg.h != was_h) {
+            if (eg.script) SDL_SetWindowSize(eg.win, eg.w, eg.h);
+            SDL_RenderSetLogicalSize(eg.ren, eg.w, eg.h);
+        }
+    }
+    upright = eg.h > eg.w; VWw = eg.w / 2; VWh = eg.h / 2;
+    if (world_tex) SDL_DestroyTexture(world_tex);
+    if (snap_tex) SDL_DestroyTexture(snap_tex);
+    if (big_tex) SDL_DestroyTexture(big_tex);
+    world_tex = target_tex(VWw * FS, VWh * FS, SDL_ScaleModeNearest);
+    snap_tex = target_tex(VWw * FS, VWh * FS, SDL_ScaleModeLinear);
+    big_tex = NULL;
+    if (snap_tex) SDL_SetTextureBlendMode(snap_tex, SDL_BLENDMODE_BLEND);
+    int s = ow < oh ? ow : oh;
+    if (!eg.rot && s != 480 && !eg.script) {              /* other sizes: enlarge in whole steps, then smooth the rest */
+        big_k = clampi((s + 479) / 480, 1, 3) * FS;
+        big_tex = target_tex(VWw * big_k, VWh * big_k, SDL_ScaleModeLinear);
+    }
+    return world_tex != NULL;
 }
 
 /* ---------- before the world: characters and worlds ---------- */
@@ -1512,15 +1661,15 @@ static void run_title(float t) {
     char b[80];
     int c;
     draw_backdrop(t);
-    if (L.why[0] && screen != SC_PLAY) { window(20, eg.h - 62, eg.w - 40, 56, NULL); wrap(eg.f_small, L.why, 34, eg.h - 57, eg.w - 68, GOLD, 1); }
+    if (L.why[0] && screen != SC_PLAY) { int Y = upright ? 190 : eg.h - 62; window(20, Y, eg.w - 40, 56, NULL); wrap(eg.f_small, L.why, 34, Y + 5, eg.w - 68, GOLD, 1); }
     if (L.mode == L_CONNECTING || (L.mode == L_AWAY && my_ent < 0)) {
-        window(eg.w / 2 - 180, 200, 360, 80, NULL); eg_text(eg.f_small, "Joining...", eg.w / 2, 214, INK, 1); eg_text(eg.f_small, hint_text("B  Cancel"), eg.w / 2, 244, SOFT, 1);
+        window(eg.w / 2 - 180, 200, 360, 80, NULL); eg_text(eg.f_small, "Joining...", eg.w / 2, 214, INK, 1); eg_text(eg.f_small, touch_on ? "Tap to cancel" : hint_text("B  Cancel"), eg.w / 2, 244, SOFT, 1);
         if (eg_back() || tap_x >= 0) { tap_x = -1; link_down(); }
         return;
     }
     switch (screen) {
     case SC_TITLE:
-        title_logo(26);
+        title_logo(upright ? 90 : 26);
         rows_clear();
         for (int i = 0; i < nchars; i++) { Row *r = row(NULL, "%s", chars[i].name); snprintf(r->r, sizeof r->r, "%s %d", JOBS[chars[i].job].name, chars[i].lvl[chars[i].job]); }
         row(NULL, "New character"); row(NULL, "Bring a character here"); if (nchars) row(NULL, "Delete a character"); row(NULL, "Try everything"); row(NULL, "Quit");
@@ -1555,16 +1704,18 @@ static void run_title(float t) {
             else if (at == 2) draft.skin = (u8)((draft.skin + step + 5) % 5);
             else draft.hair = (u8)((draft.hair + step + 6) % 6);
         }
-        window(eg.w / 2 - 320, 110, 224, 300, NULL);
+        SDL_Rect pv = {eg.w / 2 - 320, 110, 224, 300};   /* what it looks like: beside the list, or over it */
+        if (upright) { pv = (SDL_Rect){8, 60, eg.w - 16, slab_at.y - 68}; if (pv.h > 620) { pv.y += pv.h - 620; pv.h = 620; } }
+        window(pv.x, pv.y, pv.w, pv.h, NULL);
         { /* turning about, then showing how it fights */
           static const u8 show[] = {AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_READY, AN_ART1, AN_READY}; static const float len[] = {1.6f, 2.5f, 0.6f, 0.7f, 0.5f, 0.9f, 0.7f};
           float u = fmodf(t, 7.5f); int k = 0; while (k < LEN(show) - 1 && u > len[k]) u -= len[k++];
           const Move *m = move_of(draft.job, show[k]);
           int side = show[k] == AN_WALK ? (int)(u / 0.3125f) & 7 : show[k] == AN_IDLE ? 0 : 1;
           for (int j = 0; j < LEN(show); j++) cels_warm(who_look(draft.skin, draft.hair, draft.style, draft.job), show[j], show[j] == AN_IDLE ? 0 : 1);
-          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 400, 1);
+          figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, upright ? pv.x + pv.w * 0.80f : eg.w / 2.0f - 208, pv.y + pv.h - (upright ? 24 : 10), upright ? 1.6f : 1);
           draft_look = (Look){draft.skin, draft.hair, draft.style, draft.job};     /* and up close */
-          bust_make(SP_DRAFT); busts_tick(); bust_draw(SP_DRAFT + 1, eg.w / 2.0f - 208, 296, 182, 0, 1, 0, t); }
+          bust_make(SP_DRAFT); busts_tick(); if (upright) bust_draw(SP_DRAFT + 1, pv.x + pv.w * 0.36f, pv.y + pv.h - 4, fminf(pv.h - 16, 430), 0, 1, 0, t); else bust_draw(SP_DRAFT + 1, eg.w / 2.0f - 208, 296, 182, 0, 1, 0, t); }
         if (c == last) { if (editing) { me.skin = draft.skin; me.hair = draft.hair; me.style = draft.style; save_char(&me); load_chars(); go(SC_WHERE); } else go(SC_NAME); } else if (c == -2) go(editing ? SC_WHERE : SC_TITLE);
         break; }
     case SC_NAME:
@@ -1581,7 +1732,7 @@ static void run_title(float t) {
         row("For a world that doesn't show up by itself: the host's Menu > Play with others shows its address.", "Type an address");
         if (!fetching) row("A man or a woman, skin, hair and beard.", "Change your looks");
         c = choose(eg.w / 2 - 260, 60, 520, 330, fetching ? "Which world is your character in?" : "Where to?");
-        eg_text(eg.f_tiny, nfound ? "" : "Looking for worlds on this network...", eg.w / 2, 396, SOFT, 1);
+        eg_text(eg.f_tiny, nfound ? "" : "Looking for worlds on this network...", eg.w / 2, upright ? slab_at.y - 22 : 396, SOFT, 1);
         if (c == -2) { go(SC_TITLE); break; }
         if (c < 0) break;
         L.why[0] = 0;
@@ -1713,7 +1864,7 @@ int main(int argc, char **argv) {
     for (char *p = hn; *p; p++) if (*p == '.' || (u8)*p < 32) { *p = 0; break; }
     load_realm();
     if (argc > 1 && !strcmp(argv[1], "--serve")) { name_device(); return serve(); }
-    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait PortraitUpsideDown LandscapeLeft LandscapeRight"); SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     if (!eg_init("brightguard", "Brightguard")) return 1;
     eg_hook = on_input;
     SDL_AddEventWatch(on_leave, NULL);
@@ -1723,19 +1874,7 @@ int main(int argc, char **argv) {
 #ifdef VW_APP
     keys_on = !touch_on && !eg.pads[0];
 #endif
-    VWw = eg.w / 2;
-    world_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * FS, 240 * FS);
-    if (!world_tex) { fprintf(stderr, "brightguard: %s\n", SDL_GetError()); return 1; }
-    SDL_SetTextureScaleMode(world_tex, SDL_ScaleModeNearest);
-    snap_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * FS, 240 * FS);
-    if (snap_tex) { SDL_SetTextureScaleMode(snap_tex, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(snap_tex, SDL_BLENDMODE_BLEND); }
-    int ow = 0, oh = 0;
-    SDL_GetRendererOutputSize(eg.ren, &ow, &oh);
-    if (!eg.rot && oh != 480 && !eg.script) {             /* other sizes: enlarge in whole steps, then smooth the rest */
-        big_k = clampi((oh + 479) / 480, 1, 3) * FS;
-        big_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * big_k, 240 * big_k);
-        if (big_tex) SDL_SetTextureScaleMode(big_tex, SDL_ScaleModeLinear);
-    }
+    if (!fit_screen()) { fprintf(stderr, "brightguard: %s\n", SDL_GetError()); return 1; }
     music_start();
     make_art();
     for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
@@ -1743,6 +1882,7 @@ int main(int argc, char **argv) {
     dolls_load();
     cels_start();
     load_options();
+    set_turn();
     load_chars();
     const char *comps = getenv("BRIGHTGUARD_COMPS");      /* (moved over from the other screen: tv_watch) */
     if (getenv("BRIGHTGUARD_CHAR")) for (int i = 0; i < nchars; i++) if (!strcmp(chars[i].name, getenv("BRIGHTGUARD_CHAR"))) {      /* for tests */
@@ -1756,6 +1896,7 @@ int main(int argc, char **argv) {
         if (eg.script && !getenv("EG_REALTIME")) now_s += eg.dt; else now_s = SDL_GetTicks() / 1000.0;
         t += eg.dt;
         name_device();
+        if (refit) { refit = 0; memset(fing, 0, sizeof fing); eg_touch_down = 0; eg_touch_x = eg_touch_y = 0; stick_on = 0; if (!fit_screen()) break; }     /* no thumb is where it was */
         if (fight_t > 0) fight_t -= eg.dt;
         if (boss_t) { bt = 5; boss_t = 0; }
         if (bt > 0) bt -= eg.dt;

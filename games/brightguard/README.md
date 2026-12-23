@@ -44,19 +44,28 @@ Joining needs nothing.
 |---|---|---|---|
 | Walk | D-pad or stick | Arrows | Drag at the lower left |
 | Choose a target | L / R | Q / W | Aim, or tap it |
-| Talk, fight, use an action | A | Enter | A |
-| Last action again | X | C | X |
-| Rest, get down | Y | V | Rest |
-| Call your vesperwing | Hold Y | Hold V | Hold Rest |
-| Fly, land | X in the saddle | C | X |
-| Stop, back | B | Esc | B |
+| Talk, fight, use an action | A | Enter | The big button: it says what it does here |
+| Last action again | X | C | Again |
+| Rest, get down | Y | V | Rest, or Down |
+| Call your vesperwing | Hold Y | Hold V | Ride |
+| Fly, land | X in the saddle | C | Fly, Land |
+| Stop, back | B | Esc | Stop, or Back |
 | Menu | START | P | Menu |
 | Chat | SELECT | Tab | Chat |
-| Eight quick skills | Hold L2 or R2, then A, B, X or Y | 3 to 0 | The row at the bottom |
+| Eight quick skills | Hold L2 or R2, then A, B, X or Y | 3 to 0 | The names above the buttons |
 | Map, bag | R2, L2, a short press | 2, 1 | from the menu |
 
 F11 switches full screen. Chat has ready-made phrases and an on-screen keyboard;
 a real keyboard types straight in.
+
+### Upright and flat
+
+Phones and tablets can be held either way, and the picture turns with them, also
+in the middle of a fight or a talk (`fit_screen()` in `main.c`). Upright the
+buttons sit under both thumbs, menus rise from the bottom, and a list scrolls
+when you push it. Menu > Screen on Android keeps the picture one way. A tall
+window on a computer gives the upright picture too. The short side is always 480
+of the game's own pixels: `EG_SIZE=480x1066` is a phone, `480x768` a tablet.
 
 ## Jobs and skills
 

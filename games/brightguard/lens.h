@@ -8,7 +8,11 @@
 #include "data.h"
 #include "eg.h"
 
-static int VWw, cam_x, cam_y;                           /* the part of the map on screen */
+static int VWw, VWh = 240, cam_x, cam_y;                /* the part of the map on screen */
+static int upright;                                       /* the device is held upright: a narrow, high picture */
+static int touch_on;                                    /* played with fingers just now */
+/* what the camera looks at then sits this much lower: just above the quick skills */
+static float down_by(void) { return !upright ? 0 : fmaxf((VWh - 384) * 0.65f + 20, -20); }
 typedef struct { int on; float x, y, yaw, dist, pitch, f, sx, sy, c, s, cp, sp; } Cam;    /* x, y: what it looks at; sx, sy: where that is on screen, sx from the middle */
 static Cam bc = {.pitch = 0.30f, .f = 250, .sy = 158};
 typedef struct { float ox, oy, k, sx, sy, flat; } Lens;

@@ -148,8 +148,8 @@ static void tour_fight(int kind) {
 enum { TS_PLACE, TS_BEAT, TS_FIGHT, TS_FLY };
 static const struct { const char *name, *what; u8 kind, a; float hour; signed char wx; } STOPS[] = {
     {"Lanternrest", "Walk around the town. START, then Walking view, puts the camera behind you.", TS_PLACE, 0, 0.5f, 0},
-    {"The Letter", "Where the story begins. A goes on to the next line.", TS_BEAT, 1, 0.5f, 0},
-    {"A first fight", "A opens the actions. Quick skills: hold L2 or R2, or press 3 to 0 on a keyboard.", TS_FIGHT, M_BEETLE, 0.5f, 0},
+    {"The Letter", "Where the story begins.", TS_BEAT, 1, 0.5f, 0},
+    {"A first fight", "Press A for the actions. Quick skills: L2 or R2 held, the keys 3 to 0, or a tap.", TS_FIGHT, M_BEETLE, 0.5f, 0},
     {"Old Thornback", "The strongest thing in the fen. Watch what each skill looks like.", TS_FIGHT, M_THORNBACK, 0.74f, 0},
     {"The smithy", "Talk to Bram: buying, selling and the workbench.", TS_PLACE, 2, 0.5f, 0},
     {"Fishing", "Face the water and press A. When the float goes under, press A again.", TS_PLACE, 8, 0.27f, 3},
@@ -220,8 +220,8 @@ static void tour_tick(float dt) {
 static void tour_draw(void) {
     if (!touring || tour.card_t <= 0 || menu || tale.on) return;
     char t[300];
-    snprintf(t, sizeof t, "%s", touch_on ? tour.card[1] : hint_text(tour.card[1]));      /* the keys, on a keyboard */
-    int w = eg.w < 500 ? eg.w - 24 : 380, h = wrap(eg.f_small, t, 0, 0, w - 28, INK, 0) + 40, x = eg.w - w - 8, y = eg.h - 40 - h;
+    snprintf(t, sizeof t, "%s", hint_text(tour.card[1]));      /* the keys, on a keyboard */
+    int w = eg.w < 500 ? eg.w - 24 : touch_on ? 330 : 380, h = wrap(eg.f_small, t, 0, 0, w - 28, INK, 0) + 40, x = eg.w - w - (touch_on && !upright ? 70 : 8), y = upright ? 150 : touch_on ? 88 : eg.h - 40 - h;
     window(x, y, w, h, tour.card[0]);
     wrap(eg.f_small, t, x + 14, y + 32, w - 28, SOFT, 1);
 }

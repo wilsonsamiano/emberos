@@ -1,7 +1,9 @@
 package org.emberos.brightguard;
 
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 
@@ -10,6 +12,7 @@ import org.libsdl.app.SDLActivity;
 /** Brightguard: SDL runs the game; this keeps the screen on and lets other devices find a world hosted here. */
 public class GameActivity extends SDLActivity {
     private WifiManager.MulticastLock lock;
+    private int how;                         /* 0 turns with the device, 1 upright, 2 flat */
 
     @Override
     protected String[] getLibraries() {
@@ -26,6 +29,26 @@ public class GameActivity extends SDLActivity {
             lock = wifi.createMulticastLock("brightguard");
             lock.setReferenceCounted(false);
         }
+    }
+
+    /* SDL asks once, when it opens its window; the player's choice comes after that */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(how == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            : how == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+    }
+
+    /** Called by the game (set_turn in main.c), at the start and when the player changes it. */
+    public void turn(int to) {
+        runOnUiThread(() -> {
+            how = to;
+            setOrientationBis(0, 0, true, "");
+            if (Build.VERSION.SDK_INT >= 28) {           /* nothing of the game behind a camera hole */
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+                getWindow().setAttributes(p);
+            }
+        });
     }
 
     @Override

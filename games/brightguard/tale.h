@@ -151,6 +151,7 @@ static void tale_watch(float dt, int busy) {            /* busy: a menu is open,
 }
 static int tale_talk(int npc) { if (me.story < NBEATS && STORY[me.story].how == BT_TALK && STORY[me.story].what == npc && !(tale_sent == me.story && now_s - tale_sent_at < 5)) { tale_start(me.story, 0); return 1; } return 0; }
 
+static int tale_box(void) { return upright ? eg.h - 284 : 316; }       /* where the words begin */
 /* the picture behind it: over our shoulder at whoever speaks, or slowly round us */
 static void tale_cam(float dt) {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
@@ -167,7 +168,7 @@ static void tale_cam(float dt) {
     }
     if (cut || seen != who) { if (cut) { bc.on = follow = 1; bc.yaw = yaw; bc.x = fx; bc.y = fy; bc.dist = dist + 24; } seen = who; }
     bc.yaw += wrap_pi(yaw - bc.yaw) * fminf(1, dt * 1.6f); bc.x += (fx - bc.x) * fminf(1, dt * 2); bc.y += (fy - bc.y) * fminf(1, dt * 2); bc.dist += (dist - bc.dist) * fminf(1, dt * 0.8f);
-    bc.pitch = 0.27f; bc.sx = 0; cam_sy = bc.sy = 128;
+    bc.pitch = 0.27f; bc.sx = 0; cam_sy = 128; bc.sy = upright ? tale_box() * 0.36f : 128;
     if (tale_line()->fx & LF_BELL && tale.line_t < 1.4f) { bc.sy += 2.5f * (1.4f - tale.line_t) * sinf(tale.line_t * 60); bc.sx = 1.5f * (1.4f - tale.line_t) * sinf(tale.line_t * 47); }
     cam_set();
 #else
@@ -210,21 +211,29 @@ static void tale_draw(float dt, int ok, int skip, int tx, int ty) {      /* ok, 
     tale.dark += (want - tale.dark) * fminf(1, dt * 2.2f);
     eg_rect(0, 0, eg.w, eg.h, RGBA(8, 6, 22, (u8)(255 * tale.dark)));
     if (l->fx & LF_LIGHT) eg_rect(0, 0, eg.w, eg.h, RGBA(255, 240, 200, (u8)(120 * fmaxf(0, 1 - tale.line_t / 1.6f))));
-    int box = 316, open = tale.t > 0.4f;
+    int box = tale_box(), open = tale.t > 0.4f;
     if (open) {
         float in = glide(fminf(1, (tale.t - 0.4f) * 2.5f));
+        if (upright) for (int k = 0; k < 2; k++) {       /* both fill the picture: whoever speaks stands in front */
+            int you = l->who == SP_YOU, right = k == you;
+            float T = fminf(500, box - 50);
+            if (!right && tale.left) bust_draw(tale.left, eg.w * (tale.right ? 0.33f : 0.42f) - 60 * (1 - in), box, T, 0, l->who + 1 == tale.left, l->who + 1 == tale.left && tale.speaking, now_s);
+            if (right && tale.right) bust_draw(tale.right, eg.w * 0.68f + 60 * (1 - in), box, T, 1, you, you && tale.speaking && !(l->fx & LF_ASK), now_s + 1);
+        } else {
         if (tale.left) bust_draw(tale.left, eg.w * 0.22f - 60 * (1 - in), box, 292, 0, l->who + 1 == tale.left, l->who + 1 == tale.left && tale.speaking, now_s);
         if (tale.right) bust_draw(tale.right, eg.w * 0.78f + 60 * (1 - in), box, 292, 1, l->who == SP_YOU, l->who == SP_YOU && tale.speaking && !(l->fx & LF_ASK), now_s + 1);
+        }
     }
     eg_rect(0, 0, eg.w, 34, RGB(10, 8, 16)); eg_rect(0, box, eg.w, eg.h - box, RGB(18, 14, 28)); eg_rect(0, box, eg.w, 2, RGB(150, 118, 78));
     eg_text(eg.f_small, STORY[tale.beat].title, 16, 7, RGB(190, 160, 120), 0);
+    if (touch_on) { eg_text(eg.f_small, "Skip", eg.w - 16, 7, RGB(190, 160, 120), 2); if (tx > eg.w - 90 && ty < 52) { skip = 1; tx = -1; } }
     if (open && tale.out <= 0) {
         char s[400];
         int n = 0;
         for (const char *p = l->s; *p && n < 380; p++) if (*p == '@') n += snprintf(s + n, sizeof s - (size_t)n, "%s", me.name); else s[n++] = *p;
         s[n] = 0;
         tale.line_t += dt;
-        int M = 30;
+        int M = upright ? 20 : 30;
         if (l->fx & LF_ASK) {
             char *b = strchr(s, '|');
             if (b) *b++ = 0; else b = s;
@@ -234,6 +243,7 @@ static void tale_draw(float dt, int ok, int skip, int tx, int ty) {      /* ok, 
             int go = ok && tx < 0;
             for (int i = 0; i < 2; i++) {
                 int w = eg.w / 2 - 60, x = 40 + i * (w + 40), y = box + 36;
+                if (upright) { w = eg.w - 40; x = 20; y = box + 36 + i * 76; }
                 if (tx >= x && tx < x + w && ty >= y && ty < y + 48) { tale.sel = i; go = 1; }
                 eg_rect(x, y, w, 48, tale.sel == i ? RGB(156, 92, 56) : RGB(52, 42, 60)); eg_text(eg.f_med, o[i], x + w / 2, y + 11, tale.sel == i ? RGB(255, 246, 226) : RGB(200, 190, 184), 1);
             }

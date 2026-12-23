@@ -78,8 +78,8 @@ static void follow_tick(float dt, int panel) {
     if (fabsf(want - bc.dist) > 200) pull = 0;
     pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
     if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(FOLLOW_TILT) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
-    bc.sx += ((panel ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
-    bc.sy = cam_sy;
+    bc.sx += ((panel && !upright ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
+    bc.sy = cam_sy + down_by();
     cam_set();
     float sx, sy;
     cam_see(my_x, my_y, my_ent >= 0 ? P[my_ent].high : 0, &sx, &sy, &hero_d);
@@ -152,7 +152,7 @@ static void draw_faces(int zone, u32 lc) {
     for (int i = 0; i < nedges[zone]; i++) if (edges[zone][i].side == 0) {
         const Edge *e = &edges[zone][i];
         SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - H - cam_y, TILE, H}, s = {e->x % 8 * TILE, 0, TILE, H};
-        if (d.x > -TILE && d.x < VWw && d.y > -H && d.y < 240) SDL_RenderCopy(eg.ren, t, &s, &d);
+        if (d.x > -TILE && d.x < VWw && d.y > -H && d.y < VWh) SDL_RenderCopy(eg.ren, t, &s, &d);
     }
     SDL_SetTextureColorMod(t, 255, 255, 255);
 }
