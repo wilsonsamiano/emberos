@@ -13,7 +13,7 @@ ERR=/run/ember-usbdrive.err       # why it didn't start, for the launcher
 # The launcher asks for it by writing /run/ember-usbdrive-want and quitting:
 # ember-session runs "start" while nothing of Ember has the card open, then
 # the launcher comes back showing only the USB drive screen (B stops).
-SERVICES="S08diaglog S45webshare S46sync S47share S50sshd"
+SERVICES="S08diaglog S24bios S45webshare S46sync S47share S50sshd"
 
 log() { echo "ember-usbdrive: $*" >&2; logger -t ember-usbdrive "$*" 2>/dev/null; }
 
