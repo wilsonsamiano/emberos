@@ -71,6 +71,7 @@ per character. A file name is that character's secret: don't publish one.
 | `art.h` | the land, houses, trees and icons |
 | `figure.h`, `hero.h`, `beast.h` | the painter, and every pose of the five jobs and eight monsters |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
+| `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
 | `music.h` | the score, written as notes and chords, and which piece plays when |
 | `main.c` | screens and controls |
@@ -78,3 +79,12 @@ per character. A file name is that character's secret: don't publish one.
 
 A change to `data.h`, `world.h` or a message makes older copies refuse to join.
 `make -C games ember-vesperwold` builds it for Ember.
+
+## On a TV
+
+The picture is 480 lines high and as wide as the screen (640 to 960), so on a
+16:9 TV you see more of the world, not a stretched one. When the cable goes in
+or out on an Ember handheld (`/run/ember-hdmi`), the game saves and starts
+itself again on the other screen, in the same place with the same companions.
+If others are in your world it waits for you to do so. `VESPERWOLD_TV` names
+another file to watch, for tests.

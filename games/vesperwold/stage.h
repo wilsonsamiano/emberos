@@ -5,20 +5,20 @@
 #ifndef VW_STAGE_H
 #define VW_STAGE_H
 #include "client.h"
+#include "lens.h"
 #include "art.h"
 #include "puppet.h"
 #include "music.h"
 
-static int VWw, cam_x, cam_y;                           /* the part of the map on screen */
 static int target = -1, ally = -1;
 static double st_now;                                   /* the fights' own clock: it stops for a moment on heavy blows */
 static float st_stop, shake;
 
 /* ---------- sparks ---------- */
-typedef struct { float x, y, vx, vy, t, life, fall; u8 r, g, b, size; } Spark;
+typedef struct { float x, y, gx, gy, vx, vy, t, life, fall; u8 r, g, b, size; } Spark;
 static Spark sparks[420];
 static int spark_at;
-static void spark(float x, float y, float vx, float vy, float life, u32 c, int size) { sparks[spark_at++ % LEN(sparks)] = (Spark){x, y, vx, vy, 0, life, 40, (u8)cr(c), (u8)cg(c), (u8)cb(c), (u8)size}; }
+static void spark(float x, float y, float vx, float vy, float life, u32 c, int size) { sparks[spark_at++ % LEN(sparks)] = (Spark){x, y, on_set ? on_x : x, on_set ? on_y : y, vx, vy, 0, life, 40, (u8)cr(c), (u8)cg(c), (u8)cb(c), (u8)size}; }
 static void burst(float x, float y, int n, float sp, float life, u32 c, u32 c2, int size) { for (int i = 0; i < n; i++) { float a = eg_rand() * 6.283f, v = sp * (0.3f + eg_rand()); spark(x, y, cosf(a) * v, sinf(a) * v * 0.8f - 12, life * (0.6f + eg_rand() * 0.6f), i & 1 ? c : c2, size); } }
 /* a spray one way, as from a blow */
 static void spray(float x, float y, float dir, int n, float sp, float life, u32 c, u32 c2) { for (int i = 0; i < n; i++) { float a = dir + (eg_rand() - 0.5f) * 1.5f, v = sp * (0.35f + eg_rand()); spark(x, y, cosf(a) * v, sinf(a) * v * 0.7f - 24, life * (0.5f + eg_rand() * 0.7f), i & 1 ? c : c2, 1 + (i % 3 == 0)); sparks[(spark_at - 1) % LEN(sparks)].fall = 190; } }
@@ -32,7 +32,7 @@ static void vsend(void) { if (nvb) SDL_RenderGeometry(eg.ren, NULL, vb, nvb, NUL
 static void vtri(float x0, float y0, u32 a, float x1, float y1, u32 b, float x2, float y2, u32 c) {   /* colours are 0xAARRGGBB */
     if (nvb + 3 > LEN(vb)) vsend();
     float X[3] = {x0, x1, x2}, Y[3] = {y0, y1, y2}; u32 C[3] = {a, b, c};
-    for (int i = 0; i < 3; i++) vb[nvb++] = (SDL_Vertex){{X[i] - cam_x, Y[i] - cam_y}, {(u8)cr(C[i]), (u8)cg(C[i]), (u8)cb(C[i]), (u8)(C[i] >> 24)}, {0.5f, 0.5f}};
+    for (int i = 0; i < 3; i++) vb[nvb++] = (SDL_Vertex){{lx(X[i]), ly(Y[i])}, {(u8)cr(C[i]), (u8)cg(C[i]), (u8)cb(C[i]), (u8)(C[i] >> 24)}, {0.5f, 0.5f}};
 }
 #else
 #define vmode(m) ((void)0)
@@ -64,6 +64,7 @@ static void vcrescent(float x, float y, float r, float thick, float dir, float s
     }
 }
 static void vring(float x, float y, float r, float w, float flat, u32 c, float a) {
+    if (flat < 0.8f) flat *= ln.flat;                   /* lying on the ground: the camera sees it from lower down */
     enum { N = 28 };
     for (int i = 0; i < N; i++) {
         float g = 6.28319f * i / N, h = 6.28319f * (i + 1) / N, r0 = r - w, r2 = r + w * 0.5f;
@@ -79,16 +80,17 @@ static void vstar(float x, float y, float r, float in, int n, float turn, u32 co
         vtri(x, y, al(core, a), x + cosf(g - h) * in, y + sinf(g - h) * in, al(core, a), x + cosf(g) * R, y + sinf(g) * R, al(tip, at)); vtri(x, y, al(core, a), x + cosf(g + h) * in, y + sinf(g + h) * in, al(core, a), x + cosf(g) * R, y + sinf(g) * R, al(tip, at));
     }
 }
-static void vdisc(float x, float y, float r, float flat, u32 c, float a) { for (int i = 0; i < 18; i++) { float g = 0.34907f * i, h = g + 0.34907f; vtri(x, y, al(c, a), x + cosf(g) * r, y + sinf(g) * r * flat, al(c, 0), x + cosf(h) * r, y + sinf(h) * r * flat, al(c, 0)); } }
+static void vdisc(float x, float y, float r, float flat, u32 c, float a) { if (flat < 0.7f) flat *= ln.flat; for (int i = 0; i < 18; i++) { float g = 0.34907f * i, h = g + 0.34907f; vtri(x, y, al(c, a), x + cosf(g) * r, y + sinf(g) * r * flat, al(c, 0), x + cosf(h) * r, y + sinf(h) * r * flat, al(c, 0)); } }
 
 /* ---------- effects ---------- */
-enum { F_SLASH, F_STAR, F_RING, F_BEAM, F_FLAMES, F_ICE, F_BOLT, F_CRACK, F_RAIN, F_LINK, F_CLAW, F_STAB, F_PUFF, F_FLASH, F_TOLL, F_SINK };
-typedef struct { int kind; float x, y, life, dir, size; double at; u32 c; u32 seed; } Fx;
+enum { F_SLASH, F_STAR, F_RING, F_BEAM, F_FLAMES, F_ICE, F_BOLT, F_CRACK, F_RAIN, F_LINK, F_CLAW, F_STAB, F_PUFF, F_FLASH, F_TOLL, F_SINK, F_SPIRIT };
+typedef struct { int kind; float x, y, gx, gy, life, dir, size; double at; u32 c; u32 seed; } Fx;
 static Fx fxs[48];
 static int fx_at;
-static Fx *fx(int kind, float x, float y, float life, float dir, float size, u32 c, float wait) { Fx *f = &fxs[fx_at++ % LEN(fxs)]; *f = (Fx){kind, x, y, life, dir, size, st_now + wait, c, (u32)(eg_rand() * 1e9f)}; return f; }
+static Fx *fx(int kind, float x, float y, float life, float dir, float size, u32 c, float wait) { Fx *f = &fxs[fx_at++ % LEN(fxs)]; *f = (Fx){kind, x, y, on_set ? on_x : x, on_set ? on_y : y, life, dir, size, st_now + wait, c, (u32)(eg_rand() * 1e9f)}; return f; }
 static float rnd1(u32 s, int i) { return (float)(whash(s, (u32)i, 91) & 0xFFFF) / 65536.0f; }
 static int fx_low(int k) { return k == F_CRACK || k == F_SINK; }     /* those lie on the ground, under everyone */
+static void draw_spirit(const Fx *f, float t);
 static void draw_fx(int low) {
     vmode(low ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_ADD);
     for (int n = 0; n < LEN(fxs); n++) {
@@ -98,7 +100,9 @@ static void draw_fx(int low) {
         u32 white = PX(255, 255, 255), c = f->c;
         if (t < 0) continue;
         if (t >= 1) { f->life = 0; continue; }
+        lens_at(f->gx, f->gy); stand(f->gx, f->gy);
         switch (f->kind) {
+        case F_SPIRIT: draw_spirit(f, t); break;
         case F_SLASH: { float u1 = clampf(0.55f + t * 2.6f, 0.05f, 1), u0 = clampf(t * 1.7f - 0.6f, 0, 0.98f); vcrescent(x - cosf(f->dir) * s * 0.55f, y - sinf(f->dir) * s * 0.4f, s, s * 0.52f, f->dir, f->seed & 1 ? 2.7f : -2.7f, u0, u1, 0.72f, c, white, clampf(o * 2.4f, 0, 1)); break; }
         case F_STAR: { float g = sqrtf(t); vstar(x, y, s * (0.55f + 0.7f * g), s * 0.15f * o, 8, f->dir, white, c, clampf(o * 1.6f, 0, 1), 0.15f * o); vdisc(x, y, s * 0.7f, 1, c, 0.28f * o); break; }
         case F_RING: { float g = 1 - o * o; vring(x, y, s * g, s * 0.30f * (0.3f + o), 0.45f, c, o); break; }
@@ -164,7 +168,7 @@ static void draw_fx(int low) {
         default: break;
         }
     }
-    vsend();
+    vsend(); stand_off();
 }
 /* the ring of signs under one who casts */
 static void draw_circle(float x, float y, float t, float r, u32 c, float a) {
@@ -176,7 +180,7 @@ static void draw_circle(float x, float y, float t, float r, u32 c, float a) {
 }
 
 /* ---------- what flies ---------- */
-typedef struct { int on, kind; float x, y, tx, ty, dur; double at; u32 c; } Shot;   /* kind 0 arrow, 1 fire, 2 frost, 3 light */
+typedef struct { int on, kind; float x, y, tx, ty, gx, gy, hx, hy, dur; double at; u32 c; } Shot;   /* kind 0 arrow, 1 fire, 2 frost, 3 light */
 static Shot shots[16];
 static int shot_at;
 static void draw_shots(void) {
@@ -187,6 +191,13 @@ static void draw_shots(void) {
         if (t < 0) continue;
         if (t >= 1) { h->on = 0; continue; }
         float arc = h->kind ? 12 : 5, x = h->x + (h->tx - h->x) * t, y = h->y + (h->ty - h->y) * t - sinf(t * 3.14159f) * arc, b = fmaxf(0, t - 0.03f), px = h->x + (h->tx - h->x) * b, py = h->y + (h->ty - h->y) * b - sinf(b * 3.14159f) * arc, dx = x - px, dy = y - py, l = hypotf(dx, dy);
+        lens_at(h->gx + (h->hx - h->gx) * t, h->gy + (h->hy - h->gy) * t);
+        stand(h->gx + (h->hx - h->gx) * t, h->gy + (h->hy - h->gy) * t);
+        if (bc.on) {                                    /* its way as the camera sees it */
+            float ax, ay, bx, by;
+            cam_see(h->gx, h->gy, h->gy - h->y, &ax, &ay, NULL); cam_see(h->hx, h->hy, h->hy - h->ty, &bx, &by, NULL);
+            dx = bx - ax; dy = by - ay - cosf(t * 3.14159f) * arc * 3; l = hypotf(dx, dy) + 0.01f;
+        }
         if (l < 0.01f) { dx = h->tx - h->x; dy = h->ty - h->y; l = hypotf(dx, dy) + 0.01f; }
         dx /= l; dy /= l;
         if (h->kind == 0) {
@@ -200,18 +211,20 @@ static void draw_shots(void) {
             vstreak(x - dx * 40, y - dy * 40, x + dx * 3, y + dy * 3, r * 0.8f, h->c, 0.8f); vstreak(x - dx * 22, y - dy * 22, x + dx * 3, y + dy * 3, r * 0.4f, PX(255, 255, 255), 0.9f); vdisc(x, y, r * 2.6f, 1, h->c, 0.8f); vstar(x, y, r * 1.5f, r * 0.55f, 6, t * 14, PX(255, 255, 255), h->c, 1, 0.1f);
             spark(x + (eg_rand() - 0.5f) * 6, y + (eg_rand() - 0.5f) * 6, -dx * 20, -dy * 20 - 6, 0.4f, eg_rand() < 0.4f ? PX(255, 255, 255) : h->c, 1 + (eg_rand() < 0.3f));
         }
+        vsend();
     }
-    vsend();
+    vsend(); stand_off();
 }
 
 /* ---------- everyone's moves ---------- */
 typedef struct {
-    int type, look, an, alt, side, was;                 /* an: the move under way, or -1 */
+    int type, look, an, alt, side, vs, seen, was;                 /* an: the move under way, or -1 */
     float t, px, py, fade;
     double land, fx_time, cast_time, dead_at, hold;   /* when its last blow lands; when it was told of an action */
     float phase;
     u32 last, warm;
     int act;
+    float hx, hy, hop;                                  /* in a fight seen from behind: how far it has leapt from where it stands */
     int flank;                                          /* which side of its foe it stands on, -1 left, 1 right */
 } Puppet;
 static Puppet P[MAXENT];
@@ -220,6 +233,7 @@ static int side_to(float dx, float dy) { return (int)lroundf(atan2f(dx, dy * 1.1
 static float side_dir(int side) { float a = side * 0.785398f; return atan2f(cosf(a), sinf(a)); }
 static void start_move(int i, int an) { P[i].an = an; P[i].t = 0; }
 static float move_hit(int i, int an) { return who_move(view_who(&V[i]), an)->hit; }
+static void leap(int i, int foe);
 /* where it looks in a fight */
 static int foe_of(int i) {
     const View *v = &V[i];
@@ -246,7 +260,8 @@ static void step_puppets(float dt) {
         else if (!mv && foe < 0 && p->an < 0 && mine) { static const int s4[4] = {0, 4, 6, 2}; static int d0 = -1; if (d0 != my_dir) { d0 = my_dir; p->side = s4[my_dir & 3]; } }
         if (v->flags & EF_CAST) p->cast_time = st_now;
         v->ox = v->oy = 0;
-        if (v->type == E_MOB && foe >= 0) {             /* room between it and the one it fights */
+        if (bc.on) leap(i, foe);
+        else if (v->type == E_MOB && foe >= 0) {        /* room between it and the one it fights */
             const View *f = &V[foe];
             float ax = v->nx - (foe == my_ent ? my_x : f->nx), ay = v->ny - (foe == my_ent ? my_y : f->ny), want = MOBS[v->kind].radius + (v->kind == M_WARDEN ? 32.0f : 17.0f), k = clampf((want + 30 - hypotf(ax, ay)) / 24, 0, 1);
             if (!p->flank || ax * p->flank < -8) p->flank = ax < -2 || (ax < 2 && i & 1) ? -1 : 1;
@@ -262,9 +277,20 @@ static void step_puppets(float dt) {
             if (p->an == AN_FALL) p->t = fminf(p->t, m->len);
             else if (p->t >= m->len || (mv && mine && p->t > m->hit + 0.08f && p->an != AN_HURT) || (p->an == AN_HURT && mv)) p->an = -1;
         }
+        p->vs = p->side;
+        if (bc.on) {                                    /* the side the camera sees */
+            float ax = sinf(p->side * 0.785398f), ay = cosf(p->side * 0.785398f), vx, vy;
+            if (foe >= 0 && !mv && p->an != AN_DODGE) { ax = V[foe].x - x; ay = V[foe].y - y; }
+            cam_turn(ax, ay, &vx, &vy);
+            float a = atan2f(vx, vy) / 0.785398f, off = a - (float)p->seen;
+            off -= 8 * roundf(off / 8);
+            if (fabsf(off) > 0.68f) p->seen = (int)lroundf(a) & 7;      /* not back and forth at every sway */
+            p->vs = p->seen;
+            if (v->type != E_MOB && foe >= 0 && !mv) p->vs = p->vs == 3 ? 2 : p->vs == 5 ? 6 : p->vs;     /* the party shows its faces */
+        } else p->seen = p->side;
         /* paint ahead what this one is likely to do next */
         int fighting = foe >= 0 || v->flags & EF_ENGAGED;
-        u32 sig = 1 + (u32)p->side + (u32)fighting * 8;
+        u32 sig = 1 + (u32)p->vs + (u32)fighting * 8;
         if (p->warm != sig || (eg.frame + (unsigned)i * 7) % 240 == 0) {
             p->warm = sig;
             if (cel_nth) {
@@ -272,9 +298,9 @@ static void step_puppets(float dt) {
                     static const u8 hero_an[] = {AN_FALL, AN_CHEER, AN_LOOSE, AN_CAST, AN_ART3, AN_ART2, AN_ART1, AN_DODGE, AN_HURT, AN_HIT2, AN_HIT1, AN_READY}, mob_an[] = {AN_FALL, AN_CAST, AN_ART1, AN_HURT, AN_HIT1, AN_READY};
                     const u8 *l = v->type == E_MOB ? mob_an : hero_an;
                     int n = v->type == E_MOB ? LEN(mob_an) : LEN(hero_an);
-                    for (int k = 0; k < n; k++) { if (v->type != E_MOB && ((l[k] == AN_ART3 && v->kind != J_VANGUARD && v->kind != J_DUELIST && v->kind != J_STRIDER) || (l[k] == AN_ART2 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || ((l[k] == AN_CAST || l[k] == AN_LOOSE) && v->kind != J_MENDER && v->kind != J_KINDLER))) continue; cels_warm(who, l[k], p->side); }
+                    for (int k = 0; k < n; k++) { if (v->type != E_MOB && ((l[k] == AN_ART3 && v->kind != J_VANGUARD && v->kind != J_DUELIST && v->kind != J_STRIDER) || (l[k] == AN_ART2 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || ((l[k] == AN_CAST || l[k] == AN_LOOSE) && v->kind != J_MENDER && v->kind != J_KINDLER))) continue; cels_warm(who, l[k], p->vs); }
                 }
-                cels_warm(who, AN_WALK, p->side); cels_warm(who, AN_IDLE, p->side);
+                cels_warm(who, AN_WALK, p->vs); cels_warm(who, AN_IDLE, p->vs);
             }
         }
     }
@@ -316,7 +342,8 @@ static void run_later(void) {
 static void stage_clear(void) { memset(P, 0, sizeof P); memset(later, 0, sizeof later); memset(fxs, 0, sizeof fxs); memset(shots, 0, sizeof shots); memset(sparks, 0, sizeof sparks); }
 static float chest(int i) { const View *v = &V[i]; static const float h[NMOBS] = {[M_HOPPER] = 11, [M_BEETLE] = 10, [M_BOAR] = 13, [M_WISP] = 20, [M_THORNBACK] = 19, [M_BAT] = 22, [M_BONES] = 20, [M_WARDEN] = 34}; return v->type == E_MOB ? h[v->kind] : 17; }
 static const float TALL[NMOBS] = {[M_HOPPER] = 36, [M_BEETLE] = 32, [M_BOAR] = 36, [M_WISP] = 40, [M_THORNBACK] = 56, [M_BAT] = 42, [M_BONES] = 48, [M_WARDEN] = 88};
-static void shoot(int kind, int src, int dst, double at, float dur, u32 c) { const View *s = &V[src], *d = &V[dst]; float a = atan2f(d->y - s->y, d->x - s->x); shots[shot_at++ % LEN(shots)] = (Shot){1, kind, s->x + cosf(a) * 13, s->y - 18 + sinf(a) * 6, d->x, d->y - chest(dst), dur, at, c}; }
+static void shoot(int kind, int src, int dst, double at, float dur, u32 c) { const View *s = &V[src], *d = &V[dst]; float a = atan2f(d->y - s->y, d->x - s->x); shots[shot_at++ % LEN(shots)] = (Shot){1, kind, s->x + cosf(a) * 13, s->y - 18 + sinf(a) * 6, d->x, d->y - chest(dst), s->x, s->y, d->x, d->y, dur, at, c}; }
+static float spirit_call(int src, int dst, int act, double at);
 /* src strikes at dst with a move; returns when it lands */
 static double begin_blow(int src, int dst, int an, int act) {
     View *s = &V[src], *d = &V[dst];
@@ -328,7 +355,7 @@ static double begin_blow(int src, int dst, int an, int act) {
     double at = st_now + hit;
     if (s->type != E_MOB && s->kind == J_STRIDER && src != dst && an <= AN_ART2) { float dur = clampf(dist / 460, 0.05f, 0.35f); shoot(0, src, dst, at, dur, act == A_LONG ? PX(255, 220, 130) : act == A_PIN ? PX(140, 230, 170) : PX(220, 230, 255)); at += dur; }
     if (act >= 0 && ACTS[act].kind == K_SPELL && (ACTS[act].elem == EL_FIRE || ACTS[act].elem == EL_FROST) && ACTS[act].fx == FX_DMG) { float dur = clampf(dist / 330, 0.1f, 0.4f); shoot(ACTS[act].elem == EL_FIRE ? 1 : 2, src, dst, at, dur, ACTS[act].elem == EL_FIRE ? PX(255, 130, 50) : PX(120, 200, 255)); at += dur; }
-    p->land = at; p->act = act;
+    p->land = at = at + spirit_call(src, dst, act, at); p->act = act;
     return at;
 }
 static int art_an(int a) {

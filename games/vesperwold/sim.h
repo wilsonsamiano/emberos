@@ -736,6 +736,20 @@ static int hello(Conn *c, Rd *r) {
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
+/* companion j joins whoever c plays */
+static void hire(Conn *c, int j) {
+    Ent *e = &W.e[c->ent];
+    int s = 0;
+    while (s < FIRSTMOB && W.e[s].type != E_NONE) s++;
+    if (s >= FIRSTMOB) return;
+    Ent *n = &W.e[s];
+    memset(n, 0, sizeof *n);
+    n->type = E_COMP; n->kind = (u8)j; n->sub = 255; n->zone = e->zone; n->x = e->x; n->y = e->y; n->owner = c->ent; n->cast = -1; n->target = -1; n->lvl = e->lvl;
+    n->skin = (u8)((j * 2 + 1) % 5); n->hair = (u8)((j + 2) % 6); n->style = (u8)(j % 3);
+    snprintf(n->name, sizeof n->name, "%s", COMP_NAMES[j]);
+    stats(n); n->hp = n->mhp; n->mp = n->mmp;
+    say(-1, LC_GOOD, "%s the %s joins %s.", n->name, JOBS[j].name, c->c.name);
+}
 static void handle(Conn *c, int type, Rd *r) {
     Ent *e = &W.e[c->ent];
     Char *h = &c->c;
@@ -810,15 +824,7 @@ static void handle(Conn *c, int type, Rd *r) {
         for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && W.e[i].owner == c->ent) { mine++; if (W.e[i].kind == j) { inform(c, LC_SYS, "%s goes back to the fire.", W.e[i].name); W.e[i].type = E_NONE; return; } }
         if (mine >= 3) { inform(c, LC_BAD, "Three companions at most."); return; }
         if (party_size() >= PARTY) { inform(c, LC_BAD, "The party is full."); return; }
-        int s = 0;
-        while (s < FIRSTMOB && W.e[s].type != E_NONE) s++;
-        Ent *n = &W.e[s];
-        memset(n, 0, sizeof *n);
-        n->type = E_COMP; n->kind = (u8)j; n->sub = 255; n->zone = e->zone; n->x = e->x; n->y = e->y; n->owner = c->ent; n->cast = -1; n->target = -1; n->lvl = e->lvl;
-        n->skin = (u8)((j * 2 + 1) % 5); n->hair = (u8)((j + 2) % 6); n->style = (u8)(j % 3);
-        snprintf(n->name, sizeof n->name, "%s", COMP_NAMES[j]);
-        stats(n); n->hp = n->mhp; n->mp = n->mmp;
-        say(-1, LC_GOOD, "%s the %s joins %s.", n->name, JOBS[j].name, h->name);
+        hire(c, j);
         break; }
     case C_DISMISS: drop_comps(c->ent); break;
     case C_QUEST: {

@@ -18,7 +18,8 @@
 #include "client.h"
 #include "art.h"
 #include "music.h"
-#include "stage.h"
+#include <fcntl.h>
+#include "battle.h"
 #ifdef VW_FONT
 #include "font.h"                       /* the font inside the program, for builds that travel alone */
 #endif
@@ -204,12 +205,12 @@ static int choose(int x, int y, int w, int h, const char *title) {
 }
 
 /* ---------- pictures in the world ---------- */
-static SDL_Texture *world_tex, *big_tex;
+static SDL_Texture *big_tex;
 static int big_k;
-typedef struct { float x, y, t; char s[20]; Col c; int big; } Pop;
+typedef struct { float x, y, gx, gy, t; char s[20]; Col c; int big; } Pop;
 static Pop pops[32];
 static int pop_at;
-static void pop(int e, const char *s, Col c, int big) { View *v = &V[e]; pops[pop_at++ % LEN(pops)] = (Pop){v->x + (eg_rand() - 0.5f) * 14, v->y - (v->type == E_MOB ? fminf(TALL[v->kind], 60) : 36), 0, "", c, big}; snprintf(pops[(pop_at - 1) % LEN(pops)].s, sizeof pops[0].s, "%s", s); }
+static void pop(int e, const char *s, Col c, int big) { View *v = &V[e]; pops[pop_at++ % LEN(pops)] = (Pop){v->x + (eg_rand() - 0.5f) * 14, v->y - (v->type == E_MOB ? fminf(TALL[v->kind], 60) : 36), v->x, v->y, 0, "", c, big}; snprintf(pops[(pop_at - 1) % LEN(pops)].s, sizeof pops[0].s, "%s", s); }
 static float banner_t, screen_flash;
 static u32 flash_col;
 static char banner[64], banner2[64];
@@ -217,8 +218,7 @@ static float fight_t;
 static int boss_t;
 static float fight_len, win_t;                          /* how long this fight has gone on; a kill, soon to be a victory */
 static int win_big;
-static u32 elem_col(int e) { return e == EL_FIRE ? PX(255, 130, 50) : e == EL_FROST ? PX(140, 220, 255) : e == EL_STORM ? PX(250, 240, 120) : PX(190, 255, 200); }
-static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; stage_clear(); }
+static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; stage_clear(); scene_off(); }
 static int mine_dead(void) { return my_ent >= 0 && V[my_ent].flags & EF_DEAD; }
 static void light_up(u32 c, float a) { flash_col = c; if (a > screen_flash) screen_flash = a; }
 /* a blow, spell or cure reaches the one it was meant for */
@@ -230,8 +230,10 @@ static void touch_down(const Later *q) {
     snprintf(t, sizeof t, "%d", v);
     if (!d->type || d->zone != my_zone) return;
     int mine = src == my_ent || dst == my_ent, party = d->type == E_PLAYER || d->type == E_COMP, mob = s->type == E_MOB;
-    float vol = mine ? 1 : 0.45f, x = d->x, y = d->y, cy = y - chest(dst), dir = src == dst ? 0 : atan2f(d->y - s->y, d->x - s->x), pan = clampf((x - cam_x - VWw / 2.0f) / VWw, -0.5f, 0.5f), big = d->type == E_MOB ? clampf(MOBS[d->kind].radius / 11.0f, 0.9f, 1.9f) : 1;
+    float vol = mine ? 1 : 0.45f, x = d->x, y = d->y, cy = y - chest(dst), way = src == dst ? 0 : atan2f(d->y - s->y, d->x - s->x), dir = way, pan = clampf((x - cam_x - VWw / 2.0f) / VWw, -0.5f, 0.5f), big = d->type == E_MOB ? clampf(MOBS[d->kind].radius / 11.0f, 0.9f, 1.9f) : 1;
     u32 white = PX(255, 255, 255);
+    stand(x, y);
+    if (bc.on) { float ax, ay, bx, by; cam_see(s->x, s->y, 0, &ax, &ay, NULL); cam_see(x, y, 0, &bx, &by, NULL); if (src != dst) dir = atan2f(by - ay, bx - ax); pan = clampf((bx - VWw / 2.0f) / VWw, -0.5f, 0.5f); }
     switch (ev) {
     case -2: if (P[dst].an < 0) start_move(dst, AN_DODGE); break;
     case EV_HIT: case EV_CRIT: case EV_LINK: case EV_BURST: {
@@ -246,7 +248,7 @@ static void touch_down(const Later *q) {
         d->flash = ev == EV_HIT ? 0.07f : 0.11f;
         if (P[dst].an < 0 || P[dst].an == AN_HURT || P[dst].an == AN_DODGE) if (!p->was && !(d->flags & EF_CAST) && !(d->type == E_MOB && d->kind == M_WARDEN && !art)) { if (d->type == E_MOB && src < MAXENT) p->side = side_to(s->x - x, s->y - y); start_move(dst, AN_HURT); }
         float back = art ? 5 : 2;
-        if (d->type == E_MOB) { d->x += cosf(dir) * back / big; d->y += sinf(dir) * back / big; }
+        if (d->type == E_MOB) { d->x += cosf(way) * back / big; d->y += sinf(way) * back / big; }
         /* what it looks and sounds like depends on who struck, and with what */
         if (ev == EV_LINK || ev == EV_BURST) { fx(F_STAR, x, cy, 0.3f, eg_rand() * 3, 26 * big, white, 0); sfx(SX_CRUSH, 0.6f * vol, pan, 0); }
         else if (spell) { spray(x, cy, dir, 8, 90, 0.4f, elem_col(ACTS[act].elem), white); }
@@ -314,38 +316,42 @@ static void touch_down(const Later *q) {
                 else if (A->fx == FX_SLOW) { for (int i = 0; i < 3; i++) fx(F_RING, x, y, 0.7f, 0, 40, PX(120, 130, 220), i * 0.14f); sfx(SX_MIRE, vol, pan, 0); }
                 else {
                     u32 c = A->fx == FX_WARD ? PX(120, 200, 255) : A->fx == FX_RAISE ? PX(255, 220, 130) : PX(130, 255, 170);
-                    for (int i = 0; i < MAXENT; i++) if (A->target == TG_PARTY ? (V[i].type == E_PLAYER || V[i].type == E_COMP) && V[i].zone == my_zone : i == dst) { fx(F_BEAM, V[i].x, V[i].y, A->fx == FX_RAISE ? 1.6f : 1.0f, 0, 17, c, 0); fx(F_RING, V[i].x, V[i].y, 0.6f, 0, 40, c, 0); burst(V[i].x, V[i].y - 12, 16, 40, 1.0f, c, white, 1); }
+                    for (int i = 0; i < MAXENT; i++) if (A->target == TG_PARTY ? (V[i].type == E_PLAYER || V[i].type == E_COMP) && V[i].zone == my_zone : i == dst) { stand(V[i].x, V[i].y); fx(F_BEAM, V[i].x, V[i].y, A->fx == FX_RAISE ? 1.6f : 1.0f, 0, 17, c, 0); fx(F_RING, V[i].x, V[i].y, 0.6f, 0, 40, c, 0); burst(V[i].x, V[i].y - 12, 16, 40, 1.0f, c, white, 1); }
                     sfx(A->fx == FX_WARD ? SX_WARD : SX_CURE, vol, pan, 0);
                 }
             } else {
                 u32 c = act == A_TAUNT ? PX(255, 90, 70) : act == A_BRACE ? PX(140, 180, 255) : act == A_QUICK ? PX(255, 230, 110) : act == A_AIM ? PX(140, 240, 170) : PX(200, 170, 255);
-                fx(F_BEAM, s->x, s->y, 0.7f, 0, 14, c, 0); fx(F_RING, s->x, s->y, 0.5f, 0, act == A_TAUNT ? 80 : 40, c, 0); burst(s->x, s->y - 14, 14, 50, 0.6f, c, white, 1); sfx(SX_CHEER, 0.8f * vol, pan, 0);
+                stand(s->x, s->y); fx(F_BEAM, s->x, s->y, 0.7f, 0, 14, c, 0); fx(F_RING, s->x, s->y, 0.5f, 0, act == A_TAUNT ? 80 : 40, c, 0); burst(s->x, s->y - 14, 14, 50, 0.6f, c, white, 1); sfx(SX_CHEER, 0.8f * vol, pan, 0);
                 if (act == A_TAUNT && dst != src) fx(F_STAR, x, cy - 12, 0.4f, 0, 18, c, 0.1f);
             }
         }
         break; }
     case EV_XP: break;
     }
+    stand_off();
 }
 static void glow(float x, float y, float r, u32 c, int a) {
-    SDL_Rect d = {(int)(x - r) - cam_x, (int)(y - r) - cam_y, (int)(r * 2), (int)(r * 2)};
-    if (d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
+    SDL_FRect d = {lx(x - r), ly(y - r), r * 2 * ln.k, r * 2 * ln.k};
+    if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
-    SDL_RenderCopy(eg.ren, glow_tex, NULL, &d);
+    SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
 typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson */
 static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a)->y - ((const Drawn *)b)->y; return d < 0 ? -1 : d > 0; }
 /* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
 static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
     if (!c || alpha <= 0) return;
-    SDL_FRect d = {floorf(x) - cam_x - c->ax * 0.5f, floorf(y) - cam_y - c->ay * 0.5f, c->w * 0.5f, c->h * 0.5f};
-    if (d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
+    SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * 0.5f * ln.k, ly(y) - c->ay * 0.5f * ln.k, c->w * 0.5f * ln.k, c->h * 0.5f * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * 0.5f, floorf(y) - cam_y - c->ay * 0.5f, c->w * 0.5f, c->h * 0.5f};
+    if (ln.k <= 0 || d.x > VWw || d.y > 240 || d.x + d.w < 0 || d.y + d.h < 0) return;
     SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
     SDL_RenderCopyF(eg.ren, c->t, NULL, &d);
     if (flash) { SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_ADD); SDL_SetTextureColorMod(c->t, 255, 235, 215); SDL_RenderCopyF(eg.ren, c->t, NULL, &d); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); }
     SDL_SetTextureColorMod(c->t, 255, 255, 255); SDL_SetTextureAlphaMod(c->t, 255);
 }
-static void shadow(float x, float y, int w) { SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d); }
+static void shadow(float x, float y, int w) {
+    if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
+    SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d);
+}
 /* the colour of the light: day, dusk, night, or under the ground */
 static u32 light_now(float *night) {
     if (my_zone == Z_TOLL) { *night = 0.8f; return PX(122, 114, 156); }
@@ -361,31 +367,40 @@ static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
     SDL_Texture *g = ground(my_zone);
     cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126, 0, z->h * TILE - 240);
-    if (shake > 0) { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; shake -= eg.dt; }
+    if (shake > 0) { if (bc.on) { bc.sy += eg_randi(5) - 2; bc.x += eg_randi(3) - 1; } else { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; } shake -= eg.dt; }
+    lens_at(my_x, my_y);
     SDL_SetRenderTarget(eg.ren, world_tex);
     eg_clear(RGB(16, 12, 24));
     SDL_RenderSetScale(eg.ren, FS, FS);                 /* the land in its own large pixels, the living in finer ones */
     SDL_Rect s = {cam_x, cam_y, VWw, 240}, d = {0, 0, VWw, 240};
     float night;
     u32 lc = light_now(&night), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
+    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(sc_in)); draw_far(g, lc, night); lc = dimmed(lc); }
+    else if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
     /* light on the water */
-    for (int y = cam_y / TILE; y <= (cam_y + 240) / TILE; y++) for (int x = cam_x / TILE; x <= (cam_x + VWw) / TILE; x++) if (tile_at(z, x, y) == T_WATER && x < z->w && y < z->h) {
+    if (!bc.on) for (int y = cam_y / TILE; y <= (cam_y + 240) / TILE; y++) for (int x = cam_x / TILE; x <= (cam_x + VWw) / TILE; x++) if (tile_at(z, x, y) == T_WATER && x < z->w && y < z->h) {
         u32 h = whash((u32)x, (u32)y, 3);
         float a = sinf(t * 1.6f + (h & 63) * 0.1f + x * 0.6f);
         if (h % 3 == 0 && a > 0.1f) { int w = 3 + (int)(a * 5); eg_rect(x * TILE + (int)(h >> 8 & 7) - cam_x, y * TILE + (int)(h >> 12 & 11) - cam_y, w, 1, my_zone == Z_TOLL ? RGBA(110, 170, 190, 110) : RGBA(214, 240, 248, 150)); }
     }
     static Drawn dr[MAXPROPS + MAXENT + NNPCS];
     int n = 0;
-    for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
-    for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
-    for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
+    if (bc.on) {                                        /* from the far to the near */
+        float sx, sy, dp;
+        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; float k = cam_see(p->x, p->y, 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < 900 && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
+        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, 0, &sx, &sy, &dp) > 0 && dp < 900) dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
+    } else {
+        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
+        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
+        for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
+    }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
-    if (target >= 0 && V[target].type) {                 /* a ring under the target */
+    if (target >= 0 && V[target].type && !(V[target].type == E_MOB && V[target].flags & EF_DEAD)) {                 /* a ring under the target */
         View *e = &V[target];
         int r = e->type == E_MOB ? MOBS[e->kind].radius + 6 : 12;
         Col c = e->type == E_MOB ? (V[my_ent >= 0 ? my_ent : 0].flags & EF_ENGAGED ? RGB(255, 96, 70) : RGB(255, 214, 110)) : RGB(130, 230, 160);
-        for (int k = 0; k < 24; k++) { float a = k * 0.2618f + t; if (k % 6 < 4) eg_rect((int)(e->x + cosf(a) * r) - cam_x, (int)(e->y + sinf(a) * r * 0.42f) - cam_y, 2, 1, c); }
+        if (bc.on) { vmode(SDL_BLENDMODE_BLEND); ground_ring(e->x, e->y, r, 1.6f, PX(c.r, c.g, c.b), 0.55f + 0.2f * sinf(t * 5)); vsend(); }
+        else for (int k = 0; k < 24; k++) { float a = k * 0.2618f + t; if (k % 6 < 4) eg_rect((int)(e->x + cosf(a) * r) - cam_x, (int)(e->y + sinf(a) * r * 0.42f) - cam_y, 2, 1, c); }
     }
     draw_fx(1);
     for (int k = 0; k < n; k++) {
@@ -393,9 +408,20 @@ static void draw_world(float t) {
             const Prop *p = &z->pr[dr[k].i];
             SDL_Texture *tx = prop_tex[p->kind][p->var & 3];
             int w = prop_w[p->kind], h = prop_h[p->kind], sway = 0;
+            lens_at(p->x, p->y);
             if (p->kind == PR_REED) sway = sinf(t * 1.4f + p->x * 0.1f) > 0.5f;
             if (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_BUSH || p->kind == PR_STONE) shadow(p->x, p->y, p->kind == PR_BUSH || p->kind == PR_STONE ? 26 : 36);
             SDL_Rect q = {p->x - w / 2 + sway - cam_x, p->y - h + 3 - cam_y, w, h};
+            if (bc.on) {                                /* what stands in the camera's way is left out, what is far off pales */
+                float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
+                SDL_FRect f = {lx(p->x - w / 2.0f + sway), ly(p->y - h + 3.0f), w * ln.k, h * ln.k};
+                if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.16f : 0.4f);
+                u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, far_off);
+                SDL_SetTextureAlphaMod(tx, (u8)(255 * a)); SDL_SetTextureColorMod(tx, (u8)cr(pc), (u8)cg(pc), (u8)cb(pc));
+                SDL_RenderCopyF(eg.ren, tx, NULL, &f);
+                SDL_SetTextureAlphaMod(tx, 255);
+                continue;
+            }
             /* trees fade when they stand in front of us */
             int fade = (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_HOUSE || p->kind == PR_INN || p->kind == PR_SHOP || p->kind == PR_BEACON) && p->y > my_y && my_y > p->y - h + 12 && fabsf(p->x - my_x) < w / 2 - 2;
             if (!fade && target >= 0 && V[target].type && p->y > V[target].y && V[target].y > p->y - h + 12 && fabsf(p->x - V[target].x) < w / 2 && (p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW)) fade = 1;
@@ -412,10 +438,12 @@ static void draw_world(float t) {
             View *e = &V[i];
             Puppet *p = &P[i];
             if (!p->type) continue;
-            float mt, a = p->fade, lift = 0, go = 0;
+            float mt, a = p->fade, lift = 0, go = 0, X = e->x, Y = e->y;
+            if (bc.on) { X += p->hx; Y += p->hy; }
+            lens_at(X, Y); stand(X, Y);
             int an = puppet_move(i, &mt);
             u32 tint = e->type == E_MOB && e->kind == M_WISP ? PX(255, 255, 255) : living;
-            Cel *c = cel_show(view_who(e), an, mt, p->side, &p->last);
+            Cel *c = cel_show(view_who(e), an, mt, p->vs, &p->last);
             if (c) { go = c->go; lift = c->lift; }
             if (e->type == E_MOB && p->was) { float u = (float)(st_now - p->dead_at); a *= clampf(1.7f - u, 0, 1); if (a > 0 && a < 1 && eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * MOBS[e->kind].radius * 2, e->y - eg_rand() * 12, 0, -34, 0.7f, eg_rand() < 0.5f ? PX(200, 180, 240) : PX(140, 110, 190), 1); }
             if (e->buffs & 1 << B_SLOW && e->type == E_MOB) tint = mix(tint, PX(130, 170, 255), 0.6f);
@@ -424,43 +452,49 @@ static void draw_world(float t) {
                 if (e->buffs & (1 << B_BRACE | 1 << B_WARD | 1 << B_HASTE) && eg_rand() < 0.08f) spark(e->x + (eg_rand() - 0.5f) * 18, e->y - eg_rand() * 24, 0, -14, 0.6f, e->buffs & 1 << B_WARD ? PX(170, 230, 255) : PX(255, 210, 120), 1);
             } else if (e->flags & EF_CAST) {            /* it is about to do something bad */
                 float r = e->kind == M_WARDEN ? 92 : MOBS[e->kind].radius + 12;
-                vmode(SDL_BLENDMODE_ADD); vring(e->x, e->y, r, 5, e->kind == M_WARDEN ? 1 : 0.45f, (int)(t * 10) & 1 ? PX(255, 90, 50) : PX(255, 190, 90), 0.9f); vdisc(e->x, e->y, r, e->kind == M_WARDEN ? 1 : 0.45f, PX(255, 60, 30), 0.35f + 0.15f * sinf(t * 18)); vsend();
+                vmode(SDL_BLENDMODE_ADD); if (bc.on && e->kind == M_WARDEN) { ground_ring(e->x, e->y, r, 7, (int)(t * 10) & 1 ? PX(255, 90, 50) : PX(255, 190, 90), 0.9f); vdisc(X, Y, r, 0.45f, PX(255, 60, 30), 0.35f + 0.15f * sinf(t * 18)); vsend(); }
+                else { vring(e->x, e->y, r, 5, e->kind == M_WARDEN ? 1 : 0.45f, (int)(t * 10) & 1 ? PX(255, 90, 50) : PX(255, 190, 90), 0.9f); vdisc(e->x, e->y, r, e->kind == M_WARDEN ? 1 : 0.45f, PX(255, 60, 30), 0.35f + 0.15f * sinf(t * 18)); vsend(); }
             }
-            float sd = side_dir(p->side);
+            float sd = side_dir(p->vs), up = bc.on ? p->hop : 0;
             SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a));
-            shadow(e->x + cosf(sd) * go, e->y + sinf(sd) * go * 0.6f, (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : 20) - (int)(lift * 0.5f));
+            shadow(X + cosf(sd) * go, Y + sinf(sd) * go * (bc.on ? 0.35f : 0.6f), (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : 20) - (int)((lift + up) * 0.5f));
             SDL_SetTextureAlphaMod(shadow_tex, 255);
-            draw_cel(c, e->x, e->y, e->flash > 0 && !p->was, tint, a);
+            draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
         }
     }
+    stand_off(); lens_at(my_x, my_y);
     /* the lights of the night */
     int la = (int)(night * 150);
     if (la > 4) {
         for (int i = 0; i < z->npr; i++) {
             const Prop *p = &z->pr[i];
             float fl = 1 + 0.05f * sinf(t * 9 + i);
+            lens_at(p->x, p->y);
             if (p->kind == PR_LAMP) glow(p->x, p->y - 32, 46 * fl, PX(255, 190, 100), la);
             else if (p->kind == PR_HOUSE || p->kind == PR_SHOP || p->kind == PR_INN) { int o = prop_w[p->kind] / 2 - 18; glow(p->x - o, p->y - 14, 26, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 14, 26, PX(255, 180, 90), la * 3 / 4); }
             else if (p->kind == PR_WAYSTONE) glow(p->x, p->y - 18, 34 * fl, PX(90, 220, 220), la);
         }
+        lens_at(my_x, my_y);
         if (my_zone == Z_TOLL) glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80);
-        for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB && V[i].kind == M_WISP && !(V[i].flags & EF_DEAD)) glow(V[i].x, V[i].y - 24, 38, PX(90, 180, 255), la);
+        for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB && V[i].kind == M_WISP && !(V[i].flags & EF_DEAD)) { lens_at(V[i].x, V[i].y); glow(V[i].x, V[i].y - 24, 38, PX(90, 180, 255), la); }
     }
     for (int i = 0; i < z->npr; i++) {
         const Prop *p = &z->pr[i];
+        if (p->kind != PR_BEACON && p->kind != PR_TORCH) continue;
+        lens_at(p->x, p->y);
         if (p->kind == PR_BEACON) {
             int lv = beacon_level(realm.sparks);
             float fl = 1 + 0.06f * sinf(t * 7);
             glow(p->x, p->y - 92, (50 + lv * 9) * fl, PX(255, 170, 80), 120 + (int)(night * 100));
-            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 3 + (int)(4 * (0.5f + 0.5f * sinf(a * 2.1f))); eg_rect(p->x - 6 + (int)(6 + 5 * sinf(a)) - cam_x, p->y - 88 - h - cam_y, 3, h, k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 3 + (int)(4 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 6 + (int)(6 + 5 * sinf(a)), p->y - 88 - h, 3, h, k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
         } else if (p->kind == PR_TORCH) {
-            if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > 200) continue;
-            for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); eg_rect(p->x - 3 + k * 2 - cam_x, p->y - 19 - h - cam_y, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+            if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > (bc.on ? 280 : 200) || (bc.on && ln.k > bc.f / (bc.dist + 14))) continue;
+            for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); lrect(p->x - 3 + k * 2, p->y - 19 - h, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
             glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
         }
     }
     /* the light of blows and spells on what is around */
-    for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF) { vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
+    for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF && fxs[i].kind != F_SPIRIT) { lens_at(fxs[i].gx, fxs[i].gy); vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
     draw_shots();
     draw_fx(0);
     for (int i = 0; i < LEN(sparks); i++) if (sparks[i].life > 0) {
@@ -468,28 +502,38 @@ static void draw_world(float t) {
         p->t += eg.dt;
         if (p->t >= p->life) { p->life = 0; continue; }
         p->x += p->vx * eg.dt; p->y += p->vy * eg.dt; p->vy += p->fall * eg.dt;
-        eg_rect((int)p->x - cam_x, (int)p->y - cam_y, p->size, p->size, RGBA(p->r, p->g, p->b, (u8)(255 * (1 - p->t / p->life))));
+        lens_at(p->gx, p->gy);
+        lrect(p->x, p->y, p->size, p->size, RGBA(p->r, p->g, p->b, (u8)(255 * (1 - p->t / p->life))));
     }
     if (screen_flash > 0) { SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_ADD); SDL_SetRenderDrawColor(eg.ren, (u8)(cr(flash_col) * screen_flash * 0.5f), (u8)(cg(flash_col) * screen_flash * 0.5f), (u8)(cb(flash_col) * screen_flash * 0.5f), 255); SDL_RenderFillRect(eg.ren, &d); screen_flash -= eg.dt * 2.2f; }
     SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND);
+    draw_swirl();
     SDL_RenderSetScale(eg.ren, 1, 1);
+    lens_at(my_x, my_y);
     if (big_tex) { SDL_SetRenderTarget(eg.ren, big_tex); SDL_RenderCopy(eg.ren, world_tex, NULL, NULL); }
     eg_to_screen();
     SDL_RenderCopy(eg.ren, big_tex ? big_tex : world_tex, NULL, NULL);
 }
 /* names, numbers and marks over heads, drawn sharp on the screen itself */
 static void draw_over(float t) {
+    if (swirl >= 0 && swirl < 2) return;
     for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) {
         View *e = &V[i];
-        int x = ((int)e->x - cam_x) * 2, h = e->type == E_MOB ? (int)TALL[e->kind] : e->flags & EF_DEAD ? 20 : 46, y = ((int)e->y - h - cam_y) * 2;
+        int h = e->type == E_MOB ? (int)TALL[e->kind] : e->flags & EF_DEAD ? 20 : 46;
+        lens_at(e->x, e->y);
+        if (ln.k <= 0 || (bc.on && ln.k < 0.7f)) continue;
+        int x = (int)(lx(floorf(e->x)) * 2), y = (int)(ly(floorf(e->y) - h) * 2);
         if (e->flags & EF_DEAD && e->type == E_MOB) continue;
         if (e->type != E_MOB && i != my_ent) shade_text(eg.f_small, e->name, x, y - 14, e->type == E_COMP ? RGB(180, 226, 190) : RGB(170, 210, 255), 1);
         if (e->type == E_MOB && (i == target || e->target != 255 || e->part < 1)) {
             if (i != target) bar(x - 24, y, 48, 6, e->part, HPC);
-            if (e->target != 255) { int by = y - 8 - (int)(2 * sinf(t * 8)); shade_text(eg.f_small, "!", x, by - 14, RGB(255, 120, 90), 1); }
+            if (bc.on && i == target) {                 /* an arrow over the one you are fighting */
+                int by = (int)(ly(e->y - h * 0.86f - P[i].hop) * 2) - 12 + (int)(3 * sinf(t * 6));
+                for (int k = 0; k < 7; k++) { eg_rect(x + (int)(P[i].hx * ln.k * 2) - 8 + k, by - 14 + k * 2, 17 - k * 2, 2, RGB(60, 24, 20)); if (k < 6) eg_rect(x + (int)(P[i].hx * ln.k * 2) - 6 + k, by - 13 + k * 2, 13 - k * 2, 2, k < 2 ? RGB(255, 226, 150) : RGB(250, 150, 70)); }
+            } else if (e->target != 255) { int by = y - 8 - (int)(2 * sinf(t * 8)); shade_text(eg.f_small, "!", x, by - 14, RGB(255, 120, 90), 1); }
         }
     }
-    for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) {
+    for (int i = 0; i < NNPCS && !bc.on; i++) if (NPCS[i].zone == my_zone) {
         int x = (NPCS[i].x * TILE + 8 - cam_x) * 2, y = (NPCS[i].y * TILE + 12 - 46 - cam_y) * 2;
         shade_text(eg.f_small, NPCS[i].name, x, y - 12, RGB(255, 224, 160), 1);
         if (i == N_CAPTAIN) for (int q = 0; q < NQUESTS; q++) {
@@ -502,7 +546,8 @@ static void draw_over(float t) {
         p->t += eg.dt;
         if (p->t > 1.0f) { p->s[0] = 0; continue; }
         float k = p->t < 0.15f ? p->t / 0.15f : 1;
-        shade_text(p->big ? eg.f_med : eg.f_small, p->s, (int)(p->x - cam_x) * 2, (int)((p->y - cam_y) * 2 - 16 * k - p->t * 16), p->c, 1);
+        lens_at(p->gx, p->gy);
+        shade_text(p->big ? bc.on ? eg.f_big : eg.f_med : bc.on ? eg.f_med : eg.f_small, p->s, (int)(lx(p->x) * 2), (int)(ly(p->y) * 2 - 16 * k - p->t * 16), p->c, 1);
     }
 }
 
@@ -511,6 +556,8 @@ enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, 
 static int menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int row_v[80];
 static int menu_open(void);
+static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\n", mu_on, scenes); write_file("options.txt", t); }
+static void load_options(void) { char t[100]; int a = 1, b = 1; if (read_file("options.txt", t, sizeof t) && sscanf(t, "music %d scenes %d", &a, &b) == 2) { mu_on = a != 0; scenes = b != 0; } }
 static void open_menu(int m) { menu = m; sel = top = 0; typing = 0; if (m == MN_TYPE) { typing = 1; typed[0] = 0; type_max = 100; } }
 static View *mine(void) { static View none; return my_ent >= 0 && V[my_ent].type ? &V[my_ent] : &none; }
 static int engaged(void) { return (mine()->flags & EF_ENGAGED) != 0; }
@@ -553,7 +600,7 @@ static void play_input(void) {
     /* walking; in a fight, step up to the target by ourselves when no direction is held */
     float l = hypotf(dx, dy), speed = 78;
     if (m->buffs & 1 << B_STUN) l = 0;
-    if (l > 0.3f) { dx /= l; dy /= l; }
+    if (l > 0.3f) { dx /= l; dy /= l; if (bc.on) { float vx = dx, vy = dy; cam_unturn(vx, vy, &dx, &dy); } }
     else if (engaged() && target >= FIRSTMOB && m->kind != J_MENDER && m->kind != J_KINDLER && !(m->flags & EF_CAST) && !dead) {
         View *e = &V[target];
         float d = vdist(e), want = JOBS[m->kind].range + MOBS[e->kind].radius - 6;
@@ -568,11 +615,11 @@ static void play_input(void) {
     }
     if (menu) return;
     if (tap_x >= 0) {                                    /* a tap on someone */
-        float wx = tap_x / 2.0f + cam_x, wy = tap_y / 2.0f + cam_y;
+        float tap_at_x = (float)tap_x, tap_at_y = (float)tap_y, wx = tap_x / 2.0f + cam_x, wy = tap_y / 2.0f + cam_y;
         tap_x = -1;
         int hit = -1;
         float bd = 26;
-        for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone) { float d = hypotf(wx - V[i].x, wy - V[i].y + 12); if (d < bd) { bd = d; hit = i; } }
+        for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone) { lens_at(V[i].x, V[i].y); float d = bc.on ? hypotf(tap_at_x / 2 - lx(V[i].x), tap_at_y / 2 - ly(V[i].y - 12)) / fmaxf(ln.k, 0.3f) : hypotf(wx - V[i].x, wy - V[i].y + 12); if (d < bd) { bd = d; hit = i; } }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && hypotf(wx - NPCS[i].x * TILE - 8, wy - NPCS[i].y * TILE + 4) < 20 && npc_here() == i) { talk(i); return; }
         if (hit >= 0) { if (hit == target) { if (!engaged()) { ask(C_ENGAGE, target, 0); snd_ok(); } else open_menu(MN_ACT); } else { target = hit; snd_move(); if (engaged()) ask(C_ENGAGE, target, 0); } }
         return;
@@ -641,7 +688,7 @@ static void draw_hud(void) {
     if (chain_n > 0 && chain_s > 0) { snprintf(b, sizeof b, "Chain %d  %ds", chain_n, chain_s); shade_text(eg.f_tiny, b, eg.w - 10, 44, GOLD, 2); }
     /* what was said and done, bottom left */
     int lines = 0, lw = touch_on ? 360 : 440, ly = eg.h - 32, x0 = touch_on ? eg.w / 2 - 190 : 8;
-    for (int i = nlogs - 1; i >= 0 && lines < 5; i--) {
+    for (int i = nlogs - 1; i >= 0 && lines < (bc.on ? 3 : 5); i--) {
         double age = now_s - logs[i].at;
         if (age > 14) break;
         int h = wrap(eg.f_small, logs[i].s, 0, 0, lw, INK, 0);
@@ -829,11 +876,11 @@ static void run_menu(void) {
         if (c >= 0) { ask(C_ACT, pick_act, row_v[c]); menu = MN_NONE; ally = -1; } else if (c == -2) { menu = MN_NONE; ally = -1; }
         break; }
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Tasks", MN_TASKS}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Tasks", MN_TASKS}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
-        for (int i = 0; i < LEN(it); i++) { Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); }
+        for (int i = 0; i < LEN(it); i++) { Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); }
         c = choose(x + 60, 80, w - 60, 40 + nrows * 28, "Menu");
-        if (c >= 0) { if (it[c].m == -1) mu_on = !mu_on; else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
+        if (c >= 0) { if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
         break; }
     case MN_BAG:
         list_items(0);
@@ -1103,6 +1150,62 @@ static int serve(void) {
     return 0;
 }
 
+/* An Ember handheld moves its picture between its own screen and the TV when a
+ * cable goes in or out, and a program has to start again to follow. So save,
+ * begin again on the other screen, and carry on in the same place with the
+ * same companions. With others in our world that would send them away, so then
+ * the player decides when. */
+static int tv_state(void) {
+#if defined(__linux__) && !defined(__ANDROID__)
+    const char *p = getenv("VESPERWOLD_TV");
+    FILE *f = fopen(p ? p : "/run/ember-hdmi", "r");
+    int on = 0;
+    if (!f) return 0;
+    if (fscanf(f, "%d", &on) != 1) on = 0;
+    fclose(f);
+    return on == 1;
+#else
+    return 0;
+#endif
+}
+static void tv_watch(char **argv) {
+#if defined(__linux__) && !defined(__ANDROID__)
+    static int was = -1, told;
+    static double look, since;
+    if (now_s < look) return;
+    look = now_s + 0.5;
+    int on = tv_state();
+    if (was < 0) was = on;
+    if (on == was) { since = 0; told = 0; return; }
+    if (!since) { since = now_s; return; }
+    if (now_s - since < 1.5) return;
+    if (playing && L.mode == L_OWN && nplayers() > 1) { if (!told) { told = 1; add_log(LC_SYS, "Save and leave, then start again, to move the picture. Others are in your world."); } return; }
+    char who[40] = "", comps[20] = "", at[80] = "";
+    if (playing) {
+        me.zone = (u8)my_zone; me.x = (int)my_x; me.y = (int)my_y;
+        snprintf(who, sizeof who, "%s", me.name);
+        if (L.mode == L_AWAY) snprintf(at, sizeof at, "%s", L.where);
+        else for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP) snprintf(comps + strlen(comps), sizeof comps - strlen(comps), "%d", W.e[i].kind);
+        leave_world();
+    }
+    fprintf(stderr, "vesperwold: the picture moves to %s, starting again\n", on ? "the TV" : "the built-in screen");
+    if (*who) setenv("VESPERWOLD_CHAR", who, 1); else unsetenv("VESPERWOLD_CHAR");
+    if (*at) setenv("VESPERWOLD_JOIN", at, 1); else unsetenv("VESPERWOLD_JOIN");
+    setenv("VESPERWOLD_COMPS", comps, 1);
+    cels_stop();
+    signal(SIGALRM, SIG_DFL);
+    alarm(6);                                           /* should SDL get stuck closing, end; the launcher comes back */
+    SDL_Quit();
+    alarm(0);
+    for (int i = 3; i < 256; i++) fcntl(i, F_SETFD, FD_CLOEXEC);
+    execv("/proc/self/exe", argv);
+    perror("vesperwold: starting again");
+    _exit(1);
+#else
+    (void)argv; (void)tv_state;
+#endif
+}
+
 int main(int argc, char **argv) {
 #ifdef __ANDROID__
     setenv("HOME", SDL_AndroidGetInternalStoragePath(), 1);
@@ -1142,6 +1245,8 @@ int main(int argc, char **argv) {
     world_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * FS, 240 * FS);
     if (!world_tex) { fprintf(stderr, "vesperwold: %s\n", SDL_GetError()); return 1; }
     SDL_SetTextureScaleMode(world_tex, SDL_ScaleModeNearest);
+    snap_tex = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VWw * FS, 240 * FS);
+    if (snap_tex) { SDL_SetTextureScaleMode(snap_tex, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(snap_tex, SDL_BLENDMODE_BLEND); }
     int ow = 0, oh = 0;
     SDL_GetRendererOutputSize(eg.ren, &ow, &oh);
     if (!eg.rot && oh != 480 && !eg.script) {             /* other sizes: enlarge in whole steps, then smooth the rest */
@@ -1152,7 +1257,9 @@ int main(int argc, char **argv) {
     music_start();
     make_art();
     cels_start();
+    load_options();
     load_chars();
+    const char *comps = getenv("VESPERWOLD_COMPS");      /* (moved over from the other screen: tv_watch) */
     if (getenv("VESPERWOLD_CHAR")) for (int i = 0; i < nchars; i++) if (!strcmp(chars[i].name, getenv("VESPERWOLD_CHAR"))) {      /* for tests */
         me = chars[i]; name_device();
         now_s = SDL_GetTicks() / 1000.0;
@@ -1167,7 +1274,9 @@ int main(int argc, char **argv) {
         if (boss_t) { bt = 5; boss_t = 0; }
         if (bt > 0) bt -= eg.dt;
         client_update(eg.dt);
-        cels_tick(); step_puppets(eg.dt); run_later();
+        tv_watch(argv);
+        if (comps && playing && my_ent >= 0 && L.mode == L_OWN) { for (; *comps; comps++) if (*comps >= '0' && *comps < '0' + NJOBS) hire(&W.c[0], *comps - '0'); comps = NULL; }
+        cels_tick(); if (playing) scene_tick(eg.dt, menu != MN_NONE); else if (bc.on || swirl >= 0) scene_off(); step_puppets(eg.dt); run_later();
         if (playing && screen != SC_PLAY && my_ent >= 0) { screen = SC_PLAY; menu = MN_NONE; typing = 0; target = -1; last_act = -1; nlogs = 0; if (me.played < 5) { add_log(LC_GOOD, "Welcome to Lanternrest. Captain Ysolde, to the east of the Beacon, has work for you."); add_log(LC_SYS, "Menu > How to play explains the fighting."); } }
         if (screen == SC_PLAY && !playing && !L.retry_until) go(SC_TITLE);
         if (screen == SC_PLAY) {

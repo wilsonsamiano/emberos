@@ -164,19 +164,38 @@ static void hero_mats(Easel *e, const Look *k) {
     m[MT_MOUTH] = matte(0x9c3c44); for (int i = 0; i < TONES; i++) m[MT_MOUTH].c[i] = HEX(0x8c343c);
     for (int i = 1; i < 3; i++) m[MT_SKIN].c[i] = blendc(m[MT_SKIN].c[i], m[MT_SKIN].c[3], 0.25f);
     m[MT_GLOW].c[3] = k->job == J_KINDLER ? HEX(0xffa040) : m[MT_GLOW].c[3];
-    m[MT_BLUSH] = matte(blendc(HSKIN[k->skin % 5], HEX(0xe85c58), 0.36f));
+    u32 sk = HSKIN[k->skin % 5];
+    static const u32 IRIS[6] = {0x4a86d8, 0x4c9a50, 0x3f7fd0, 0x3e9a78, 0x9a5cd0, 0xc8862c};
+    m[MT_BLUSH] = matte(blendc(sk, HEX(0xe85c58), 0.24f));
+    m[MT_BROW] = matte(blendc(HHAIR[k->hair % 6], HEX(0x2a1e38), k->hair == 0 ? 0.2f : 0.62f));
+    m[MT_IRIS] = m[MT_EWHITE] = m[MT_LIP] = m[MT_SHADE] = m[MT_EYE];       /* these keep their colour in any light */
+    for (int i = 0; i < TONES; i++) { m[MT_IRIS].c[i] = HEX(IRIS[(k->hair + k->style) % 6]); m[MT_EWHITE].c[i] = HEX(0xf4f0f4); m[MT_LIP].c[i] = blendc(sk, HEX(k->style == 1 ? 0xc02c48 : 0x7c2430), k->style == 1 ? 0.72f : 0.78f); m[MT_SHADE].c[i] = blendc(sk, HEX(0x8a3c40), 0.42f); }
 }
-typedef struct { const Look *k; int face; } FaceArg;
+/* the face, painted on a skull and a jaw as one: measured from the middle of
+   the head in the figure's own units, whichever of the two is being painted */
+typedef struct { const Look *k; int face; V3 at, size; } FaceArg;
 static int face_skin(const void *arg, V3 q) {
     const FaceArg *a = arg;
-    if (q.z < 0.2f) return MT_SKIN;
-    float ax = fabsf(q.x), dx = (ax - 0.36f) / 0.135f, dy = (q.y + 0.10f) / 0.25f;
-    if (a->face == 2) { if (fabsf(dx) < 1.25f && fabsf(q.y + 0.17f + dx * dx * 0.05f) < 0.055f) return MT_EYE; }
-    else if (dx * dx + dy * dy < 1) return (q.x - (q.x > 0 ? 0.36f : -0.36f)) > 0.0f && dy > 0.25f && fabsf(dx) > 0.1f ? MT_WHITE : dy < -0.45f ? MT_B : MT_EYE;
-    if (ax > 0.2f && ax < 0.54f && fabsf(q.y - 0.27f + (a->face == 1 ? (0.4f - ax) * -0.35f : 0)) < 0.05f) return MT_HAIR;
-    if (a->face == 1) { float mx = q.x / 0.17f, my = (q.y + 0.56f) / 0.13f; if (mx * mx + my * my < 1) return MT_MOUTH; }
-    else if (ax < 0.11f && fabsf(q.y + 0.55f) < 0.045f) return MT_MOUTH;
-    if (ax > 0.46f && ax < 0.68f && fabsf(q.y + 0.38f) < 0.1f) return MT_BLUSH;
+    float x = q.x * a->size.x + a->at.x, y = q.y * a->size.y + a->at.y, ax = fabsf(x);
+    if (q.z < 0.15f) return MT_SKIN;
+    float dx = (ax - 2.5f) / 1.42f, dy = (y + 0.95f) / 1.62f, rr = dx * dx + dy * dy;        /* dx runs outward */
+    int lady = a->k->style == 1;
+    if (a->face == 2) { if (fabsf(dx) < 1.1f && fabsf(dy + 0.35f - dx * dx * 0.28f) < 0.20f) return MT_EYE; }
+    else {
+        if (rr < 1.12f && dy > 0.50f - 0.10f * dx) return MT_EYE;                             /* the lid and its lashes */
+        if (dx > 0.62f && dx < (lady ? 1.45f : 1.2f) && fabsf(dy - 0.42f - (lady ? (dx - 0.6f) * 0.5f : 0)) < 0.20f) return MT_EYE;
+        if (rr < 1) {
+            float sx = x - (x > 0 ? 2.5f : -2.5f) + (x > 0 ? 0.12f : -0.12f);
+            if (fabsf(sx) < 0.88f) { if (sx < 0.05f && sx > -0.72f && dy > -0.05f && dy < 0.50f) return MT_EWHITE; return dy > -0.30f && fabsf(sx) < 0.80f ? MT_EYE : MT_IRIS; }
+            return MT_EWHITE;
+        }
+    }
+    float by = 1.65f + (a->face == 1 ? (ax - 2.6f) * 0.42f - 0.35f : a->face == 2 ? (2.6f - ax) * 0.25f : -(ax - 2.4f) * (ax - 2.4f) * 0.10f);
+    if (ax > 1.2f && ax < 4.0f && fabsf(y - by) < (lady ? 0.27f : 0.38f)) return MT_BROW;
+    if (x > -0.15f && x < 0.75f && y > -3.35f && y < -2.85f) return MT_SHADE;                 /* under the nose */
+    if (a->face == 1) { float mx = x / 1.15f, my = (y + 4.35f) / 0.95f; if (mx * mx + my * my < 1) return my > 0.45f ? MT_EWHITE : MT_MOUTH; }
+    else if (ax < 1.15f && fabsf(y + 4.45f - x * x * 0.2f) < 0.42f) return MT_LIP;
+    if (ax > 3.1f && ax < 4.5f && fabsf(y + 3.1f) < 0.5f) return MT_BLUSH;
     return MT_SKIN;
 }
 static int hair_skin(const void *arg, V3 q) {
@@ -189,13 +208,13 @@ static int hair_skin(const void *arg, V3 q) {
 }
 static int helm_skin(const void *arg, V3 q) {
     (void)arg;
-    if (q.z > 0.12f && q.y < 0.20f && fabsf(q.x) < 0.66f) return -1;
-    if (q.y < -0.62f) return -1;
-    if (fabsf(q.x) < 0.11f && q.y > 0.18f) return MT_GOLD;
-    if (q.z > 0.02f && q.y < 0.34f && q.y > 0.18f) return MT_GOLD;
+    if (q.z > 0.10f && q.y < 0.34f && fabsf(q.x) < 0.70f + 0.1f * q.y) return -1;
+    if (q.y < -0.50f) return -1;
+    if (fabsf(q.x) < 0.11f && q.y > 0.32f) return MT_GOLD;
+    if (q.z > 0.02f && q.y < 0.48f && q.y > 0.32f) return MT_GOLD;
     return MT_STEEL;
 }
-static int hood_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0.05f && q.y < 0.42f && fabsf(q.x) < 0.80f) return -1; return MT_A; }
+static int hood_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0.0f && q.y < 0.46f && fabsf(q.x) < 0.84f - 0.25f * fmaxf(0, q.y)) return -1; if (q.y < -0.62f) return -1; return MT_A; }
 static int chest_skin(const void *arg, V3 q) {
     const Look *k = arg;
     float ax = fabsf(q.x);
@@ -364,19 +383,21 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     }
     /* head */
     limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), 1.9f, 1.8f, MT_SKIN);
-    Frame hd = moved(D, 0, 5.4f, 0.2f);
+    Frame hd = turned(moved(D, 0, 7.0f, 0.2f), -0.17f, 0, 0);      /* chin up a little: we look down on them */
     e->part = 8;
-    FaceArg fa = {k, (int)(p.face + 0.5f)};
-    egg(e, &hd, 5.9f, 6.2f, 5.8f, MT_SKIN, face_skin, &fa);
-    if (job != J_VANGUARD) for (int s = -1; s <= 1; s += 2) ball(e, at(&hd, s * 5.7f, -0.9f, -0.4f), 1.3f, MT_SKIN);
+    float jaw = k->style == 1 ? 3.7f : k->style == 0 ? 4.35f : 4.0f;
+    FaceArg fa = {k, (int)(p.face + 0.5f), {0, 0.4f, 0}, {5.6f, 5.6f, 5.6f}}, fj = {k, fa.face, {0, -2.9f, 0.9f}, {jaw, 4.0f, 4.6f}};
+    { Frame q = moved(hd, 0, 0.4f, 0); egg(e, &q, 5.6f, 5.6f, 5.6f, MT_SKIN, face_skin, &fa); q = moved(hd, 0, -2.9f, 0.9f); egg(e, &q, jaw, 4.0f, 4.6f, MT_SKIN, face_skin, &fj); }
+    limb(e, at(&hd, 0, -1.1f, 5.3f), at(&hd, 0, -2.4f, 5.9f), 0.35f, 0.62f, MT_SKIN);        /* the nose */
+    if (job != J_VANGUARD && job != J_STRIDER) for (int s = -1; s <= 1; s += 2) { Frame q = moved(hd, s * 5.5f, -1.5f, -0.5f); egg(e, &q, 0.9f, 1.8f, 1.2f, MT_SKIN, NULL, NULL); }
     e->part = 9;
     { Frame q = moved(hd, 0, 0.5f, -0.35f); if (job != J_VANGUARD) egg(e, &q, job == J_STRIDER ? 6.3f : 6.7f, job == J_STRIDER ? 6.4f : 6.8f, job == J_STRIDER ? 6.2f : 6.6f, MT_HAIR, hair_skin, k); }
     float sway = p.cape * 2.2f + 0.3f * sinf(t * 6);
-    if (k->style == 0) { for (int i = -2; i <= 2; i++) limb(e, at(&hd, i * 2.0f, 4.6f, 4.4f - abs(i) * 0.5f), at(&hd, i * 2.4f + 0.8f, 1.9f, 6.1f - abs(i) * 0.9f), 1.35f, 0.4f, MT_HAIR); }
+    if (k->style == 0 && job != J_VANGUARD) { for (int i = -2; i <= 2; i++) limb(e, at(&hd, i * 2.0f, 4.6f, 4.4f - abs(i) * 0.5f), at(&hd, i * 2.4f + 0.8f, 2.3f, 6.1f - abs(i) * 0.9f), 1.35f, 0.4f, MT_HAIR); }
     if (k->style == 1) {
         for (int s = -1; s <= 1; s += 2) limb(e, at(&hd, s * 5.7f, 0.5f, 0.4f), vmad(vmad(at(&hd, s * 6.0f, -3, -0.6f), up, -5), R.f, -sway * 0.6f), 1.5f, 0.9f, MT_HAIR);
         for (int i = -2; i <= 2; i++) { V3 a = at(&hd, i * 2.2f, -1, -4.6f), b = vmad(vmad(a, up, -9.5f), R.f, (job == J_STRIDER ? 1.2f : -1) - sway * 1.6f), c = vmad(vmad(b, up, -3.4f), R.f, -sway); limb(e, a, b, 2.5f, 2.0f, MT_HAIR); limb(e, b, c, 2.0f, 0.6f, MT_HAIR); }
-        for (int i = -1; i <= 1; i++) limb(e, at(&hd, i * 2.6f, 4.8f, 4.2f), at(&hd, i * 3.2f - 1, 2.0f, 6.0f - abs(i)), 1.4f, 0.5f, MT_HAIR);
+        if (job != J_VANGUARD) for (int i = -1; i <= 1; i++) limb(e, at(&hd, i * 2.6f, 4.8f, 4.2f), at(&hd, i * 3.2f - 1, 2.5f, 6.0f - abs(i)), 1.4f, 0.5f, MT_HAIR);
     }
     if (k->style == 2) {
         if (job == J_DUELIST || job == J_MENDER) for (int i = 0; i < 8; i++) { static const float q[8][3] = {{-3, 5, 3}, {0, 6, 3}, {3, 5, 3}, {-5, 4, -1}, {5, 4, -1}, {-2, 6, -2}, {2, 6, -2}, {0, 4, -5}}; limb(e, at(&hd, q[i][0], q[i][1], q[i][2]), vmad(at(&hd, q[i][0] * 1.75f, q[i][1] * 1.62f, q[i][2] * 1.5f), R.f, -sway * 0.5f), 2.0f, 0.35f, MT_HAIR); }
@@ -390,16 +411,16 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         for (int i = 0; i < 5; i++) { V3 b = vmad(at(&hd, 0, 10.6f - i * 1.7f, -1.0f - i * 2.1f), R.f, -sway * (0.3f + i * 0.3f)); limb(e, a, b, 1.9f, 1.8f - i * 0.2f, MT_C); a = b; }
         for (int s = -1; s <= 1; s += 2) { Frame w = moved(hd, s * 6.4f, 1.6f, 0); limb(e, w.o, at(&w, s * 0.8f, 4.4f, -3.0f), 1.5f, 0.4f, MT_GOLD); }
     } else if (job == J_DUELIST) {
-        Frame q = moved(hd, 0, 2.6f, -0.2f); q = turned(q, -0.12f, 0, 0);
+        Frame q = moved(hd, 0, 3.5f, -0.2f); q = turned(q, -0.12f, 0, 0);
         egg(e, &q, 7.0f, 1.25f, 6.9f, MT_GOLD, NULL, NULL);
         for (int s = 0; s < 2; s++) { V3 a = at(&hd, 1.2f - s * 2.4f, 2.0f, -6.6f), b = vmad(vmad(a, up, -3.2f + sway * 1.3f - s), R.f, -3 - sway * 1.6f), c = vmad(vmad(b, up, -3 + sway * 1.2f + sinf(t * 9 + s) * 0.9f), R.f, -2.4f - sway * 1.7f); limb(e, a, b, 0.8f, 1.05f, MT_GOLD); limb(e, b, c, 1.05f, 0.5f, MT_GOLD); }
     } else if (job == J_MENDER) {
-        Frame q = moved(hd, 0, 3.1f, -0.1f); q = turned(q, -0.10f, 0, 0);
+        Frame q = moved(hd, 0, 3.7f, -0.1f); q = turned(q, -0.10f, 0, 0);
         egg(e, &q, 6.8f, 0.85f, 6.7f, MT_GOLD, NULL, NULL); ball(e, at(&q, 0, 0.4f, 6.8f), 1.35f, MT_GLOW);
         Frame w = moved(T, 0, 11.6f, -1.6f); egg(e, &w, 5.4f, 2.6f, 3.8f, MT_A, NULL, NULL);     /* the hood, down */
     } else if (job == J_KINDLER) {
-        Frame q = moved(hd, 0, 3.4f, -0.5f); q = turned(q, -0.16f, 0.05f, 0);
-        egg(e, &q, 11.4f, 1.35f, 10.8f, MT_A, NULL, NULL);
+        Frame q = moved(hd, 0, 4.4f, -0.8f); q = turned(q, -0.20f, 0.05f, 0);
+        egg(e, &q, 10.6f, 1.25f, 9.6f, MT_A, NULL, NULL);
         V3 a = at(&q, 0, 0.6f, 0), b = at(&q, 0, 7.0f, -0.6f), c = vmad(at(&q, 1.0f, 12.2f, -3.6f), R.f, -sway * 0.6f), d = vmad(at(&q, 2.6f, 14.2f, -8.4f), R.f, -sway * 1.2f);
         limb(e, a, b, 6.9f, 4.6f, MT_A); limb(e, b, c, 4.6f, 2.5f, MT_A); limb(e, c, d, 2.5f, 0.7f, MT_A);
         Frame w = moved(q, 0, 1.9f, 0); egg(e, &w, 7.4f, 1.1f, 7.2f, MT_C, NULL, NULL); ball(e, at(&w, 0, 0.2f, 7.1f), 1.5f, MT_GOLD); ball(e, d, 1.2f, MT_GLOW);
