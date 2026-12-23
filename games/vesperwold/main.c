@@ -482,7 +482,7 @@ static void draw_world(float t) {
             lens_at(x, y);
             if (bc.on) { float vx, vy; cam_turn(sinf(side * 0.785398f), cosf(side * 0.785398f), &vx, &vy); side = (int)lroundf(atan2f(vx, vy) / 0.785398f) & 7; }
             shadow(x, y, 20);
-            draw_cel(cel_show(who_look(p->skin, p->hair, p->style, p->look_job), AN_IDLE, t + dr[k].i * 0.7f, side, NULL), x, y, 0, living, bc.on ? clampf((-dr[k].y - 84) / 60, 0.12f, 1) : 1);
+            draw_cel(cel_show(who_look(p->skin, p->hair, p->style, p->look_job), AN_IDLE, t + dr[k].i * 0.7f, side, NULL), x, y, 0, living, bc.on && !tale.on ? clampf((-dr[k].y - 84) / 60, 0.12f, 1) : 1);
         } else {
             int i = dr[k].i;
             View *e = &V[i];
