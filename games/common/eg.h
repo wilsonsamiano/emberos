@@ -71,6 +71,14 @@ typedef struct {
 } EG;
 extern EG eg;
 
+/* for games that also run on tablets and computers (all optional; set before
+   eg_init): a font held in memory, a look at every event first (1 = taken),
+   and buttons and a stick held on the screen by fingers */
+extern const void *eg_font_mem;
+extern int eg_font_mem_len;
+extern int (*eg_hook)(const SDL_Event *e);
+extern unsigned eg_touch_down;          /* bits: 1 << EB_A ... */
+extern float eg_touch_x, eg_touch_y;
 int eg_init(const char *name, const char *title);
 void eg_quit(void);
 /* back to drawing on the screen after drawing into a texture of your own */
@@ -109,6 +117,11 @@ int eg_randi(int n);
 
 #ifdef EG_IMPL
 EG eg;
+const void *eg_font_mem;
+int eg_font_mem_len;
+int (*eg_hook)(const SDL_Event *e);
+unsigned eg_touch_down;
+float eg_touch_x, eg_touch_y;
 
 static const char *eg_env(const char *k, const char *d) { const char *v = getenv(k); return v && *v ? v : d; }
 
@@ -178,6 +191,21 @@ void eg_rumble(float strong, float weak, int ms) {
 #include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI                           /* (its RGB is not ours) */
+#include <windows.h>
+#define mkdir(p, m) _mkdir(p)
+#define fsync(fd) _commit(fd)
+#define sync() ((void)0)
+#define alarm(s) ((void)0)
+#define SIGALRM SIGTERM
+#define eg_replace(a, b) (MoveFileExA(a, b, MOVEFILE_REPLACE_EXISTING) ? 0 : -1)
+#else
+#define eg_replace rename
+#endif
 static void eg_save_path(char *p, size_t n) {
     char d[512];
     snprintf(d, sizeof d, "%s/.config", eg_env("HOME", "/roms/.ember"));
@@ -204,7 +232,7 @@ int eg_save(const void *data, size_t n) {
     int ok = fwrite(data, 1, n, f) == n;
     if (fflush(f) != 0 || fsync(fileno(f)) != 0) ok = 0;     /* on the card now, even if the power goes */
     if (fclose(f) != 0) ok = 0;
-    if (ok) rename(t, p); else remove(t);
+    if (ok) ok = eg_replace(t, p) == 0; else remove(t);
     char d[600];
     snprintf(d, sizeof d, "%s", p);
     char *sl = strrchr(d, '/');
@@ -229,6 +257,7 @@ static int eg_read_int(const char *p, int d) {
 static TTF_Font *eg_font(int size) {
     const char *paths[] = {eg_env("EG_FONT", ""), "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
                            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", NULL};
+    if (eg_font_mem && !paths[0][0]) return TTF_OpenFontRW(SDL_RWFromConstMem(eg_font_mem, eg_font_mem_len), 1, size);
     for (int i = 0; paths[i]; i++) {
         if (!paths[i][0]) continue;
         TTF_Font *f = TTF_OpenFont(paths[i], size);
@@ -269,6 +298,9 @@ int eg_init(const char *name, const char *title) {
     const char *sz = getenv("EG_SIZE");
     if (sz && sscanf(sz, "%dx%d", &dw, &dh) == 2) { }
     else if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) { dw = dm.w; dh = dm.h; }
+#ifdef __ANDROID__
+    if (dh > dw) { int t = dw; dw = dh; dh = t; }        /* asked before the screen has turned */
+#endif
     /* the launcher turns its picture on a panel mounted on its side: so do we */
     int turn = atoi(eg_env("EMBER_LCD_ROTATE", "0"));
     int pdw = dw, pdh = dh;              /* the window, as the panel has it */
@@ -401,6 +433,7 @@ int eg_frame(void) {
     static int kbdown[EB_N];
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        if (eg_hook && eg_hook(&e)) continue;
         if (e.type == SDL_QUIT) { fprintf(stderr, "%s: asked to quit\n", eg.name); eg.running = 0; }
         if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) eg_open_pads();
         if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
@@ -419,7 +452,7 @@ int eg_frame(void) {
     /* by label: the built-in pad's mapping (EG_H700_MAP) names its A, B, X, Y
        as printed, and ember-padd hands Bluetooth pads over the same way */
     float ax = 0, ay = 0, rx = 0, ry = 0;
-    for (int b = 0; b < EB_N; b++) eg.down[b] = kb[b] || tapped[b] || (eg.script_hold >> b & 1);
+    for (int b = 0; b < EB_N; b++) eg.down[b] = kb[b] || tapped[b] || (eg.script_hold >> b & 1) || (eg_touch_down >> b & 1);
     for (int p = 0; p < 8; p++) {
         SDL_GameController *c = eg.pads[p];
         if (!c) continue;
@@ -434,6 +467,7 @@ int eg_frame(void) {
         if (fabsf(x2) > fabsf(rx)) rx = x2;
         if (fabsf(y2) > fabsf(ry)) ry = y2;
     }
+    if (eg_touch_x || eg_touch_y) { ax = eg_touch_x; ay = eg_touch_y; }
     /* stick dead zone; it also moves the d-pad */
     eg.rx = sqrtf(rx * rx + ry * ry) < 0.3f ? 0 : rx;
     eg.ry = sqrtf(rx * rx + ry * ry) < 0.3f ? 0 : ry;
@@ -648,7 +682,7 @@ void eg_present(void) {
         return;
     }
     SDL_RenderPresent(eg.ren);
-    if (eg.script) SDL_Delay(1);
+    if (eg.script) SDL_Delay(getenv("EG_REALTIME") ? 16 : 1);    /* (EG_REALTIME: two copies playing together) */
 }
 #endif /* EG_IMPL */
 #endif /* EG_H */

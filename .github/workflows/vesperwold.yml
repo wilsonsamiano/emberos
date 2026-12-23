@@ -1,0 +1,103 @@
+# Vesperwold (games/vesperwold) as an app of its own for Linux, Windows, macOS
+# and Android, on every push and pull request that touches it. Each run keeps
+# the four as artifacts. None is signed with a store or developer identity.
+name: Vesperwold
+
+on:
+  push:
+    paths: ['games/vesperwold/**', 'games/common/**', 'android/get-sdl.sh', '.github/workflows/vesperwold.yml']
+  pull_request:
+    paths: ['games/vesperwold/**', 'games/common/**', 'android/get-sdl.sh', '.github/workflows/vesperwold.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04     # an older C library, so that the program runs on more systems
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev
+          libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libgles-dev
+          libasound2-dev libpulse-dev libpipewire-0.3-dev libdecor-0-dev libudev-dev libdbus-1-dev
+      - run: android/get-sdl.sh
+      - run: cmake -G Ninja -S games/vesperwold/app -B build && cmake --build build
+      - name: Play a few seconds without a screen
+        run: |
+          EG_SIZE=720x480 SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" EG_SCRIPT="wait:30 a wait:5 down down down down a wait:5 start wait:10 shot:build/title.png" build/vesperwold
+          test -s build/title.png
+      - run: |
+          mkdir Vesperwold && cp build/vesperwold games/vesperwold/app/icon.png games/vesperwold/README.md Vesperwold/ && strip Vesperwold/vesperwold
+          tar -czf vesperwold-linux-x86_64.tar.gz Vesperwold
+      - uses: actions/upload-artifact@v4
+        with: { name: vesperwold-linux, path: vesperwold-linux-x86_64.tar.gz, if-no-files-found: error }
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+      - run: android/get-sdl.sh
+      - run: cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/games/vesperwold/app/mingw.cmake -S games/vesperwold/app -B build && cmake --build build && x86_64-w64-mingw32-strip build/vesperwold.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: vesperwold-windows, path: build/vesperwold.exe, if-no-files-found: error }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: android/get-sdl.sh
+      - run: cmake -S games/vesperwold/app -B build -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 && cmake --build build -j4
+      - name: Vesperwold.app, signed ad hoc
+        run: |
+          app=out/Vesperwold.app/Contents
+          mkdir -p "$app/MacOS" "$app/Resources" icon.iconset
+          cp build/vesperwold "$app/MacOS/"
+          cp games/vesperwold/app/Info.plist "$app/"
+          for s in 16 32 128 256 512; do sips -z $s $s games/vesperwold/app/icon.png --out icon.iconset/icon_${s}x${s}.png; done
+          iconutil -c icns icon.iconset -o "$app/Resources/vesperwold.icns"
+          codesign --force --deep -s - out/Vesperwold.app
+          lipo -archs "$app/MacOS/vesperwold"
+          # a picture without a screen (SDL's offscreen driver needs EGL, which macOS lacks)
+          SDL_VIDEODRIVER=dummy EG_SIZE=720x480 SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" EG_SCRIPT="wait:30 a wait:10 shot:title.png" "$app/MacOS/vesperwold"
+          test -s title.png
+          # and in a real window: it has to stay up
+          SDL_AUDIODRIVER=dummy VESPERWOLD_SAVES="$RUNNER_TEMP" "$app/MacOS/vesperwold" & pid=$!
+          sleep 10; kill -0 $pid; kill $pid
+          hdiutil create -volname Vesperwold -srcfolder out -ov -format UDZO vesperwold-macos.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: vesperwold-macos, path: vesperwold-macos.dmg, if-no-files-found: error }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - run: android/get-sdl.sh
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/ember.keystore"
+            echo "EMBER_KEYSTORE=$RUNNER_TEMP/ember.keystore" >> "$GITHUB_ENV"
+            echo "EMBER_KEYSTORE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: signed with a throwaway debug key"
+          fi
+      - run: |
+          export GAME_VERSION="0.1.${{ github.run_number }}" GAME_VERSION_CODE="${{ github.run_number }}"
+          gradle -p games/vesperwold/app/android --no-daemon assembleRelease
+          cp games/vesperwold/app/android/app/build/outputs/apk/release/app-release.apk vesperwold.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: vesperwold-android, path: vesperwold.apk, if-no-files-found: error }
