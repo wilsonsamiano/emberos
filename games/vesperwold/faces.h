@@ -42,7 +42,8 @@
     X(N_PEDLAR, "pell") \
     X(N_INN, "orla") \
     X(N_TAM, "old-tam") \
-    X(N_STABLE, "hollis")
+    X(N_STABLE, "hollis") \
+    X(N_MAUD, "maud")
 
 #define X(job, man, file) FACE(face_##job##_##man, "faces/" file ".png") FACE(look_##job##_##man, "faces/" file "-look.png")
 HERO_FACES(X)
