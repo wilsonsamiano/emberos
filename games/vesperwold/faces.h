@@ -38,7 +38,8 @@
 #define FOLK_FACES(X) \
     X(N_WREN, "wren") \
     X(N_CAPTAIN, "captain-ysolde") \
-    X(N_SMITH, "bram")
+    X(N_SMITH, "bram") \
+    X(N_PEDLAR, "pell")
 
 #define X(job, man, file) FACE(face_##job##_##man, "faces/" file ".png") FACE(look_##job##_##man, "faces/" file "-look.png")
 HERO_FACES(X)
