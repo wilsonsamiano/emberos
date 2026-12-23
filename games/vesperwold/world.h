@@ -3,6 +3,7 @@
 #ifndef VW_WORLD_H
 #define VW_WORLD_H
 #include "data.h"
+#include <time.h>
 enum { Z_TOWN, Z_FEN, Z_TOLL, NZONES };
 static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse"};
 enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD };
@@ -12,6 +13,9 @@ typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
 enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, NNPCS };
 typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; short x, y; } Npc;
+/* the weather, the same for everyone at the same time: 0 clear, 1 wind, 2 rain, 3 mist */
+static u32 whash(u32 x, u32 y, u32 s);
+static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
 static const Npc NPCS[NNPCS] = {
     {"Captain Ysolde", "Quests", Z_TOWN, J_VANGUARD, 1, 2, 1, 29, 21},
     {"Bram", "Weapons", Z_TOWN, J_DUELIST, 3, 0, 6, 12, 15},
@@ -199,6 +203,7 @@ static void find_reach(Zone *z, int sx, int sy) {
 static u32 fnv(u32 h, const void *p, size_t n) { const u8 *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
 static u32 vw_rules;                /* the fingerprint two devices compare */
 static u32 story_print(u32 h);      /* sim.h */
+static u32 craft_print(u32 h);      /* craft.h */
 static void make_worlds(void) {
     make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]);
     find_reach(&ZN[Z_TOWN], 25, 23); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49);
@@ -212,6 +217,6 @@ static void make_worlds(void) {
     for (int i = 0; i < NMOBS; i++) HF("%s %.2f %.2f %.2f", MOBS[i].name, MOBS[i].hp, MOBS[i].atk, MOBS[i].def);
     for (int i = 0; i < NQUESTS; i++) HF("%s %d %d %d", QUESTS[i].name, QUESTS[i].need, QUESTS[i].marks, QUESTS[i].xp);
 #undef HF
-    vw_rules = story_print(h);
+    vw_rules = craft_print(story_print(h));
 }
 #endif

@@ -96,8 +96,7 @@ static void weather_tick(float dt) {
     pace_tick(dt);
     static int was = -1;
     if (wx_force == -2) { const char *e = getenv("VESPERWOLD_WEATHER"); wx_force = e ? atoi(e) : -1; }
-    u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100;
-    int k = wx_force >= 0 ? wx_force : q < 50 ? WX_CLEAR : q < 70 ? WX_BREEZE : q < 88 ? WX_RAIN : WX_MIST;
+    int k = wx_force >= 0 ? wx_force : weather_now();
     float dawn = my_zone == Z_FEN && daytime > 0.2f && daytime < 0.36f ? 0.55f : 0, e = was < 0 ? 1 : fminf(1, dt * 0.25f);     /* you walk into the weather there is; after that it comes and goes slowly */
     if (my_zone == Z_TOLL) { wx_rain = wx_mist = wx_wind = 0; was = -1; return; }
     was = 1;

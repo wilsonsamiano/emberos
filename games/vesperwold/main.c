@@ -7,6 +7,7 @@
  *   world.h  the three maps      sim.h     the shared world (host side)
  *   net.h    messages, sockets   client.h  the link, saves
  *   art.h    the land, icons     music.h   the tunes, all sounds
+ *   craft.h  fish, picking, recipes          work.h  fishing and the bench as played
  *   figure.h paints a posed figure           hero.h, beast.h  who they are and how they move
  *   puppet.h paints them as needed           stage.h  fights: moves, blows, effects
  *   main.c   screens and controls
@@ -227,8 +228,12 @@ static float fight_t;
 static int boss_t;
 static float fight_len, win_t;                          /* how long this fight has gone on; a kill, soon to be a victory */
 static int win_big;
-static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; stage_clear(); scene_off(); }
+static void line_off(void);
+static void on_warp(void) { banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", ZONE_NAMES[my_zone]); banner2[0] = 0; for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0; stage_clear(); scene_off(); line_off(); }
 static int mine_dead(void) { return my_ent >= 0 && V[my_ent].flags & EF_DEAD; }
+static int row_v[80];
+static void shadow(float x, float y, int w);
+#include "work.h"
 static void light_up(u32 c, float a) { flash_col = c; if (a > screen_flash) screen_flash = a; }
 /* a blow, spell or cure reaches the one it was meant for */
 static void touch_down(const Later *q) {
@@ -347,6 +352,13 @@ static void touch_down(const Later *q) {
         }
         break; }
     case EV_XP: break;
+    case EV_PICK: case EV_MAKE: case EV_CATCH:
+        if (P[dst].an < 0) start_move(dst, AN_CHEER);
+        burst(x, y - 10, ev == EV_PICK ? 10 : 24, 50, 0.7f, ev == EV_CATCH ? PX(190, 226, 255) : ev == EV_PICK ? PX(190, 240, 150) : PX(255, 214, 120), white, 1);
+        if (ev == EV_CATCH && dst == my_ent) { on_catch(clampi(v, 1, NITEMS - 1), q->act2); break; }
+        if (ev == EV_MAKE && q->act2) { fx(F_BEAM, x, y, 0.9f, 0, 16, PX(255, 214, 120), 0); sfx(SX_WARD, 0.8f * vol, pan, 0); }
+        sfx(ev == EV_MAKE ? SX_READY : SX_PLOP, 0.7f * vol, pan, 0); if (ev == EV_PICK) sfx(SX_HEAL, 0.4f * vol, pan, 0.05f);
+        break;
     }
     stand_off();
 }
@@ -356,7 +368,7 @@ static void glow(float x, float y, float r, u32 c, int a) {
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
     SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
-typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant */
+typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant, 6 something to pick up */
 static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a)->y - ((const Drawn *)b)->y; return d < 0 ? -1 : d > 0; }
 /* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
 static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
@@ -421,6 +433,11 @@ static void draw_world(float t) {
         int v, kd; float x, y;
         if ((kd = decor_at(z, tx, ty, &v, &x, &y)) >= 0) draw_decor(kd, v, x, y, t, wx_wind, lc, 1);
     }
+    for (int i = 0; i < npicks && n < LEN(dr); i++) if (PICKS[i].zone == my_zone && picks_up[i / 8] >> (i % 8) & 1) {
+        float sx, sy, dp;
+        if (!bc.on) { if (abs(PICKS[i].x - cam_x - VWw / 2) < VWw / 2 + 12 && abs(PICKS[i].y - cam_y - 120) < 140) dr[n++] = (Drawn){PICKS[i].y, 6, i}; }
+        else if (cam_see(PICKS[i].x, PICKS[i].y, 0, &sx, &sy, &dp) > 0 && dp > 60 && dp < 520) dr[n++] = (Drawn){-dp, 6, i};
+    }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
     if (target >= 0 && V[target].type && !(V[target].type == E_MOB && V[target].flags & EF_DEAD)) {                 /* a ring under the target */
         View *e = &V[target];
@@ -438,6 +455,7 @@ static void draw_world(float t) {
             if ((kd = decor_at(z, dr[k].i % z->w, dr[k].i / z->w, &v, &x, &y)) >= 0) { lens_at(x, y); draw_decor(kd, v, x, y, t, wx_wind, lc, clampf((340 * reach + dr[k].y) / 90, 0, 1)); }
             continue;
         }
+        if (dr[k].kind == 6) { draw_pick(dr[k].i, t, living); continue; }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             SDL_Texture *tx = prop_tex[q->kind][q->var];
@@ -515,6 +533,7 @@ static void draw_world(float t) {
             shadow(X + cosf(sd) * go, Y + sinf(sd) * go * (bc.on ? 0.35f : 0.6f), (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : 20) - (int)((lift + up) * 0.5f));
             SDL_SetTextureAlphaMod(shadow_tex, 255);
             draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
+            if (an == AN_FISH) draw_line(i, t, mt, p->vs);
         }
     }
     gsend(); stand_off(); lens_at(my_x, my_y);
@@ -619,9 +638,9 @@ static void draw_over(float t) {
 }
 
 /* ---------- what the player is doing ---------- */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY };
+static int bench;                                       /* the trade whose bench we stand at */
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
-static int row_v[80];
 static int menu_open(void);
 static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\nbehind %d\n", mu_on, scenes, behind); write_file("options.txt", t); }
 static void load_options(void) { char t[100]; int a = 1, b = 1, c = 0; if (read_file("options.txt", t, sizeof t) && sscanf(t, "music %d scenes %d behind %d", &a, &b, &c) >= 2) { mu_on = a != 0; scenes = b != 0; behind = c != 0; } }
@@ -698,6 +717,7 @@ static void play_input(void) {
     if (target >= 0 && (!V[target].type || V[target].zone != my_zone || (V[target].type == E_MOB && V[target].flags & EF_DEAD))) target = -1;
     if (m->flags & EF_ENGAGED && m->target >= FIRSTMOB && m->target < MAXENT && target < 0) target = m->target;
     my_moving = 0; turn_in = walk_vx = 0;
+    if (!menu && fish_input(eg.dt)) return;
     if (menu || dead || my_ent < 0) { if (menu && menu != MN_ACT && menu != MN_ALLY) return; dx = dy = 0; }
     /* walking; in a fight, step up to the target by ourselves when no direction is held */
     float l = hypotf(dx, dy), speed = 78;
@@ -740,9 +760,11 @@ static void play_input(void) {
         if (eg_pressed(EB_L)) next_target(-1);
     }
     if (eg_ok()) {
-        int n = npc_here(), w = waystone_here();
+        int n = npc_here(), w = waystone_here(), g = pick_here();
         if (!engaged() && n >= 0) talk(n);
         else if (!engaged() && w >= 0 && fight_t <= 0) { open_menu(MN_WARP); snd_ok(); }
+        else if (!engaged() && g >= 0 && (target < 0 || vdist(&V[target]) > 90)) ask(C_PICK, g, 0);
+        else if (!engaged() && target < 0 && has_rod() && fight_t <= 0 && water_here()) cast_out();
         else if (!engaged() && target >= FIRSTMOB) { ask(C_ENGAGE, target, 0); snd_ok(); }
         else if (!engaged() && target < 0) { next_target(1); if (target < 0) { open_menu(MN_ACT); snd_ok(); } }
         else { open_menu(MN_ACT); snd_ok(); }
@@ -809,6 +831,7 @@ static void draw_hud(void) {
         } else { bar(12, y + 20, 90, 7, away ? 0 : e->hp / (e->mhp > 0 ? e->mhp : 1), HPC); if (e->mmp > 0) bar(104, y + 20, 42, 7, away ? 0 : e->mp / e->mmp, MPC); else bar(104, y + 20, 42, 7, away ? 0 : e->focus / 300, FOC); }
         y += h + 3;
     }
+    if (meal) { char f[20]; SDL_Rect d = {8, y, 20, 20}; SDL_RenderCopy(eg.ren, icon_tex[meal], NULL, &d); snprintf(f, sizeof f, "%d min", meal_min); shade_text(eg.f_tiny, f, 32, y + 2, SOFT, 0); }
     /* the target, top middle */
     if (target >= 0 && V[target].type == E_MOB) {
         View *e = &V[target];
@@ -857,13 +880,17 @@ static void draw_hud(void) {
     const char *hint;
     int n = npc_here();
     char hb[120];
-    if (engaged()) hint = "A  Actions     L2/R2  Quick skills     X  Repeat     B  Stop";
+    if (fs.st && fs.st != FS_SHOW) hint = fs.st == FS_WAIT ? "Wait for the float to go under     B  Stop" : "A  Reel     B  Cut the line";
+    else if (engaged()) hint = "A  Actions     L2/R2  Quick skills     X  Repeat     B  Stop";
     else if (n >= 0) { snprintf(hb, sizeof hb, "A  Talk to %s     START  Menu     SELECT  Chat", NPCS[n].name); hint = hb; }
     else if (waystone_here() >= 0) hint = "A  Waystone     Y  Rest     START  Menu     SELECT  Chat";
+    else if (pick_here() >= 0) { snprintf(hb, sizeof hb, "A  Pick up %s     Y  Rest     START  Menu", ITEMS[PICKS[pick_here()].item].name); hint = hb; }
     else if (target >= 0) hint = "A  Fight     L/R  Target     B  Let go     Y  Rest";
+    else if (fs.st == FS_NONE && water_here()) hint = has_rod() ? "A  Fish     L/R  Target     Y  Rest     START  Menu" : "Pell sells fishing rods     Y  Rest     START  Menu";
     else hint = follow ? "L/R  Target, hold to turn     Y  Rest     START  Menu" : "L/R  Target     Y  Rest     START  Menu     SELECT  Chat";
     if (!touch_on) eg_text(eg.f_small, hint_text(hint), 12, eg.h - 24, SOFT, 0);
     snprintf(b, sizeof b, "%u marks", me.marks);
+    if (touch_on && fs.st == FS_WAIT) shade_text(eg.f_small, "Wait for the float to go under", eg.w / 2, eg.h - 26, SOFT, 1);
     if (touch_on || eg_text_w(eg.f_small, hint_text(hint)) + eg_text_w(eg.f_small, b) < eg.w - 40) eg_text(eg.f_small, b, eg.w - 10, eg.h - 24, GOLD, 2);
     draw_quick();
     /* casting */
@@ -950,7 +977,7 @@ static void list_items(int mode) {                       /* 0 bag, 1 buy from th
         const Item *I = &ITEMS[it];
         int worn = me.weap[me.job] == it || me.arm == it || me.charm == it;
         if (mode == 1) {
-            int here = shop_npc == N_SMITH ? I->kind == IK_WEAPON && I->jobs & JB(me.job) : (I->kind == IK_ARMOUR && it != I_MANTLE) || it == I_COPPER || I->kind == IK_USE;
+            int here = in_shop(it) && (shop_npc == N_SMITH ? I->kind == IK_WEAPON && I->jobs & JB(me.job) : I->kind != IK_WEAPON);
             if (!here) continue;
         } else if (!me.bag[it]) continue;
         int k = nrows;
@@ -959,8 +986,8 @@ static void list_items(int mode) {                       /* 0 bag, 1 buy from th
         Row *r = row(help_buf[k], "%s", I->name);
         r->icon = it; row_v[k] = it;
         if (mode == 1) { snprintf(r->r, sizeof r->r, "Lv%d  %d", I->lvl, I->price); r->off = me.marks < (u32)I->price; }
-        else if (mode == 2) snprintf(r->r, sizeof r->r, "x%d  %d", me.bag[it], I->kind == IK_MAT ? I->price : I->price / 3);
-        else { if (worn) snprintf(r->r, sizeof r->r, "worn"); else if (me.bag[it] > 1 || I->kind >= IK_USE) snprintf(r->r, sizeof r->r, "x%d", me.bag[it]); r->off = I->kind != IK_USE && I->kind != IK_MAT && !(I->jobs & JB(me.job)); }
+        else if (mode == 2) snprintf(r->r, sizeof r->r, "x%d  %d", me.bag[it], sells_for(it));
+        else { if (worn) snprintf(r->r, sizeof r->r, "worn"); else if (me.bag[it] > 1 || I->kind >= IK_USE) snprintf(r->r, sizeof r->r, "x%d", me.bag[it]); r->off = I->kind < IK_USE && !(I->jobs & JB(me.job)); }
     }
 }
 static void draw_map(void) {
@@ -1069,17 +1096,17 @@ static void run_menu(void) {
         if (c >= 0) { ask(C_ACT, pick_act, row_v[c]); menu = MN_NONE; ally = -1; } else if (c == -2) { menu = MN_NONE; ally = -1; }
         break; }
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         for (int i = 0; i < LEN(it); i++) { Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
-        c = choose(x + 60, 80, w - 60, 40 + nrows * 28, "Menu");
+        c = choose(x + 60, 52, w - 60, 40 + nrows * 28, "Menu");
         if (c >= 0) { if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
         break; }
     case MN_BAG:
         list_items(0);
         snprintf(b, sizeof b, "Bag     %u marks", me.marks);
         c = choose(x - 20, y, w + 20, h, b);
-        if (c >= 0) { int it = row_v[c]; if (ITEMS[it].kind == IK_USE) ask(C_USE, it, 0); else if (ITEMS[it].kind != IK_MAT) ask(C_EQUIP, it, 0); } else if (c == -2) menu = MN_NONE;
+        if (c >= 0) { int it = row_v[c]; if (ITEMS[it].kind == IK_USE || ITEMS[it].kind == IK_FOOD) ask(C_USE, it, 0); else if (ITEMS[it].kind < IK_USE) ask(C_EQUIP, it, 0); } else if (c == -2) menu = MN_NONE;
         break;
     case MN_STATUS: {
         window(40, 60, eg.w - 80, 350, me.name);
@@ -1116,6 +1143,18 @@ static void run_menu(void) {
         if (c >= 0 && cap && nrows && (me.q[row_v[c]] == Q_NONE || me.q[row_v[c]] == Q_READY)) ask(C_QUEST, row_v[c], 0);
         else if (c == -2) { if (cap) menu = MN_NONE; else open_menu(MN_MAIN); }
         break; }
+    case MN_LOG:
+        list_log();
+        c = choose(eg.w / 2 - 270, 70, 540, 330, "Fishing and crafts");
+        if (c == -2) open_menu(MN_MAIN);
+        break;
+    case MN_BENCH:
+        if (wk_run(eg.dt)) break;
+        list_recipes(bench);
+        snprintf(b, sizeof b, "%s, level %d", bench == TR_COOK ? "Orla's kitchen" : "Bram's workshop", trade_lvl(me.trade[bench]));
+        c = choose(eg.w / 2 - 270, 70, 540, 340, b);
+        if (c >= 0) wk_start(row_v[c]); else if (c == -2) menu = MN_NONE;
+        break;
     case MN_STORY: {
         rows_clear();
         if (me.story < NBEATS) {
@@ -1144,9 +1183,9 @@ static void run_menu(void) {
     case MN_MAP: draw_map(); if (eg_back() || eg_ok() || eg_pressed(EB_R2) || tap_x >= 0) { tap_x = -1; snd_back(); menu = MN_NONE; } break;
     case MN_SHOP:
         rows_clear();
-        row(shop_npc == N_SMITH ? "\"Sharp end goes in the monster. I can't put it simpler.\"" : "\"Coats, rings, draughts! If it keeps you alive, I have it.\"", "Buy"); row("Monsters drop things worth marks here.", "Sell"); row(NULL, "Goodbye");
-        c = choose(x, y, w, 220, NPCS[shop_npc].name);
-        if (c == 0) open_menu(MN_BUY); else if (c == 1) open_menu(MN_SELL); else if (c == 2 || c == -2) menu = MN_NONE;
+        row(shop_npc == N_SMITH ? "\"Sharp end goes in the monster. I can't put it simpler.\"" : "\"Coats, rings, draughts! If it keeps you alive, I have it.\"", "Buy"); row("Monsters drop things worth marks here.", "Sell"); if (shop_npc == N_SMITH) row("\"Use the corner bench. Mind the good hammer.\"", "Make something"); row(NULL, "Goodbye");
+        c = choose(x, y, w, 230, NPCS[shop_npc].name);
+        if (c == 0) open_menu(MN_BUY); else if (c == 1) open_menu(MN_SELL); else if (c == 2 && shop_npc == N_SMITH) { bench = TR_MAKE; open_menu(MN_BENCH); } else if (c >= 2 || c == -2) menu = MN_NONE;
         break;
     case MN_BUY: case MN_SELL:
         list_items(menu == MN_BUY ? 1 : 2);
@@ -1157,9 +1196,10 @@ static void run_menu(void) {
     case MN_INN:
         rows_clear();
         for (int j = 0; j < NJOBS; j++) { int in = 0; for (int i = 0; i < FIRSTMOB; i++) in |= V[i].type == E_COMP && !strcmp(V[i].name, COMP_NAMES[j]); Row *r = row(JOBS[j].about, "%s the %s", COMP_NAMES[j], JOBS[j].name); snprintf(r->r, sizeof r->r, in ? "with you" : ""); }
-        row("They'll wait by the fire.", "Send them all home");
-        c = choose(x - 20, y, w + 20, 290, "Orla: who should come along?");
-        if (c >= 0 && c < NJOBS) ask(C_HIRE, c, 0); else if (c == NJOBS) ask(C_DISMISS, 0, 0); else if (c == -2) menu = MN_NONE;
+        row("They'll wait by the fire.", "Send them all home"); row("\"The stove is hot and the knives are sharp. Wash up after.\"", "Use the kitchen");
+        c = choose(x - 20, y, w + 20, 320, "Orla: who should come along?");
+        if (c == NJOBS + 1) { bench = TR_COOK; open_menu(MN_BENCH); }
+        else if (c >= 0 && c < NJOBS) ask(C_HIRE, c, 0); else if (c == NJOBS) ask(C_DISMISS, 0, 0); else if (c == -2) menu = MN_NONE;
         break;
     case MN_TAM:
         rows_clear();
@@ -1216,7 +1256,8 @@ static void run_menu(void) {
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. A Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
             "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: hold L or R to turn it.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
-            "Kill monsters of your level or above without a long break for a chain: more experience each time."};
+            "Kill monsters of your level or above without a long break for a chain: more experience each time.",
+            "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};
         int Y = 76;
         for (int i = 0; i < LEN(t); i++) Y += wrap(eg.f_small, hint_text(t[i]), 48, Y, eg.w - 96, i & 1 ? SOFT : INK, 1) + 6;
         if (eg_back() || eg_ok() || tap_x >= 0) { tap_x = -1; snd_back(); if (menu_from == MN_MAIN) open_menu(MN_MAIN); else menu = MN_NONE; menu_from = 0; }
@@ -1507,7 +1548,7 @@ int main(int argc, char **argv) {
             float night;
             draw_world(t);
             if (tale.on) { tale_draw(eg.dt, told && (eg_ok() || eg_back()), told && eg_pressed(EB_START), told ? tap_x : -1, tap_y); tap_x = -1; }
-            else { draw_over(t); draw_hud(); }
+            else { draw_over(t); draw_hud(); if (!menu) draw_fishing(t); }
             if (tale.on) { } else if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
             light_now(&night);
             /* the music follows the fight */

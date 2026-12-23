@@ -30,7 +30,8 @@ static View V[MAXENT];
 static Char me;                             /* our character, as the host last sent it */
 static int my_ent = -1, my_zone, my_dir, my_moving, playing;
 static float my_x, my_y;
-static int cast_act = 255, cast_pct, rec[NACTS], chain_n, chain_s, share_code;
+static int cast_act = 255, cast_pct, rec[NACTS], chain_n, chain_s, share_code, meal, meal_min;
+static u8 picks_up[MAXSPOTS / 8];           /* which of PICKS can be picked just now */
 static Realm realm;
 static float daytime = 0.3f;
 static unsigned snap_no;
@@ -120,7 +121,7 @@ static Buf *to_host(void) { return L.mode == L_OWN ? &W.c[0].in : &L.out; }
 static void ask(int type, int a, int b) { if (L.mode != L_OWN && L.mode != L_AWAY) return; Msg m; m_begin(&m, type); w8(&m, a); w8(&m, b); m_send(&m, to_host()); L.sent = now_s; }
 static void ask_text(int type, const char *s) { Msg m; m_begin(&m, type); wstr(&m, s); m_send(&m, to_host()); L.sent = now_s; }
 static void say_hello(void) { char t[1600]; char_text(&me, t, sizeof t); Msg m; m_begin(&m, C_HELLO); w16(&m, VW_PROTO); w32(&m, vw_rules); wstr(&m, t); m_send(&m, to_host()); }
-static void forget_world(void) { memset(V, 0, sizeof V); my_ent = -1; cast_act = 255; memset(rec, 0, sizeof rec); share_code = 0; chain_n = chain_s = 0; }
+static void forget_world(void) { memset(V, 0, sizeof V); my_ent = -1; cast_act = 255; memset(rec, 0, sizeof rec); share_code = 0; chain_n = chain_s = 0; meal = 0; memset(picks_up, 0, sizeof picks_up); }
 static void link_down(void) {
     if (L.fd != BADSOCK) sock_close(L.fd);
     L.fd = BADSOCK; L.in.n = L.out.n = 0; L.mode = L_NONE; L.fetch = 0; L.bye = 0; L.next_me = 0; L.next_ip[0] = 0;
@@ -173,6 +174,7 @@ static void host_gone(int said_bye) {
 
 static void on_event(int ev, int src, int dst, int v, int w);       /* pictures and sounds: main.c */
 static void on_warp(void);
+static void on_fish(int st, int k, int w);                         /* work.h */
 static void on_message(int t, Rd *r) {
     switch (t) {
     case S_WELCOME: my_ent = r8(r); rstr(r, L.host, sizeof L.host); playing = 1; L.retry_until = 0; break;
@@ -180,7 +182,9 @@ static void on_message(int t, Rd *r) {
     case S_WARP: my_zone = clampi(r8(r), 0, NZONES - 1); my_x = r16(r); my_y = r16(r); on_warp(); break;
     case S_CHAR: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; if (!strstr(s, "\nbody ")) c.style = me.style; me = c; if (news || now_s - saved_at > 10) save_char(&me); } break; }
     case S_FETCHED: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s)) { saved_hash = 0; save_char(&c); load_chars(); snprintf(L.why, sizeof L.why, "%s is on this device now.", c.name); } link_down(); break; }
-    case S_ME: cast_act = r8(r); cast_pct = r8(r); for (int a = 0; a < NACTS; a++) rec[a] = r8(r); chain_n = r8(r); chain_s = r8(r); break;
+    case S_ME: cast_act = r8(r); cast_pct = r8(r); for (int a = 0; a < NACTS; a++) rec[a] = r8(r); chain_n = r8(r); chain_s = r8(r); meal = r8(r) % NITEMS; meal_min = r8(r); break;
+    case S_FISH: { int st = r8(r), k = r8(r), w = r16(r); if (!r->bad) on_fish(st, k, w); break; }
+    case S_PICKS: for (int i = 0; i < MAXSPOTS / 8; i++) picks_up[i] = (u8)r8(r); break;
     case S_EV: { int e = r8(r), a = r8(r), b = r8(r), v = r16(r), w = r8(r); if (!r->bad && a < MAXENT && b < MAXENT) on_event(e, a, b, v, w); break; }
     case S_LOG: { int c = r8(r); char s[200]; rstr(r, s, sizeof s); add_log(clampi(c, 0, 5), s); break; }
     case S_CODE: share_code = r16(r); break;

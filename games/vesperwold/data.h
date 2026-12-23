@@ -99,11 +99,13 @@ static const char *const LINKS[] = {"", "Sunder", "Shatter", "Rend"};      /* by
 static inline int link_of(int a, int b) { return a == P_CUT && b == P_CRUSH ? EL_FIRE : a == P_CRUSH && b == P_PIERCE ? EL_FROST : a == P_PIERCE && b == P_CUT ? EL_STORM : 0; }
 
 /* ---------- items ---------- */
-enum { IK_NONE, IK_WEAPON, IK_ARMOUR, IK_CHARM, IK_USE, IK_MAT };
-typedef struct { const char *name, *about; u8 kind, jobs, lvl; int a, b, price; } Item;     /* a, b: attack+magic, defence+hp, or hp+mp given back */
+enum { IK_NONE, IK_WEAPON, IK_ARMOUR, IK_CHARM, IK_USE, IK_MAT, IK_FOOD, IK_TOOL };
+typedef struct { const char *name, *about; u8 kind, jobs, lvl; int a, b, price; } Item;     /* a, b: attack+magic, defence+hp, hp+mp given back; of a meal, strength (weapon and magic) and hp while it lasts */
 enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STAFF1, I_STAFF2, I_STAFF3, I_WAND1, I_WAND2, I_WAND3, I_BOW1, I_BOW2, I_BOW3,
        I_CLOTH, I_PADDED, I_RING_MAIL, I_MANTLE, I_COPPER, I_BEAD, I_FANG, I_BELL, I_DRAUGHT, I_TEA, I_PELT, I_SHELL, I_TUSK, I_DUST, I_COIN,
-       I_RAPIER1, I_RAPIER2, I_RAPIER3, I_LANTERN, NITEMS };     /* only ever add at the end: bags are saved in this order */
+       I_RAPIER1, I_RAPIER2, I_RAPIER3, I_LANTERN,
+       I_ROD1, I_ROD2, I_DACE, I_PERCH, I_CARP, I_TENCH, I_EEL, I_COD, I_PIKE, I_TROUT, I_LAMPREY, I_KINGFISH, I_BOOT, I_HERB, I_ORE, I_TIMBER,
+       I_SKEWER, I_SOUP, I_PIE, I_SMOKED, I_MOONLIT, I_FEAST, I_SWORD4, I_KNIFE4, I_STAFF4, I_WAND4, I_BOW4, I_RAPIER4, I_VEST, I_EELCOAT, I_NIGHTCOAT, I_KNOT, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
 #define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
@@ -118,7 +120,20 @@ static const Item ITEMS[NITEMS] = {
     [I_PELT] = {"Soft Pelt", "Sells for a little.", IK_MAT, 0, 0, 0, 0, 8}, [I_SHELL] = {"Beetle Shell", "Bram the smith wants these.", IK_MAT, 0, 0, 0, 0, 14}, [I_TUSK] = {"Boar Tusk", "Sells well.", IK_MAT, 0, 0, 0, 0, 24}, [I_DUST] = {"Wisp Dust", "Glows in your bag.", IK_MAT, 0, 0, 0, 0, 32}, [I_COIN] = {"Drowned Coin", "The old toll, never collected.", IK_MAT, 0, 0, 0, 0, 48},
     [I_RAPIER1] = {"Bodkin", "Thin, and quick to take offence.", IK_WEAPON, JB(J_RED), 1, 3, 2, 10}, [I_RAPIER2] = {"Fencer's Rose", "The guard is a flower. The rest is not.", IK_WEAPON, JB(J_RED), 5, 8, 5, 260}, [I_RAPIER3] = {"Vesper Thorn", "It hums a note before each thrust.", IK_WEAPON, JB(J_RED), 10, 14, 10, 900},
     [I_LANTERN] = {"Morning Lantern", "+10 to everything that matters. Lit from the white Beacon.", IK_CHARM, ANYJOB, 10, 10, 40, 0},
+    [I_ROD1] = {"Willow Rod", "Stand by any water and press A.", IK_TOOL, 0, 0, 1, 0, 45}, [I_ROD2] = {"Heartwood Rod", "Reels faster, and the line holds longer.", IK_TOOL, 0, 0, 2, 0, 600},
+    [I_DACE] = {"Silver Dace", "Small, and everywhere.", IK_MAT, 0, 0, 0, 0, 6}, [I_PERCH] = {"Reed Perch", "Striped like the reeds it hides in.", IK_MAT, 0, 0, 0, 0, 12}, [I_CARP] = {"Lantern Carp", "Fat on what the town throws in.", IK_MAT, 0, 0, 0, 0, 16}, [I_TENCH] = {"Golden Tench", "Slow, until it's hooked.", IK_MAT, 0, 0, 0, 0, 24}, [I_EEL] = {"Mudlark Eel", "Ties knots in the line.", IK_MAT, 0, 0, 0, 0, 34},
+    [I_COD] = {"Blind Tollcod", "It never needed eyes down there.", IK_MAT, 0, 0, 0, 0, 38}, [I_PIKE] = {"Bridge Pike", "All teeth and temper.", IK_MAT, 0, 0, 0, 0, 60}, [I_TROUT] = {"Moon Trout", "Rises only at night.", IK_MAT, 0, 0, 0, 0, 72}, [I_LAMPREY] = {"Ferryman's Lamprey", "Older than the Tollhouse.", IK_MAT, 0, 0, 0, 0, 90}, [I_KINGFISH] = {"Old Candlewick", "The one that got away. Until now.", IK_MAT, 0, 0, 0, 0, 400},
+    [I_BOOT] = {"Lost Boot", "Good leather, one owner.", IK_MAT, 0, 0, 0, 0, 3}, [I_HERB] = {"Feverleaf", "Smells of rain. For the pot or the bottle.", IK_MAT, 0, 0, 0, 0, 5}, [I_ORE] = {"Bog Iron", "Heavy, red and honest.", IK_MAT, 0, 0, 0, 0, 9}, [I_TIMBER] = {"Fallen Timber", "Dry enough to work.", IK_MAT, 0, 0, 0, 0, 6},
+    [I_SKEWER] = {"Dace on a Stick", "15 minutes: +2 strength, +8 HP.", IK_FOOD, 0, 0, 2, 8, 30}, [I_SOUP] = {"Fen Soup", "15 minutes: +2 strength, +24 HP.", IK_FOOD, 0, 0, 2, 24, 54}, [I_PIE] = {"Captain's Pie", "15 minutes: +4 strength, +24 HP.", IK_FOOD, 0, 0, 4, 24, 90}, [I_SMOKED] = {"Smoked Eel", "15 minutes: +6 strength, +20 HP.", IK_FOOD, 0, 0, 6, 20, 120},
+    [I_MOONLIT] = {"Moonlit Trout", "15 minutes: +8 strength, +36 HP.", IK_FOOD, 0, 0, 8, 36, 210}, [I_FEAST] = {"Candlewick Feast", "15 minutes: +11 strength, +60 HP.", IK_FOOD, 0, 0, 11, 60, 420},
+    [I_SWORD4] = {"Wardenbane", "Beaten out of the old toll itself.", IK_WEAPON, JB(J_VANGUARD), 13, 25, 0, 2400}, [I_KNIFE4] = {"Ferryman's Pair", "One pays, one collects.", IK_WEAPON, JB(J_DUELIST), 13, 21, 0, 2400}, [I_STAFF4] = {"Daybreak Staff", "It is always a little warmer near it.", IK_WEAPON, JB(J_MENDER), 13, 13, 21, 2400},
+    [I_WAND4] = {"Lampwick Wand", "Lights itself.", IK_WEAPON, JB(J_KINDLER), 13, 9, 25, 2400}, [I_BOW4] = {"Heron Bow", "Patient, then not.", IK_WEAPON, JB(J_STRIDER), 13, 25, 0, 2400}, [I_RAPIER4] = {"Crimson Vesper", "Red to the hilt before it is ever drawn.", IK_WEAPON, JB(J_RED), 13, 20, 15, 2400},
+    [I_VEST] = {"Shellback Vest", "Bram laughs at it. It works.", IK_ARMOUR, ANYJOB, 5, 8, 14, 330}, [I_EELCOAT] = {"Eelskin Coat", "Blades slide off. So do handshakes.", IK_ARMOUR, ANYJOB, 10, 15, 27, 960}, [I_NIGHTCOAT] = {"Nightwater Coat", "Dark as the fen at midnight, and as quiet.", IK_ARMOUR, ANYJOB, 14, 22, 44, 2700},
+    [I_KNOT] = {"Angler's Knot", "+18 HP. Fish bite sooner while you wear it.", IK_CHARM, ANYJOB, 1, 0, 18, 60},
 };
+/* what the shops keep; the rest is found, caught or made */
+static inline int in_shop(int it) { return (it <= I_LANTERN && it != I_MANTLE && (ITEMS[it].kind == IK_WEAPON || ITEMS[it].kind == IK_ARMOUR || ITEMS[it].kind == IK_USE)) || it == I_COPPER || it == I_ROD1; }
+static inline int sells_for(int it) { return ITEMS[it].kind == IK_MAT ? ITEMS[it].price : ITEMS[it].price / 3; }
 static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
 /* ---------- monsters ---------- */

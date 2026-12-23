@@ -4,7 +4,7 @@
 #define VW_HERO_H
 #include "figure.h"
 
-enum { AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_HIT2, AN_ART1, AN_ART2, AN_ART3, AN_CAST, AN_LOOSE, AN_CHEER, AN_HURT, AN_DODGE, AN_FALL, AN_REST, NANIMS };
+enum { AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_HIT2, AN_ART1, AN_ART2, AN_ART3, AN_CAST, AN_LOOSE, AN_CHEER, AN_HURT, AN_DODGE, AN_FALL, AN_REST, AN_FISH, NANIMS };     /* (sixteen fit in a cel's key) */
 /* a pose: where hands and feet are and how the body leans. Hands are measured
    from between the shoulders, feet from the ground under the hips; forward,
    up and right are plus. */
@@ -89,7 +89,7 @@ static const Move COMMON[NANIMS] = {
     [AN_HURT] = {"0 lean=-.42 hp=-.5 hr=7.6,-2,1 hl=-7.6,-2,2 go=-5 pel=0,-2.6,-2 face=2 cape=-.3 twist=.4; .1 go=-6; .2 lean=-.2", 0.32f, 0, 6, 0},
     [AN_DODGE] = {"0 ; .09 pel=-1,1,-2 lean=-.1 side=-.45 go=-7 fr=2,2,1 cape=.7; .2 pel=-1,-3.6,-1 go=-7", 0.36f, 0, 7, 0},
     [AN_FALL] = {"0 lean=-.4 hp=-.5 pel=0,-2,-1 hr=8,0,1 hl=-8,0,1 face=2 go=-3; .22 pel=0,-8.6,0 lean=.55 hp=.5 pit=0 fr=2.6,0,-6 fl=-2.6,0,-6 hr=5,-9,6 hl=-5,-9,6 go=-4; .34 ; ^.6 pel=0,-14.6,-3 pit=1.42 lean=.1 fr=3.4,0,-10 fl=-3,0,-9 hr=8,1,2 hl=-7,3,3 hy=.7 hp=0 cape=0; .7", 0.70f, 0, 12, 0},
-    [AN_REST] = {NULL, 2.6f, 0, 6, 1},
+    [AN_REST] = {NULL, 2.6f, 0, 6, 1}, [AN_FISH] = {NULL, 1.6f, 0, 8, 1},
 };
 static const Move STRIDE = {NULL, 0.76f, 0, 12, 1};         /* a man's walk: longer steps, and fewer of them */
 static const Move *move_of(int job, int an) { const Move *m = &MOVES[job][an]; return m->len > 0 ? m : &COMMON[an]; }
@@ -142,6 +142,11 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         }
         else { p->hr[0] = 3.4f; p->hr[1] = -2.4f + 0.7f * s; p->hr[2] = 7; p->hl[0] = -2.6f; p->hl[1] = -4 + 0.7f * s; p->hl[2] = 7; p->wr[0] = -0.08f; p->wr[1] = 1; p->wr[2] = 0.1f; }
         break; }
+    case AN_FISH: {                                     /* a foot forward, both hands on the rod */
+        float s = sinf(w);
+        p->pel[1] = -1.2f + 0.3f * s; p->fr[0] = 2.8f; p->fr[2] = 3.4f; p->fl[0] = -2.8f; p->fl[2] = -3; p->lean = -0.04f - 0.03f * s; p->cape = 0.10f + 0.05f * s; p->hp = 0.08f;
+        p->hr[0] = 3.6f; p->hr[1] = -6.4f + 0.5f * s; p->hr[2] = 7.6f; p->hl[0] = -1.2f; p->hl[1] = -8.2f + 0.5f * s; p->hl[2] = 5.4f; p->wr[0] = 0.40f; p->wr[1] = 0.78f + 0.05f * s; p->wr[2] = 0.58f; p->wl[1] = 1; p->wl[2] = 0;
+        break; }
     case AN_REST: {
         float s = sinf(w);
         p->pel[1] = -9.2f + 0.3f * s; p->fr[0] = 3.2f; p->fr[2] = -6; p->fl[0] = -3; p->fl[2] = 4.8f; p->lean = 0.26f + 0.02f * s; p->hp = 0.24f; p->face = 2;
@@ -174,7 +179,7 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         float wide = an == AN_IDLE ? 1.5f : an == AN_WALK ? 0.7f : 1.1f;
         p->fr[0] += wide; p->fl[0] -= wide;
         if (an == AN_IDLE || an == AN_WALK) { p->hr[0] += 1.5f; p->hl[0] -= 1.5f; }
-        else if (an != AN_FALL && an != AN_REST && p->pel[1] < 2) p->pel[1] -= 0.7f;
+        else if (an != AN_FALL && an != AN_REST && an != AN_FISH && p->pel[1] < 2) p->pel[1] -= 0.7f;
     }
 }
 
@@ -315,6 +320,18 @@ static void hero_tips(int job, const Pose *p, float facing, Tips *o) {
     V3 sh = at(&T, 5.4f, 11.8f, 0), hr = at(&T, p->hr[0], 11.8f + p->hr[1], p->hr[2]), hl = at(&T, p->hl[0], 11.8f + p->hl[1], p->hl[2]);
     bend(sh, &hr, 6.8f, 6.6f, v3(0, -1, 0)); sh = at(&T, -5.4f, 11.8f, 0); bend(sh, &hl, 6.8f, 6.6f, v3(0, -1, 0));
     o->r0 = vmad(hr, wr, WLEN[job] * 0.3f); o->r1 = vmad(hr, wr, WLEN[job]); o->l0 = vmad(hl, wl, WLEN[job] * 0.3f); o->l1 = vmad(hl, wl, WLEN[job]);
+}
+/* where the end of the rod is, in world pixels from the feet: to the right, and up */
+#define ROD 30
+static void rod_tip(const Look *k, float t, float facing, float *right, float *over) {
+    Pose p;
+    Frame R, H, T, D;
+    float z = FIGSCALE * (k->style >= 3 ? 1.08f : 1);
+    facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
+    hero_pose(k->job, k->style >= 3, AN_FISH, t, &p);
+    hero_frames(&p, facing, &R, &H, &T, &D);
+    V3 q = vmad(at(&T, p.hr[0], 11.8f + p.hr[1], p.hr[2]), vnorm(dirof(&T, v3(p.wr[0], p.wr[1], p.wr[2]))), ROD);
+    *right = q.x * z; *over = q.y * z;
 }
 /* the sweep the blade has just made */
 static void trail(Easel *e, int job, int man, int an, float t, float facing, int left, float amount) {
@@ -548,7 +565,11 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     }
     e->part = 16;
     V3 side = vnorm(vcross(wr, T.r));
-    switch (job) {
+    if (an == AN_FISH) {                                /* a rod, whatever the trade of arms */
+        V3 a = vmad(hr, wr, -7), b = vmad(hr, wr, 6), c = vmad(hr, wr, 18), d = vmad(hr, wr, ROD);
+        limb(e, a, b, 0.95f, 0.85f, MT_LEATHER); limb(e, b, c, 0.8f, 0.6f, MT_WOOD); limb(e, c, d, 0.6f, 0.4f, MT_WOOD); ball(e, a, 1.1f, MT_GOLD);
+        e->part = 17; ball(e, vmad(vmad(hr, wr, -2.6f), side, -1.8f), 1.7f, MT_STEEL);
+    } else switch (job) {
     case J_VANGUARD: {
         V3 g = vnorm(vcross(wr, vadd(T.r, vmul(T.f, 0.2f))));
         limb(e, vmad(hr, wr, -3.4f), vmad(hr, wr, 1.6f), 0.85f, 0.85f, MT_LEATHER); ball(e, vmad(hr, wr, -3.8f), 1.3f, MT_GOLD);

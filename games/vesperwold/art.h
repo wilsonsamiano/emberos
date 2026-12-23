@@ -268,19 +268,53 @@ static void item_icon(int it) {
     cv_new(20, 20);
     Ramp st = ramp(PX(186, 198, 216)), gd = ramp(PX(232, 184, 84)), wd = ramp(PX(150, 100, 60));
     int tier = I->lvl >= 10 ? 2 : I->lvl >= 5 ? 1 : 0;
-    u32 gem = tier == 2 ? PX(255, 130, 60) : tier ? PX(90, 190, 220) : PX(150, 150, 160);
-    if (it >= I_SWORD1 && it <= I_SWORD3) { line(6, 14, 16, 4, 3, st.c[2]); line(6, 13, 15, 4, 1, st.c[3]); line(3, 11, 9, 17, 2, gd.c[2]); line(3, 17, 5, 15, 2, wd.c[1]); pset(6, 14, gem); }
-    else if (it >= I_KNIFE1 && it <= I_KNIFE3) { line(5, 15, 10, 5, 2, st.c[3]); line(13, 15, 15, 5, 2, st.c[2]); box(3, 14, 4, 2, gem); box(11, 14, 4, 2, gem); }
-    else if (it >= I_STAFF1 && it <= I_STAFF3) { line(4, 17, 13, 6, 2, wd.c[2]); ell(14, 5, 3.5f, 3.5f, ramp(gem)); }
-    else if (it >= I_WAND1 && it <= I_WAND3) { line(6, 16, 12, 8, 2, wd.c[2]); ell(13, 6, 3, 3, ramp(gem)); pset(17, 3, gem); pset(9, 3, gem); }
-    else if (it >= I_BOW1 && it <= I_BOW3) { for (int k = -8; k <= 8; k++) box(12 - k * k / 9, 10 + k, 2, 1, wd.c[2 + tier % 2]); line(5, 2, 5, 18, 1, PX(236, 232, 220)); box(12, 9, 2, 3, gem); }
-    else if (it >= I_RAPIER1 && it <= I_RAPIER3) { line(7, 13, 17, 3, 1, st.c[3]); line(3, 17, 6, 14, 2, wd.c[1]); ell(7, 13, 3.6f, 3.6f, gd); ell(7, 13, 1.6f, 1.6f, ramp(gem)); }
-    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
+    if (I->lvl >= 13 && I->kind == IK_WEAPON) st = ramp(PX(120, 214, 206));        /* made, not bought */
+    u32 gem = I->lvl >= 13 ? PX(255, 90, 130) : tier == 2 ? PX(255, 130, 60) : tier ? PX(90, 190, 220) : PX(150, 150, 160);
+    if ((it >= I_SWORD1 && it <= I_SWORD3) || it == I_SWORD4) { line(6, 14, 16, 4, 3, st.c[2]); line(6, 13, 15, 4, 1, st.c[3]); line(3, 11, 9, 17, 2, gd.c[2]); line(3, 17, 5, 15, 2, wd.c[1]); pset(6, 14, gem); }
+    else if ((it >= I_KNIFE1 && it <= I_KNIFE3) || it == I_KNIFE4) { line(5, 15, 10, 5, 2, st.c[3]); line(13, 15, 15, 5, 2, st.c[2]); box(3, 14, 4, 2, gem); box(11, 14, 4, 2, gem); }
+    else if ((it >= I_STAFF1 && it <= I_STAFF3) || it == I_STAFF4) { line(4, 17, 13, 6, 2, wd.c[2]); ell(14, 5, 3.5f, 3.5f, ramp(gem)); }
+    else if ((it >= I_WAND1 && it <= I_WAND3) || it == I_WAND4) { line(6, 16, 12, 8, 2, wd.c[2]); ell(13, 6, 3, 3, ramp(gem)); pset(17, 3, gem); pset(9, 3, gem); }
+    else if ((it >= I_BOW1 && it <= I_BOW3) || it == I_BOW4) { for (int k = -8; k <= 8; k++) box(12 - k * k / 9, 10 + k, 2, 1, wd.c[2 + tier % 2]); line(5, 2, 5, 18, 1, PX(236, 232, 220)); box(12, 9, 2, 3, gem); }
+    else if ((it >= I_RAPIER1 && it <= I_RAPIER3) || it == I_RAPIER4) { line(7, 13, 17, 3, 1, st.c[3]); line(3, 17, 6, 14, 2, wd.c[1]); ell(7, 13, 3.6f, 3.6f, gd); ell(7, 13, 1.6f, 1.6f, ramp(gem)); }
+    else if (I->kind == IK_ARMOUR) { Ramp c = ramp(it == I_CLOTH ? PX(150, 120, 90) : it == I_PADDED ? PX(150, 90, 80) : it == I_RING_MAIL ? PX(160, 170, 190) : it == I_VEST ? PX(52, 142, 140) : it == I_EELCOAT ? PX(100, 92, 74) : it == I_NIGHTCOAT ? PX(48, 54, 104) : PX(90, 70, 150)); slab(5, 4, 10, 13, c); slab(2, 4, 4, 7, c); slab(14, 4, 4, 7, c); box(8, 3, 4, 3, c.c[0]); box(5, 12, 10, 1, gd.c[2]); }
     else if (it == I_COPPER) { ell(10, 11, 6, 6, ramp(PX(206, 122, 74))); ell(10, 11, 3.4f, 3.4f, (Ramp){{0, 0, 0, 0}}); ell(10, 4.5f, 2.4f, 2, ramp(PX(220, 90, 80))); }
     else if (it == I_BEAD) ell(10, 10, 6, 6, ramp(PX(80, 160, 220)));
     else if (it == I_FANG || it == I_TUSK) { for (int k = 0; k < 13; k++) box(5 + k * k / 20, 16 - k, 5 - k / 3, 1, PX(240, 230, 204)); if (it == I_FANG) box(4, 14, 7, 3, gd.c[2]); }
     else if (it == I_LANTERN) { box(6, 6, 9, 10, PX(255, 250, 226)); box(8, 8, 5, 6, PX(255, 255, 255)); slab(5, 4, 11, 2, gd); slab(5, 16, 11, 2, gd); box(5, 6, 1, 10, gd.c[1]); box(15, 6, 1, 10, gd.c[1]); box(9, 2, 3, 2, gd.c[2]); }
     else if (it == I_BELL) { ell(10, 9, 5.5f, 6, gd); box(4, 13, 12, 2, gd.c[1]); ell(10, 16, 1.6f, 1.6f, wd); }
+    else if (it == I_ROD1 || it == I_ROD2) { line(4, 17, 15, 3, 2, it == I_ROD2 ? PX(170, 72, 50) : wd.c[2]); ell(6, 13, 2, 2, st); for (int k = 0; k < 9; k++) pset(16, 3 + k, PX(236, 232, 220)); box(15, 12, 3, 3, PX(226, 80, 70)); }
+    else if (it >= I_DACE && it <= I_KINGFISH) {        /* one shape, ten coats: eels are long, and the great ones deep */
+        static const u32 body[] = {PX(176, 194, 210), PX(150, 176, 84), PX(236, 138, 64), PX(226, 186, 76), PX(108, 100, 82), PX(206, 196, 214), PX(98, 142, 96), PX(150, 176, 240), PX(120, 82, 110), PX(250, 206, 110)}, fin[] = {PX(120, 140, 170), PX(200, 80, 60), PX(250, 220, 150), PX(180, 120, 50), PX(70, 64, 60), PX(150, 130, 170), PX(200, 180, 90), PX(230, 236, 255), PX(80, 50, 80), PX(230, 90, 50)};
+        int f = it - I_DACE;
+        Ramp b = ramp(body[f]);
+        if (it == I_EEL || it == I_LAMPREY) { for (int k = 0; k < 15; k++) { int y = 10 + (int)lroundf(3.4f * sinf(k * 0.55f)); box(2 + k, y - 1, 2, 4 - k / 8, b.c[2]); pset(2 + k, y - 1, b.c[3]); pset(2 + k, y + 2 - k / 8, b.c[1]); } pset(3, 10, PX(20, 16, 24)); }
+        else {
+            int slim = it == I_DACE || it == I_PIKE || it == I_TROUT, big = it == I_KINGFISH, top = big ? 6 : slim ? 3 : 5, x0 = it == I_DACE ? 4 : 1;
+            for (int x = x0; x < 15; x++) {              /* nose left; the back dark, the belly pale */
+                float u = (float)(x - x0) / (14 - x0), h = (float)top * (u < 0.35f ? sqrtf(1 - (0.35f - u) * (0.35f - u) / 0.1225f * 0.92f) : 1 - 0.78f * (u - 0.35f) / 0.65f);
+                int up = (int)(h + 0.5f), dn = (int)(h * 0.85f + 0.5f);
+                for (int y = -up; y <= dn; y++) pset(x, 10 + y, y < -up / 2 ? b.c[1] : y > dn / 2 ? mix(b.c[3], PX(255, 250, 236), 0.6f) : b.c[2]);
+                if (u > 0.3f && x & 1) pset(x, 10, b.c[3]);
+            }
+            for (int k = 0; k < 5; k++) { box(15 + k, 10 - k, 1, 2, fin[f]); box(15 + k, 9 + k, 1, 2, fin[f]); if (k < 4) box(15 + k, 10, 1, 1, mul(fin[f], 0.7f)); }
+            for (int k = 0; k < 5; k++) box(7 + k, 10 - top - 1 + k / 2, 1, 2, fin[f]);
+            box(8, 10 + top - 1, 3, 2, fin[f]); line(6, 11, 8, 13, 1, mul(fin[f], 0.8f)); line(5, 8, 5, 12, 1, b.c[0]);
+            box(x0 + 1, 8, 2, 2, it == I_COD ? b.c[1] : PX(250, 246, 230)); if (it != I_COD) pset(x0 + 1, 9, PX(20, 16, 24));
+            if (it == I_PERCH || it == I_PIKE) for (int k = 0; k < 4; k++) line(7 + k * 2, 8, 7 + k * 2, 10, 1, b.c[0]);
+            if (it == I_TROUT || it == I_CARP || big) for (int k = 0; k < 4; k++) pset(7 + k * 2, 8 + k % 2 * 2, fin[f]);
+        }
+    }
+    else if (it == I_BOOT) { slab(6, 3, 6, 9, wd); slab(6, 11, 11, 5, wd); box(6, 16, 11, 1, PX(60, 40, 30)); box(6, 3, 6, 2, wd.c[3]); }
+    else if (it == I_HERB) { Ramp g = ramp(PX(96, 176, 92)); line(10, 18, 10, 6, 1, g.c[1]); ell(6, 11, 3.4f, 2.2f, g); ell(14, 9, 3.4f, 2.2f, g); ell(10, 4.5f, 2.6f, 3, g); pset(10, 3, PX(250, 236, 150)); pset(6, 10, g.c[3]); }
+    else if (it == I_ORE) { ell(8, 12, 6, 5, ramp(PX(130, 116, 120))); ell(14, 10, 4, 4, ramp(PX(112, 100, 108))); box(6, 10, 3, 2, PX(220, 110, 70)); box(11, 13, 2, 2, PX(240, 150, 90)); box(14, 8, 2, 2, PX(210, 96, 60)); }
+    else if (it == I_TIMBER) { for (int k = 0; k < 3; k++) { slab(2 + k, 13 - k * 4, 14, 4, wd); ell(16.5f + k * 0.6f, 14.5f - k * 4, 2, 2, ramp(PX(226, 186, 130))); } }
+    else if (it == I_SKEWER) { line(3, 17, 17, 3, 1, wd.c[3]); ell(10, 10, 5, 3, ramp(PX(204, 140, 80))); box(6, 9, 1, 2, PX(90, 50, 40)); line(9, 8, 9, 12, 1, PX(120, 70, 46)); line(12, 8, 12, 11, 1, PX(120, 70, 46)); }
+    else if (I->kind == IK_FOOD) {
+        u32 c = it == I_SOUP ? PX(150, 190, 96) : it == I_PIE ? PX(232, 172, 90) : it == I_SMOKED ? PX(170, 96, 60) : it == I_MOONLIT ? PX(170, 190, 246) : PX(250, 200, 100);
+        ell(10, 13, 8, 4, ramp(PX(206, 200, 214))); ell(10, 11, 6.2f, 3, ramp(c)); if (it != I_SOUP) ell(10, 9, 4.6f, 2.8f, ramp(c));
+        pset(8, 8, PX(255, 255, 255)); box(12, 8, 2, 1, PX(96, 176, 92)); for (int k = 0; k < 3; k++) pset(7 + k * 3, 3 + k % 2, PX(230, 230, 240));
+    }
+    else if (it == I_KNOT) { ell(10, 11, 5.5f, 5.5f, ramp(PX(214, 186, 130))); ell(10, 11, 2.6f, 2.6f, (Ramp){{0, 0, 0, 0}}); line(5, 5, 15, 17, 1, PX(140, 100, 60)); box(9, 3, 3, 4, PX(226, 80, 70)); }
     else if (I->kind == IK_USE) { Ramp c = ramp(it == I_DRAUGHT ? PX(210, 70, 80) : PX(90, 170, 220)); ell(10, 12, 5.5f, 5.5f, c); box(8, 4, 4, 4, PX(220, 230, 236)); box(8, 2, 4, 2, wd.c[2]); pset(7, 10, PX(255, 255, 255)); }
     else if (it == I_PELT) { ell(10, 10, 7, 6, ramp(PX(222, 184, 128))); grain(0, 0, 20, 20, 5, 1.12f, 0.86f, 3); }
     else if (it == I_SHELL) { ell(10, 11, 7.5f, 6, ramp(PX(52, 142, 140))); line(10, 5, 10, 16, 1, PX(30, 80, 90)); }

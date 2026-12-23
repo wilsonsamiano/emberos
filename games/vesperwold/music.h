@@ -9,7 +9,7 @@
 #define VW_MUSIC_H
 #include "synth.h"
 enum { MU_NONE, MU_TOWN, MU_FEN, MU_NIGHT, MU_TOLL, MU_FIGHT, MU_BOSS, MU_TITLE, MU_WIN, MU_TRIUMPH, MU_LEVEL, MU_LOST, NTUNES };
-enum { SX_SWING, SX_WHOOSH, SX_CUT, SX_CRUSH, SX_PIERCE, SX_CLANG, SX_QUAKE, SX_BOW, SX_ARROW, SX_FIRE, SX_FROST, SX_STORM, SX_MIRE, SX_CURE, SX_WARD, SX_HEAL, SX_CHEER, SX_MISS, SX_HURT, SX_DIE, SX_FALL, SX_LINK, SX_BURST, SX_BELL, SX_READY, NSX };
+enum { SX_SWING, SX_WHOOSH, SX_CUT, SX_CRUSH, SX_PIERCE, SX_CLANG, SX_QUAKE, SX_BOW, SX_ARROW, SX_FIRE, SX_FROST, SX_STORM, SX_MIRE, SX_CURE, SX_WARD, SX_HEAL, SX_CHEER, SX_MISS, SX_HURT, SX_DIE, SX_FALL, SX_LINK, SX_BURST, SX_BELL, SX_READY, SX_SPLASH, SX_PLOP, SX_REEL, SX_HAMMER, SX_SNAP, NSX };
 enum { ST_LEVEL, ST_WIN, ST_TRIUMPH, ST_LOST };
 
 /* ---------- writing it down ---------- */
@@ -491,6 +491,11 @@ static void sfx(int k, float v, float pan, float wait) {
     case SX_BURST: T(120, 26, 0.95f, 0.001f, 1.2f); N(4000, 90, 0.95f, 0.001f, 1.7f, 1.1f); { static const float n[3] = {440, 659, 880}; for (int i = 0; i < 3; i++) grain_add(G_METAL, n[i], n[i], 1.1f, 0.002f, 0.2f * v, 1, i * 0.3f - 0.3f, d + 0.03f); } break;
     case SX_BELL: M(196, 195, 2.6f, 0.002f, 0.5f); M(311, 310, 2.0f, 0.002f, 0.3f); M(98, 98, 2.8f, 0.002f, 0.5f); break;
     case SX_READY: grain_add(G_TONE, 880, 880, 0.12f, 0.004f, 0.22f * v, 1, pan, d); grain_add(G_TONE, 1319, 1319, 0.35f, 0.004f, 0.22f * v, 1, pan, d + 0.08f); break;
+    case SX_SPLASH: N(900, 3400, 0.34f, 0.01f, 0.9f, 0.7f); N(420, 180, 0.22f, 0.002f, 0.7f, 0.8f); d += 0.08f; N(3800, 1500, 0.3f, 0.03f, 0.35f, 0.5f); break;
+    case SX_PLOP: T(520, 190, 0.09f, 0.002f, 0.5f); N(1500, 700, 0.12f, 0.004f, 0.4f, 0.5f); break;
+    case SX_REEL: N(3200, 2600, 0.03f, 0.001f, 0.35f, 0.3f); T(1500, 1300, 0.02f, 0.001f, 0.08f); break;
+    case SX_HAMMER: M(1240, 1230, 0.5f, 0.001f, 0.22f); M(2210, 2200, 0.3f, 0.001f, 0.10f); T(180, 70, 0.1f, 0.001f, 0.7f); break;
+    case SX_SNAP: N(5200, 1100, 0.08f, 0.001f, 1.0f, 0.4f); T(760, 180, 0.16f, 0.001f, 0.4f); break;
     }
     sound_lock(0);
 #undef N

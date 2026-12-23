@@ -5,6 +5,7 @@
 #ifndef VW_SIM_H
 #define VW_SIM_H
 #include "story.h"
+#include "craft.h"
 #include "net.h"
 #include <time.h>
 
@@ -22,6 +23,7 @@ typedef struct {
     u8 quick[NQUICK], seen[NACTS];          /* skills on the quick buttons (act + 1), and those offered a place there already */
     u32 xp[NJOBS], marks, played;
     u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
+    u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
     int x, y;
 } Char;
 enum { Q_NONE, Q_ON, Q_READY, Q_DONE };
@@ -43,6 +45,7 @@ static void char_text(const Char *c, char *o, int max) {
     P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d 255 0\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job);
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
+    ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
 #undef ARR
@@ -60,15 +63,15 @@ static int char_parse(Char *c, const char *t) {
     c->id[0] = 0;
     if (strncmp(t, "vesperwold 1", 12)) return 0;
     while (*t) {
-        char ln[256];
-        int k = 0, v[64] = {0};
-        while (*t && *t != '\n') { if (k < 255) ln[k++] = *t; t++; }
+        char ln[600];
+        int k = 0, v[128] = {0};
+        while (*t && *t != '\n') { if (k < 599) ln[k++] = *t; t++; }
         ln[k] = 0;
         if (*t) t++;
         char *a = strchr(ln, ' ');
         if (!a) continue;
         *a++ = 0;
-        int n = nums(a, v, 64);
+        int n = nums(a, v, 128);
 #define ARR(key, f, cnt, lo, hi) if (!strcmp(ln, key)) for (int i = 0; i < n && i < (cnt); i++) f[i] = clampi(v[i], lo, hi)
         if (!strcmp(ln, "id")) { snprintf(c->id, sizeof c->id, "%.16s", a); for (char *p = c->id; *p; p++) if (!strchr("0123456789abcdef", *p)) return 0; }
         else if (!strcmp(ln, "name")) snprintf(c->name, sizeof c->name, "%.12s", a);
@@ -81,6 +84,8 @@ static int char_parse(Char *c, const char *t) {
         else ARR("q", c->q, NQUESTS, 0, 3);
         else ARR("qn", c->qn, NQUESTS, 0, 99);
         else ARR("quick", c->quick, NQUICK, 0, NACTS);
+        else ARR("trade", c->trade, NTRADES, 0, 999);
+        else ARR("fish", c->fish, NFISH, 0, 9999);
         else ARR("seen", c->seen, NACTS, 0, 1);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
@@ -113,15 +118,15 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY };
-enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG };
-enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE };
+enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS };
+enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
 
 /* ---------- living things ---------- */
 enum { E_NONE, E_PLAYER, E_COMP, E_MOB };
 enum { B_BRACE, B_HASTE, B_WARD, B_SLOW, B_AIM, B_STUN, B_KEEN, B_RENEW, B_CLEAR, B_THIN, B_DULL, B_SLEEP, B_CHAIN, NBUFFS };
-enum { EF_ENGAGED = 1, EF_REST = 2, EF_DEAD = 4, EF_CAST = 8, EF_MOVE = 16, EF_SWING = 32, EF_RARE = 64 };
+enum { EF_ENGAGED = 1, EF_REST = 2, EF_DEAD = 4, EF_CAST = 8, EF_MOVE = 16, EF_SWING = 32, EF_RARE = 64, EF_FISH = 128 };
 typedef struct {
     u8 type, kind, zone, lvl, skin, hair, style, dir, rest, dead, engaged, moving, linked;
     char name[13];
@@ -134,6 +139,8 @@ typedef struct {
     float link_t, burst_t, tele_t;
     Spawn sp;
     int slot;
+    u8 fishing, meal;                       /* meal: what it ate last, for meal_t more seconds */
+    float meal_t;
 } Ent;
 
 typedef struct {
@@ -148,6 +155,8 @@ typedef struct {
     int code;
     double code_until;
     int fetch_tries;
+    int fish_st, fish_k, fish_w;            /* what is on the line: 0 no line, 1 waiting for a bite, 2 hooked */
+    double fish_at;                         /* when that ends */
 } Conn;
 
 typedef struct { u32 sparks, wardens; } Realm;       /* what the town remembers: the Beacon's light, wardens beaten */
@@ -162,6 +171,8 @@ static struct {
     Realm realm;
     char name[32];
     int port;
+    double picked[MAXSPOTS];                          /* what has been picked up grows back at this time */
+    u8 picks_told;
 } W;
 
 static float frnd(void) { static u32 s = 88172645u; s ^= s << 13; s ^= s >> 17; s ^= s << 5; if (W.tick == 1) s += (u32)time(NULL); return (s >> 8) / 16777216.0f; }
@@ -212,6 +223,7 @@ static void stats(Ent *e) {
         int w = e->lvl >= 10 ? 3 : e->lvl >= 5 ? 2 : 1;
         const Item *wp = &ITEMS[START_WEAPON[e->kind] + w - 1], *ar = &ITEMS[e->lvl >= 8 ? I_RING_MAIL : e->lvl >= 3 ? I_PADDED : I_CLOTH], *ch = NULL;
         if (c) { wp = &ITEMS[c->c.weap[e->kind]]; ar = &ITEMS[c->c.arm]; ch = c->c.charm ? &ITEMS[c->c.charm] : NULL; }
+        if (c && e->meal) { e->atk += ITEMS[e->meal].a; e->mag += ITEMS[e->meal].a; e->mhp += ITEMS[e->meal].b; }
         e->atk += wp->a; e->mag += wp->b; e->def += ar->a; e->mhp += ar->b;
         if (ch) { e->mhp += ch->b; e->atk += ch == &ITEMS[I_BEAD] ? 0 : ch->a; e->mag += ch == &ITEMS[I_FANG] ? 0 : ch->a; }
         e->delay = j->delay; e->range = j->range; e->speed = 78;
@@ -763,6 +775,7 @@ static void leave(Conn *c) {
     if (was) send_next();
 }
 static void refuse(Conn *c, const char *why) { Msg m; m_begin(&m, S_REFUSE); wstr(&m, why); m_send(&m, &c->out); if (c->fd != BADSOCK) sock_pump(c->fd, &c->in, &c->out); }
+static void send_picks(Conn *only);
 static int hello(Conn *c, Rd *r) {
     int proto = r16(r);
     u32 rules = r32(r);
@@ -786,11 +799,68 @@ static int hello(Conn *c, Rd *r) {
     e->zone = c->c.zone; e->x = (float)c->c.x; e->y = (float)c->c.y;
     learn(&c->c); apply_char(c); e->hp = e->mhp; e->mp = e->mmp;
     Msg m; m_begin(&m, S_WELCOME); w8(&m, s); wstr(&m, W.name); m_send(&m, &c->out);
-    warp(c, e->zone, e->x, e->y); send_char(c); send_realm(); send_next();
+    warp(c, e->zone, e->x, e->y); send_char(c); send_realm(); send_next(); send_picks(c);
     if (c != &W.c[0]) say(-1, LC_SYS, "%s has joined the world.", c->c.name);
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
+/* ---------- the line in the water, and work ---------- */
+static void trade_gain(Conn *c, int t, int pts) {
+    int was = trade_lvl(c->c.trade[t]);
+    c->c.trade[t] = (u16)clampi(c->c.trade[t] + pts, 0, 999); c->changed = 1;
+    if (trade_lvl(c->c.trade[t]) > was) { inform(c, LC_GOOD, "%s is level %d now.", TRADES[t], was + 1); event(W.e[c->ent].zone, EV_READY, c->ent, c->ent, 0, 0); }
+}
+static void tell_fish(Conn *c, int w) { Msg m; m_begin(&m, S_FISH); w8(&m, c->fish_st); w8(&m, c->fish_k); w16(&m, w); m_send(&m, &c->out); }
+static void fish_end(Conn *c) { if (!c->fish_st) return; c->fish_st = 0; W.e[c->ent].fishing = 0; tell_fish(c, 0); }
+/* what will bite is settled as the line goes in */
+static void cast_line(Conn *c, int water) {
+    int night = W.daytime < 0.25f || W.daytime > 0.77f, l = trade_lvl(c->c.trade[TR_FISH]), sum = 0;
+    for (int pass = 0, at = 0; pass < 2; pass++) {
+        if (pass) { at = (int)(frnd() * (float)sum); c->fish_k = JUNK; }
+        for (int i = 0; i < NFISH; i++) if (FISH[i].waters & water && (night || !FISH[i].night) && FISH[i].lvl <= l) {
+            int w = FISH[i].often + (FISH[i].night ? 4 : 0);
+            if (!pass) sum += w; else if (at >= 0 && (at -= w) < 0) c->fish_k = i;
+        }
+    }
+    if (frnd() < 0.07f) c->fish_k = JUNK;
+    if (c->fish_k < NFISH) { const Fish *f = &FISH[c->fish_k]; float u = frnd(); c->fish_w = f->w0 + (int)((float)(f->w1 - f->w0) * u * u); } else c->fish_w = 0;      /* mostly small ones */
+    float wait = 3 + frnd() * 7;
+    if (weather_now() == 2) wait *= 0.6f;                /* they come up in the rain */
+    if (c->c.charm == I_KNOT) wait *= 0.7f;
+    c->fish_st = 1; c->fish_at = W.now + wait;
+    tell_fish(c, 0);
+}
+static void land_fish(Conn *c) {
+    Char *h = &c->c;
+    int zone = W.e[c->ent].zone;
+    if (c->fish_k >= NFISH) {
+        int it = zone == Z_TOLL ? I_COIN : I_BOOT;
+        give(c, it, 1); inform(c, LC_GOOD, "Not a fish. You pull up a %s.", ITEMS[it].name); event(zone, EV_CATCH, c->ent, c->ent, it, 0); trade_gain(c, TR_FISH, 1);
+        return;
+    }
+    const Fish *f = &FISH[c->fish_k];
+    int best = h->fish[c->fish_k], l = trade_lvl(h->trade[TR_FISH]);
+    give(c, f->item, 1);
+    if (c->fish_w > best) h->fish[c->fish_k] = (u16)c->fish_w;
+    inform(c, LC_GOOD, "%s, %d.%d lb%s", ITEMS[f->item].name, c->fish_w / 10, c->fish_w % 10, !best ? ". A new one for your log!" : c->fish_w > best ? ". Your heaviest yet!" : ".");
+    if (c->fish_k == NFISH - 1) say(-1, LC_GOOD, "%s has landed Old Candlewick, all %d pounds of it!", h->name, c->fish_w / 10);
+    event(zone, EV_CATCH, c->ent, c->ent, f->item, !best ? 2 : c->fish_w > best);
+    trade_gain(c, TR_FISH, clampi(5 + f->lvl - l, 1, 8));
+}
+static void fish_tick(Conn *c) {
+    Ent *e = &W.e[c->ent];
+    if (e->meal && (e->meal_t -= TICK) <= 0) { inform(c, LC_SYS, "The %s has worn off.", ITEMS[e->meal].name); e->meal = 0; stats(e); }
+    if (!c->fish_st) return;
+    if (e->dead || e->engaged || W.now - e->hurt_at < 1) { fish_end(c); return; }
+    e->hold = (float)W.now + 2;                          /* nothing comes up from behind: this is meant to be restful */
+    if (W.now < c->fish_at) return;
+    if (c->fish_st == 1) { c->fish_st = 2; c->fish_at = W.now + 60; tell_fish(c, c->fish_w); } else fish_end(c);
+}
+static void send_picks(Conn *only) {
+    Msg m; m_begin(&m, S_PICKS);
+    for (int i = 0; i < MAXSPOTS; i += 8) { int b = 0; for (int k = 0; k < 8; k++) if (i + k < npicks && W.picked[i + k] <= W.now) b |= 1 << k; w8(&m, b); }
+    if (only) m_send(&m, &only->out); else to_all(&m, -1);
+}
 /* companion j joins whoever c plays */
 static void hire(Conn *c, int j) {
     Ent *e = &W.e[c->ent];
@@ -814,6 +884,7 @@ static void handle(Conn *c, int type, Rd *r) {
         float x = r16(r), y = r16(r);
         int d = r8(r), mv = r8(r);
         if (r->bad || e->dead || zone != e->zone) return;
+        if (mv && c->fish_st) fish_end(c);
         float l = hypotf(x - e->x, y - e->y), can = 30 + 130 * (float)(W.now - c->moved_at);
         if (l > can || !can_stand(&ZN[e->zone], x, y)) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
         c->moved_at = W.now;
@@ -836,7 +907,12 @@ static void handle(Conn *c, int type, Rd *r) {
         break; }
     case C_USE: {
         int it = r8(r);
-        if (it >= NITEMS || ITEMS[it].kind != IK_USE || !h->bag[it] || e->dead) return;
+        if (it >= NITEMS || (ITEMS[it].kind != IK_USE && ITEMS[it].kind != IK_FOOD) || !h->bag[it] || e->dead) return;
+        if (ITEMS[it].kind == IK_FOOD) {
+            h->bag[it]--; c->changed = 1; e->meal = (u8)it; e->meal_t = MEAL_TIME; stats(e);
+            inform(c, LC_GOOD, "%s: +%d strength and +%d HP for 15 minutes.", ITEMS[it].name, ITEMS[it].a, ITEMS[it].b);
+            return;
+        }
         h->bag[it]--; c->changed = 1;
         if (ITEMS[it].a) heal(c->ent, c->ent, ITEMS[it].a);
         if (ITEMS[it].b) { e->mp = clampf(e->mp + ITEMS[it].b, 0, e->mmp); inform(c, LC_SYS, "%s gives back %d MP.", ITEMS[it].name, ITEMS[it].b); }
@@ -850,7 +926,7 @@ static void handle(Conn *c, int type, Rd *r) {
         break; }
     case C_BUY: {
         int it = r8(r);
-        if (it >= NITEMS || !ITEMS[it].price || !(near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR)) || ITEMS[it].kind == IK_MAT || (ITEMS[it].kind == IK_CHARM && it != I_COPPER) || it == I_MANTLE) return;
+        if (it >= NITEMS || !in_shop(it) || !(near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR))) return;
         if (h->marks < (u32)ITEMS[it].price) { inform(c, LC_BAD, "You need %d marks.", ITEMS[it].price); return; }
         if (h->bag[it] >= 99) return;
         h->marks -= (u32)ITEMS[it].price; give(c, it, 1); inform(c, LC_GOOD, "You bought %s.", ITEMS[it].name);
@@ -861,7 +937,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int worn = h->arm == it || h->charm == it;
         for (int j = 0; j < NJOBS; j++) worn |= h->weap[j] == it || START_WEAPON[j] == it;
         if (it == I_CLOTH || (worn && h->bag[it] - n < 1)) { inform(c, LC_BAD, "You are wearing that, or need it."); return; }
-        int each = ITEMS[it].kind == IK_MAT ? ITEMS[it].price : ITEMS[it].price / 3;
+        int each = sells_for(it);
         h->bag[it] -= (u8)n; h->marks += (u32)(each * n); c->changed = 1; inform(c, LC_GOOD, "Sold for %d marks.", each * n);
         break; }
     case C_EQUIP: {
@@ -913,6 +989,44 @@ static void handle(Conn *c, int type, Rd *r) {
         if (b->marks) inform(c, LC_GOOD, "%s: %d marks and %d experience.", b->title, b->marks, b->xp);
         if (b->xp) gain_xp(c, b->xp);
         c->changed = 1;
+        break; }
+    case C_FISH: {                                       /* 0 and a way: cast; 1: the fish is landed; 2: it is not, or the line is taken in */
+        int op = r8(r), d = r8(r);
+        if (op == 0) {
+            float bx, by;
+            if (c->fish_st || e->dead || e->engaged || !(h->bag[I_ROD1] || h->bag[I_ROD2])) return;
+            if (W.now - e->hurt_at < 4) { inform(c, LC_BAD, "Not in a fight."); return; }
+            if (!cast_spot(&ZN[e->zone], e->x, e->y, d, &d, &bx, &by)) return;
+            e->dir = (u8)d; e->fishing = 1; e->rest = 0; e->moving = 0;
+            cast_line(c, which_water(e->zone, bx, by));
+        } else if (c->fish_st) {
+            if (op == 1 && c->fish_st == 2 && W.now > c->fish_at - 59) land_fish(c);      /* (nobody lands one within a second) */
+            fish_end(c);
+        }
+        break; }
+    case C_PICK: {
+        int k = r8(r);
+        if (k >= npicks || e->dead || e->engaged || PICKS[k].zone != e->zone || W.picked[k] > W.now || hypotf(PICKS[k].x - e->x, PICKS[k].y - e->y) > 48) return;
+        int it = PICKS[k].item, n = 1 + (frnd() < 0.45f);
+        if (h->bag[it] >= 99) { inform(c, LC_BAD, "You can't carry more of that."); return; }
+        W.picked[k] = W.now + 150 + frnd() * 90; W.picks_told = 0;
+        give(c, it, n); inform(c, LC_GOOD, n > 1 ? "You find %s, twice over." : "You find %s.", ITEMS[it].name);
+        event(e->zone, EV_PICK, c->ent, c->ent, it, n);
+        break; }
+    case C_MAKE: {
+        int k = r8(r), hits = clampi(r8(r), 0, 3);
+        if (k >= NRECIPES || e->dead || !near_npc(c, bench_npc(RECIPES[k].trade))) return;
+        const Recipe *q = &RECIPES[k];
+        int l = trade_lvl(h->trade[q->trade]), gear = ITEMS[q->out].kind != IK_FOOD && ITEMS[q->out].kind != IK_USE;
+        if (l < q->lvl) return;
+        for (int i = 0; i < 3; i++) if (h->bag[q->mat[i].item] < q->mat[i].n) return;
+        if (h->bag[q->out] >= 99) { inform(c, LC_BAD, "You can't carry more of that."); return; }
+        int fine = hits == 3 && frnd() < 0.30f + 0.03f * (l - q->lvl);
+        for (int i = 0; i < 3; i++) h->bag[q->mat[i].item] -= (u8)(fine && gear ? q->mat[i].n - q->mat[i].n / 2 : q->mat[i].n);
+        give(c, q->out, fine && !gear ? q->n * 2 : q->n);
+        event(e->zone, EV_MAKE, c->ent, c->ent, q->out, fine);
+        if (fine) inform(c, LC_GOOD, gear ? "Fine work: %s, and half the material left over." : "Fine work: twice as much %s.", ITEMS[q->out].name); else if (q->n > 1) inform(c, LC_GOOD, "You made %s, %d of them.", ITEMS[q->out].name, q->n); else inform(c, LC_GOOD, "You made %s.", ITEMS[q->out].name);
+        trade_gain(c, q->trade, clampi(6 + q->lvl - l, 1, 8) + hits);
         break; }
     case C_RETURN:
         if (e->dead) {
@@ -970,7 +1084,7 @@ static void send_snap(Conn *c) {
         if (e->type == E_MOB && (e->zone != me->zone || fabsf(e->x - me->x) > 330 || fabsf(e->y - me->y) > 230)) continue;
         w8(&m, i); w8(&m, e->type << 4 | e->zone); w8(&m, e->kind); w8(&m, e->lvl);
         w16(&m, (int)(e->x * 8)); w16(&m, (int)(e->y * 8));
-        w8(&m, (e->engaged ? EF_ENGAGED : 0) | (e->rest && e->type != E_MOB ? EF_REST : 0) | (e->dead ? EF_DEAD : 0) | (e->cast >= 0 || e->tele_t > 0 ? EF_CAST : 0) | (e->moving ? EF_MOVE : 0) | (e->swing > 0 ? EF_SWING : 0));
+        w8(&m, (e->engaged ? EF_ENGAGED : 0) | (e->rest && e->type != E_MOB ? EF_REST : 0) | (e->dead ? EF_DEAD : 0) | (e->cast >= 0 || e->tele_t > 0 ? EF_CAST : 0) | (e->moving ? EF_MOVE : 0) | (e->swing > 0 ? EF_SWING : 0) | (e->fishing ? EF_FISH : 0));
         w8(&m, e->dir); w8(&m, e->type == E_MOB ? (e->fought ? e->target : 255) : e->target < 0 ? 255 : e->target);
         w8(&m, (int)ceilf(e->hp / (e->mhp > 0 ? e->mhp : 1) * 200));
         int b = 0;
@@ -988,7 +1102,7 @@ static void send_me(Conn *c) {
     Msg m; m_begin(&m, S_ME);
     w8(&m, e->cast < 0 ? 255 : e->cast); w8(&m, e->cast < 0 ? 0 : (int)(100 * (1 - e->cast_t / e->cast_len)));
     for (int a = 0; a < NACTS; a++) w8(&m, e->rec[a] > 0 ? clampi((int)ceilf(e->rec[a]), 1, 255) : 0);
-    w8(&m, c->chain); w8(&m, c->chain_t > 0 ? (int)c->chain_t : 0);
+    w8(&m, c->chain); w8(&m, c->chain_t > 0 ? (int)c->chain_t : 0); w8(&m, e->meal); w8(&m, (int)ceilf(e->meal_t / 60));
     m_send(&m, &c->out);
 }
 static void sim_net(void) {
@@ -1040,11 +1154,13 @@ static void sim_update(double now, float dt) {
         for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used && W.c[i].ready) {
             Conn *c = &W.c[i];
             if (c->chain_t > 0 && (c->chain_t -= TICK) <= 0) c->chain = 0;
+            fish_tick(c);
             if (W.tick % 20 == 0) c->c.played++;
             if (W.tick % 2 == 0 && c->out.n < 12000) send_snap(c);
             if (W.tick % 5 == 0) send_me(c);
             if ((c->changed && W.now - c->blob_at > 0.3) || W.now - c->blob_at > 15) send_char(c);
         }
+        if (W.tick % 100 == 0 || !W.picks_told) { W.picks_told = 1; send_picks(NULL); }
         if (W.tick % 600 == 0) send_realm();
     }
     if (W.open) for (int i = 1; i < LEN(W.c); i++) if (W.c[i].used && !sock_pump(W.c[i].fd, &W.c[i].in, &W.c[i].out)) leave(&W.c[i]);

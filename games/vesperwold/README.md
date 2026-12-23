@@ -72,6 +72,25 @@ step and the scenes seen so far. While a scene plays no monster comes after
 you. One answer near the end is kept for later chapters. Everyone's own tasks
 from Captain Ysolde go on beside it.
 
+## Fishing, cooking and crafting
+
+Three trades, each with its own level up to 20, the same whatever job is worn.
+Menu > Fishing and crafts shows them, and the heaviest of every fish caught.
+
+- **Fishing**: Pell sells a rod. Beside any water A casts; when the float goes
+  under, A again, then hold A to reel and let go while the fish pulls. Ten fish,
+  by water, by day or night, and by level. Bites come sooner in the rain.
+- **Picking**: herbs, ore and timber lie at 64 places in the three maps and grow
+  back a few minutes after someone takes them.
+- **Making**: Orla's kitchen turns fish into meals that last 15 minutes; Bram's
+  workshop makes draughts, a better rod, armour, and a weapon for each job that
+  no shop sells. Three strokes on a moving mark: all three in the gold may give
+  twice as much, or half the material back.
+
+The host settles what bites as the line goes in, checks place, level and
+material, and hands out the rest; the tug of war and the strokes are played on
+each player's own device. Lines `trade` and `fish` in the character's file.
+
 ## Characters on disk
 
 In `saves/vesperwold` under the games folder when Ember is on the device (so
@@ -92,6 +111,8 @@ per character. A file name is that character's secret: don't publish one.
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
 | `story.h` | the story: every line of every scene, and what has to happen before each |
+| `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
+| `work.h` | fishing and the workbench as they are played, and the fishing log |
 | `tale.h` | plays the scenes: camera, close-ups, words, and the mark over where the story goes on |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `VESPERWOLD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |

@@ -258,6 +258,7 @@ static void step_puppets(float dt) {
         int busy = p->an >= AN_HIT1 && p->an <= AN_ART3;
         if (foe >= 0 && !mv && !busy) p->side = side_to(V[foe].x - x, (V[foe].y - y) * 0.45f);
         else if (!mv && foe < 0 && p->an < 0 && mine) { static const int s4[4] = {0, 4, 6, 2}; static int d0 = -1; if (d0 != my_dir) { d0 = my_dir; if (!follow) p->side = s4[my_dir & 3]; } }
+        if (v->flags & EF_FISH && !mv) { static const int s4[4] = {0, 4, 6, 2}; p->side = s4[v->dir & 3]; }
         if (v->flags & EF_CAST) p->cast_time = st_now;
         v->ox = v->oy = 0;
         if (SCENE) leap(i, foe);
@@ -313,6 +314,7 @@ static int puppet_move(int i, float *t) {
     if (p->an >= 0) { *t = p->t; return p->an; }
     *t = p->phase;
     if (v->flags & EF_CAST) return AN_CAST;
+    if (v->flags & EF_FISH && v->type == E_PLAYER) return AN_FISH;
     if (v->flags & EF_REST && v->type != E_MOB) return AN_REST;
     if (mv) return AN_WALK;
     if (v->flags & EF_ENGAGED || foe_of(i) >= 0) return AN_READY;
@@ -320,14 +322,15 @@ static int puppet_move(int i, float *t) {
 }
 
 /* ---------- blows, from the host's word to the contact ---------- */
-typedef struct { int on, ev, src, dst, v, act; double at; } Later;
+typedef struct { int on, ev, src, dst, v, act; double at; int act2; } Later;
 static Later later[96];
 static void touch_down(const Later *q);
+static int ev_more;                                     /* the last number of the event being told */
 static void hold_event(double at, int ev, int src, int dst, int v, int act) {
     int b = 0;
     for (int i = 0; i < LEN(later); i++) { if (!later[i].on) { b = i; break; } if (later[i].at < later[b].at) b = i; }
     if (later[b].on) { Later q = later[b]; later[b].on = 0; touch_down(&q); }
-    later[b] = (Later){1, ev, src, dst, v, act, at};
+    later[b] = (Later){1, ev, src, dst, v, act, at, ev == EV_MAKE || ev == EV_CATCH ? ev_more : 0};
 }
 static void run_later(void) {
     for (;;) {                                          /* in the order they fall due */
@@ -366,7 +369,7 @@ static int art_an(int src, int a) {
     switch (a) { case A_BASH: case A_FANG: case A_THRUST: case A_TAP: case A_LONG: case A_LUNGE: return AN_ART1; case A_RALLY: case A_HEEL: case A_PIN: case A_THORNS: return AN_ART2; case A_BREAK: case A_WALTZ: case A_STAR: case A_ROSE: return AN_ART3; default: return AN_HIT1; }
 }
 static void on_event(int ev, int src, int dst, int v, int w) {
-    (void)w;
+    ev_more = w;
     if (src >= MAXENT || dst >= MAXENT || !V[dst].type) return;
     Puppet *p = &P[src], *d = &P[dst];
     int act = -1;
