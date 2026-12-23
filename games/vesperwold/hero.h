@@ -91,11 +91,12 @@ static const Move COMMON[NANIMS] = {
     [AN_FALL] = {"0 lean=-.4 hp=-.5 pel=0,-2,-1 hr=8,0,1 hl=-8,0,1 face=2 go=-3; .22 pel=0,-8.6,0 lean=.55 hp=.5 pit=0 fr=2.6,0,-6 fl=-2.6,0,-6 hr=5,-9,6 hl=-5,-9,6 go=-4; .34 ; ^.6 pel=0,-14.6,-3 pit=1.42 lean=.1 fr=3.4,0,-10 fl=-3,0,-9 hr=8,1,2 hl=-7,3,3 hy=.7 hp=0 cape=0; .7", 0.70f, 0, 12, 0},
     [AN_REST] = {NULL, 2.6f, 0, 6, 1},
 };
+static const Move STRIDE = {NULL, 0.76f, 0, 12, 1};         /* a man's walk: longer steps, and fewer of them */
 static const Move *move_of(int job, int an) { const Move *m = &MOVES[job][an]; return m->len > 0 ? m : &COMMON[an]; }
 static void run_text(const char *s, float t, const Pose *base, Pose *p) { read_motion(s, KNOBS, LEN(KNOBS), (const float *)base, NPOSE, t, (float *)p); }
-static void hero_pose(int job, int an, float t, Pose *p) {
+static void hero_pose(int job, int man, int an, float t, Pose *p) {
     Pose ready, b = REST_POSE;
-    const Move *m = move_of(job, an);
+    const Move *m = man && an == AN_WALK ? &STRIDE : move_of(job, an);
     float w = 6.2831853f * t / m->len;
     run_text(STANCE[job], 0, &REST_POSE, &ready);
     *p = REST_POSE;
@@ -107,6 +108,7 @@ static void hero_pose(int job, int an, float t, Pose *p) {
         if (job == J_DUELIST) { p->wr[2] = -0.7f; p->wl[2] = -0.7f; }
         if (job == J_RED) { p->wr[0] = 0.25f; p->wr[1] = -0.8f; p->wr[2] = 0.4f; p->hl[0] = -5.6f; p->hl[1] = -9; p->hl[2] = 2.4f; }
         if (job == J_STRIDER) { p->wl[1] = 0.94f; p->wl[2] = 0.35f; p->hl[1] = -9.4f; p->hl[2] = 3; }
+        if (man) { p->lean = -0.05f + 0.012f * sinf(w); p->hp = 0.05f; p->pel[1] = -0.3f + 0.18f * sinf(w); }      /* square, chest out */
         if (t > m->len * 0.86f && t < m->len * 0.94f) p->face = 2;
         break;
     case AN_WALK: {
@@ -114,9 +116,14 @@ static void hero_pose(int job, int an, float t, Pose *p) {
         p->fr[2] = 6.2f * s; p->fr[1] = 3.6f * fmaxf(0, c); p->fl[2] = -6.2f * s; p->fl[1] = 3.6f * fmaxf(0, -c);
         p->pel[1] = -1.5f + 1.0f * fabsf(c); p->lean = 0.17f; p->twist = -0.26f * s; p->side = 0.04f * c; p->hy = 0.14f * s;
         p->hr[2] = 2 - 5.2f * s; p->hr[1] = -9.4f + 1.2f * fabsf(s); p->hl[2] = 2 + 5.2f * s; p->hl[1] = p->hr[1]; p->cape = 0.62f + 0.12f * c;
+        if (man) {                                      /* upright, the weight coming down on each heel, the shoulders swinging against the hips */
+            p->fr[2] = 7.6f * s; p->fr[1] = 2.8f * fmaxf(0, c); p->fl[2] = -7.6f * s; p->fl[1] = 2.8f * fmaxf(0, -c);
+            p->pel[1] = -0.3f - 1.4f * s * s; p->lean = 0.05f; p->twist = -0.36f * s; p->side = 0.075f * c; p->hy = 0.10f * s; p->hp = 0.04f * c * c;
+            p->hr[0] = 7.4f; p->hl[0] = -7.4f; p->hr[2] = 2 - 6.2f * s; p->hl[2] = 2 + 6.2f * s; p->hr[1] = p->hl[1] = -10 + 1.6f * fabsf(s); p->cape = 0.42f + 0.12f * c;
+        }
         if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 7; p->hr[1] = -7; p->hr[2] = 4.6f - 1.6f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.14f; }
         if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[1] = -7.6f; p->hl[2] = 4 + 2 * s; }
-        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = 0.3f; }
+        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = man ? 0.14f : 0.3f; }
         if (job == J_RED) { p->wr[0] = 0.2f; p->wr[1] = -0.55f; p->wr[2] = -0.75f; }
         if (job == J_STRIDER) { p->wl[1] = 0.7f; p->wl[2] = 0.7f; }
         break; }
@@ -163,6 +170,12 @@ static void hero_pose(int job, int an, float t, Pose *p) {
         }
         break; }
     }
+    if (man) {                                          /* a wider stand, planted lower in a fight, and arms that hang clear of a broad back */
+        float wide = an == AN_IDLE ? 1.5f : an == AN_WALK ? 0.7f : 1.1f;
+        p->fr[0] += wide; p->fl[0] -= wide;
+        if (an == AN_IDLE || an == AN_WALK) { p->hr[0] += 1.5f; p->hl[0] -= 1.5f; }
+        else if (an != AN_FALL && an != AN_REST && p->pel[1] < 2) p->pel[1] -= 0.7f;
+    }
 }
 
 /* ---------- looks ---------- */
@@ -173,11 +186,11 @@ static int bearded(const Look *k) { return k->style >= 6; }
 static const u32 HSKIN[5] = {0xffdcbc, 0xf2c296, 0xd09868, 0x9e6a48, 0x6e4a38};
 static const u32 HHAIR[6] = {0x3e3040, 0x8e5030, 0xf0c060, 0xd05432, 0x6484c4, 0xdcd8e6};
 static void hero_mats(Easel *e, const Look *k) {
-    static const u32 A[NJOBS] = {0x3c62b0, 0xc03440, 0xf2ead8, 0x6a409c, 0x4a8a4c, 0xae1830}, B[NJOBS] = {0x8a97b4, 0x3a3048, 0x6fb8b4, 0x35284e, 0xd2b27a, 0xf0e8de}, C[NJOBS] = {0xd8483e, 0xf4ead4, 0xd8b45c, 0xf08a34, 0x7a4c34, 0x33263e};
+    static const u32 A[NJOBS] = {0x3c62b0, 0xc03440, 0xf2ead8, 0x6a409c, 0x4a8a4c, 0xc02034}, B[NJOBS] = {0x8a97b4, 0x3a3048, 0x6fb8b4, 0x35284e, 0xd2b27a, 0xf0e8de}, C[NJOBS] = {0xd8483e, 0xf4ead4, 0xd8b45c, 0xf08a34, 0x7a4c34, 0x34283a};
     Mat *m = e->mat;
     m[MT_SKIN] = matte(HSKIN[k->skin % 5]); m[MT_SKIN].c[0] = HEX(0x7a3a3e); m[MT_SKIN].c[1] = blendc(HSKIN[k->skin % 5], HEX(0x8a3c40), 0.5f);
     m[MT_HAIR] = matte(HHAIR[k->hair % 6]);
-    m[MT_A] = matte(A[k->job]); m[MT_B] = matte(B[k->job]); m[MT_C] = matte(C[k->job]); m[MT_D] = matte(0x4c4058); m[MT_E] = matte(0xe8dcc8);
+    m[MT_A] = matte(A[k->job]); m[MT_B] = matte(B[k->job]); m[MT_C] = matte(C[k->job]); m[MT_D] = matte(k->job == J_RED ? 0x40364a : 0x4c4058); m[MT_E] = matte(k->job == J_RED ? 0x776c80 : 0xe8dcc8);
     m[MT_STEEL] = metal(0xaebcd6); m[MT_GOLD] = metal(0xe4b04a); m[MT_LEATHER] = matte(0x80523a); m[MT_WOOD] = matte(0xa06c40); m[MT_WHITE] = matte(0xf6f2ea); m[MT_DARK] = matte(0x2c2438);
     m[MT_GLOW] = glowing(k->job == J_MENDER ? 0x7ff0dc : k->job == J_KINDLER ? 0xff9a3c : k->job == J_RED ? 0xffe4ea : 0xf4f8ff); m[MT_GLOW2] = glowing(k->job == J_DUELIST ? 0xffb0a0 : k->job == J_VANGUARD ? 0xbcd8ff : k->job == J_STRIDER ? 0xd8ffc0 : k->job == J_RED ? 0xff8aa4 : m[MT_GLOW].c[3]);
     m[MT_EYE] = glowing(0x2a1e38); for (int i = 0; i < TONES; i++) m[MT_EYE].c[i] = HEX(0x2a1e38);
@@ -260,7 +273,13 @@ static int chest_skin(const void *arg, V3 q) {
     case J_DUELIST: if (q.z > 0 && ax < 0.42f - (0.5f - q.y) * 0.32f && q.y > -0.6f) return MT_C; if (q.z > 0 && ax < 0.50f - (0.5f - q.y) * 0.32f) return MT_GOLD; return MT_A;
     case J_MENDER: if (q.z > 0 && ax < 0.24f) return ax > 0.16f ? MT_GOLD : MT_B; if (q.y > 0.62f) return MT_GOLD; return MT_A;
     case J_KINDLER: if (q.z > 0 && ax < 0.09f) return MT_C; if (q.z > 0 && fabsf(ax - 0.42f) < 0.06f) return MT_GOLD; return MT_A;
-    case J_RED: if (q.z > 0 && ax < 0.17f && q.y > 0.18f) return MT_WHITE; if (q.z > 0 && ax < 0.13f && fabsf(sinf(q.y * 9)) > 0.72f) return MT_GOLD; if (q.z > 0 && ax > 0.40f && ax < 0.50f) return MT_GOLD; if (q.y > 0.74f) return MT_WHITE; return MT_A;
+    case J_RED: {                                       /* a black jacket, red down the front and edged with gold, a white cloth at the throat */
+        float in = 0.20f + (q.y + 0.2f) * 0.22f;
+        if (q.y > 0.80f) return MT_WHITE;
+        if (q.z > 0 && ax < 0.20f && q.y > 0.34f - ax) return MT_WHITE;
+        if (q.z > 0 && ax < in) return ax < 0.06f ? MT_GOLD : MT_A;
+        if (q.z > 0 && ax < in + 0.09f) return MT_GOLD;
+        return MT_D; }
     default: if (fabsf(q.y - 0.05f - q.x * 0.75f) < 0.13f) return MT_LEATHER; return q.y < -0.4f ? MT_B : MT_A;
     }
 }
@@ -298,7 +317,7 @@ static void hero_tips(int job, const Pose *p, float facing, Tips *o) {
     o->r0 = vmad(hr, wr, WLEN[job] * 0.3f); o->r1 = vmad(hr, wr, WLEN[job]); o->l0 = vmad(hl, wl, WLEN[job] * 0.3f); o->l1 = vmad(hl, wl, WLEN[job]);
 }
 /* the sweep the blade has just made */
-static void trail(Easel *e, int job, int an, float t, float facing, int left, float amount) {
+static void trail(Easel *e, int job, int man, int an, float t, float facing, int left, float amount) {
     V3 a0 = {0, 0, 0}, a1 = {0, 0, 0};
     int n = 14;
     float back = 0.11f * clampf(amount, 0.4f, 1.2f);
@@ -306,7 +325,7 @@ static void trail(Easel *e, int job, int an, float t, float facing, int left, fl
         Pose p;
         Tips o;
         float k = (float)i / n;
-        hero_pose(job, an, fmaxf(0, t - back * k), &p);
+        hero_pose(job, man, an, fmaxf(0, t - back * k), &p);
         hero_tips(job, &p, facing, &o);
         V3 in = left ? o.l0 : o.r0, out = left ? o.l1 : o.r1;
         in = vlerp(in, out, 0.95f * k * k);             /* it thins toward its tail */
@@ -352,25 +371,26 @@ static void skirt(Easel *e, const Frame *H, V3 fr, V3 fl, float len, float w0, f
     }
     cloth(e, p, W, N, 1, mat, trim, 1);
 }
-static void arm(Easel *e, V3 s, V3 *h, V3 hint, int up, int low, int glove, float fat) {
+static void arm(Easel *e, V3 s, V3 *h, V3 hint, int up, int low, int glove, float fat, int man, int cap) {
     V3 el = bend(s, h, 6.8f, 6.6f, hint);
     limb(e, s, el, 2.5f * fat, 2.0f * fat, up);
     limb(e, el, vlerp(el, *h, 0.84f), 2.05f * fat, 1.7f * fat, low);
-    ball(e, *h, 1.95f, glove);
+    if (man) { ball(e, vmad(s, vsub(el, s), 0.06f), 2.5f * fat + (cap == up ? 0.35f : 0.75f), cap); limb(e, vlerp(s, el, 0.35f), vlerp(s, el, 0.70f), 2.35f * fat, 2.3f * fat, up); limb(e, vlerp(el, *h, 0.12f), vlerp(el, *h, 0.45f), 2.1f * fat, 1.95f * fat, low); }     /* shoulder, upper arm and forearm */
+    ball(e, *h, man ? 2.45f : 1.95f, glove);
 }
 static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     Pose p;
     int job = k->job;
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
-    hero_pose(job, an, t, &p);
-    easel_clear(e, FIGSCALE * (is_man(k) ? 1.05f : 1));
+    hero_pose(job, is_man(k), an, t, &p);
+    easel_clear(e, FIGSCALE * (is_man(k) ? 1.08f : 1));
     hero_mats(e, k);
     Frame R, H, T, D;
     hero_frames(&p, facing, &R, &H, &T, &D);
     V3 up = v3(0, cosf(TILT), sinf(TILT));
-    int robe = job == J_MENDER || job == J_KINDLER, man = is_man(k), hd_ = hairdo(k);
-    float broad = man ? 1.17f : 0.94f;                  /* across the shoulders */
+    int man = is_man(k), caster = job == J_MENDER || job == J_KINDLER, robe = caster && !man, hd_ = hairdo(k);
+    float broad = man ? 1.36f : 0.94f;                  /* across the shoulders */
     /* legs: feet are measured from the ground, and turn with the body when it does */
     Frame G = R;
     if (fabsf(p.pit) > 0.01f) { G = H; G.o = vmad(H.o, H.u, -(17 + p.pel[1])); }
@@ -381,31 +401,33 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         const float *f = s ? p.fl : p.fr;
         float sg = s ? -1 : 1;
         e->part = (u8)(1 + s);
-        V3 hip = at(&H, sg * 2.7f, 0, 0), an_ = at(&G, f[0] - p.pel[0] * 0, f[1] + 2.0f, f[2]);
+        V3 hip = at(&H, sg * (man ? 3.1f : 2.7f), 0, 0), an_ = at(&G, f[0] - p.pel[0] * 0, f[1] + 2.0f, f[2]);
         V3 kn = bend(hip, &an_, 8.2f, 8.2f, vmad(G.f, G.r, sg * 0.25f));
-        int thigh = job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_B : job == J_STRIDER || job == J_RED ? MT_B : MT_A, shin = job == J_VANGUARD ? MT_STEEL : robe ? MT_A : job == J_RED ? MT_C : MT_LEATHER;
+        int thigh = job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_B : job == J_STRIDER ? MT_B : job == J_RED ? MT_E : robe ? MT_A : MT_D, shin = job == J_VANGUARD ? MT_STEEL : robe ? MT_A : job == J_RED ? MT_C : MT_LEATHER;
         if (robe) e->part = 5;
-        limb(e, hip, kn, robe ? 2.6f : man ? 3.4f : 3.1f, robe ? 2.0f : man ? 2.75f : 2.4f, thigh);
-        limb(e, vlerp(kn, an_, 0.12f), robe ? vlerp(kn, an_, 0.7f) : an_, robe ? 2.0f : 2.45f, 1.9f, shin);
+        limb(e, hip, kn, robe ? 2.6f : man ? 4.0f : 3.1f, robe ? 2.0f : man ? 3.0f : 2.4f, thigh);
+        limb(e, vlerp(kn, an_, 0.12f), robe ? vlerp(kn, an_, 0.7f) : an_, robe ? 2.0f : man ? 3.0f : 2.45f, man ? 2.15f : 1.9f, shin);
         if (job == J_VANGUARD) ball(e, vmad(kn, G.f, 0.7f), 2.3f, MT_STEEL);
         if (job == J_DUELIST || job == J_STRIDER || job == J_RED) { Frame c = G; c.o = vlerp(kn, an_, job == J_RED ? 0.12f : 0.25f); egg(e, &c, job == J_RED ? 3.3f : 2.8f, job == J_RED ? 1.4f : 1.0f, job == J_RED ? 3.2f : 2.8f, job == J_STRIDER ? MT_E : job == J_RED ? MT_C : MT_D, NULL, NULL); }
         Frame ft = G;
         float pt = f[1] > 1 ? 0.5f : 0;
         ft = turned(ft, pt, 0, 0);
-        limb(e, vmad(an_, ft.u, -0.6f), vmad(vmad(an_, ft.f, 3.3f), ft.u, -1.0f), 1.9f, 1.55f, job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_C : MT_LEATHER);
+        limb(e, vmad(an_, ft.u, -0.6f), vmad(vmad(an_, ft.f, 3.3f), ft.u, -1.0f), man ? 2.35f : 1.9f, man ? 1.9f : 1.55f, job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_C : MT_LEATHER);
         foot[s] = an_;
     }
     /* body */
     e->part = 3;
     { Frame q = moved(H, 0, 1.0f, 0); egg(e, &q, 4.3f, 3.4f, 3.4f, robe ? MT_A : job == J_VANGUARD ? MT_D : job == J_STRIDER ? MT_B : MT_B, NULL, NULL); }
-    limb(e, at(&H, 0, 1.5f, 0), at(&T, 0, 7, 0), man ? 4.1f : 3.4f, man ? 4.7f : 3.7f, job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_A : MT_A);
-    { Frame q = moved(T, 0, 8.6f, 0.2f); egg(e, &q, (job == J_VANGUARD ? 5.9f : 5.2f) * broad, man ? 5.5f : 5.2f, (job == J_VANGUARD ? 4.5f : 3.9f) * (man ? 1.12f : 1), MT_A, chest_skin, k); }
-    { Frame q = moved(H, 0, 2.6f, 0); q = turned(q, p.lean * 0.3f, 0, 0); egg(e, &q, 4.6f, 1.05f, 3.9f, robe ? MT_GOLD : MT_LEATHER, NULL, NULL); e->part = 4; ball(e, at(&q, 0, 0, 3.7f), 1.15f, MT_GOLD); }
+    limb(e, at(&H, 0, 1.5f, 0), at(&T, 0, 7, 0), man ? 4.2f : 3.4f, man ? 5.4f : 3.7f, job == J_VANGUARD || job == J_RED ? MT_D : MT_A);
+    { Frame q = moved(T, 0, 8.6f, 0.2f); egg(e, &q, (job == J_VANGUARD ? 5.9f : 5.2f) * broad, man ? 5.6f : 5.2f, (job == J_VANGUARD ? 4.5f : 3.9f) * (man ? 1.2f : 1), MT_A, chest_skin, k); }
+    if (man) { V3 a = at(&T, -5.8f, 11.6f, -0.6f), b = at(&T, 5.8f, 11.6f, -0.6f), c = at(&T, 0, 13.4f, -0.4f); limb(e, a, c, 2.5f, 2.9f, job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_D : MT_A); limb(e, b, c, 2.5f, 2.9f, job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_D : MT_A); }      /* the shoulders slope up to a thick neck */
+    { Frame q = moved(H, 0, 2.6f, 0); q = turned(q, p.lean * 0.3f, 0, 0); egg(e, &q, man ? 4.9f : 4.6f, 1.05f, man ? 4.2f : 3.9f, caster ? MT_GOLD : MT_LEATHER, NULL, NULL); e->part = 4; ball(e, at(&q, 0, 0, 3.7f), 1.15f, MT_GOLD); }
     e->part = 5;
-    if (job == J_VANGUARD) skirt(e, &H, foot[0], foot[1], 8.2f, 4.5f, 3.8f, 5.6f, t, p.cape, MT_A, MT_GOLD, 0);
-    else if (job == J_DUELIST) skirt(e, &H, foot[0], foot[1], 11.5f, 4.4f, 3.7f, 6.4f, t, p.cape + 0.3f, MT_A, MT_GOLD, 1);
-    else if (job == J_RED) skirt(e, &H, foot[0], foot[1], 12.5f, 4.5f, 3.8f, 6.8f, t, p.cape + 0.25f, MT_A, MT_GOLD, 1);
-    else if (job == J_STRIDER) skirt(e, &H, foot[0], foot[1], 6.6f, 4.5f, 3.7f, 5.8f, t, p.cape, MT_A, MT_E, 0);
+    if (job == J_VANGUARD) skirt(e, &H, foot[0], foot[1], 8.2f, man ? 5.8f : 4.5f, man ? 5.0f : 3.8f, man ? 7.2f : 5.6f, t, p.cape, MT_A, MT_GOLD, 0);
+    else if (job == J_DUELIST) skirt(e, &H, foot[0], foot[1], man ? 6.0f : 11.5f, man ? 5.7f : 4.4f, man ? 5.0f : 3.7f, man ? 7.2f : 6.4f, t, p.cape + 0.3f, MT_A, MT_GOLD, 1);
+    else if (job == J_RED) skirt(e, &H, foot[0], foot[1], 5.4f, man ? 5.7f : 4.5f, man ? 5.0f : 3.8f, man ? 6.7f : 5.6f, t, p.cape * 0.5f, MT_D, MT_GOLD, 0);      /* a jacket, no longer than the hips */
+    else if (job == J_STRIDER) skirt(e, &H, foot[0], foot[1], man ? 6.0f : 6.6f, man ? 5.8f : 4.5f, man ? 5.0f : 3.7f, man ? 7.0f : 5.8f, t, p.cape, MT_A, MT_E, 0);
+    else if (man) skirt(e, &H, foot[0], foot[1], 7.6f, 5.8f, 5.2f, 7.2f, t, p.cape, MT_A, job == J_MENDER ? MT_GOLD : MT_C, 1);     /* a surcoat over trousers and boots */
     else skirt(e, &H, foot[0], foot[1], 40, 4.5f, 3.8f, 6.8f, t, p.cape, MT_A, job == J_MENDER ? MT_GOLD : MT_C, 0);
     if (robe && job == J_MENDER && p.pit < 0.6f) {      /* a long stole down the front */
         for (int s = -1; s <= 1; s += 2) { V3 a = at(&T, s * 2.1f, 11, 3.6f), b = at(&T, s * 2.2f, 4, 4.4f), c = vadd(vlerp(at(&H, s * 2.0f, 0, 0), foot[s < 0], 0.55f), vmul(H.f, 5.4f)); limb(e, a, b, 0.95f, 0.95f, MT_B); limb(e, b, c, 0.95f, 1.0f, MT_B); ball(e, c, 1.25f, MT_GOLD); }
@@ -414,7 +436,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     e->part = 6;
     if (job == J_VANGUARD) cape(e, &T, &R, p.cape, t, 5.2f, 7.4f, 21, MT_C, MT_GOLD);
     if (job == J_KINDLER) cape(e, &T, &R, p.cape, t, 5.0f, 8.0f, 19, MT_B, MT_C);
-    if (job == J_RED) cape(e, &T, &R, p.cape, t, 5.4f, 7.6f, 18, MT_A, MT_GOLD);
+    if (job == J_RED) cape(e, &T, &R, p.cape, t, man ? 6.4f : 5.0f, man ? 7.0f : 5.8f, 10.5f, MT_A, MT_GOLD);      /* short, so that it never passes for a gown */
     if (job == J_STRIDER) cape(e, &T, &R, p.cape, t, 4.6f, 6.8f, 17, MT_A, MT_E);
     if (job == J_STRIDER) {                             /* the quiver */
         e->part = 7;
@@ -423,7 +445,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         for (int i = 0; i < 3; i++) { V3 q = vadd(b, vmul(T.r, (i - 1) * 1.3f)); limb(e, q, vmad(q, T.u, 4.4f), 0.45f, 0.95f, i == 1 ? MT_C : MT_WHITE); }
     }
     /* head */
-    limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), man ? 2.7f : 1.9f, man ? 2.5f : 1.8f, MT_SKIN);
+    limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), man ? 3.3f : 1.9f, man ? 3.1f : 1.8f, MT_SKIN);
     Frame hd = turned(moved(D, 0, 7.0f, 0.2f), -0.17f, 0, 0);      /* chin up a little: we look down on them */
     e->part = 8;
     float jaw = man ? 4.75f : hd_ == 1 ? 3.7f : hd_ == 0 ? 4.2f : 4.0f, jh = man ? 4.25f : 4.0f, sk = man ? 5.45f : 5.6f;
@@ -472,15 +494,28 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         V3 a = at(&q, 0, 0.6f, 0), b = at(&q, 0, 7.0f, -0.6f), c = vmad(at(&q, 1.0f, 12.2f, -3.6f), R.f, -sway * 0.6f), d = vmad(at(&q, 2.6f, 14.2f, -8.4f), R.f, -sway * 1.2f);
         limb(e, a, b, 6.9f, 4.6f, MT_A); limb(e, b, c, 4.6f, 2.5f, MT_A); limb(e, c, d, 2.5f, 0.7f, MT_A);
         Frame w = moved(q, 0, 1.9f, 0); egg(e, &w, 7.4f, 1.1f, 7.2f, MT_C, NULL, NULL); ball(e, at(&w, 0, 0.2f, 7.1f), 1.5f, MT_GOLD); ball(e, d, 1.2f, MT_GLOW);
-    } else if (job == J_RED) {                          /* a wide hat, worn at an angle, and its plume */
-        Frame q = moved(hd, 0, 4.5f, -0.6f); q = turned(q, -0.20f, 0.13f, 0);
-        egg(e, &q, 12.6f, 1.15f, 11.6f, MT_A, NULL, NULL);
-        for (int i = 0; i < 9; i++) { float a = 3.4f + i * 0.30f, b = a + 0.30f, r = 0.4f + 2.6f * sinf((i + 0.5f) / 9 * 3.14f), r2 = 0.4f + 2.6f * sinf((i + 1.0f) / 9 * 3.14f); limb(e, at(&q, cosf(a) * 11.6f, r, sinf(a) * 10.6f), at(&q, cosf(b) * 11.6f, r2, sinf(b) * 10.6f), 1.15f, 1.15f, MT_A); }      /* the brim turned up at the back */
-        Frame c = moved(q, 0, 1.8f, 0); egg(e, &c, 6.9f, 4.6f, 6.7f, MT_A, NULL, NULL); c = moved(q, 0.6f, 4.6f, -0.8f); egg(e, &c, 5.8f, 2.6f, 5.4f, MT_A, NULL, NULL);
-        c = moved(q, 0, 1.6f, 0); egg(e, &c, 7.2f, 1.0f, 7.0f, MT_GOLD, NULL, NULL);
-        V3 a = at(&q, -5.6f, 2.4f, 3.6f), o = a;
-        for (int i = 1; i <= 6; i++) { float u = i / 6.0f; V3 b = vmad(at(&q, -6.6f - 3.4f * sinf(u * 2.4f), 2.4f + 7.4f * sinf(u * 1.9f), 3.6f - 16.5f * u), R.f, -sway * u); limb(e, o, b, 1.0f + 1.1f * sinf(u * 2.6f), 1.0f + 1.1f * sinf(fminf(1, u + 0.17f) * 2.75f), i > 4 ? MT_WHITE : MT_WHITE); o = b; }
-        ball(e, a, 1.4f, MT_GOLD);
+    } else if (job == J_RED) {                          /* a wide hat, its brim rolled up at the sides, the crown creased, and a white plume */
+        Frame q = moved(hd, 0, 4.2f, -0.4f); q = turned(q, 0.03f, 0.07f, 0);
+        V3 n[12][NETW];
+        for (int j = 0; j < 6; j++) for (int i = 0; i < 16; i++) {
+            float a = 6.2831853f * i / 16, u = j / 5.0f, sd = sinf(a), rx = 5.8f + 7.6f * u, rz = 5.8f + 7.4f * u;
+            n[j][i] = at(&q, sd * (rx - 1.7f * u * u * fabsf(sd)), 5.4f * u * u * powf(fabsf(sd), 2.4f) - 1.3f * u * u * (1 - fabsf(sd)), cosf(a) * rz);
+        }
+        cloth(e, n, 16, 6, 1, MT_A, MT_GOLD, 1);
+        Frame c = moved(q, 0, 1.4f, 0); egg(e, &c, 6.3f, 2.4f, 6.3f, MT_A, NULL, NULL);
+        {   /* the crown: straight sides, higher at the back, a dent along the top and a pinch in front */
+            for (int j = 0; j < 7; j++) for (int i = 0; i < 16; i++) {
+                float a = 6.2831853f * i / 16, u = j / 6.0f, sd = sinf(a), co = cosf(a), w = u < 0.7f ? 1 - 0.16f * u : 0.89f * sqrtf(fmaxf(0, 1 - (u - 0.7f) / 0.3f)), top = u < 0.7f ? u / 0.7f : 1;
+                float pinch = co > 0.2f ? 1 - 0.30f * top * (co - 0.2f) * (1 - fabsf(sd)) : 1;
+                n[6 - j][i] = at(&q, sd * 6.5f * w * (co > 0 ? 1 - 0.16f * co * top : 1), 7.6f * top + (u >= 0.7f ? (1 - w / 0.89f) * -2.2f + 0.5f * (w / 0.89f) : 0) - 1.1f * co * top, co * 6.6f * w * pinch);
+            }
+            cloth(e, n, 16, 7, 1, MT_A, MT_A, 0);
+        }
+        c = moved(q, 0, 1.5f, 0); egg(e, &c, 7.0f, 1.25f, 6.9f, MT_C, NULL, NULL); ball(e, at(&c, 0, 0.1f, 6.7f), 1.25f, MT_GOLD);
+        e->part = 13;
+        V3 o = at(&q, -6.4f, 2.2f, 1.6f);
+        ball(e, o, 1.3f, MT_GOLD);
+        for (int i = 1; i <= 6; i++) { float u = i / 6.0f; V3 b = vmad(at(&q, -7.2f - 1.6f * sinf(u * 2.6f), 2.2f + 9.0f * sinf(u * 2.0f), 1.6f - 14.5f * u), R.f, -sway * u); limb(e, o, b, 0.8f + 1.3f * sinf(u * 2.6f), 0.8f + 1.3f * sinf(fminf(1, u + 0.17f) * 2.75f), MT_WHITE); o = b; }
     } else {
         Frame q = moved(hd, 0, 0.9f, -0.7f);
         egg(e, &q, 7.7f, 7.7f, 7.5f, MT_A, hood_skin, NULL);
@@ -490,20 +525,25 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     /* arms and what they hold */
     V3 wr = vnorm(dirof(&T, v3(p.wr[0], p.wr[1], p.wr[2]))), wl = vnorm(dirof(&T, v3(p.wl[0], p.wl[1], p.wl[2])));
     V3 hr = at(&T, p.hr[0], 11.8f + p.hr[1], p.hr[2]), hl = at(&T, p.hl[0], 11.8f + p.hl[1], p.hl[2]);
-    int up_m = job == J_VANGUARD ? MT_STEEL : MT_A, lo_m = job == J_VANGUARD ? MT_STEEL : job == J_DUELIST ? MT_A : job == J_STRIDER ? MT_LEATHER : MT_A, gl = job == J_VANGUARD ? MT_LEATHER : job == J_DUELIST ? MT_D : job == J_RED ? MT_WHITE : MT_SKIN;
-    float fat = (job == J_VANGUARD ? 1.12f : robe ? 1.12f : 1) * (man ? 1.2f : 0.95f), wide = man ? 6.7f : 5.3f;
+    int cap = job == J_VANGUARD ? MT_STEEL : job == J_RED ? MT_D : MT_A, up_m = man && (job == J_DUELIST || job == J_STRIDER) ? MT_SKIN : cap, lo_m = job == J_VANGUARD ? MT_STEEL : job == J_DUELIST ? MT_A : job == J_STRIDER ? MT_LEATHER : MT_A, gl = job == J_VANGUARD ? MT_LEATHER : job == J_DUELIST ? MT_D : job == J_RED ? MT_A : MT_SKIN;
+    float fat = (job == J_VANGUARD ? 1.12f : robe ? 1.12f : 1) * (man ? 1.36f : 0.95f), wide = man ? 8.1f : 5.3f;
     V3 sr = at(&T, wide, 11.4f, 0), sl = at(&T, -wide, 11.4f, 0);
-    e->part = 11; arm(e, sr, &hr, vadd(vadd(vmul(T.u, -1), vmul(T.r, 0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat);
-    e->part = 12; arm(e, sl, &hl, vadd(vadd(vmul(T.u, -1), vmul(T.r, -0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat);
+    e->part = 11; arm(e, sr, &hr, vadd(vadd(vmul(T.u, -1), vmul(T.r, 0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat, man, cap);
+    e->part = 12; arm(e, sl, &hl, vadd(vadd(vmul(T.u, -1), vmul(T.r, -0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat, man, cap);
     if (robe) { e->part = 13; V3 d = vnorm(vsub(hr, sr)); limb(e, vmad(hr, d, -3.6f), vmad(hr, d, -1.6f), 2.2f, 3.0f, MT_A); d = vnorm(vsub(hl, sl)); limb(e, vmad(hl, d, -3.6f), vmad(hl, d, -1.6f), 2.2f, 3.0f, MT_A); }
     if (job == J_DUELIST) { e->part = 13; ball(e, vlerp(sr, hr, 0.8f), 2.15f, MT_GOLD); ball(e, vlerp(sl, hl, 0.8f), 2.15f, MT_GOLD); }
-    if (job == J_RED) {                                 /* white cuffs, and the spell kept ready */
-        e->part = 13; ball(e, vlerp(sr, hr, 0.82f), 2.35f, MT_WHITE); ball(e, vlerp(sl, hl, 0.82f), 2.35f, MT_WHITE);
+    if (job == J_RED) {                                 /* the spell kept ready */
+        e->part = 13;
         if (an == AN_CAST || an == AN_LOOSE) { e->part = 19; ball(e, vmad(vmad(hl, T.u, 2.6f), T.f, 1.2f), 1.7f + 0.4f * sinf(t * 16), MT_GLOW2); ball(e, vmad(vmad(hl, T.u, 2.6f), T.f, 1.2f), 1.0f, MT_GLOW); }
+    }
+    if (job == J_RED) for (int s = -1; s <= 1; s += 2) {           /* red caps on the shoulders, edged with gold */
+        e->part = (u8)(14 + (s > 0));
+        Frame q = turned(moved(T, s * (man ? 8.7f : 5.8f), man ? 12.3f : 11.9f, 0), 0, s * 0.35f, 0);
+        egg(e, &q, man ? 3.6f : 2.7f, man ? 2.4f : 2.0f, man ? 3.7f : 2.9f, MT_A, NULL, NULL); q = moved(q, s * 0.5f, man ? -1.6f : -1.3f, 0); egg(e, &q, man ? 3.7f : 2.8f, 0.8f, man ? 3.8f : 3.0f, MT_GOLD, NULL, NULL);
     }
     if (job == J_VANGUARD) for (int s = -1; s <= 1; s += 2) {      /* shoulder plates */
         e->part = (u8)(14 + (s > 0));
-        Frame q = turned(moved(T, s * (man ? 7.3f : 6.1f), 12.2f, 0), 0, s * 0.35f, 0);
+        Frame q = turned(moved(T, s * (man ? 9.0f : 6.1f), 12.2f, 0), 0, s * 0.35f, 0);
         egg(e, &q, 3.7f, 2.9f, 3.9f, MT_STEEL, NULL, NULL); q = moved(q, s * 0.6f, -1.7f, 0); egg(e, &q, 3.7f, 1.2f, 3.9f, MT_GOLD, NULL, NULL);
     }
     e->part = 16;
@@ -567,7 +607,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     if (p.trail != 0 && job != J_STRIDER) {
         e->part = 30;
         if (p.trail == 3 || (p.trail > 2.05f)) { V3 tip = vmad(hr, wr, WLEN[job] + 6); for (int i = 0; i < 3; i++) limb(e, vmad(tip, wr, -3), vmad(vadd(vmad(tip, wr, -16), vmul(up, (i - 1) * 2.6f)), T.r, (i - 1) * 1.6f), i == 1 ? 1.1f : 0.6f, 0.1f, MT_GLOW); }
-        else { if (p.trail > 0) trail(e, job, an, t, facing, 0, p.trail > 1.3f ? 1 : p.trail); if (p.trail < 0 || p.trail > 1.3f) trail(e, job, an, t, facing, 1, 1); }
+        else { if (p.trail > 0) trail(e, job, man, an, t, facing, 0, p.trail > 1.3f ? 1 : p.trail); if (p.trail < 0 || p.trail > 1.3f) trail(e, job, man, an, t, facing, 1, 1); }
     }
     finish(e);
 }

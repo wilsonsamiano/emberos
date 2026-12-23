@@ -25,7 +25,7 @@ static u32 cel_tick = 1000;
 #define WHO_MOB(kind) (kind)
 static u32 who_look(int skin, int hair, int style, int job) { return 1u << 12 | (u32)(skin % 5) << 9 | (u32)(hair % 6) << 6 | (u32)(style & 7) << 3 | (u32)job; }
 static u32 cel_key(u32 who, int an, int f, int side) { return who << 12 | (u32)an << 8 | (u32)f << 3 | (u32)(side & 7); }
-static const Move *who_move(u32 who, int an) { if (who >> 12) return move_of(who & 7, an); return BMOVES[an].len > 0 ? &BMOVES[an] : &BMOVES[an == AN_HIT2 || (an >= AN_ART2 && an <= AN_ART3) ? AN_HIT1 : AN_IDLE]; }
+static const Move *who_move(u32 who, int an) { if (who >> 12) return an == AN_WALK && (who >> 3 & 7) >= 3 ? &STRIDE : move_of(who & 7, an); return BMOVES[an].len > 0 ? &BMOVES[an] : &BMOVES[an == AN_HIT2 || (an >= AN_ART2 && an <= AN_ART3) ? AN_HIT1 : AN_IDLE]; }
 static int who_an(u32 who, int an) { return who >> 12 || BMOVES[an].len > 0 ? an : an == AN_HIT2 || an == AN_ART2 || an == AN_ART3 ? AN_HIT1 : AN_IDLE; }
 
 /* paints a cel; the caller owns it meanwhile */
@@ -39,7 +39,7 @@ static void cel_paint(Easel *e, u32 key, Cel *o) {
         Look k = {(u8)(who >> 9 & 7), (u8)(who >> 6 & 7), (u8)(who >> 3 & 7), (u8)(who & 7)};
         Pose p;
         hero(e, &k, an, t, (float)side);
-        hero_pose(k.job, an, t, &p);
+        hero_pose(k.job, is_man(&k), an, t, &p);
         o->go = (p.go + p.pel[2]) * FIGSCALE; o->lift = p.pel[1] > 2 ? p.pel[1] : 0;
     } else {
         static const float reach[NMOBS] = {[M_HOPPER] = 9, [M_BEETLE] = 11, [M_BOAR] = 12, [M_WISP] = 11, [M_THORNBACK] = 13, [M_BAT] = 12, [M_BONES] = 8, [M_WARDEN] = 9};
