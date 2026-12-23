@@ -81,7 +81,8 @@ per character. A file name is that character's secret: don't publish one.
 | `figure.h`, `hero.h`, `beast.h` | the painter, and every pose of the six jobs, men and women, and eight monsters |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
-| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms it draws less far |
+| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `VESPERWOLD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
 | `music.h` | the score, written as notes and chords, and which piece plays when |
 | `main.c` | screens and controls |

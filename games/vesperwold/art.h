@@ -65,13 +65,17 @@ static void grain(int x0, int y0, int w, int h, int every, float up, float dn, u
     for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) { u32 c = pget(x, y); if (!(c >> 24)) continue; u32 k = whash(x, y, s) % (u32)every; if (k == 0) pset(x, y, mul(c, up)); else if (k == 1) pset(x, y, mul(c, dn)); }
 }
 /* at twice the size, with the steps in slanting edges filled in (Scale2x) */
-static SDL_Texture *cv_tex(void) {
+static u32 *cv_up(void) {                                /* at twice the size, corners smoothed */
     static u32 q[CMAX * CMAX * 4];
     for (int y = 0; y < cv.h; y++) for (int x = 0; x < cv.w; x++) {
         u32 c = pget(x, y), u = pget(x, y - 1), d = pget(x, y + 1), l = pget(x - 1, y), r = pget(x + 1, y), *o = q + y * 2 * cv.w * 2 + x * 2;
         int e = u != d && l != r;
         o[0] = e && l == u ? l : c; o[1] = e && u == r ? r : c; o[cv.w * 2] = e && l == d ? l : c; o[cv.w * 2 + 1] = e && d == r ? r : c;
     }
+    return q;
+}
+static SDL_Texture *cv_tex(void) {
+    u32 *q = cv_up();
     SDL_Texture *t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, cv.w * 2, cv.h * 2);
     if (!t) return NULL;
     SDL_UpdateTexture(t, NULL, q, cv.w * 8);
@@ -164,6 +168,23 @@ static void make_noise(void) {
         } }
 }
 #define NOISE(k, x, y) NZ[k][((y) & 255) * 256 + ((x) & 255)]
+static u8 *shade;                                        /* how dark it is under the trees, one value for 4x4 pixels */
+static void make_shade(const Zone *z) {
+    int w = z->w * TILE / 4, h = z->h * TILE / 4;
+    if (!(shade = calloc((size_t)w, (size_t)h))) return;
+    for (int i = 0; i < z->npr; i++) {
+        int k = z->pr[i].kind, rx = k == PR_TREE || k == PR_WILLOW ? 9 : k == PR_PINE ? 7 : k == PR_BUSH || k == PR_STONE ? 4 : 0, cx = z->pr[i].x / 4 + 1, cy = z->pr[i].y / 4;
+        for (int y = -rx; rx && y <= rx; y++) for (int x = -rx - 2; x <= rx + 2; x++) {
+            int X = cx + x, Y = cy + y; float d = 1 - (x * x / (float)((rx + 2) * (rx + 2)) + y * y * 1.7f / (rx * rx));
+            if (d > 0 && X >= 0 && Y >= 0 && X < w && Y < h) { int v = shade[Y * w + X] + (int)(150 * d); shade[Y * w + X] = (u8)(v > 200 ? 200 : v); }
+        }
+    }
+}
+/* how many pixels to the nearest tile of this kind, up to 9 */
+static int next_to(const Zone *z, int x, int y, int kind) {
+    for (int d = 3; d <= 9; d += 3) if (tile_at(z, (x + d) >> 4, y >> 4) == kind || tile_at(z, (x - d) >> 4, y >> 4) == kind || tile_at(z, x >> 4, (y + d) >> 4) == kind || tile_at(z, x >> 4, (y - d) >> 4) == kind) return d;
+    return 99;
+}
 static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int jx = x + (NOISE(0, x, y + 31) - 128) / 26, jy = y + (NOISE(0, x + 97, y) - 128) / 26;
     int t = tile_at(z, jx >> 4, jy >> 4);
@@ -193,11 +214,16 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     case T_BRIDGE: { int p = x % 6; c = mul(PX(168, 118, 76), 0.86f + (whash((u32)(x / 6), 3, 4) & 31) * 0.009f); if (p == 0) return PX(92, 60, 50); if (tile_at(z, x >> 4, (y - 3) >> 4) != T_BRIDGE || tile_at(z, x >> 4, (y + 3) >> 4) != T_BRIDGE) return p % 3 ? PX(120, 80, 58) : PX(92, 60, 50); return c; }
     case T_MUD: c = mix(PX(122, 122, 78), PX(98, 104, 76), n1 / 255.0f); if (n0 > 190) c = PX(86, 110, 108); if (h % 29 == 0) c = mul(c, 0.8f); return c;
     default: {
-        c = t == T_MEADOW ? mix(PX(170, 180, 84), PX(196, 184, 88), n2 / 255.0f) : mix(PX(112, 168, 78), PX(134, 180, 82), n2 / 255.0f);
+        c = t == T_MEADOW ? mix(PX(170, 180, 84), PX(196, 184, 88), n2 / 255.0f) : mix(PX(88, 152, 78), PX(148, 186, 80), clampf((n2 - 60) / 140.0f, 0, 1));
+        if (wnoise(jx >> 4, jy >> 4, 8, 48) > 150 && t != T_MEADOW) c = mix(c, PX(92, 140, 70), 0.3f);          /* the floor of a wood */
+        int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, x, y, T_PATH);
+        if (wet <= 3 + n0 / 60) c = wet <= 3 ? mix(PX(196, 176, 122), PX(214, 196, 142), n1 / 255.0f) : mix(c, PX(150, 160, 92), 0.6f);      /* a sandy bank */
+        else if (way <= 3) c = mul(c, 0.88f);
         if (n1 > 160) c = mul(c, 1.05f); else if (n1 < 88) c = mul(c, 0.94f);
         int gx = x % 8, gy = y % 8; u32 k = whash((u32)(x / 8), (u32)(y / 8), 6);     /* tufts */
         if (k % 5 == 0) { int ax = (int)(k >> 8 & 3) + 1, ay = (int)(k >> 12 & 3) + 1; if ((gx == ax && gy >= ay && gy < ay + 3) || (gx == ax + 2 && gy >= ay + 1 && gy < ay + 3)) return mul(c, 0.8f); if (gx == ax + 1 && gy == ay + 2) return mul(c, 1.12f); }
         if (tile_at(z, jx >> 4, (jy - 6) >> 4) == T_ROCK) c = mul(c, 0.74f);
+        if (h % 97 == 0) c = mul(c, 1.16f);
         return c; }
     }
 }
@@ -212,8 +238,13 @@ static SDL_Texture *ground(int zone) {
     if (!b) return NULL;
     SDL_Texture *q = ground_far[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE / 4, z->h * TILE / 4);
     Uint32 t0 = SDL_GetTicks();
+    make_shade(z);
     for (int y0 = 0; y0 < z->h * TILE; y0 += ROWS) {
-        for (int y = 0; y < ROWS; y++) for (int x = 0; x < z->w * TILE; x++) b[y * z->w * TILE + x] = ground_px(z, zone, x, y0 + y);
+        for (int y = 0; y < ROWS; y++) for (int x = 0; x < z->w * TILE; x++) {
+            u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0;
+            if (d) c = mix(c, PX(cr(c) * 122 / 255, cg(c) * 140 / 255, cb(c) * 160 / 255), (d + NOISE(0, x * 2, y0 * 2 + y * 2) / 4) / 40 * 40 / 255.0f);
+            b[y * z->w * TILE + x] = c;
+        }
         SDL_Rect r = {0, y0, z->w * TILE, ROWS};
         SDL_UpdateTexture(t, &r, b, z->w * TILE * 4);
         if (!q) continue;
@@ -225,7 +256,7 @@ static SDL_Texture *ground(int zone) {
         }
         r = (SDL_Rect){0, y0 / 4, z->w * TILE / 4, ROWS / 4}; SDL_UpdateTexture(q, &r, o, z->w * TILE);
     }
-    free(b);
+    free(b); free(shade); shade = NULL;
     SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest); if (q) SDL_SetTextureScaleMode(q, SDL_ScaleModeLinear);
     fprintf(stderr, "vesperwold: painted %s in %u ms\n", ZONE_NAMES[zone], SDL_GetTicks() - t0);
     return ground_tex[zone] = t;

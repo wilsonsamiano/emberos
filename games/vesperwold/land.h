@@ -12,6 +12,13 @@ static float reach = 1;                                 /* how far things are dr
 #define LAND_FAR (760 * reach)
 #define FOLLOW_DIST 172.0f
 
+/* a device that can't keep up sees less far, and gets by without the shadows of clouds and, in the end, the light on the water */
+static void pace_tick(float dt) {
+    static float pace = 1 / 60.0f, slow_t, told = 5;
+    pace += (dt - pace) * 0.02f; slow_t = pace > 0.0245f ? slow_t + dt : 0;
+    if (slow_t > 2 && reach > 0.5f) { reach -= 0.15f; slow_t = 0; pace = 1 / 60.0f; }
+    if ((told -= dt) < 0) { told = 60; fprintf(stderr, "vesperwold: %s, %.1f ms a frame, reach %.2f\n", follow ? "behind view" : bc.on ? "a fight" : "from above", pace * 1000, reach); }
+}
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
 static void follow_tick(float dt, int panel) {
     static const float D[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
@@ -21,11 +28,6 @@ static void follow_tick(float dt, int panel) {
     }
     follow = 1;
     turn_at += dt;
-    /* a device that can't keep up sees less far */
-    static float pace = 1 / 60.0f, slow_t, told;
-    pace += (eg.dt - pace) * 0.02f; slow_t = pace > 0.0245f ? slow_t + dt : 0;
-    if (slow_t > 2 && reach > 0.5f) { reach -= 0.15f; slow_t = 0; pace = 1 / 60.0f; }
-    if ((told -= dt) < 0) { told = 60; fprintf(stderr, "vesperwold: behind view, %.1f ms a frame, reach %.2f\n", pace * 1000, reach); }
     if (turn_drag != 0) { turn_at = 0; bc.yaw += turn_drag * 3.2f; turn_drag = 0; }
     if (turn_in != 0) { turn_at = 0; bc.yaw += turn_in * 2.1f * dt; }
     else if (my_ent >= 0 && V[my_ent].flags & EF_ENGAGED && V[my_ent].target < MAXENT && V[V[my_ent].target].type) {

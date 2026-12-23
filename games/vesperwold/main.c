@@ -19,7 +19,7 @@
 #include "art.h"
 #include "music.h"
 #include <fcntl.h>
-#include "battle.h"
+#include "life.h"
 #ifdef VW_FONT
 #include "font.h"                       /* the font inside the program, for builds that travel alone */
 #endif
@@ -355,7 +355,7 @@ static void glow(float x, float y, float r, u32 c, int a) {
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
     SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
-typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top */
+typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant */
 static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a)->y - ((const Drawn *)b)->y; return d < 0 ? -1 : d > 0; }
 /* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
 static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
@@ -393,20 +393,18 @@ static void draw_world(float t) {
     SDL_RenderSetScale(eg.ren, FS, FS);                 /* the land in its own large pixels, the living in finer ones */
     SDL_Rect s = {cam_x, cam_y, VWw, 240}, d = {0, 0, VWw, 240};
     float night;
-    u32 lc = light_now(&night), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
+    weather_tick(eg.dt);
+    u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
     if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); }
     else if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
     if (!bc.on) draw_faces(my_zone, lc);
-    /* light on the water */
-    if (!bc.on) for (int y = cam_y / TILE; y <= (cam_y + 240) / TILE; y++) for (int x = cam_x / TILE; x <= (cam_x + VWw) / TILE; x++) if (tile_at(z, x, y) == T_WATER && x < z->w && y < z->h) {
-        u32 h = whash((u32)x, (u32)y, 3);
-        float a = sinf(t * 1.6f + (h & 63) * 0.1f + x * 0.6f);
-        if (h % 3 == 0 && a > 0.1f) { int w = 3 + (int)(a * 5); eg_rect(x * TILE + (int)(h >> 8 & 7) - cam_x, y * TILE + (int)(h >> 12 & 11) - cam_y, w, 1, my_zone == Z_TOLL ? RGBA(110, 170, 190, 110) : RGBA(214, 240, 248, 150)); }
-    }
+    ground_life(z, t, night);
     static Drawn dr[MAXPROPS + MAXENT + NNPCS + 4096];
     int n = 0;
     if (bc.on) {                                        /* from the far to the near */
-        float sx, sy, dp;
+        float sx, sy, dp, x, y, far_d = 340 * reach;
+        int v, bx = (int)(bc.x / TILE), by = (int)(bc.y / TILE), rr = (int)(far_d / TILE);
+        for (int ty = by - rr; ty <= by + rr; ty++) for (int tx = bx - rr; tx <= bx + rr; tx++) if (decor_at(z, tx, ty, &v, &x, &y) >= 0 && cam_see(x, y, 0, &sx, &sy, &dp) > 0 && dp > 40 && dp < far_d && sx > -20 && sx < VWw + 20 && sy < 270 && n < LEN(dr)) dr[n++] = (Drawn){dp > 130 ? -(floorf(dp / 24) * 24 + 12) : -dp, 5, ty * z->w + tx};      /* a little way off they go out in rows, which is much lighter */
         for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; float k = cam_see(p->x, p->y, 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < LAND_FAR && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, 0, &sx, &sy, &dp) > 0 && dp < 900) dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 2, i};
@@ -417,6 +415,10 @@ static void draw_world(float t) {
         for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + 240) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
+    }
+    if (!bc.on) for (int ty = cam_y / TILE; ty <= (cam_y + 250) / TILE; ty++) for (int tx = cam_x / TILE - 1; tx <= (cam_x + VWw) / TILE + 1; tx++) {      /* from above the small plants lie under everything else */
+        int v, kd; float x, y;
+        if ((kd = decor_at(z, tx, ty, &v, &x, &y)) >= 0) draw_decor(kd, v, x, y, t, wx_wind, lc, 1);
     }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
     if (target >= 0 && V[target].type && !(V[target].type == E_MOB && V[target].flags & EF_DEAD)) {                 /* a ring under the target */
@@ -430,6 +432,11 @@ static void draw_world(float t) {
     for (int k = 0; k < n; k++) {
         if (dr[k].kind == 3) { draw_edge(my_zone, &edges[my_zone][dr[k].i], -dr[k].y, lc); continue; }
         gsend();
+        if (dr[k].kind == 5) {
+            int v, kd; float x, y;
+            if ((kd = decor_at(z, dr[k].i % z->w, dr[k].i / z->w, &v, &x, &y)) >= 0) { lens_at(x, y); draw_decor(kd, v, x, y, t, wx_wind, lc, clampf((340 * reach + dr[k].y) / 90, 0, 1)); }
+            continue;
+        }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             SDL_Texture *tx = prop_tex[q->kind][q->var];
@@ -542,6 +549,7 @@ static void draw_world(float t) {
             glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
         }
     }
+    air_life(z, t, night);
     /* the light of blows and spells on what is around */
     for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF && fxs[i].kind != F_SPIRIT) { lens_at(fxs[i].gx, fxs[i].gy); vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
     draw_shots();
@@ -584,7 +592,7 @@ static void draw_over(float t) {
     }
     for (int i = 0; i < NNPCS && !SCENE; i++) if (NPCS[i].zone == my_zone) {
         lens_at(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12);
-        if (ln.k < 0.7f) continue;
+        if (ln.k < 0.9f) continue;
         int x = (int)(lx(NPCS[i].x * TILE + 8) * 2), y = (int)(ly(NPCS[i].y * TILE + 12 - 46) * 2);
         shade_text(eg.f_small, NPCS[i].name, x, y - 12, RGB(255, 224, 160), 1);
         if (i == N_CAPTAIN) for (int q = 0; q < NQUESTS; q++) {
@@ -1434,6 +1442,7 @@ int main(int argc, char **argv) {
     music_start();
     make_art();
     for (int i = 0; i < NZONES; i++) find_edges(i);
+    make_life();
     cels_start();
     load_options();
     load_chars();

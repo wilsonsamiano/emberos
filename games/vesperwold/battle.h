@@ -181,6 +181,7 @@ static SDL_Texture *backdrop(int cave) {
 }
 static float horizon(void) { return bc.sy - bc.f * tanf(bc.pitch); }
 static u32 dimmed(u32 c) { return dim_a > 0.01f ? mix(c, dim_c, 0.72f * dim_a) : c; }
+static float wx_rain, wx_mist, wx_wind;                 /* the weather, how strong each is right now (life.h) */
 /* sky or wall, then the map laid out flat, a line of the screen at a time */
 static void draw_far(SDL_Texture *g, u32 lc, float night) {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
@@ -196,6 +197,10 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
         for (float x = x0; x < VWw; x += BKW) { SDL_FRect d = {x, hy - BKH + 1, BKW, BKH}; SDL_RenderCopyF(eg.ren, b, NULL, &d); }
     }
     if (!cave && night > 0.5f) for (int i = 0; i < 70; i++) { float x = fmodf((float)(whash((u32)i, 3, 1) % 1536) - bc.yaw / 6.2831853f * 1536 + 1536 * 64, 1536), y = (float)(whash((u32)i, 4, 1) % 70); if (x < VWw && y < hy - 50) eg_rect((int)x, (int)y, 1, 1, RGBA(255, 250, 230, (u8)(200 * (night - 0.5f) * 2 * (0.6f + 0.4f * sinf(sc_t * 2 + i))))); }
+    if (!cave && wx_rain + wx_mist > 0.03f) for (int y = 0; y < hy; y += 6) {      /* clouded over, the mountains half hidden */
+        u32 q = mix(PX(122, 136, 160), PX(176, 188, 200), clampf(y / hy, 0, 1)); q = PX(cr(q) * cr(c) / 255, cg(q) * cg(c) / 255, cb(q) * cb(c) / 255);
+        eg_rect(0, y, VWw, (int)fminf(6, ceilf(hy) - y), RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), (u8)(255 * fminf(0.82f, 0.74f * wx_rain + 0.5f * wx_mist))));
+    }
     /* the ground */
     u32 base = dimmed(cave ? PX(26, 22, 38) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
