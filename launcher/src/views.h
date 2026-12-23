@@ -294,15 +294,15 @@ static SDL_Texture *view_video(void) {
 /* the video fitted into (x, y, w, h), standing on its bottom edge, in a
    frame of the theme's colour */
 static void draw_view_video(SDL_Texture *v, int x, int y, int w, int h) {
-    int tw, th;
-    if (SDL_QueryTexture(v, NULL, NULL, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    int tw = pv.show, th = pv.h;
+    if (tw <= 0 || th <= 0) return;
     double k = SDL_min((double)w / tw, (double)h / th);
     int dw = (int)(tw * k), dh = (int)(th * k);
     int dx = x + (w - dw) / 2, dy = y + h - dh;
     soft_shadow(dx, dy, dw, dh, 8);
     fill_round(dx - 5, dy - 5, dw + 10, dh + 10, 10, C_ACCENT);
     SDL_Rect d = {dx, dy, dw, dh};
-    SDL_RenderCopy(G.ren, v, NULL, &d);
+    preview_draw(v, &d);
 }
 
 static void draw_grid(void) {

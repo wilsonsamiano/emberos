@@ -1,0 +1,37 @@
+From: EmberOS <emberos@localhost>
+Subject: [PATCH] panfrost: enough memory when a texture turns linear
+
+A texture that is replaced whole 8 times (a video) is changed from the tiled
+to the linear layout in the memory it has. Linear rows are aligned to 64
+bytes, so at widths such as 720 the linear layout is larger: the CPU wrote and
+the GPU read past the end (page faults, JOB_BUS_FAULT, GPU timeouts, crashes).
+
+This is upstream's fix, which came after 26.1.8 (26.2.8 and 26.3.3 have it).
+Drop this patch when Mesa is updated to one of those.
+---
+--- a/src/gallium/drivers/panfrost/pan_resource.c	2026-12-23 13:07:59.076804772 +0000
++++ b/src/gallium/drivers/panfrost/pan_resource.c	2026-12-23 13:07:59.088783724 +0000
+@@ -2366,10 +2366,20 @@
+                panfrost_resource_setup(screen, prsrc, DRM_FORMAT_MOD_LINEAR,
+                                        prsrc->image.props.format, 0);
+ 
+-               /* converting the resource from tiled to linear and back
+-                * shouldn't increase memory usage...
++               /* Linear rows are aligned to 64 bytes, so the linear layout can
++                * need more memory than the tiled one.
+                 */
+-               assert(prsrc->plane.layout.data_size_B <= panfrost_bo_size(bo));
++               if (prsrc->plane.layout.data_size_B > panfrost_bo_size(bo)) {
++                  uint32_t flags = bo->flags & ~PAN_BO_DELAY_MMAP;
++                  struct panfrost_bo *newbo = panfrost_bo_create(
++                     dev, prsrc->plane.layout.data_size_B, flags, bo->label);
++
++                  assert(newbo);
++                  panfrost_bo_unreference(prsrc->bo);
++                  prsrc->bo = newbo;
++                  prsrc->plane.base = newbo->ptr.gpu;
++                  bo = newbo;
++               }
+ 
+                util_copy_rect(
+                   bo->ptr.cpu + prsrc->plane.layout.slices[0].offset_B,
