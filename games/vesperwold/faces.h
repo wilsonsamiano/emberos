@@ -32,9 +32,13 @@
     X(J_MENDER, 1, "hero-mender-man") \
     X(J_MENDER, 0, "hero-mender-woman") \
     X(J_KINDLER, 1, "hero-kindler-man") \
-    X(J_KINDLER, 0, "hero-kindler-woman")
+    X(J_KINDLER, 0, "hero-kindler-woman") \
+    X(J_STRIDER, 1, "hero-strider-man") \
+    X(J_STRIDER, 0, "hero-strider-woman")
 #define FOLK_FACES(X) \
-    X(N_WREN, "wren")
+    X(N_WREN, "wren") \
+    X(N_CAPTAIN, "captain-ysolde") \
+    X(N_SMITH, "bram")
 
 #define X(job, man, file) FACE(face_##job##_##man, "faces/" file ".png") FACE(look_##job##_##man, "faces/" file "-look.png")
 HERO_FACES(X)
