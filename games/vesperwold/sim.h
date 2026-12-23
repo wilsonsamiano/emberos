@@ -24,7 +24,7 @@ typedef struct {
     u32 xp[NJOBS], marks, played;
     u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
     u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
-    u8 ride; char steed[13];                /* the coat of its lanternhart, from 1, and what it is called */
+    u8 ride; char steed[13];                /* the plumage of its vesperwing, from 1, and what it is called */
     u8 wings;                               /* it has learned to run on the air */
     int x, y;
 } Char;
@@ -1078,19 +1078,19 @@ static void handle(Conn *c, int type, Rd *r) {
         if (!h->ride) {
             if (best < STABLE_LVL || h->bag[I_HERB] < STABLE_HERBS || h->marks < STABLE_MARKS) return;
             h->bag[I_HERB] -= STABLE_HERBS; h->marks -= STABLE_MARKS;
-            say(-1, LC_GOOD, "%s has a lanternhart now. It answers to %s.", h->name, s);
+            say(-1, LC_GOOD, "%s has a vesperwing now. It answers to %s.", h->name, s);
             event(e->zone, EV_READY, c->ent, c->ent, 0, 0);
         }
         h->ride = (u8)(coat + 1); snprintf(h->steed, sizeof h->steed, "%.12s", s); if (e->riding) e->riding = h->ride;
         c->changed = 1;
         break; }
-    case C_SKY: {                                        /* what Innis knows about lights, and about harts */
+    case C_SKY: {                                        /* what Innis knows about lights, and about wings */
         int best = 0;
         if (e->dead || !h->ride || h->wings || !near_npc(c, N_INNIS)) return;
         for (int j = 0; j < NJOBS; j++) if (h->lvl[j] > best) best = h->lvl[j];
         if (best < SKY_LVL || h->bag[I_FEATHER] < SKY_FEATHERS || h->bag[I_PEARL] < SKY_PEARLS) return;
         h->bag[I_FEATHER] -= SKY_FEATHERS; h->bag[I_PEARL] -= SKY_PEARLS; h->wings = 1; c->changed = 1;
-        say(-1, LC_GOOD, "%s's lanternhart, %s, has learned to run on the air.", h->name, h->steed);
+        say(-1, LC_GOOD, "%s's vesperwing, %s, has remembered how to fly.", h->name, h->steed);
         event(e->zone, EV_READY, c->ent, c->ent, 0, 0);
         break; }
     case C_RETURN:

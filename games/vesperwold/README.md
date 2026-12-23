@@ -47,7 +47,7 @@ Joining needs nothing.
 | Talk, fight, use an action | A | Enter | A |
 | Last action again | X | C | X |
 | Rest, get down | Y | V | Rest |
-| Call your lanternhart | Hold Y | Hold V | Hold Rest |
+| Call your vesperwing | Hold Y | Hold V | Hold Rest |
 | Fly, land | X in the saddle | C | X |
 | Stop, back | B | Esc | B |
 | Menu | START | P | Menu |
@@ -78,14 +78,15 @@ from Captain Ysolde go on beside it.
 
 ## Riding
 
-From level 5, Hollis's stable in Lanternrest trades a lanternhart for 6
-Feverleaf and 150 marks: four coats, and a name of your choosing. Holding Y (or
+From level 5, Hollis's stable in Lanternrest trades a vesperwing, a
+riding bird of this world, for 6
+Feverleaf and 150 marks: four plumages, and a name of your choosing. Holding Y (or
 Menu > Ride) calls it anywhere under the sky. It goes about one and a half times
 as fast as walking, monsters let riders pass, and companions ride along. A blow,
 a fight or fishing puts you back on your feet, and it won't come for five seconds
 after a blow.
 
-From level 12, Innis on the Saltlight Shore reminds it how to run on the air, for
+From level 12, Innis on the Saltlight Shore gets it to spread its wings again, for
 5 Barrow Feathers and 3 Drift Pearls. X then takes you up from the saddle and brings
 you down again, over water, cliffs and trees, at three times walking speed. In the
 air nothing can be fought, picked up or talked to, and nothing can hurt you. It
@@ -140,7 +141,7 @@ per character. A file name is that character's secret: don't publish one.
 | `net.h`, `client.h` | messages, finding worlds, taking over |
 | `homes.h` | houses, seen from above and piece by piece for the walking view. A villager comes up to the lintel of a door, and the footprint in `world.h` is as large as the walls |
 | `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
-| `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the lanternhart |
+| `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the vesperwing |
 | `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |

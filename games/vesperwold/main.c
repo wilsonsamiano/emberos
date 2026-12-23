@@ -616,12 +616,7 @@ static void draw_world(float t) {
             if (p->high > 0) SDL_SetTextureAlphaMod(shadow_tex, (u8)(150 * a));
             shadow(X + cosf(sd) * go, Y + sinf(sd) * go * (bc.on ? 0.35f : 0.6f), (e->type == E_MOB ? MOBS[e->kind].radius * 2 + 10 : e->ride ? 42 : 20) - (int)((lift + up) * 0.5f + p->high * 0.12f));
             SDL_SetTextureAlphaMod(shadow_tex, 255);
-            if (p->high > 0) {                          /* rings of light where the hooves meet the air */
-                up = lens_on(i, X, Y);
-                vmode(SDL_BLENDMODE_ADD);
-                for (int q = 0; q < 3; q++) { float u = fmodf(t * 1.5f + q / 3.0f + i * 0.13f, 1); vring(X, Y - up, 8 + 24 * u, 3 - 2 * u, 0.42f, COATC[(e->ride ? e->ride - 1 : 0) % NCOATS][5] | 0xff000000u, 0.75f * (1 - u) * clampf(p->high / 30, 0, 1) * a); }
-                vsend();
-            }
+            if (p->high > 0) up = lens_on(i, X, Y);
             draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
             if (an == AN_FISH) draw_line(i, t, mt, p->vs);
         }
@@ -645,7 +640,7 @@ static void draw_world(float t) {
         lens_at(my_x, my_y);
         if (my_zone == Z_TOLL) glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80);
         for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB && (V[i].kind == M_WISP || V[i].kind == M_BELL || V[i].kind == M_CRAB) && !(V[i].flags & EF_DEAD)) { lens_at(V[i].x, V[i].y); glow(V[i].x, V[i].y - 24, 38, V[i].kind == M_WISP ? PX(90, 180, 255) : V[i].kind == M_BELL ? PX(200, 120, 255) : PX(255, 200, 100), la); }
-        for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].ride && V[i].zone == my_zone) { float a = P[i].side * 0.785398f, x = V[i].x + sinf(a) * 14, y = V[i].y + cosf(a) * 6; { y -= lens_on(i, x, y); } glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(V[i].ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la); }     /* the lights in their antlers */
+        for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].ride && V[i].zone == my_zone) { float a = P[i].side * 0.785398f, x = V[i].x + sinf(a) * 14, y = V[i].y + cosf(a) * 6; { y -= lens_on(i, x, y); } glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(V[i].ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la); }     /* the lanterns they wear */
         if (my_zone == Z_TOWN) for (int i = 0; i < NSTALLS; i++) { lens_at(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12); glow(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE - 34, 40, COATC[STALLS[i][2]][5] | 0xff000000u, la * 3 / 4); }
     }
     for (int i = 0; i < z->npr; i++) {
@@ -905,7 +900,7 @@ static void play_input(void) {
     } else if (eg_back()) { if (engaged()) { ask(C_ENGAGE, 255, 0); snd_back(); } else if (target >= 0) { target = -1; snd_back(); } }
     else if (eg_pressed(EB_X) && m->ride) { if (me.wings && !indoors(my_zone)) ask(C_RIDE, 2, 0); }
     else if (eg_pressed(EB_X)) { if (last_act >= 0 && knows(&me, last_act)) do_act(last_act); else { open_menu(MN_ACT); snd_ok(); } }
-    else {                                              /* Y rests; held, it calls your lanternhart; in the saddle it gets you down */
+    else {                                              /* Y rests; held, it calls your vesperwing; in the saddle it gets you down */
         static float y_held = -1;
         if (eg_pressed(EB_Y)) { if (m->ride) { ask(C_RIDE, 0, 0); y_held = -1; } else if (!me.ride || engaged() || indoors(my_zone)) ask(C_REST, 0, 0); else y_held = 0; }
         else if (y_held >= 0 && (y_held += eg.dt) > 0.35f) { ask(C_RIDE, 1, 0); y_held = -1; }
@@ -950,15 +945,15 @@ static void draw_quick(void) {
     for (int b = 0; b < 4; b++) quick_box(quick_side * 4 + b, x + b % 2 * (w + 6), y + b / 2 * (h + 4), w, h, QN[b]);
 }
 
-/* hoofbeats and dust */
+/* footfalls and dust, and the beat of wings */
 static void ride_on(float dt) {
     static float beat;
     if (!mine()->ride || !my_moving) { beat = 0.1f; return; }
     if ((beat -= dt) > 0) return;
     static int odd;
-    odd = !odd; beat = odd ? 0.13f : 0.33f;              /* two and two, as they fall */
-    sfx(SX_HOOF, (odd ? 0.26f : 0.2f) * (mine()->fly ? 0.35f : 1), 0, 0);
-    if (mine()->fly) return;
+    odd = !odd;
+    if (mine()->fly) { beat = RIDE[GO_FLY].len; sfx(SX_WHOOSH, 0.16f, 0, 0); return; }
+    beat = RIDE[GO_RUN].len / 2; sfx(SX_HOOF, odd ? 0.24f : 0.19f, 0, 0);
     int g = tile_at(&ZN[my_zone], (int)my_x / TILE, (int)my_y / TILE);
     for (int i = 0; i < 3; i++) spark(my_x + (eg_rand() - 0.5f) * 20, my_y + eg_rand() * 3, (eg_rand() - 0.5f) * 30, -12 - eg_rand() * 14, 0.45f, g == T_PATH ? PX(222, 196, 150) : g == T_COBBLE || g == T_BRIDGE ? PX(200, 196, 200) : PX(150, 180, 100), 2);
 }
@@ -1190,9 +1185,9 @@ static int sky_ready(void) { return me.ride && !me.wings && best_lvl() >= SKY_LV
 static void sky_row(void) {
     static char b[160];
     if (me.wings) snprintf(b, sizeof b, "\"Ride out. %s. Then up.\"", touch_on ? "Press X" : "X");
-    else if (!me.ride) snprintf(b, sizeof b, "\"Harts can. Get one. Hollis.\"");
+    else if (!me.ride) snprintf(b, sizeof b, "\"Wings can. Get some. Hollis.\"");
     else if (best_lvl() < SKY_LVL) snprintf(b, sizeof b, "\"Up there? Not yet.\" (From level %d.)", SKY_LVL);
-    else snprintf(b, sizeof b, "\"Harts can. They forget. Bring %d feathers of the barrow kites, %d drift pearls. I'll remind it.\"", SKY_FEATHERS, SKY_PEARLS);
+    else snprintf(b, sizeof b, "\"Wings can. Stable birds forget. Bring %d feathers of the barrow kites, %d drift pearls. It'll remember.\"", SKY_FEATHERS, SKY_PEARLS);
     Row *r = row(b, "About the sky");
     r->off = !me.wings && !sky_ready();
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
@@ -1382,11 +1377,11 @@ static void run_menu(void) {
         if (me.ride) {
             snprintf(help_buf[0], sizeof help_buf[0], "\"Out on the road, hold %s and call. %s will hear you.\"", touch_on ? "Rest" : "Y", me.steed);
             Row *r = row(help_buf[0], "%s", mine()->ride ? "Get down" : "Ride out"); snprintf(r->r, sizeof r->r, "%s", me.steed);
-            r = row("\"They shed in spring and in autumn, and whenever they feel like it.\"", "Another coat"); snprintf(r->r, sizeof r->r, "%s", COATS[me.ride - 1].coat);
+            r = row("\"They moult in spring and in autumn, and whenever they feel like it.\"", "Another plumage"); snprintf(r->r, sizeof r->r, "%s", COATS[me.ride - 1].coat);
             row("\"It'll take a day or two to listen.\"", "Another name");
         } else {
-            snprintf(help_buf[0], sizeof help_buf[0], best_lvl() < STABLE_LVL ? "\"Lanternharts. They don't carry just anyone. Come back at level %d.\"" : "\"One of them keeps looking at you. Bring %d Feverleaf and %d marks for the tack, and it's yours for good.\"", best_lvl() < STABLE_LVL ? STABLE_LVL : STABLE_HERBS, STABLE_MARKS);
-            Row *r = row(help_buf[0], "Choose a lanternhart"); r->off = !ready;
+            snprintf(help_buf[0], sizeof help_buf[0], best_lvl() < STABLE_LVL ? "\"Vesperwings. They don't carry just anyone. Come back at level %d.\"" : "\"One of them keeps looking at you. Bring %d Feverleaf and %d marks for the tack, and it's yours for good.\"", best_lvl() < STABLE_LVL ? STABLE_LVL : STABLE_HERBS, STABLE_MARKS);
+            Row *r = row(help_buf[0], "Choose a vesperwing"); r->off = !ready;
             snprintf(r->r, sizeof r->r, best_lvl() < STABLE_LVL ? "Lv %d" : "Feverleaf %d of %d", best_lvl() < STABLE_LVL ? STABLE_LVL : me.bag[I_HERB], STABLE_HERBS);
             row("\"In the meadows of Goldenfen, where the grass goes yellow. Small, green, smells of rain.\"", "Where does Feverleaf grow?");
         }
@@ -1403,7 +1398,7 @@ static void run_menu(void) {
         int px = 24, pw = x - 84;
         window(px, y, pw, 330, NULL);
         figure_at(WHO_STEED(clampi(sel, 0, NCOATS - 1)), AN_WALK, now_s, (int)(now_s / 1.4) & 7, px + pw / 2, y + 270, 1.6f);
-        c = choose(x - 40, y, w + 40, 260, me.ride ? "Which coat?" : "Which one keeps looking at you?");
+        c = choose(x - 40, y, w + 40, 260, me.ride ? "Which plumage?" : "Which one keeps looking at you?");
         if (c == -2) open_menu(MN_STABLE);
         else if (c >= 0) { coat_pick = c; if (me.ride) { stable_ask(me.steed); open_menu(MN_STABLE); } else open_menu(MN_STEED); }
         break; }
@@ -1460,8 +1455,8 @@ static void run_menu(void) {
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. A Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
             "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: hold L or R to turn it.",
-            "From level 5 Hollis at the stable has a lanternhart for you. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
-            "From level 12 Innis on the Saltlight Shore can teach it to fly. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
+            "From level 5 Hollis at the stable has a vesperwing for you, a bird taller than you are. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
+            "From level 12 Innis on the Saltlight Shore can get it to fly again. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
             "Kill monsters of your level or above without a long break for a chain: more experience each time.",
             "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};

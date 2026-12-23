@@ -171,10 +171,10 @@ static const Mob MOBS[NMOBS] = {
     [M_CREDITOR]  = {"The Creditor", "Final Demand", 15, 15, 1, 0, 0, 8.0f, 1.35f, 1.2f, 44, 2.7f, 18, I_WICK, 100, I_LEDGERCOAT, 40, 600, 420},
 };
 
-/* ---------- lanternharts ---------- */
+/* ---------- vesperwings ---------- */
 #define NCOATS 4
 typedef struct { const char *coat, *name, *about; } Coat;               /* name: what Hollis calls it until you do */
-static const Coat COATS[NCOATS] = {{"Fawn", "Clover", "\"Steady. Eats apples whole.\""}, {"Ash", "Drizzle", "\"Likes the rain, and says so.\""}, {"Ember", "Rowan", "\"First to the gate, every morning.\""}, {"Midnight", "Sable", "\"You'll only ever see the lights.\""}};
+static const Coat COATS[NCOATS] = {{"Amber", "Clover", "\"Steady. Swallows apples whole.\""}, {"Silver", "Drizzle", "\"Likes the rain, and says so.\""}, {"Ember", "Rowan", "\"First to the gate, every morning.\""}, {"Midnight", "Sable", "\"You'll only ever see the lantern.\""}};
 #define RIDE_SPEED 158                                   /* twice a walk */
 #define STABLE_LVL 5
 #define STABLE_HERBS 6

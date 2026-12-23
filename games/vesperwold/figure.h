@@ -34,7 +34,7 @@ static inline Frame moved(Frame F, float x, float y, float z) { F.o = at(&F, x, 
 /* ---------- colours ---------- */
 #define TONES 6
 typedef struct { u32 c[TONES]; u8 metal, glow, soft; } Mat;       /* soft: one tone runs into the next, as on skin */
-enum { MT_SKIN, MT_HAIR, MT_A, MT_B, MT_C, MT_D, MT_E, MT_STEEL, MT_GOLD, MT_LEATHER, MT_WOOD, MT_WHITE, MT_DARK, MT_GLOW, MT_GLOW2, MT_EYE, MT_MOUTH, MT_BLUSH, MT_IRIS, MT_EWHITE, MT_LIP, MT_SHADE, MT_BROW, MT_HCOAT, MT_HPALE, MT_HDARK, MT_HHORN, MT_HBLANKET, MT_HLIGHT, NMT };
+enum { MT_SKIN, MT_HAIR, MT_A, MT_B, MT_C, MT_D, MT_E, MT_STEEL, MT_GOLD, MT_LEATHER, MT_WOOD, MT_WHITE, MT_DARK, MT_GLOW, MT_GLOW2, MT_EYE, MT_MOUTH, MT_BLUSH, MT_IRIS, MT_EWHITE, MT_LIP, MT_SHADE, MT_BROW, MT_HCOAT, MT_HPALE, MT_HDARK, MT_HHORN, MT_HBLANKET, MT_HLIGHT, MT_HBEAK, NMT };
 static u32 rgbf(float r, float g, float b) { return 0xFF000000u | (u32)clampi((int)r, 0, 255) << 16 | (u32)clampi((int)g, 0, 255) << 8 | (u32)clampi((int)b, 0, 255); }
 static u32 blendc(u32 a, u32 b, float t) { return rgbf((a >> 16 & 255) + ((int)(b >> 16 & 255) - (int)(a >> 16 & 255)) * t, (a >> 8 & 255) + ((int)(b >> 8 & 255) - (int)(a >> 8 & 255)) * t, (a & 255) + ((int)(b & 255) - (int)(a & 255)) * t); }
 static u32 darker(u32 c, float f) { return rgbf((c >> 16 & 255) * f, (c >> 8 & 255) * f, (c & 255) * f); }
@@ -289,6 +289,22 @@ static V3 bend(V3 a, V3 *b, float l1, float l2, V3 hint) {
     float t = clampf((l1 * l1 - l2 * l2 + l * l) / (2 * l), -l1, l1), h = sqrtf(fmaxf(0, l1 * l1 - t * t));
     V3 n = vsub(hint, vmul(d, vdot(hint, d)));
     return vmad(vmad(a, d, t), vnorm(n), h);
+}
+
+/* ---------- running ---------- */
+/* One leg of somebody running, u from 0 to 1 over the two steps. While the foot is down it goes back exactly as fast as the
+ * ground under it (78 a second), or they would skate; then the heel comes up behind and the knee carries it forward. */
+#define FOOT_DOWN 0.34f
+static void run_leg(float u, float *f, float *toe) {
+    u -= floorf(u);
+    if (u < FOOT_DOWN) {
+        float q = u / FOOT_DOWN;
+        f[2] = 10.4f - 22.2f * q; f[1] = 2.0f * clampf((q - 0.7f) / 0.3f, 0, 1); *toe = q < 0.25f ? -0.34f * (1 - q * 4) : 0.75f * clampf((q - 0.55f) / 0.45f, 0, 1);
+    } else {
+        float v = (u - FOOT_DOWN) / (1 - FOOT_DOWN), g = v * v * (3 - 2 * v), up = sinf(3.1415927f * powf(v, 0.72f));
+        f[2] = -11.8f + 22.2f * g - 2.4f * sinf(3.1415927f * fminf(1, v * 2.4f)) + 2.4f * sinf(3.1415927f * clampf((v - 0.45f) / 0.55f, 0, 1));
+        f[1] = 2.0f * (1 - v) + 8.4f * up; *toe = 0.75f + 0.45f * up - 1.09f * g - 0.3f * up * g;
+    }
 }
 
 /* ---------- motion, written as text ----------

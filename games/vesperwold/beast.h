@@ -313,5 +313,5 @@ static void beast(Easel *e, int kind, int an, float t, float facing) {
     finish(e);
 }
 /* one that waits without a rider */
-static void steed(Easel *e, int coat, int go, float t, float facing) { if (facing == 2) facing = 1.6f; else if (facing == 6) facing = 6.4f; easel_clear(e, FIGSCALE); hart(e, standing(facing), coat, go, t, RIDE[go].len, NULL, NULL); finish(e); }
+static void steed(Easel *e, int coat, int go, float t, float facing) { if (facing == 2) facing = 1.6f; else if (facing == 6) facing = 6.4f; easel_clear(e, FIGSCALE); bird(e, standing(facing), coat, go, t, RIDE[go].len, NULL, NULL); finish(e); }
 #endif

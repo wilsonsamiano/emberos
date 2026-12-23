@@ -324,6 +324,7 @@ static int puppet_move(int i, float *t) {
     const View *v = &V[i];
     const Puppet *p = &P[i];
     int mv = i == my_ent ? my_moving : (v->flags & EF_MOVE) != 0;
+    if (v->fly || p->high > 4) { *t = p->phase; return v->ride ? AN_FLY : AN_IDLE; }
     if (p->an >= 0) { *t = p->t; return p->an; }
     *t = p->phase;
     if (v->flags & EF_CAST) return AN_CAST;

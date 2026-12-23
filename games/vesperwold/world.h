@@ -18,7 +18,7 @@ static u32 whash(u32 x, u32 y, u32 s);
 static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
 static inline int indoors(int zone) { return zone == Z_TOLL; }
 static inline int snowy(int zone) { return zone == Z_FELL; }
-/* the lanternharts at the stable: tile, coat, side */
+/* the vesperwings at the stable: tile, coat, side */
 #define NSTALLS 3
 static const u8 STALLS[NSTALLS][4] = {{57, 18, 2, 7}, {50, 18, 1, 1}, {60, 20, 3, 6}};
 static const Npc NPCS[NNPCS] = {

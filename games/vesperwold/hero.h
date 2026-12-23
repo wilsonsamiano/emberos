@@ -5,7 +5,7 @@
 #include "figure.h"
 #include "steed.h"
 
-enum { AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_HIT2, AN_ART1, AN_ART2, AN_ART3, AN_CAST, AN_LOOSE, AN_CHEER, AN_HURT, AN_DODGE, AN_FALL, AN_REST, AN_FISH, NANIMS };     /* (sixteen fit in a cel's key) */
+enum { AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_HIT2, AN_ART1, AN_ART2, AN_ART3, AN_CAST, AN_LOOSE, AN_CHEER, AN_HURT, AN_DODGE, AN_FALL, AN_REST, AN_FISH, NANIMS, AN_FLY = AN_FISH };     /* (sixteen fit in a cel's key; nobody fishes from the saddle) */
 /* a pose: where hands and feet are and how the body leans. Hands are measured
    from between the shoulders, feet from the ground under the hips; forward,
    up and right are plus. */
@@ -93,20 +93,6 @@ static const Move COMMON[NANIMS] = {
     [AN_REST] = {NULL, 2.6f, 0, 6, 1}, [AN_FISH] = {NULL, 1.6f, 0, 8, 1},
 };
 static const Move STRIDE = {NULL, 0.78f, 0, 16, 1};         /* a man's: longer steps, and fewer of them */
-/* One leg of somebody running, u from 0 to 1 over the two steps. While the foot is down it goes back exactly as fast as the
- * ground under it (78 a second), or they would skate; then the heel comes up behind and the knee carries it forward. */
-#define FOOT_DOWN 0.34f
-static void run_leg(float u, float *f, float *toe) {
-    u -= floorf(u);
-    if (u < FOOT_DOWN) {
-        float q = u / FOOT_DOWN;
-        f[2] = 10.4f - 22.2f * q; f[1] = 2.0f * clampf((q - 0.7f) / 0.3f, 0, 1); *toe = q < 0.25f ? -0.34f * (1 - q * 4) : 0.75f * clampf((q - 0.55f) / 0.45f, 0, 1);
-    } else {
-        float v = (u - FOOT_DOWN) / (1 - FOOT_DOWN), g = v * v * (3 - 2 * v), up = sinf(3.1415927f * powf(v, 0.72f));
-        f[2] = -11.8f + 22.2f * g - 2.4f * sinf(3.1415927f * fminf(1, v * 2.4f)) + 2.4f * sinf(3.1415927f * clampf((v - 0.45f) / 0.55f, 0, 1));
-        f[1] = 2.0f * (1 - v) + 8.4f * up; *toe = 0.75f + 0.45f * up - 1.09f * g - 0.3f * up * g;
-    }
-}
 static const Move *move_of(int job, int an) { const Move *m = &MOVES[job][an]; return m->len > 0 ? m : &COMMON[an]; }
 static void run_text(const char *s, float t, const Pose *base, Pose *p) { read_motion(s, KNOBS, LEN(KNOBS), (const float *)base, NPOSE, t, (float *)p); }
 static void hero_pose(int job, int man, int an, float t, Pose *p) {
@@ -380,14 +366,15 @@ static void arm(Easel *e, V3 s, V3 *h, V3 hint, int up, int low, int glove, floa
     ball(e, *h, man ? 2.45f : 1.95f, glove);
 }
 /* in the saddle: a run and standing still */
-static const Move RIDE[2] = {{"", 2.4f, 0, 8, 1}, {"", 0.46f, 0, 10, 1}};
+static const Move RIDE[3] = {{"", 2.4f, 0, 8, 1}, {"", 0.50f, 0, 14, 1}, {"", 0.80f, 0, 14, 1}};      /* standing, running, flying */
+static int ride_go(int an) { return an == AN_WALK ? GO_RUN : an == AN_FLY ? GO_FLY : GO_STAND; }
 static void ride_pose(int go, float t, Pose *p) {
     Gait g = gait_of(go, t, RIDE[go].len);
     *p = REST_POSE;
-    p->pel[1] = SADDLE + g.y * 0.9f + (go ? 0.8f + 0.7f * sinf(g.w - 0.9f) : 0); p->pel[2] = -2.2f;
-    p->lean = go ? 0.34f + 0.05f * cosf(g.w) : 0.04f; p->hp = go ? -0.10f : 0;
-    for (int s = 0; s < 2; s++) { float *f = s ? p->fl : p->fr, *h = s ? p->hl : p->hr, sg = s ? -1 : 1; f[0] = sg * 7.6f; f[1] = 17.6f + g.y * 0.9f; f[2] = go ? -0.4f : 1.4f; h[0] = sg * 2.7f; h[1] = go ? -6.4f : -7.6f; h[2] = 7.8f; }
-    p->cape = go ? 0.72f + 0.1f * sinf(g.w) : 0.1f;
+    p->pel[1] = SADDLE + g.y * 0.9f + (go == GO_RUN ? 0.5f * sinf(2 * g.w - 0.9f) : 0); p->pel[2] = -1.8f;
+    p->lean = go == GO_FLY ? 0.62f : go ? 0.30f + 0.03f * cosf(2 * g.w) : 0.02f; p->hp = go == GO_FLY ? -0.22f : go ? -0.08f : 0;
+    for (int s = 0; s < 2; s++) { float *f = s ? p->fl : p->fr, *h = s ? p->hl : p->hr, sg = s ? -1 : 1; f[0] = sg * 9.4f; f[1] = 22.5f + g.y * 0.9f; f[2] = go == GO_FLY ? -5.0f : 1.0f; h[0] = sg * 2.7f; h[1] = go ? -6.4f : -7.6f; h[2] = 8.6f; }
+    p->cape = go == GO_FLY ? 0.95f + 0.1f * sinf(g.w) : go ? 0.72f + 0.1f * sinf(g.w) : 0.1f;
 }
 /* coat: 1 and up for one who rides, 0 on foot */
 static void hero(Easel *e, const Look *k, int an, float t, float facing, int coat) {
@@ -395,7 +382,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     int job = k->job;
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
-    if (coat) ride_pose(an == AN_WALK, t, &p); else hero_pose(job, is_man(k), an, t, &p);
+    if (coat) ride_pose(ride_go(an), t, &p); else hero_pose(job, is_man(k), an, t, &p);
     easel_clear(e, FIGSCALE * (is_man(k) ? 1.08f : 1));
     hero_mats(e, k);
     Frame R, H, T, D;
@@ -562,7 +549,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     if (coat) {
         Frame q = standing(facing);
         for (int s = -1; s <= 1; s += 2) { V3 f = foot[s < 0]; limb(e, vmad(vmad(f, q.u, -2.4f), q.r, -1.8f), vmad(vmad(f, q.u, -2.4f), q.r, 1.8f), 0.8f, 0.8f, MT_GOLD); }     /* stirrups */
-        hart(e, q, coat - 1, an == AN_WALK, t, RIDE[an == AN_WALK].len, &hr, &hl);
+        bird(e, q, coat - 1, ride_go(an), t, RIDE[ride_go(an)].len, &hr, &hl);
     } else if (an == AN_FISH) {                                /* a rod, whatever the trade of arms */
         V3 a = vmad(hr, wr, -7), b = vmad(hr, wr, 6), c = vmad(hr, wr, 18), d = vmad(hr, wr, ROD);
         limb(e, a, b, 0.95f, 0.85f, MT_LEATHER); limb(e, b, c, 0.8f, 0.6f, MT_WOOD); limb(e, c, d, 0.6f, 0.4f, MT_WOOD); ball(e, a, 1.1f, MT_GOLD);
