@@ -76,6 +76,11 @@ step and the scenes seen so far. While a scene plays no monster comes after
 you. One answer near the end is kept for later chapters. Everyone's own tasks
 from Captain Ysolde go on beside it.
 
+The story is for the whole family, PG-13 at most: people get lost and are
+found, wrongs are owned up to and forgiven, and light wins. Nobody dies in it.
+No gods, spirits, curses or dealings with dark powers, no undead, no blood,
+and nothing cruel made to look good. New scenes, foes and items keep to that.
+
 ## Riding
 
 From level 5, Hollis's stable in Lanternrest trades a vesperwing, a
@@ -87,7 +92,7 @@ a fight or fishing puts you back on your feet, and it won't come for five second
 after a blow.
 
 From level 12, Innis on the Saltlight Shore gets it to spread its wings again, for
-5 Barrow Feathers and 3 Drift Pearls. X then takes you up from the saddle and brings
+5 Kite Feathers and 3 Drift Pearls. X then takes you up from the saddle and brings
 you down again, over water, cliffs and trees, at three times walking speed. In the
 air nothing can be fought, picked up or talked to, and nothing can hurt you. It
 lands on the nearest ground you could also have walked to; a character that leaves
@@ -100,7 +105,7 @@ in mid-air is saved where it took off. The host checks all of it (`can_land` in 
 | Lanternrest | | the town |
 | Goldenfen | 1 to 9 | marsh, river and mere |
 | The Sunken Tollhouse | 8 to 12 | below the fen, the Toll Warden at its end |
-| Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow King in its stone circle |
+| Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow Giant among its stones |
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
 | Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
 

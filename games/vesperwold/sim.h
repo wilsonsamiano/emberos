@@ -343,7 +343,7 @@ static void die(int i, int by) {
     memset(e->buff, 0, sizeof e->buff);
     event(e->zone, EV_DIE, i, i, 0, 0);
     if (e->type != E_MOB) {
-        say(-1, LC_BAD, "%s has fallen.", e->name);
+        say(-1, LC_BAD, "%s is knocked out.", e->name);
         e->dead_t = e->type == E_COMP ? 25 : 0;
         for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[i] = 0;
         return;
@@ -381,7 +381,7 @@ static void die(int i, int by) {
     }
     if (e->kind == M_BOAR && W.placeholder && W.e[W.placeholder].type == E_NONE && frnd() < 0.18f) {
         place_mob(W.placeholder);
-        say(e->zone, LC_BAD, "The ground shakes. Old Thornback has come to see who is killing its kin.");
+        say(e->zone, LC_BAD, "The ground shakes. Old Thornback has come to see what all the noise is about.");
     }
     send_realm();
 }
@@ -434,7 +434,7 @@ static void heal(int src, int dst, float v) {
 static const char *cant(int i, int a, int t) {
     Ent *e = &W.e[i];
     const Act *A = &ACTS[a];
-    if (e->dead) return "You have fallen.";
+    if (e->dead) return "You are knocked out.";
     if (e->cast >= 0) return "You are already casting.";
     if (e->buff[B_STUN] > 0) return "You are stunned.";
     if (e->rec[a] > 0) return "Not ready yet.";
@@ -640,7 +640,7 @@ static void mob_special(int i, int t) {
     const Mob *m = &MOBS[e->kind];
     e->focus = 0; e->swing = 0.5f;
     if (is_boss(e->kind)) {
-        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come round!"); else if (e->kind == M_CREDITOR) say(e->zone, LC_BAD, "The Creditor calls in the debt!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
+        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come rolling!"); else if (e->kind == M_CREDITOR) say(e->zone, LC_BAD, "The Creditor calls in the debt!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
         for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && !W.e[k].dead && W.e[k].zone == e->zone && dist(e, &W.e[k]) < 92) hurt(i, k, blow(e, &W.e[k], e->atk) * 2.4f, EV_CRIT, 0);
         return;
     }
@@ -698,7 +698,7 @@ static void mob_tick(int i) {
     if ((e->next_hit -= TICK * slow) <= 0 && l <= e->range + 6) {
         e->next_hit = e->delay;
         if (e->focus >= 100) {
-            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to turn..." : e->kind == M_CREDITOR ? "The Creditor holds up its scales, and reads out a sum..." : "The Toll Warden raises its bell..."); }
+            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to roll..." : e->kind == M_CREDITOR ? "The Creditor holds up his scales, and reads out a sum..." : "The Toll Warden raises his bell..."); }
             else mob_special(i, t);
         } else strike(i, t);
     }

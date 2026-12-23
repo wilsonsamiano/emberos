@@ -768,7 +768,7 @@ static const char *said_line;
 static int guest = -1;                                  /* whoever we are talking to stands beside the window */
 static double guest_t;
 static void sayings(void) {                             /* Aldith has nothing to sell */
-    static const char *const s[] = {"Aldith: \"Stay by the light a while. It's only a light, but it's company.\"", "Aldith: \"If you hear someone counting, that's the snow. If it's your name, turn round.\"", "Aldith: \"Take the high road slowly. The ice keeps a list.\"", "Aldith: \"Have you eaten?\""};
+    static const char *const s[] = {"Aldith: \"Stay by the light a while. It's only a light, but it's company.\"", "Aldith: \"We say everyone's name of an evening. Yours is on the list now.\"", "Aldith: \"Take the high road slowly. The ice is older than the road.\"", "Aldith: \"Have you eaten?\""};
     static int k;
     said_line = s[me.story >= NBEATS && k++ % 2 == 0 ? 3 : k++ % 3] + 8;
 }
@@ -1195,7 +1195,7 @@ static void sky_row(void) {
     if (me.wings) snprintf(b, sizeof b, "\"Ride out. %s. Then up.\"", touch_on ? "Press X" : "X");
     else if (!me.ride) snprintf(b, sizeof b, "\"Wings can. Get some. Hollis.\"");
     else if (best_lvl() < SKY_LVL) snprintf(b, sizeof b, "\"Up there? Not yet.\" (From level %d.)", SKY_LVL);
-    else snprintf(b, sizeof b, "\"Wings can. Stable birds forget. Bring %d feathers of the barrow kites, %d drift pearls. It'll remember.\"", SKY_FEATHERS, SKY_PEARLS);
+    else snprintf(b, sizeof b, "\"Wings can. Stable birds forget. Bring %d feathers of the hill kites, %d drift pearls. It'll remember.\"", SKY_FEATHERS, SKY_PEARLS);
     Row *r = row(b, "About the sky");
     r->off = !me.wings && !sky_ready();
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
@@ -1463,8 +1463,8 @@ static void run_menu(void) {
         break; }
     case MN_DEAD:
         rows_clear();
-        row("You lose a little experience, never a level.", "Return to Lanternrest"); row("A Mender's Raise can bring you back where you lie.", "Wait for help");
-        c = choose(eg.w / 2 - 190, 130, 380, 170, "You have fallen");
+        row("You lose a little experience, never a level.", "Return to Lanternrest"); row("A Mender's Raise can get you back on your feet here.", "Wait for help");
+        c = choose(eg.w / 2 - 190, 130, 380, 170, "You are knocked out");
         if (c == 0) { ask(C_RETURN, 0, 0); menu = MN_NONE; }
         break;
     case MN_HELP: {
@@ -1476,7 +1476,7 @@ static void run_menu(void) {
             "From level 5 Hollis at the stable has a vesperwing for you, a bird taller than you are. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
             "From level 12 Innis on the Saltlight Shore can get it to fly again. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
-            "Kill monsters of your level or above without a long break for a chain: more experience each time.",
+            "Beat monsters of your level or above without a long break for a chain: more experience each time.",
             "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};
         int Y = 76;
         for (int i = 0; i < LEN(t); i++) Y += wrap(eg.f_small, hint_text(t[i]), 48, Y, eg.w - 96, i & 1 ? SOFT : INK, 1) + 6;

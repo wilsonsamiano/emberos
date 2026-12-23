@@ -226,7 +226,7 @@ static void write_night(void) {
     }
     song_end(t, 0);
 }
-/* ---------- the drowned tollhouse ---------- */
+/* ---------- the flooded tollhouse ---------- */
 static void write_toll(void) {
     song(MU_TOLL, 72, 0.95f, 1);
     static const char C1[] = "Em:16 F/E:16 Em:16 C/E:8 B:8 ", C2[] = "Am/E:8 Em:8 F:16 C:8 F#dim:8 B7:16 ";

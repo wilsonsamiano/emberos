@@ -50,7 +50,7 @@ static void hushram(Easel *e, Frame F, int an, float t) {
     }
 }
 /* a hawk that has learned what shields are for */
-static void barrowkite(Easel *e, Frame F, int an, float t) {
+static void hillkite(Easel *e, Frame F, int an, float t) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     m[MT_A] = matte(0x9c5434); m[MT_B] = matte(0xf4dcae); m[MT_C] = matte(0x54304c); m[MT_D] = matte(0xd08444); m[MT_E] = matte(0x7a3c34); m[MT_GOLD] = matte(0xf4b83c); m[MT_GLOW] = glowing(0xffe060); m[MT_EYE] = matte(0x201420); m[MT_WHITE] = glowing(0xffffff);
@@ -90,14 +90,13 @@ static void barrowkite(Easel *e, Frame F, int an, float t) {
     if (hit > 0.1f || back > 0.1f || an == AN_CAST) limb(e, at(&H, 0, -2.4f, 3.0f), at(&H, 0, -3.4f, 5.0f), 0.9f, 0.3f, MT_GOLD);
     for (int s = -1; s <= 1; s += 2) { e->part = 9; eye(e, at(&H, s * 2.6f, 0.7f, 2.8f), 1.2f, MT_GLOW); ball(e, at(&H, s * 2.7f, 0.6f, 3.6f), 0.55f, MT_EYE); limb(e, at(&H, s * 3.2f, 2.3f, 1.6f), at(&H, s * 1.5f, 1.4f, 4.0f), 0.8f, 0.5f, MT_C); }
 }
-static int mossy(const void *arg, V3 q) {                /* stone, green on top, and what somebody once cut into it */
-    int king = arg != NULL;
+static int mossy(const void *arg, V3 q) {                /* stone, green on top, and warm in the cracks */
+    (void)arg;
     if (q.y > 0.80f - 0.10f * sinf(q.x * 9) || (q.y > 0.45f && q.x * 0.8f + q.z * 0.4f + 0.12f * sinf(q.y * 17) > 0.52f)) return MT_B;
-    if (q.z > 0.25f && king) { float r = hypotf(q.x * 1.0f, (q.y + 0.28f) * 1.25f); if (fabsf(r - 0.30f) < 0.045f || (fabsf(q.x) < 0.045f && q.y < -0.2f && q.y > -0.66f)) return MT_GLOW; }
-    else if (q.z > 0.25f && fabsf(fabsf(q.x) - 0.16f - 0.10f * fabsf(sinf(q.y * 7))) < 0.045f && q.y < 0.12f && q.y > -0.62f) return MT_GLOW;
+    if (q.z > 0.25f && fabsf(fabsf(q.x) - 0.16f - 0.10f * fabsf(sinf(q.y * 7))) < 0.045f && q.y < 0.12f && q.y > -0.62f) return MT_GLOW;
     return q.y < -0.7f + 0.1f * sinf(q.x * 12) ? MT_C : MT_A;
 }
-/* a standing stone that has stopped standing. king: the one in the circle */
+/* a standing stone that has stopped standing. king: the biggest of them */
 static void walkstone(Easel *e, Frame F, int an, float t, int king) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
@@ -115,8 +114,8 @@ static void walkstone(Easel *e, Frame F, int an, float t, int king) {
     }
     if (gone > 0) B = turned(moved(B, 0, -gone * 11, -gone * 3), gone * 1.35f, 0, 0);
     e->part = 3; { Frame q = moved(B, 0, -7.4f, 0); egg(e, &q, 6.6f, 4.4f, 5.2f, MT_C, NULL, NULL); }
-    e->part = 4; egg(e, &B, 8.0f, 13.4f, 5.6f, MT_A, mossy, king ? "k" : NULL);
-    { Frame q = moved(B, 0.6f, 9.6f, -0.4f); egg(e, &q, 5.6f, 5.2f, 4.7f, MT_A, mossy, "k"); }
+    e->part = 4; egg(e, &B, 8.0f, 13.4f, 5.6f, MT_A, mossy, NULL);
+    { Frame q = moved(B, 0.6f, 9.6f, -0.4f); egg(e, &q, 5.6f, 5.2f, 4.7f, MT_A, mossy, NULL); }
     for (int i = 0; i < 7; i++) limb(e, at(&B, (i - 3) * 1.7f, 11.8f - abs(i - 3) * 0.9f, 0.4f), at(&B, (i - 3) * 2.2f + sinf(t * 2 + i), 16.6f - abs(i - 3) * 1.1f + (i & 1), -0.6f), 0.6f, 0.2f, MT_B);
     /* two lights where eyes would be */
     for (int s = -1; s <= 1; s += 2) { e->part = 5; ball(e, at(&B, s * 2.7f, 5.4f, 4.6f), 1.75f, MT_EYE); if (gone < 0.7f) { ball(e, at(&B, s * 2.7f, 5.4f, 5.6f), 1.1f + 0.35f * a.tele * (1 + sinf(a.w * 3)), MT_GLOW); ball(e, at(&B, s * 2.7f, 5.6f, 6.4f), 0.45f, MT_WHITE); } }
@@ -130,11 +129,6 @@ static void walkstone(Easel *e, Frame F, int an, float t, int king) {
         for (int i = 1; i < 3; i++) ball(e, vadd(vlerp(sh, hd, i / 3.0f), vmul(B.r, s * 1.6f)), 2.3f - i * 0.15f, i & 1 ? MT_C : MT_D);
         Frame q = B; q.o = hd; e->part = (u8)(8 + (s > 0)); egg(e, &q, 3.7f, 4.4f, 3.9f, MT_A, NULL, NULL); for (int i = 0; i < 3; i++) ball(e, vadd(hd, dirof(&B, v3((i - 1) * 2.2f, -3.2f, 2.0f))), 1.6f, MT_C);
         if (hit > 0.4f || a.tele > 0) ball(e, vadd(hd, dirof(&B, v3(0, 0.6f, 3.5f))), 0.9f, MT_GLOW);
-    }
-    if (king) for (int i = 0; i < 9; i++) {             /* its crown: a small circle of its own, slowly turning */
-        float w = i * 0.698f + t / BMOVES[an].len * 2.094395f, r = 7.4f + back * 1.5f;
-        V3 p = at(&B, cosf(w) * r, 17.8f + 0.8f * sinf(t * 2 + i) - gone * 14, sinf(w) * r * 0.9f);
-        e->part = (u8)(10 + i % 3); limb(e, p, vmad(p, B.u, 3.4f + (i % 3) * 0.9f), 1.15f, 0.8f, i % 3 ? MT_D : MT_GOLD); if (gone < 0.6f) ball(e, vmad(p, B.u, -0.9f), 0.6f, MT_GLOW);
     }
 }
 /* a hermit crab in the lamp of a lighthouse that fell into the sea */
@@ -243,7 +237,7 @@ static void hoarfox(Easel *e, Frame F, int an, float t) {
 static void lampless(Easel *e, Frame F, int an, float t) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
-    m[MT_A] = matte(0x4c5c8c); m[MT_B] = matte(0x36426c); m[MT_C] = matte(0xe8f0fc); m[MT_D] = matte(0x141626); for (int i = 0; i < TONES; i++) m[MT_D].c[i] = HEX(0x141626); m[MT_E] = matte(0x7888b4); m[MT_GOLD] = metal(0xa08858); m[MT_GLOW] = glowing(0xb8e4ff); m[MT_GLOW2] = glowing(0xffd070); m[MT_STEEL] = matte(0x5c6480); m[MT_WHITE] = matte(0xc4d0e4);
+    m[MT_A] = matte(0x4c5c8c); m[MT_B] = matte(0x36426c); m[MT_C] = matte(0xe8f0fc); m[MT_D] = matte(0xe8b494); m[MT_WOOD] = matte(0xc84c40); m[MT_EYE] = matte(0x30283c); m[MT_E] = matte(0x7888b4); m[MT_GOLD] = metal(0xa08858); m[MT_GLOW] = glowing(0xb8e4ff); m[MT_GLOW2] = glowing(0xffd070); m[MT_STEEL] = matte(0x5c6480); m[MT_WHITE] = matte(0xc4d0e4);
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), sway = 0.6f * sinf(t * 1.7f);
     Frame R = moved(F, 0, 0, hit * 9 - back * 3 - a.hurt * 4 - a.hop * 6), T = turned(moved(R, sway * 0.5f, 17.5f - a.fall * 9 + 0.5f * a.breath + a.walk * 0.8f * sinf(a.w * 2), 0), 0.12f + hit * 0.42f - back * 0.16f - a.hurt * 0.4f + a.fall * 0.9f, sway * 0.03f + a.walk * 0.05f * sinf(a.w), (back - hit) * 0.45f);
     /* the coat hangs to the ground, and there is snow along every edge of it */
@@ -261,13 +255,14 @@ static void lampless(Easel *e, Frame F, int an, float t) {
     int lit_ = a.fall > 0.55f || an == AN_CAST;
     e->part = 4; limb(e, hr, vmad(hr, dn, 4), 0.45f, 0.45f, MT_GOLD); limb(e, vmad(hr, dn, 4), vmad(hr, dn, 5.4f), 0.8f, 2.9f, MT_STEEL); limb(e, vmad(ln, dn, 3.2f), vmad(ln, dn, 4.0f), 2.9f, 2.6f, MT_STEEL);
     for (int i = 0; i < 4; i++) { V3 o = vadd(vmul(R.r, i & 1 ? 2.2f : -2.2f), vmul(R.f, i & 2 ? 2.2f : -2.2f)); limb(e, vadd(vmad(ln, dn, -2.8f), o), vadd(vmad(ln, dn, 3.2f), o), 0.45f, 0.45f, MT_GOLD); }
-    e->part = 5; limb(e, vmad(ln, dn, -1), vmad(ln, dn, 1.8f), 1.7f, 1.9f, lit_ ? MT_GLOW2 : MT_D);
+    e->part = 5; limb(e, vmad(ln, dn, -1), vmad(ln, dn, 1.8f), 1.7f, 1.9f, lit_ ? MT_GLOW2 : MT_B);
     V3 sl = at(&T, -5.2f, 8.6f, 0.6f), hl = at(&T, -5.6f + hit * 2, -1.5f + a.tele * 9, 4.5f + a.tele * 4); e->part = 6; el = bend(sl, &hl, 7, 7, vmad(vmul(T.u, -1), T.r, -0.5f)); limb(e, sl, el, 2.6f, 2.6f, MT_A); limb(e, el, vlerp(el, hl, 0.8f), 2.6f, 3.3f, MT_A); ball(e, hl, 1.6f, MT_WHITE);
-    /* a hood, and in it not much */
+    /* a hood full of snow, a red scarf, and somebody very cold */
     Frame K = turned(moved(T, 0, 15.2f, 1.2f), 0.14f - a.hurt * 0.3f + 0.05f * sinf(t * 1.3f), 0.10f * sinf(t * 0.9f) + a.fall * 0.5f, (hit - back) * 0.4f);
     e->part = 7; egg(e, &K, 5.8f, 6.4f, 5.9f, MT_A, NULL, NULL); limb(e, at(&K, 0, 4.6f, -1.5f), at(&K, 0, 6.6f, -6.4f), 3.2f, 0.8f, MT_A); { Frame q = moved(K, 0, 5.0f, -0.8f); egg(e, &q, 4.6f, 2.2f, 4.8f, MT_C, NULL, NULL); }
     e->part = 8; { Frame q = moved(K, 0, -0.6f, 2.7f); egg(e, &q, 4.2f, 4.7f, 3.7f, MT_D, NULL, NULL); }
-    for (int s = -1; s <= 1; s += 2) ball(e, at(&K, s * 1.8f, 0.0f, 6.1f), 0.95f + 0.4f * (hit + a.tele), MT_GLOW);
+    for (int s = -1; s <= 1; s += 2) { ball(e, at(&K, s * 1.7f, 0.2f, 6.0f), 0.75f, MT_EYE); limb(e, at(&K, s * 1.0f, 1.9f, 6.0f), at(&K, s * 2.6f, 1.5f, 5.6f), 0.4f, 0.35f, MT_C); }
+    e->part = 9; { Frame q = moved(K, 0, -4.9f, 1.2f); egg(e, &q, 5.4f, 2.2f, 5.2f, MT_WOOD, NULL, NULL); limb(e, at(&q, 2.6f, -0.5f, 4.4f), at(&q, 3.4f, -6.5f, 4.6f), 1.3f, 1.5f, MT_WOOD); }
 }
 static int mask_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0) { float dx = (fabsf(q.x) - 0.38f) / 0.20f, dy = (q.y - 0.10f) / 0.09f; if (dx * dx + dy * dy < 1) return MT_EYE; if (fabsf(q.y + 0.46f + q.x * q.x * 0.3f) < 0.05f && fabsf(q.x) < 0.34f) return MT_EYE; if (fabsf(q.x) < 0.05f && q.y < 0.05f && q.y > -0.22f) return MT_WHITE; } return MT_C; }
 /* terribly tall, terribly polite */
