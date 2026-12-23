@@ -48,7 +48,8 @@
     X(N_ALDITH, "aldith") \
     X(N_JOSS, "joss") \
     X(SP_WARDEN, "toll-warden") \
-    X(SP_CREDITOR, "the-creditor")
+    X(SP_CREDITOR, "the-creditor") \
+    X(SP_EDRIC, "edric")
 
 #define X(job, man, file) FACE(face_##job##_##man, "faces/" file ".png") FACE(look_##job##_##man, "faces/" file "-look.png")
 HERO_FACES(X)
