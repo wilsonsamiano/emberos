@@ -149,7 +149,10 @@ static void hero_pose(int job, int an, float t, Pose *p) {
 }
 
 /* ---------- looks ---------- */
-typedef struct { u8 skin, hair, style, job; } Look;
+typedef struct { u8 skin, hair, style, job; } Look;       /* style: 0 to 2 a woman's hair, short, long or wild; 3 to 5 a man's; 6 and 7 a man's, short or long, with a beard */
+static int is_man(const Look *k) { return k->style >= 3; }
+static int hairdo(const Look *k) { return k->style % 3; }
+static int bearded(const Look *k) { return k->style >= 6; }
 static const u32 HSKIN[5] = {0xffdcbc, 0xf2c296, 0xd09868, 0x9e6a48, 0x6e4a38};
 static const u32 HHAIR[6] = {0x3e3040, 0x8e5030, 0xf0c060, 0xd05432, 0x6484c4, 0xdcd8e6};
 static void hero_mats(Easel *e, const Look *k) {
@@ -166,10 +169,10 @@ static void hero_mats(Easel *e, const Look *k) {
     m[MT_GLOW].c[3] = k->job == J_KINDLER ? HEX(0xffa040) : m[MT_GLOW].c[3];
     u32 sk = HSKIN[k->skin % 5];
     static const u32 IRIS[6] = {0x4a86d8, 0x4c9a50, 0x3f7fd0, 0x3e9a78, 0x9a5cd0, 0xc8862c};
-    m[MT_BLUSH] = matte(blendc(sk, HEX(0xe85c58), 0.24f));
+    m[MT_BLUSH] = is_man(k) ? matte(blendc(sk, blendc(HHAIR[k->hair % 6], HEX(0x3c3448), 0.6f), 0.17f)) : matte(blendc(sk, HEX(0xe85c58), 0.24f));
     m[MT_BROW] = matte(blendc(HHAIR[k->hair % 6], HEX(0x2a1e38), k->hair == 0 ? 0.2f : 0.62f));
     m[MT_IRIS] = m[MT_EWHITE] = m[MT_LIP] = m[MT_SHADE] = m[MT_EYE];       /* these keep their colour in any light */
-    for (int i = 0; i < TONES; i++) { m[MT_IRIS].c[i] = HEX(IRIS[(k->hair + k->style) % 6]); m[MT_EWHITE].c[i] = HEX(0xf4f0f4); m[MT_LIP].c[i] = blendc(sk, HEX(k->style == 1 ? 0xc02c48 : 0x7c2430), k->style == 1 ? 0.72f : 0.78f); m[MT_SHADE].c[i] = blendc(sk, HEX(0x8a3c40), 0.42f); }
+    for (int i = 0; i < TONES; i++) { m[MT_IRIS].c[i] = HEX(is_man(k) && (k->hair + hairdo(k)) % 6 == 4 ? 0x8894a8 : IRIS[(k->hair + hairdo(k)) % 6]); m[MT_EWHITE].c[i] = HEX(0xf4f0f4); m[MT_LIP].c[i] = blendc(sk, HEX(hairdo(k) == 1 && !is_man(k) ? 0xc02c48 : 0x7c2430), is_man(k) ? 0.72f : hairdo(k) == 1 ? 0.72f : 0.78f); m[MT_SHADE].c[i] = blendc(sk, HEX(0x8a3c40), 0.42f); }
 }
 /* the face, painted on a skull and a jaw as one: measured from the middle of
    the head in the figure's own units, whichever of the two is being painted */
@@ -178,8 +181,25 @@ static int face_skin(const void *arg, V3 q) {
     const FaceArg *a = arg;
     float x = q.x * a->size.x + a->at.x, y = q.y * a->size.y + a->at.y, ax = fabsf(x);
     if (q.z < 0.15f) return MT_SKIN;
+    if (is_man(a->k)) {                                /* a heavier brow over narrower eyes, a longer nose, a broad mouth, and a beard for some */
+        float mx = (ax - 2.45f) / 1.35f, my = (y + 0.75f) / 1.05f, r2 = mx * mx + my * my, ix = x - (x > 0 ? 2.35f : -2.35f);
+        if (a->face == 2) { if (fabsf(mx) < 1.05f && fabsf(my + 0.1f) < 0.26f) return MT_EYE; }
+        else {
+            if (r2 < 1.25f && my > 0.42f) return MT_EYE;
+            if (r2 < 1) { if (fabsf(ix) < 0.72f) return ix < 0 && ix > -0.62f && my > -0.35f && my < 0.42f ? MT_EWHITE : my < -0.25f ? MT_IRIS : MT_EYE; return MT_EWHITE; }
+        }
+        float b0 = 1.12f + (a->face == 1 ? (ax - 2.6f) * 0.40f - 0.15f : a->face == 2 ? (2.6f - ax) * 0.22f : (ax - 2.4f) * 0.10f);
+        if (ax > 0.95f && ax < 4.3f && fabsf(y - b0) < 0.52f - 0.05f * ax) return MT_BROW;
+        if (x > -0.2f && x < 1.0f && y > -3.35f && y < -2.8f) return MT_SHADE;
+        if (a->face == 1) { float ox = x / 1.4f, oy = (y + 4.55f) / 0.95f; if (ox * ox + oy * oy < 1) return oy > 0.40f ? MT_EWHITE : MT_MOUTH; }
+        else if (ax < 1.5f && fabsf(y + 4.55f) < 0.36f) return MT_LIP;
+        if (bearded(a->k)) { if ((y < -3.35f && ax < 2.3f && y > -4.2f) || y < -5.0f || (ax > 2.1f && y < -2.6f - (4.6f - ax) * 0.4f)) return MT_HAIR; }
+        else if (y < -5.1f && ax < 1.1f && y > -5.5f) return MT_SHADE;     /* the chin */
+        else if (y < -3.5f - (4.5f - ax) * 0.25f) return MT_BLUSH;         /* a shadow of stubble */
+        return MT_SKIN;
+    }
     float dx = (ax - 2.5f) / 1.42f, dy = (y + 0.95f) / 1.62f, rr = dx * dx + dy * dy;        /* dx runs outward */
-    int lady = a->k->style == 1;
+    int lady = hairdo(a->k) == 1;
     if (a->face == 2) { if (fabsf(dx) < 1.1f && fabsf(dy + 0.35f - dx * dx * 0.28f) < 0.20f) return MT_EYE; }
     else {
         if (rr < 1.12f && dy > 0.50f - 0.10f * dx) return MT_EYE;                             /* the lid and its lashes */
@@ -200,9 +220,9 @@ static int face_skin(const void *arg, V3 q) {
 }
 static int hair_skin(const void *arg, V3 q) {
     const Look *k = arg;
-    float edge = 0.30f + 0.10f * sinf(q.x * 11 + k->style * 2) + (k->style == 2 ? 0.12f : 0);
+    float edge = 0.30f + 0.10f * sinf(q.x * 11 + hairdo(k) * 2) + (hairdo(k) == 2 ? 0.12f : 0);
     if (q.z > 0.04f && q.y < edge && fabsf(q.x) < 0.90f) return -1;
-    if (k->style != 1 && q.y < -0.42f + 0.1f * sinf(q.x * 9) && q.z > -0.75f) return -1;
+    if ((hairdo(k) != 1 || is_man(k)) && q.y < (is_man(k) ? -0.30f : -0.42f) + 0.1f * sinf(q.x * 9) && q.z > -0.75f) return -1;
     if (q.z > 0.1f && q.y < -0.3f) return -1;
     return MT_HAIR;
 }
@@ -326,12 +346,13 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
     hero_pose(job, an, t, &p);
-    easel_clear(e, FIGSCALE);
+    easel_clear(e, FIGSCALE * (is_man(k) ? 1.05f : 1));
     hero_mats(e, k);
     Frame R, H, T, D;
     hero_frames(&p, facing, &R, &H, &T, &D);
     V3 up = v3(0, cosf(TILT), sinf(TILT));
-    int robe = job == J_MENDER || job == J_KINDLER;
+    int robe = job == J_MENDER || job == J_KINDLER, man = is_man(k), hd_ = hairdo(k);
+    float broad = man ? 1.17f : 0.94f;                  /* across the shoulders */
     /* legs: feet are measured from the ground, and turn with the body when it does */
     Frame G = R;
     if (fabsf(p.pit) > 0.01f) { G = H; G.o = vmad(H.o, H.u, -(17 + p.pel[1])); }
@@ -346,7 +367,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         V3 kn = bend(hip, &an_, 8.2f, 8.2f, vmad(G.f, G.r, sg * 0.25f));
         int thigh = job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_B : job == J_STRIDER ? MT_B : MT_A, shin = job == J_VANGUARD ? MT_STEEL : robe ? MT_A : MT_LEATHER;
         if (robe) e->part = 5;
-        limb(e, hip, kn, robe ? 2.6f : 3.1f, robe ? 2.0f : 2.4f, thigh);
+        limb(e, hip, kn, robe ? 2.6f : man ? 3.4f : 3.1f, robe ? 2.0f : man ? 2.75f : 2.4f, thigh);
         limb(e, vlerp(kn, an_, 0.12f), robe ? vlerp(kn, an_, 0.7f) : an_, robe ? 2.0f : 2.45f, 1.9f, shin);
         if (job == J_VANGUARD) ball(e, vmad(kn, G.f, 0.7f), 2.3f, MT_STEEL);
         if (job == J_DUELIST || job == J_STRIDER) { Frame c = G; c.o = vlerp(kn, an_, 0.25f); egg(e, &c, 2.8f, 1.0f, 2.8f, job == J_DUELIST ? MT_D : MT_E, NULL, NULL); }
@@ -359,8 +380,8 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     /* body */
     e->part = 3;
     { Frame q = moved(H, 0, 1.0f, 0); egg(e, &q, 4.3f, 3.4f, 3.4f, robe ? MT_A : job == J_VANGUARD ? MT_D : job == J_STRIDER ? MT_B : MT_B, NULL, NULL); }
-    limb(e, at(&H, 0, 1.5f, 0), at(&T, 0, 7, 0), 3.7f, 3.9f, job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_A : MT_A);
-    { Frame q = moved(T, 0, 8.6f, 0.2f); egg(e, &q, job == J_VANGUARD ? 5.9f : 5.2f, 5.2f, job == J_VANGUARD ? 4.5f : 3.9f, MT_A, chest_skin, k); }
+    limb(e, at(&H, 0, 1.5f, 0), at(&T, 0, 7, 0), man ? 4.1f : 3.4f, man ? 4.7f : 3.7f, job == J_VANGUARD ? MT_D : job == J_DUELIST ? MT_A : MT_A);
+    { Frame q = moved(T, 0, 8.6f, 0.2f); egg(e, &q, (job == J_VANGUARD ? 5.9f : 5.2f) * broad, man ? 5.5f : 5.2f, (job == J_VANGUARD ? 4.5f : 3.9f) * (man ? 1.12f : 1), MT_A, chest_skin, k); }
     { Frame q = moved(H, 0, 2.6f, 0); q = turned(q, p.lean * 0.3f, 0, 0); egg(e, &q, 4.6f, 1.05f, 3.9f, robe ? MT_GOLD : MT_LEATHER, NULL, NULL); e->part = 4; ball(e, at(&q, 0, 0, 3.7f), 1.15f, MT_GOLD); }
     e->part = 5;
     if (job == J_VANGUARD) skirt(e, &H, foot[0], foot[1], 8.2f, 4.5f, 3.8f, 5.6f, t, p.cape, MT_A, MT_GOLD, 0);
@@ -382,26 +403,33 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
         for (int i = 0; i < 3; i++) { V3 q = vadd(b, vmul(T.r, (i - 1) * 1.3f)); limb(e, q, vmad(q, T.u, 4.4f), 0.45f, 0.95f, i == 1 ? MT_C : MT_WHITE); }
     }
     /* head */
-    limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), 1.9f, 1.8f, MT_SKIN);
+    limb(e, at(&T, 0, 12, 0), at(&T, 0, 15, 0.3f), man ? 2.7f : 1.9f, man ? 2.5f : 1.8f, MT_SKIN);
     Frame hd = turned(moved(D, 0, 7.0f, 0.2f), -0.17f, 0, 0);      /* chin up a little: we look down on them */
     e->part = 8;
-    float jaw = k->style == 1 ? 3.7f : k->style == 0 ? 4.35f : 4.0f;
-    FaceArg fa = {k, (int)(p.face + 0.5f), {0, 0.4f, 0}, {5.6f, 5.6f, 5.6f}}, fj = {k, fa.face, {0, -2.9f, 0.9f}, {jaw, 4.0f, 4.6f}};
-    { Frame q = moved(hd, 0, 0.4f, 0); egg(e, &q, 5.6f, 5.6f, 5.6f, MT_SKIN, face_skin, &fa); q = moved(hd, 0, -2.9f, 0.9f); egg(e, &q, jaw, 4.0f, 4.6f, MT_SKIN, face_skin, &fj); }
-    limb(e, at(&hd, 0, -1.1f, 5.3f), at(&hd, 0, -2.4f, 5.9f), 0.35f, 0.62f, MT_SKIN);        /* the nose */
+    float jaw = man ? 4.75f : hd_ == 1 ? 3.7f : hd_ == 0 ? 4.2f : 4.0f, jh = man ? 4.25f : 4.0f, sk = man ? 5.45f : 5.6f;
+    FaceArg fa = {k, (int)(p.face + 0.5f), {0, 0.4f, 0}, {sk, 5.6f, 5.6f}}, fj = {k, fa.face, {0, -3.0f, 0.9f}, {jaw, jh, 4.6f}};
+    { Frame q = moved(hd, 0, 0.4f, 0); egg(e, &q, sk, 5.6f, 5.6f, MT_SKIN, face_skin, &fa); q = moved(hd, 0, -3.0f, 0.9f); egg(e, &q, jaw, jh, 4.6f, MT_SKIN, face_skin, &fj); }
+    if (man) {                                          /* a square chin, and a nose with a bridge */
+        limb(e, at(&hd, -1.5f, -6.0f, 3.7f), at(&hd, 1.5f, -6.0f, 3.7f), 1.35f, 1.35f, bearded(k) ? MT_HAIR : MT_BLUSH);
+        limb(e, at(&hd, 0, 0.1f, 5.1f), at(&hd, 0, -2.4f, 6.1f), 0.45f, 0.82f, MT_SKIN);
+        if (bearded(k)) { float dn = hd_ == 1 ? 4.2f : 1.6f; for (int i = -1; i <= 1; i++) limb(e, at(&hd, i * 2.2f, -5.6f, 3.5f - abs(i) * 0.8f), at(&hd, i * 1.1f, -6.6f - dn + abs(i) * 0.9f, 4.1f), 2.0f, 0.6f, MT_HAIR); }
+    } else limb(e, at(&hd, 0, -1.1f, 5.3f), at(&hd, 0, -2.4f, 5.9f), 0.35f, 0.62f, MT_SKIN);
     if (job != J_VANGUARD && job != J_STRIDER) for (int s = -1; s <= 1; s += 2) { Frame q = moved(hd, s * 5.5f, -1.5f, -0.5f); egg(e, &q, 0.9f, 1.8f, 1.2f, MT_SKIN, NULL, NULL); }
     e->part = 9;
     { Frame q = moved(hd, 0, 0.5f, -0.35f); if (job != J_VANGUARD) egg(e, &q, job == J_STRIDER ? 6.3f : 6.7f, job == J_STRIDER ? 6.4f : 6.8f, job == J_STRIDER ? 6.2f : 6.6f, MT_HAIR, hair_skin, k); }
     float sway = p.cape * 2.2f + 0.3f * sinf(t * 6);
-    if (k->style == 0 && job != J_VANGUARD) { for (int i = -2; i <= 2; i++) limb(e, at(&hd, i * 2.0f, 4.6f, 4.4f - abs(i) * 0.5f), at(&hd, i * 2.4f + 0.8f, 2.3f, 6.1f - abs(i) * 0.9f), 1.35f, 0.4f, MT_HAIR); }
-    if (k->style == 1) {
+    if (hd_ == 0 && job != J_VANGUARD) { for (int i = -2; i <= 2; i++) limb(e, at(&hd, i * 2.0f, 4.6f, 4.4f - abs(i) * 0.5f), at(&hd, i * 2.4f + 0.8f, 2.3f, 6.1f - abs(i) * 0.9f), 1.35f, 0.4f, MT_HAIR); }
+    if (hd_ == 1 && man) {                              /* swept back, down to the shoulders */
+        for (int i = -2; i <= 2; i++) { V3 a = at(&hd, i * 2.3f, 0.5f, -4.4f), b = vmad(vmad(a, up, -6.6f + abs(i) * 0.4f), R.f, -1.2f - sway * 0.9f); limb(e, a, b, 2.5f, 0.7f, MT_HAIR); }
+        if (job != J_VANGUARD && job != J_STRIDER) for (int i = -2; i <= 2; i++) limb(e, at(&hd, i * 1.5f, 3.9f, 4.9f - abs(i) * 0.6f), at(&hd, i * 1.7f, 6.3f - abs(i) * 0.55f, -0.5f), 0.8f, 1.2f, MT_HAIR);
+    } else if (hd_ == 1) {
         for (int s = -1; s <= 1; s += 2) limb(e, at(&hd, s * 5.7f, 0.5f, 0.4f), vmad(vmad(at(&hd, s * 6.0f, -3, -0.6f), up, -5), R.f, -sway * 0.6f), 1.5f, 0.9f, MT_HAIR);
         for (int i = -2; i <= 2; i++) { V3 a = at(&hd, i * 2.2f, -1, -4.6f), b = vmad(vmad(a, up, -9.5f), R.f, (job == J_STRIDER ? 1.2f : -1) - sway * 1.6f), c = vmad(vmad(b, up, -3.4f), R.f, -sway); limb(e, a, b, 2.5f, 2.0f, MT_HAIR); limb(e, b, c, 2.0f, 0.6f, MT_HAIR); }
         if (job != J_VANGUARD) for (int i = -1; i <= 1; i++) limb(e, at(&hd, i * 2.6f, 4.8f, 4.2f), at(&hd, i * 3.2f - 1, 2.5f, 6.0f - abs(i)), 1.4f, 0.5f, MT_HAIR);
     }
-    if (k->style == 2) {
+    if (hd_ == 2) {
         if (job == J_DUELIST || job == J_MENDER) for (int i = 0; i < 8; i++) { static const float q[8][3] = {{-3, 5, 3}, {0, 6, 3}, {3, 5, 3}, {-5, 4, -1}, {5, 4, -1}, {-2, 6, -2}, {2, 6, -2}, {0, 4, -5}}; limb(e, at(&hd, q[i][0], q[i][1], q[i][2]), vmad(at(&hd, q[i][0] * 1.75f, q[i][1] * 1.62f, q[i][2] * 1.5f), R.f, -sway * 0.5f), 2.0f, 0.35f, MT_HAIR); }
-        for (int s = -1; s <= 1; s += 2) limb(e, at(&hd, s * 5.4f, 1.0f, 2.2f), at(&hd, s * 6.6f, -3.6f, 2.8f), 1.3f, 0.3f, MT_HAIR);
+        for (int s = -1; s <= 1; s += 2) limb(e, at(&hd, s * 5.4f, 1.0f, man ? 0.6f : 2.2f), at(&hd, s * (man ? 5.6f : 6.6f), man ? -2.2f : -3.6f, man ? 1.6f : 2.8f), 1.3f, 0.3f, MT_HAIR);
     }
     e->part = 10;
     if (job == J_VANGUARD) {
@@ -434,15 +462,15 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing) {
     V3 wr = vnorm(dirof(&T, v3(p.wr[0], p.wr[1], p.wr[2]))), wl = vnorm(dirof(&T, v3(p.wl[0], p.wl[1], p.wl[2])));
     V3 hr = at(&T, p.hr[0], 11.8f + p.hr[1], p.hr[2]), hl = at(&T, p.hl[0], 11.8f + p.hl[1], p.hl[2]);
     int up_m = job == J_VANGUARD ? MT_STEEL : MT_A, lo_m = job == J_VANGUARD ? MT_STEEL : job == J_DUELIST ? MT_A : job == J_STRIDER ? MT_LEATHER : MT_A, gl = job == J_VANGUARD ? MT_LEATHER : job == J_DUELIST ? MT_D : MT_SKIN;
-    float fat = job == J_VANGUARD ? 1.12f : robe ? 1.12f : 1;
-    V3 sr = at(&T, 5.5f, 11.4f, 0), sl = at(&T, -5.5f, 11.4f, 0);
+    float fat = (job == J_VANGUARD ? 1.12f : robe ? 1.12f : 1) * (man ? 1.2f : 0.95f), wide = man ? 6.7f : 5.3f;
+    V3 sr = at(&T, wide, 11.4f, 0), sl = at(&T, -wide, 11.4f, 0);
     e->part = 11; arm(e, sr, &hr, vadd(vadd(vmul(T.u, -1), vmul(T.r, 0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat);
     e->part = 12; arm(e, sl, &hl, vadd(vadd(vmul(T.u, -1), vmul(T.r, -0.35f)), vmul(T.f, -0.8f)), up_m, lo_m, gl, fat);
     if (robe) { e->part = 13; V3 d = vnorm(vsub(hr, sr)); limb(e, vmad(hr, d, -3.6f), vmad(hr, d, -1.6f), 2.2f, 3.0f, MT_A); d = vnorm(vsub(hl, sl)); limb(e, vmad(hl, d, -3.6f), vmad(hl, d, -1.6f), 2.2f, 3.0f, MT_A); }
     if (job == J_DUELIST) { e->part = 13; ball(e, vlerp(sr, hr, 0.8f), 2.15f, MT_GOLD); ball(e, vlerp(sl, hl, 0.8f), 2.15f, MT_GOLD); }
     if (job == J_VANGUARD) for (int s = -1; s <= 1; s += 2) {      /* shoulder plates */
         e->part = (u8)(14 + (s > 0));
-        Frame q = turned(moved(T, s * 6.3f, 12.2f, 0), 0, s * 0.35f, 0);
+        Frame q = turned(moved(T, s * (man ? 7.3f : 6.1f), 12.2f, 0), 0, s * 0.35f, 0);
         egg(e, &q, 3.7f, 2.9f, 3.9f, MT_STEEL, NULL, NULL); q = moved(q, s * 0.6f, -1.7f, 0); egg(e, &q, 3.7f, 1.2f, 3.9f, MT_GOLD, NULL, NULL);
     }
     e->part = 16;

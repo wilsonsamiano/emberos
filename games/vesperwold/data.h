@@ -128,6 +128,7 @@ static const Quest QUESTS[] = {
 static const char *const PHRASES[] = {"Hello!", "Follow me.", "Ready?", "Ready!", "Wait a moment.", "Let's rest.", "Help!", "Pull it here.", "I'll start the Link.", "You close the Link.", "Burst now!", "Low on MP.",
                                       "Thank you!", "Well done!", "Sorry!", "Let's go to town.", "To the Tollhouse!", "One more, then I stop.", "Good night!", "Yes.", "No."};
 static const char *const COMP_NAMES[NJOBS] = {"Hale", "Sparrow", "Linnet", "Cinder", "Rook"};
+static const u8 COMP_STYLE[NJOBS] = {6, 1, 2, 7, 5};       /* Look.style in hero.h */
 
 /* xp from level l to the next */
 static inline int xp_need(int l) { return 180 + 110 * l; }

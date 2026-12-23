@@ -14,10 +14,10 @@ enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, NNPCS };
 typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; short x, y; } Npc;
 static const Npc NPCS[NNPCS] = {
     {"Captain Ysolde", "Quests", Z_TOWN, J_VANGUARD, 1, 2, 1, 29, 21},
-    {"Bram", "Weapons", Z_TOWN, J_DUELIST, 3, 0, 2, 12, 15},
-    {"Pell", "Clothes and supplies", Z_TOWN, J_STRIDER, 2, 4, 0, 13, 28},
+    {"Bram", "Weapons", Z_TOWN, J_DUELIST, 3, 0, 6, 12, 15},
+    {"Pell", "Clothes and supplies", Z_TOWN, J_STRIDER, 2, 1, 3, 13, 28},
     {"Orla", "Companions", Z_TOWN, J_MENDER, 4, 1, 1, 26, 11},
-    {"Old Tam", "Jobs", Z_TOWN, J_KINDLER, 0, 5, 0, 36, 28},
+    {"Old Tam", "Jobs", Z_TOWN, J_KINDLER, 0, 5, 7, 36, 28},
     {"Wren", "Keeper of the Beacon", Z_TOWN, J_MENDER, 2, 3, 2, 21, 19},
 };
 #define MAXPROPS 900

@@ -178,7 +178,7 @@ static void on_message(int t, Rd *r) {
     case S_WELCOME: my_ent = r8(r); rstr(r, L.host, sizeof L.host); playing = 1; L.retry_until = 0; break;
     case S_REFUSE: rstr(r, L.why, sizeof L.why); link_down(); if (playing && !L.retry_until) { start_own(0); add_log(LC_BAD, L.why); L.why[0] = 0; } break;
     case S_WARP: my_zone = clampi(r8(r), 0, NZONES - 1); my_x = r16(r); my_y = r16(r); on_warp(); break;
-    case S_CHAR: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; me = c; if (news || now_s - saved_at > 10) save_char(&me); } break; }
+    case S_CHAR: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; if (!strstr(s, "\nbody ")) c.style = me.style; me = c; if (news || now_s - saved_at > 10) save_char(&me); } break; }
     case S_FETCHED: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s)) { saved_hash = 0; save_char(&c); load_chars(); snprintf(L.why, sizeof L.why, "%s is on this device now.", c.name); } link_down(); break; }
     case S_ME: cast_act = r8(r); cast_pct = r8(r); for (int a = 0; a < NACTS; a++) rec[a] = r8(r); chain_n = r8(r); chain_s = r8(r); break;
     case S_EV: { int e = r8(r), a = r8(r), b = r8(r), v = r16(r), w = r8(r); if (!r->bad && a < MAXENT && b < MAXENT) on_event(e, a, b, v, w); break; }
@@ -198,7 +198,7 @@ static void on_message(int t, Rd *r) {
             int fresh = !e->type || e->type != tz >> 4 || e->kind != kind || snap_no - e->seen > 5;
             e->type = tz >> 4; e->zone = tz & 15; e->kind = clampi(kind, 0, e->type == E_MOB ? NMOBS - 1 : NJOBS - 1); e->lvl = lvl; e->nx = x; e->ny = y;
             e->flags = r8(r); e->dir = r8(r) & 3; e->target = r8(r); e->part = r8(r) / 200.0f; e->buffs = r8(r); e->link = r8(r);
-            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) % 3; rstr(r, e->name, sizeof e->name); }
+            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; rstr(r, e->name, sizeof e->name); }
             if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
             if (e->type < E_PLAYER || e->type > E_MOB || e->zone >= NZONES) e->type = E_NONE;
             e->seen = snap_no;

@@ -23,7 +23,7 @@ static u32 cel_tick = 1000;
 
 /* who (13 bits), move (4), picture (5), side (3) */
 #define WHO_MOB(kind) (kind)
-static u32 who_look(int skin, int hair, int style, int job) { return 1u << 12 | (u32)(skin % 5) << 9 | (u32)(hair % 6) << 6 | (u32)(style % 3) << 3 | (u32)job; }
+static u32 who_look(int skin, int hair, int style, int job) { return 1u << 12 | (u32)(skin % 5) << 9 | (u32)(hair % 6) << 6 | (u32)(style & 7) << 3 | (u32)job; }
 static u32 cel_key(u32 who, int an, int f, int side) { return who << 12 | (u32)an << 8 | (u32)f << 3 | (u32)(side & 7); }
 static const Move *who_move(u32 who, int an) { if (who >> 12) return move_of(who & 7, an); return BMOVES[an].len > 0 ? &BMOVES[an] : &BMOVES[an == AN_HIT2 || (an >= AN_ART2 && an <= AN_ART3) ? AN_HIT1 : AN_IDLE]; }
 static int who_an(u32 who, int an) { return who >> 12 || BMOVES[an].len > 0 ? an : an == AN_HIT2 || an == AN_ART2 || an == AN_ART3 ? AN_HIT1 : AN_IDLE; }

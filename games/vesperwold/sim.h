@@ -37,7 +37,7 @@ static void char_text(const Char *c, char *o, int max) {
     int n = 0;
 #define P(...) do { if (n < max) n += snprintf(o + n, (size_t)(max - n), __VA_ARGS__); } while (0)
 #define ARR(key, a, cnt) do { P(key); for (int i_ = 0; i_ < (cnt); i_++) P(" %u", (unsigned)(a)[i_]); P("\n"); } while (0)
-    P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\njob %d %d %d\n", c->id, c->name, c->skin, c->hair, c->style, c->job, c->sub, c->support);
+    P("vesperwold 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d %d %d\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job, c->sub, c->support);
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
 #undef P
@@ -69,6 +69,7 @@ static int char_parse(Char *c, const char *t) {
         if (!strcmp(ln, "id")) { snprintf(c->id, sizeof c->id, "%.16s", a); for (char *p = c->id; *p; p++) if (!strchr("0123456789abcdef", *p)) return 0; }
         else if (!strcmp(ln, "name")) snprintf(c->name, sizeof c->name, "%.12s", a);
         else if (!strcmp(ln, "look")) { c->skin = clampi(v[0], 0, 4); c->hair = clampi(v[1], 0, 5); c->style = clampi(v[2], 0, 2); }
+        else if (!strcmp(ln, "body")) c->style = clampi(v[0], 0, 7);       /* (older copies know only the hair) */
         else if (!strcmp(ln, "job")) { c->job = clampi(v[0], 0, NJOBS - 1); c->sub = v[1] >= 0 && v[1] < NJOBS && v[1] != c->job ? v[1] : 255; c->support = v[2] == 1; }
         else ARR("lvl", c->lvl, NJOBS, 1, MAXLVL);
         else ARR("xp", c->xp, NJOBS, 0, 99999);
@@ -745,7 +746,7 @@ static void hire(Conn *c, int j) {
     Ent *n = &W.e[s];
     memset(n, 0, sizeof *n);
     n->type = E_COMP; n->kind = (u8)j; n->sub = 255; n->zone = e->zone; n->x = e->x; n->y = e->y; n->owner = c->ent; n->cast = -1; n->target = -1; n->lvl = e->lvl;
-    n->skin = (u8)((j * 2 + 1) % 5); n->hair = (u8)((j + 2) % 6); n->style = (u8)(j % 3);
+    n->skin = (u8)((j * 2 + 1) % 5); n->hair = (u8)((j + 2) % 6); n->style = COMP_STYLE[j];
     snprintf(n->name, sizeof n->name, "%s", COMP_NAMES[j]);
     stats(n); n->hp = n->mhp; n->mp = n->mmp;
     say(-1, LC_GOOD, "%s the %s joins %s.", n->name, JOBS[j].name, c->c.name);

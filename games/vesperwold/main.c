@@ -1026,6 +1026,7 @@ static void run_menu(void) {
 enum { SC_TITLE, SC_NEW, SC_NAME, SC_WHERE, SC_ADDR, SC_CODE, SC_ERASE, SC_PLAY };
 static int screen, fetching;
 static Char draft;
+static int editing;                                    /* changing the looks of the one we have */
 static int menu_open(void) { return screen != SC_PLAY || menu != MN_NONE; }
 static char host_name[32];
 /* a world is named after its device, or after the player where the device has no name of its own */
@@ -1061,24 +1062,35 @@ static void run_title(float t) {
         if (c < 0) break;
         L.why[0] = 0;
         if (c < nchars) { me = chars[c]; saved_hash = 0; fetching = 0; go(SC_WHERE); }
-        else if (c == nchars) { u32 r1 = (u32)(eg_rand() * 4294967000.0f), r2 = (u32)(eg_rand() * 4294967000.0f); FILE *f = fopen("/dev/urandom", "rb"); if (f) { if (fread(&r1, 4, 1, f) != 1 || fread(&r2, 4, 1, f) != 1) r1 ^= (u32)time(NULL); fclose(f); } r1 ^= (u32)time(NULL); r2 ^= (u32)SDL_GetPerformanceCounter(); char_new(&draft, "Hero", r1, r2); go(SC_NEW); }
+        else if (c == nchars) { u32 r1 = (u32)(eg_rand() * 4294967000.0f), r2 = (u32)(eg_rand() * 4294967000.0f); FILE *f = fopen("/dev/urandom", "rb"); if (f) { if (fread(&r1, 4, 1, f) != 1 || fread(&r2, 4, 1, f) != 1) r1 ^= (u32)time(NULL); fclose(f); } r1 ^= (u32)time(NULL); r2 ^= (u32)SDL_GetPerformanceCounter(); char_new(&draft, "Hero", r1, r2); draft.style = eg_rand() < 0.5f ? 3 : 1; editing = 0; go(SC_NEW); }
         else if (c == nchars + 1) { fetching = 1; go(SC_WHERE); }
         else if (nchars && c == nchars + 2) go(SC_ERASE);
         else eg.running = 0;
         break;
     case SC_NEW: {
         rows_clear();
-        static const char *const sn[] = {"Porcelain", "Sand", "Copper", "Umber", "Night"}, *const hn[] = {"Soot", "Chestnut", "Wheat", "Rust", "Slate blue", "Silver"}, *const st[] = {"Short", "Long", "Wild"};
-        Row *r = row(JOBS[draft.job].about, "Job"); snprintf(r->r, sizeof r->r, "< %s >", JOBS[draft.job].name);
+        static const char *const sn[] = {"Porcelain", "Sand", "Copper", "Umber", "Night"}, *const hn[] = {"Soot", "Chestnut", "Wheat", "Rust", "Slate blue", "Silver"}, *const st[] = {"Short", "Long", "Wild", "Short", "Long", "Wild", "Short, bearded", "Long, bearded"};
+        int man = draft.style >= 3, first = editing;     /* (a job is changed in town, not here) */
+        Row *r;
+        if (!editing) { r = row(JOBS[draft.job].about, "Job"); snprintf(r->r, sizeof r->r, "< %s >", JOBS[draft.job].name); }
+        r = row("Left and right change it.", "Body"); snprintf(r->r, sizeof r->r, "< %s >", man ? "Man" : "Woman");
         r = row("Left and right change it.", "Skin"); snprintf(r->r, sizeof r->r, "< %s >", sn[draft.skin]);
         r = row("Left and right change it.", "Hair"); snprintf(r->r, sizeof r->r, "< %s >", hn[draft.hair]);
         r = row("Left and right change it.", "Hair style"); snprintf(r->r, sizeof r->r, "< %s >", st[draft.style]);
-        row("You can change jobs later. Every job keeps its own level.", "Choose a name");
+        if (editing) row("Nothing else about your character changes.", "Done"); else row("You can change jobs later. Every job keeps its own level.", "Choose a name");
         int step = eg_pressed(EB_RIGHT) - eg_pressed(EB_LEFT);
-        c = choose(eg.w / 2 - 80, 110, 400, 260, "New character");
-        if (c >= 0 && c < 4) step = 1;
-        if (step && sel < 4) { snd_move(); u8 *f[] = {&draft.job, &draft.skin, &draft.hair, &draft.style}; static const int m[] = {NJOBS, 5, 6, 3}; *f[sel] = (u8)((*f[sel] + step + m[sel]) % m[sel]); }
-        window(eg.w / 2 - 320, 110, 224, 260, NULL);
+        c = choose(eg.w / 2 - 80, 110, 400, 300, editing ? "Change your looks" : "New character");
+        int at = sel + first, last = 5 - first;
+        if (c >= 0 && c < last) step = 1;
+        if (step && sel < last) {
+            snd_move();
+            if (at == 0) draft.job = (u8)((draft.job + step + NJOBS) % NJOBS);
+            else if (at == 1) draft.style = (u8)(man ? draft.style % 3 : draft.style + 3);
+            else if (at == 2) draft.skin = (u8)((draft.skin + step + 5) % 5);
+            else if (at == 3) draft.hair = (u8)((draft.hair + step + 6) % 6);
+            else draft.style = (u8)(man ? 3 + (draft.style - 3 + step + 5) % 5 : (draft.style + step + 3) % 3);
+        }
+        window(eg.w / 2 - 320, 110, 224, 300, NULL);
         { /* turning about, then showing how it fights */
           static const u8 show[] = {AN_IDLE, AN_WALK, AN_READY, AN_HIT1, AN_READY, AN_ART1, AN_READY}; static const float len[] = {1.6f, 2.5f, 0.6f, 0.7f, 0.5f, 0.9f, 0.7f};
           float u = fmodf(t, 7.5f); int k = 0; while (k < LEN(show) - 1 && u > len[k]) u -= len[k++];
@@ -1086,7 +1098,7 @@ static void run_title(float t) {
           int side = show[k] == AN_WALK ? (int)(u / 0.3125f) & 7 : show[k] == AN_IDLE ? 0 : 1;
           for (int j = 0; j < LEN(show); j++) cels_warm(who_look(draft.skin, draft.hair, draft.style, draft.job), show[j], show[j] == AN_IDLE ? 0 : 1);
           figure_at(who_look(draft.skin, draft.hair, draft.style, draft.job), show[k], m->loop ? u : fminf(u, m->len), side, eg.w / 2.0f - 208, 316, 2); }
-        if (c == 4) go(SC_NAME); else if (c == -2) go(SC_TITLE);
+        if (c == last) { if (editing) { me.skin = draft.skin; me.hair = draft.hair; me.style = draft.style; save_char(&me); load_chars(); go(SC_WHERE); } else go(SC_NAME); } else if (c == -2) go(editing ? SC_WHERE : SC_TITLE);
         break; }
     case SC_NAME:
         c = type_screen("What is your name?", "L  capitals     X  erase     START  done     B  back");
@@ -1100,6 +1112,7 @@ static void run_title(float t) {
         if (!fetching) { row("Only you and your companions. Works without a network.", "Play alone"); row("Friends on the same Wi-Fi can join. This device hosts the world while you play.", "Play, and let others join"); base = 2; }
         for (int i = 0; i < nfound; i++) { Row *r = row(found[i].same ? fetching ? "Your other device must be playing in this world, with a code from Menu > Play with others." : "Join this world with your own character." : "That device has a different version of Vesperwold. Update both to the same one.", "%s's world", found[i].name); snprintf(r->r, sizeof r->r, found[i].same ? "%d of %d" : "other version", found[i].players, found[i].max); r->off = !found[i].same || (!fetching && found[i].players >= found[i].max); }
         row("For a world that doesn't show up by itself: the host's Menu > Play with others shows its address.", "Type an address");
+        if (!fetching) row("A man or a woman, skin, hair and beard.", "Change your looks");
         c = choose(eg.w / 2 - 260, 60, 520, 330, fetching ? "Which world is your character in?" : "Where to?");
         eg_text(eg.f_tiny, nfound ? "" : "Looking for worlds on this network...", eg.w / 2, 396, SOFT, 1);
         if (c == -2) { go(SC_TITLE); break; }
@@ -1107,7 +1120,8 @@ static void run_title(float t) {
         L.why[0] = 0;
         if (!fetching && c < 2) start_own(c);
         else if (c - base < nfound) { if (fetching) { snprintf(L.where, sizeof L.where, "%s", found[c - base].addr); go(SC_CODE); } else start_away(found[c - base].addr); }
-        else go(SC_ADDR);
+        else if (c - base == nfound) go(SC_ADDR);
+        else { draft = me; editing = 1; go(SC_NEW); }
         break; }
     case SC_ADDR:
         c = type_screen("The host's address", "Like 192.168.1.20     START  done     B  back");
