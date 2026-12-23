@@ -130,6 +130,16 @@ The host settles what bites as the line goes in, checks place, level and
 material, and hands out the rest; the tug of war and the strokes are played on
 each player's own device. Lines `trade` and `fish` in the character's file.
 
+## Trying everything
+
+"Try everything" on the first screen (or `brightguard --tour`) starts a test
+world with a ready-made character: every job and skill, a full bag and a
+vesperwing that flies. The menu then begins with "Jump to", which goes to any
+place, story part or monster and changes the job, level, body, companions,
+mount, hour and weather. "Next stop" walks through the whole game in fifteen
+stops. Nobody can join it and nothing of it is written to disk, so your own
+characters and your town stay as they are.
+
 ## Characters on disk
 
 In `saves/brightguard` under the games folder when Ember is on the device (so
@@ -159,6 +169,7 @@ per character. A file name is that character's secret: don't publish one.
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |
+| `tour.h` | "Try everything", the test world: see above |
 | `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |
 | `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `BRIGHTGUARD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |

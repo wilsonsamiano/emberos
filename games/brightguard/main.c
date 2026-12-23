@@ -736,7 +736,7 @@ static void draw_over(float t) {
 
 /* ---------- what the player is doing ---------- */
 static int bench;                                       /* the trade whose bench we stand at */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY };
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int menu_open(void);
 static void save_options(void) { char t[60]; snprintf(t, sizeof t, "music %d\nscenes %d\nbehind %d\n", mu_on, scenes, behind); write_file("options.txt", t); }
@@ -1201,6 +1201,7 @@ static void sky_row(void) {
     r->off = !me.wings && !sky_ready();
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
 }
+#include "tour.h"
 static void run_menu(void) {
     int w = 360, x = eg.w - w - 12, y = 70, h = 330, c;
     char b[200];
@@ -1270,11 +1271,12 @@ static void run_menu(void) {
         c = choose(eg.w - 292, 84, 284, 60 + nrows * 28, ACTS[pick_act].name);
         if (c >= 0) { ask(C_ACT, pick_act, row_v[c]); menu = MN_NONE; ally = -1; } else if (c == -2) { menu = MN_NONE; ally = -1; }
         break; }
+    case MN_TOUR: case MN_PLACES: case MN_BEATS: case MN_FOES: tour_menu(menu); break;
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         int down = mine()->ride, no = !me.ride || indoors(my_zone);
-        for (int i = no; i < LEN(it); i++) { row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
+        for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : it[i].m == -4 && no) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
         c = choose(x + 60, 30, w - 60, 40 + nrows * 28, "Menu");
         if (c >= 0) c = row_v[c];
         if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
@@ -1521,7 +1523,7 @@ static void run_title(float t) {
         title_logo(26);
         rows_clear();
         for (int i = 0; i < nchars; i++) { Row *r = row(NULL, "%s", chars[i].name); snprintf(r->r, sizeof r->r, "%s %d", JOBS[chars[i].job].name, chars[i].lvl[chars[i].job]); }
-        row(NULL, "New character"); row(NULL, "Bring a character here"); if (nchars) row(NULL, "Delete a character"); row(NULL, "Quit");
+        row(NULL, "New character"); row(NULL, "Bring a character here"); if (nchars) row(NULL, "Delete a character"); row(NULL, "Try everything"); row(NULL, "Quit");
         c = choose(eg.w / 2 - 190, 122, 380, clampi(48 + nrows * 28, 100, 292), "Who is playing?");
         if (c < 0) break;
         L.why[0] = 0;
@@ -1529,6 +1531,7 @@ static void run_title(float t) {
         else if (c == nchars) { u32 r1 = (u32)(eg_rand() * 4294967000.0f), r2 = (u32)(eg_rand() * 4294967000.0f); FILE *f = fopen("/dev/urandom", "rb"); if (f) { if (fread(&r1, 4, 1, f) != 1 || fread(&r2, 4, 1, f) != 1) r1 ^= (u32)time(NULL); fclose(f); } r1 ^= (u32)time(NULL); r2 ^= (u32)SDL_GetPerformanceCounter(); char_new(&draft, "Hero", r1, r2); draft.style = eg_rand() < 0.5f ? 3 : 1; editing = 0; go(SC_NEW); }
         else if (c == nchars + 1) { fetching = 1; go(SC_WHERE); }
         else if (nchars && c == nchars + 2) go(SC_ERASE);
+        else if (c == nrows - 2) tour_start();
         else eg.running = 0;
         break;
     case SC_NEW: {
@@ -1670,6 +1673,7 @@ static void tv_watch(char **argv) {
     if (*who) setenv("BRIGHTGUARD_CHAR", who, 1); else unsetenv("BRIGHTGUARD_CHAR");
     if (*at) setenv("BRIGHTGUARD_JOIN", at, 1); else unsetenv("BRIGHTGUARD_JOIN");
     setenv("BRIGHTGUARD_COMPS", comps, 1);
+    if (touring) setenv("BRIGHTGUARD_TOUR", "1", 1); else unsetenv("BRIGHTGUARD_TOUR");
     cels_stop();
     signal(SIGALRM, SIG_DFL);
     alarm(6);                                           /* should SDL get stuck closing, end; the launcher comes back */
@@ -1746,6 +1750,7 @@ int main(int argc, char **argv) {
         now_s = SDL_GetTicks() / 1000.0;
         if (getenv("BRIGHTGUARD_JOIN")) start_away(getenv("BRIGHTGUARD_JOIN")); else start_own(1);
     }
+    if (getenv("BRIGHTGUARD_TOUR") || (argc > 1 && !strcmp(argv[1], "--tour"))) { name_device(); now_s = SDL_GetTicks() / 1000.0; tour_start(); }
     float t = 0, bt = 0;
     while (eg_frame()) {
         if (eg.script && !getenv("EG_REALTIME")) now_s += eg.dt; else now_s = SDL_GetTicks() / 1000.0;
@@ -1755,6 +1760,7 @@ int main(int argc, char **argv) {
         if (boss_t) { bt = 5; boss_t = 0; }
         if (bt > 0) bt -= eg.dt;
         client_update(eg.dt);
+        tour_tick(eg.dt);
         tv_watch(argv);
         if (comps && playing && my_ent >= 0 && L.mode == L_OWN) { for (; *comps; comps++) if (*comps >= '0' && *comps < '0' + NJOBS) hire(&W.c[0], *comps - '0'); comps = NULL; }
         cels_tick(); if (tale.on && (!playing || screen != SC_PLAY || mine_dead())) tale_stop();
@@ -1771,7 +1777,7 @@ int main(int argc, char **argv) {
             float night;
             draw_world(t);
             if (tale.on) { tale_draw(eg.dt, told && (eg_ok() || eg_back()), told && eg_pressed(EB_START), told ? tap_x : -1, tap_y); tap_x = -1; }
-            else { draw_over(t); draw_hud(); if (!menu) draw_fishing(t); }
+            else { draw_over(t); draw_hud(); if (!menu) { draw_fishing(t); tour_draw(); } }
             if (!menu || tale.on) guest = -1;
             if (tale.on) { } else if (menu && menu == was) run_menu(); else if (menu) { /* opened just now: the same press must not choose in it */ }
             light_now(&night);
@@ -1788,7 +1794,7 @@ int main(int argc, char **argv) {
             for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && is_boss(V[i].kind) && V[i].zone == my_zone && V[i].part < 0.5f) warden = 1;
             music_layers((fight_len > 7 || bt > 0 ? 2 : 0) | (warden ? 4 : 0) | (war && mine()->mhp > 0 && mine()->hp < mine()->mhp * 0.35f ? 8 : 0));
             music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : mine()->fly ? MU_SKY : bt > 0 ? MU_BOSS : war ? MU_FIGHT : my_zone == Z_TOWN ? MU_TOWN : my_zone == Z_TOLL ? MU_TOLL : my_zone == Z_FELL ? MU_FELL : night > 0.6f ? MU_NIGHT : my_zone == Z_FEN ? MU_FEN : MU_DOWN);
-            if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); go(SC_TITLE); }
+            if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); tour_end(); go(SC_TITLE); }
         } else { run_title(t); music(MU_TITLE); }
         eg_present();
     }

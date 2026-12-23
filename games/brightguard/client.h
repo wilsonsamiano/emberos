@@ -61,7 +61,9 @@ static void find_save_dir(void) {
     mkdir(d, 0755);
     snprintf(save_dir, sizeof save_dir, "%s", d);
 }
+static int touring;                                     /* "Try everything" (tour.h) leaves nothing behind */
 static int write_file(const char *name, const char *text) {
+    if (touring) return 1;
     char p[600], t[620];
     snprintf(p, sizeof p, "%s/%s", save_dir, name); snprintf(t, sizeof t, "%s.tmp", p);
     FILE *f = fopen(t, "wb");
