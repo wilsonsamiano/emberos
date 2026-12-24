@@ -10887,7 +10887,8 @@ static struct {
     char path[PATH_LEN];        /* game the preview belongs to */
     Uint32 since;               /* when that game was selected */
     pf_pid pid;
-    int fd, w, h, eof;
+    int fd, w, h, eof;          /* w: with the padding (pv_pad_w) */
+    int show;                   /* how much of w is picture */
     unsigned char *buf;
     size_t have, bufsz;
     SDL_Texture *tex;
@@ -10905,7 +10906,14 @@ static void preview_stop(void) {
     pv.pid = 0; pv.fd = -1; pv.have = 0; pv.frames = 0; pv.eof = 0;
 }
 
-/* plays video scaled into w x h; loop = start again at the end */
+/* Frames are padded on the right to a multiple of 128, so that a row of the
+   brightness plane and one of the half-width colour planes both fill whole
+   64-byte cache lines. Mesa's panfrost before 26.2 turns a texture that is
+   replaced all the time from tiles into lines within the same memory, and the
+   lines of other widths (720: the full screen) need more than there is: green
+   and torn pictures, GPU faults, and the launcher crashed. */
+static int pv_pad_w(int w) { return (w + 127) & ~127; }
+
 /* plays video scaled into w x h (both even) as YUV 4:2:0, which the GPU
    converts for free: frames stay small and decoding keeps up in real time.
    sound = also play its sound (screensaver). loop = start again at the end. */
@@ -10918,9 +10926,10 @@ static int music_playing(void);
 /* at >= 0: the video player (media.h), from 'at' seconds in, decoding on all 4 cores */
 static void preview_start_full(const char *video, int w, int h, int loop, int sound, double at) {
     char vf[200], ss[32];
+    int pw = pv_pad_w(w);
     snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
-             "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
+             "pad=%d:%d:(%d-iw)/2:(oh-ih)/2", w, h, pw, h, w);
     char *argv[40];
     int a = 0;
     const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", at >= 0 ? "4" : "2", "-re",
@@ -10940,9 +10949,9 @@ static void preview_start_full(const char *video, int w, int h, int loop, int so
        outlive the launcher. */
     int fd;
     pf_pid pid = pf_spawn_reader(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT, &fd,
-                                 (size_t)w * h * 3 / 2 * 2, 1);
+                                 (size_t)pw * h * 3 / 2 * 2, 1);
     if (pid < 0) return;
-    pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
+    pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = pw; pv.show = w; pv.h = h;
 }
 
 static void preview_start_sized(const char *video, int w, int h, int loop, int sound) { preview_start_full(video, w, h, loop, sound, -1); }
@@ -10972,6 +10981,12 @@ static SDL_Texture *preview_pump(void) {
         }
     }
     return pv.frames ? pv.tex : NULL;
+}
+
+/* the newest frame (from preview_pump), without its padding */
+static void preview_draw(SDL_Texture *t, const SDL_Rect *to) {
+    SDL_Rect from = {0, 0, pv.show, pv.h};
+    SDL_RenderCopy(G.ren, t, &from, to);
 }
 
 /* the preview texture for this game, or NULL (box art is shown instead):
@@ -11167,7 +11182,7 @@ static void draw_saver(void) {
             SDL_SetTextureBlendMode(v, SDL_BLENDMODE_BLEND);
             SDL_SetTextureAlphaMod(v, (Uint8)fade);
             SDL_Rect vr = {(SCREEN_W - 640) / 2, 0, 640, 480};
-            SDL_RenderCopy(G.ren, v, NULL, &vr);
+            preview_draw(v, &vr);
             SDL_SetTextureAlphaMod(v, 255);
         } else if (sv_prev) saver_draw_pic(sv_prev, 1.0, 255);
         /* a video that won't play: on to another game's video */
@@ -12129,7 +12144,7 @@ static void render(void) {
             if (vid) {
                 /* video on top, box art (smaller) underneath */
                 SDL_Rect r = {px + 10, 66, PV_W, PV_H};
-                SDL_RenderCopy(G.ren, vid, NULL, &r);
+                preview_draw(vid, &r);
                 if (art) draw_art(art, px + 10, 66 + PV_H + 8, 252, 360 - PV_H - 8);
             } else draw_art(art, px + 10, 66, 252, 360);
         }
