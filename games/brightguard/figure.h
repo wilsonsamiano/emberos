@@ -65,7 +65,7 @@ typedef struct {
     u32 *out;                                           /* the sprite */
     int sw, sh, ax, ay;                                 /* its size, and where the feet are in it */
     int fine;                                           /* not shrunk: a sprite with SS times the pixels, for paintings, whose small things are worth seeing up close */
-    u8 part;
+    u8 part, bare;                                      /* bare: nothing in their hands */
 } Easel;
 static Easel *easel_new(void) {
     Easel *e = calloc(1, sizeof *e);

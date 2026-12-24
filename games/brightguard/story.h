@@ -5,9 +5,10 @@
 #ifndef VW_STORY_H
 #define VW_STORY_H
 #include "world.h"
+#include "folk.h"
 
 /* who speaks: a townsperson by number, or one of these */
-enum { SP_TELL = 20, SP_YOU, SP_EDRIC, SP_WARDEN, SP_CREDITOR };
+enum { SP_TELL = 100, SP_YOU, SP_EDRIC, SP_WARDEN, SP_CREDITOR };
 /* what goes with a line */
 enum { LF_BELL = 1, LF_DARK = 2, LF_LIGHT = 4, LF_ASK = 8, LF_A = 16, LF_B = 32 };      /* LF_ASK: two answers, "one|other"; LF_A, LF_B: only after that one */
 typedef struct { u8 who, fx; const char *s; } Line;       /* @ is the player's name */
@@ -174,8 +175,8 @@ static const Beat STORY[] = {
     {"What the Captain Closed", "Ask Captain Ysolde about the bell", S_CAPTAIN, BT_TALK, N_CAPTAIN, 0, 1, Z_TOWN, 0, 0, MO_PLAIN, 0, 20, 60},
     {"Nothing Owing", "Touch the waystone past the east gate", S_STONE, BT_PLACE, 0, 0, 1, Z_FEN, 12, 54, MO_DEEP, 0, 30, 120},
     {"Tallies", "Defeat fen beetles, and look closely", S_TALLY, BT_KILL, M_BEETLE, 3, 3, Z_FEN, 36, 20, MO_STILL, 0, 40, 200},
-    {"Seven Years of Shells", "Show the shells to Bram the smith", S_SMITH, BT_TALK, N_SMITH, 0, 3, Z_TOWN, 0, 0, MO_PLAIN, 0, 60, 120},
-    {"What It Cost", "Ask Old Tam about the toll", S_TOLL, BT_TALK, N_TAM, 0, 3, Z_TOWN, 0, 0, MO_STILL, 0, 0, 160},
+    {"Seven Years of Shells", "Show the shells to Bram the smith", S_SMITH, BT_TALK, N_SMITH, 0, 3, Z_ROOMS, 0, 0, MO_PLAIN, 0, 60, 120},
+    {"What It Cost", "Ask Old Tam about the toll", S_TOLL, BT_TALK, N_TAM, 0, 3, Z_ROOMS, 0, 0, MO_STILL, 0, 0, 160},
     {"Somebody's Hour", "Catch wisps across the river", S_HOUR, BT_KILL, M_WISP, 4, 7, Z_FEN, 113, 81, MO_STILL, 0, 80, 400},
     {"Called In to Supper", "Take the light to Wren", S_SUPPER, BT_TALK, N_WREN, 0, 7, Z_TOWN, 0, 0, MO_STILL, 0, 0, 200},
     {"The Coat", "Ask Captain Ysolde whose coat it was", S_GATE, BT_TALK, N_CAPTAIN, 0, 7, Z_TOWN, 0, 0, MO_STILL, 0, 100, 250},
@@ -187,7 +188,7 @@ static const Beat STORY[] = {
     {"The Swept Road", "Follow the road north into the snow", S_SNOW, BT_PLACE, 0, 0, 12, Z_FELL, 87, 138, MO_DEEP, 0, 150, 600},
     {"Keeper of the Second Light", "Find whoever keeps the second light", S_KEEPER, BT_TALK, N_ALDITH, 0, 12, Z_FELL, 0, 0, MO_STILL, 0, 0, 500},
     {"Gone Out", "Break the ice off the lampless in the woods", S_LAMPS, BT_KILL, M_LAMPLESS, 3, 13, Z_FELL, 49, 102, MO_STILL, 0, 250, 1200},
-    {"The Ninth Rider", "Bring Joss the lamp oil", S_JOSS, BT_TALK, N_JOSS, 0, 13, Z_FELL, 0, 0, MO_PLAIN, 0, 200, 500},
+    {"The Ninth Rider", "Bring Joss the lamp oil", S_JOSS, BT_TALK, N_JOSS, 0, 13, Z_ROOMS, 0, 0, MO_PLAIN, 0, 200, 500},
     {"Carried", "Ask Aldith why you owe nothing", S_CARRIED, BT_TALK, N_ALDITH, 0, 13, Z_FELL, 0, 0, MO_STILL, 0, 0, 800},
     {"The Counting Room", "Find the inner waystone in the Tollhouse", S_DOOR, BT_PLACE, 0, 0, 13, Z_TOLL, 104, 73, MO_DEEP, 0, 250, 900},
     {"The Long Tail on the G", "Speak with Wren, by the Beacon", S_HAND, BT_TALK, N_WREN, 0, 13, Z_TOWN, 0, 0, MO_STILL, 0, 200, 800},

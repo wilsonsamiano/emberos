@@ -75,8 +75,8 @@ static void tour_fit(int l) { if (tour.fit) tour_level(l); }
 /* ---------- places ---------- */
 typedef struct { const char *name; u8 zone, how, k, lvl; } Place;     /* how: 0 a waystone, 1 a person, 2 water to fish in, 3 one of SIGHTS */
 static const Place PLACES[] = {
-    {"Lanternrest, by the waystone", Z_TOWN, 0, 0, 1}, {"Captain Ysolde, who has work", Z_TOWN, 1, N_CAPTAIN, 1}, {"Bram's smithy and workbench", Z_TOWN, 1, N_SMITH, 5},
-    {"Pell's stall: rods, food, bottles", Z_TOWN, 1, N_PEDLAR, 5}, {"The inn: friends for hire", Z_TOWN, 1, N_INN, 5}, {"The stable: vesperwings", Z_TOWN, 1, N_STABLE, 8},
+    {"Lanternrest, by the waystone", Z_TOWN, 0, 0, 1}, {"Captain Ysolde, who has work", Z_TOWN, 1, N_CAPTAIN, 1}, {"Bram's smithy and workbench", Z_ROOMS, 1, N_SMITH, 5},
+    {"Pell's store: rods, food, bottles", Z_ROOMS, 1, N_PEDLAR, 5}, {"The inn: friends for hire", Z_ROOMS, 1, N_INN, 5}, {"The stable: vesperwings", Z_TOWN, 1, N_STABLE, 8},
     {"Goldenfen, the town gate", Z_FEN, 0, 0, 2}, {"Goldenfen, the bridge", Z_FEN, 0, 1, 6}, {"Goldenfen, fishing water", Z_FEN, 2, 1, 6}, {"Goldenfen, the Tollhouse door", Z_FEN, 0, 2, 8},
     {"Sunken Tollhouse, the entrance", Z_TOLL, 0, 0, 9}, {"Sunken Tollhouse, near the Warden", Z_TOLL, 0, 1, 11},
     {"Harrowdown, Maud's camp", Z_DOWN, 1, N_MAUD, 10}, {"Harrowdown, the stone circle", Z_DOWN, 0, 1, 12}, {"Harrowdown, the mill", Z_DOWN, 0, 2, 11},
@@ -84,6 +84,8 @@ static const Place PLACES[] = {
     {"Stillwick Fell, the swept road", Z_FELL, 0, 0, 13}, {"Stillwick Fell, the second light", Z_FELL, 1, N_ALDITH, 14}, {"Stillwick Fell, below the circle", Z_FELL, 0, 2, 14},
     {"Hidden: the Ferryman's House", Z_FEN, 3, 0, 4}, {"Hidden: the Woodcutters' Camp", Z_FEN, 3, 1, 7}, {"Hidden: Orchard Farm", Z_DOWN, 3, 3, 9}, {"Hidden: the Long Row", Z_DOWN, 3, 4, 11},
     {"Hidden: the wreck", Z_SHORE, 3, 6, 12}, {"Hidden: Pinewatch", Z_SHORE, 3, 7, 12}, {"Hidden: the hearth in the snow", Z_FELL, 3, 10, 14},
+    {"At home: Tarrant's Bakery", Z_ROOMS, 1, N_NELL, 1}, {"At home: the healer", Z_ROOMS, 1, N_SELA, 1}, {"At home: Old Tam", Z_ROOMS, 1, N_TAM, 5}, {"At home: the ferryman", Z_ROOMS, 1, N_OSRIC, 4}, {"At home: Orchard Farm", Z_ROOMS, 1, N_TILDA, 9},
+    {"At home: Pinewatch", Z_ROOMS, 1, N_THEA, 12}, {"At home: the harbour house", Z_ROOMS, 1, N_BRAN, 12}, {"At home: Hob's Kitchen", Z_ROOMS, 1, N_HOB, 14}, {"At home: Joss's Store", Z_ROOMS, 1, N_JOSS, 14},
 };
 static void tour_place(int p) {
     const Place *P_ = &PLACES[p];

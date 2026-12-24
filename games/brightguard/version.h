@@ -2,5 +2,5 @@
  * higher number has passed its checks, .github/workflows/brightguard.yml
  * publishes the programs, and every Brightguard offers them (update.h). NEWS is
  * the one line players see about it. */
-#define VW_BUILD 106
-#define VW_NEWS "A massive world: lands nine times as large, ringed by tall mountains, full-size houses, wide straight halls in the Tollhouse. Third-person now shows the same world as top-down."
+#define VW_BUILD 107
+#define VW_NEWS "Every house can be walked into: 26 homes and shops, as large inside as outside, with 25 new people to meet and 25 errands to run."

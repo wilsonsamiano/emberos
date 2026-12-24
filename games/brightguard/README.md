@@ -90,6 +90,13 @@ found, wrongs are owned up to and forgiven, and light wins. Nobody dies in it.
 No gods, spirits, curses or dealings with dark powers, no undead, no blood,
 and nothing cruel made to look good. New scenes, foes and items keep to that.
 
+## Houses
+Every house can be walked into through its door, and is as large inside as
+outside. Bram, Pell, Orla, Old Tam and Joss keep shop indoors, Nell, Sela and
+Bran sell a few things, and 25 people have something to say that changes with
+the story. Most have an errand: bring something, chase something off, or carry
+something to someone in another land. Errands stand under Menu > Tasks.
+
 ## Riding
 
 From level 5, Hollis's stable in Lanternrest trades a vesperwing, a
@@ -222,6 +229,8 @@ per character. A file name is that character's secret: don't publish one.
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
+| `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views |
+| `folk.h` | the people at home: what they say as the story goes on, and their errands |
 | `sights.h` | the twelve hidden places: where they are, the ground and houses there, what finding one pays. Found ones are a bit each in the save (`found`) and named on the map |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |

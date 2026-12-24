@@ -244,13 +244,14 @@ static void draw_drops(u32 lc);
 /* sky or wall, then the map laid out flat, a line of the screen at a time */
 static void draw_far(u32 lc, float night) {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
-    int cave = my_zone == Z_TOLL;
+    int room = my_zone == Z_ROOMS, cave = indoors(my_zone);
     const Zone *z = &ZN[my_zone];
     float hy = horizon(), W = z->w * TILE, H = z->h * TILE;
     SDL_Texture *b = smooth(backdrop(snowy(my_zone) ? 3 : cave));
     u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
-    if (hy > BKH) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
-    if (b) {
+    if (room) eg_rect(0, 0, VWw, VWh, RGB(14, 10, 16));
+    if (hy > BKH && !room) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
+    if (b && !room) {
         SDL_SetTextureColorMod(b, (u8)cr(c), (u8)cg(c), (u8)cb(c));
         float x0 = -fmodf(bc.yaw / 6.2831853f * BKW * 2 + BKW * 64, BKW);
         for (float x = x0; x < VWw; x += BKW) { SDL_FRect d = {x, hy - BKH + 1, BKW, BKH}; SDL_RenderCopyF(eg.ren, b, NULL, &d); }
@@ -275,7 +276,7 @@ static void draw_far(u32 lc, float night) {
         }
     }
     /* the ground */
-    u32 base = dimmed(cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
+    u32 base = dimmed(room ? PX(14, 10, 16) : cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
     float up = my_ent >= 0 && !snowy(my_zone) ? clampf(P[my_ent].high / 200, 0, 1) : 0;     /* from the air it is woods that go on to the hills */
@@ -302,9 +303,10 @@ static void draw_far(u32 lc, float night) {
         int n[3] = {0};
         SDL_Texture *tx[3] = {soil[0].t, soil[1].t, ground_low};
         float bx[3][4];
+        const Room *in_ = room && my_room() >= 0 ? &ROOMS[my_room()] : NULL;      /* in a house only its own floor, and all of it fine */
         for (int l = 0; l < 3; l++) {
             float p = l < 2 ? (float)(GPIECE * GSTEP[l]) : 0;
-            const float all[4] = {0.5f, 0.5f, W - 0.5f, H - 0.5f}, own[4] = {l < 2 ? soil[l].x0 * p : 0, l < 2 ? soil[l].y0 * p : 0, l < 2 ? (soil[l].x0 + GSIDE) * p : W, l < 2 ? (soil[l].y0 + GSIDE) * p : H};
+            const float all[4] = {in_ ? in_->x * TILE - 6 : 0.5f, in_ ? in_->y * TILE : 0.5f, in_ ? (in_->x + in_->w) * TILE + 6 : W - 0.5f, in_ ? (in_->y + in_->h + 2) * TILE + 4 : H - 0.5f}, own[4] = {l < 2 ? soil[l].x0 * p : 0, l < 2 ? soil[l].y0 * p : 0, l < 2 ? (soil[l].x0 + GSIDE) * p : W, l < 2 ? (soil[l].y0 + GSIDE) * p : H};
             for (int k = 0; k < 4; k++) bx[l][k] = k < 2 ? fmaxf(all[k], own[k]) : fminf(all[k], own[k]);
             smooth(tx[l]); if (tx[l]) SDL_SetTextureColorMod(tx[l], 255, 255, 255);
         }
@@ -316,7 +318,7 @@ static void draw_far(u32 lc, float night) {
             }
             int fine = bc.dist * bc.sp * bc.f / ((y + 0.5f - hy) * (y + 0.5f - hy) * bc.cp + 0.01f) <= 2.6f;      /* a line of the screen covers no more of the map than that */
             for (int l = 2; l >= 0; l--) {
-                if (l == 0 && !fine) continue;
+                if (in_ ? l > 0 : l == 0 && !fine) continue;
                 float u0 = 0, u1 = 1;                   /* only the part that lies on this sheet */
                 int in[2] = {1, 1};
                 for (int k = 0; k < 2; k++) {
@@ -358,7 +360,7 @@ static void draw_far(u32 lc, float night) {
     }
     /* the air between */
     u32 hz = dimmed(cave ? PX(22, 18, 34) : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
-    for (int y = 0; y < 34; y++) { float a = 1 - y / 34.0f; eg_rect(0, y0 + y, VWw, 1, RGBA((u8)cr(hz), (u8)cg(hz), (u8)cb(hz), (u8)(a * a * (cave ? 220 : 90)))); }
+    if (!room) for (int y = 0; y < 34; y++) { float a = 1 - y / 34.0f; eg_rect(0, y0 + y, VWw, 1, RGBA((u8)cr(hz), (u8)cg(hz), (u8)cb(hz), (u8)(a * a * (cave ? 220 : 90)))); }
 #else
     (void)lc; (void)night;
 #endif

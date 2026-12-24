@@ -52,7 +52,7 @@ static void bust_make(int who) {
     Toon t = toon_of(k, who < NNPCS ? who : who == SP_YOU || who == SP_DRAFT ? SP_YOU : who == SP_WARDEN ? TW_WARDEN : who == SP_CREDITOR ? TW_CREDITOR : TW_EDRIC);
     t.mood = mood_of(who);
     busts[i].who = who + 1; busts[i].k = k;
-    if ((busts[i].t = face_of(who == SP_YOU || who == SP_DRAFT ? -1 : who, &k, &busts[i].w, &busts[i].h))) return;     /* a painting; left stays 0: nothing in it moves */
+    if ((busts[i].t = face_of(who == SP_YOU || who == SP_DRAFT || is_folk(who) ? -1 : who, &k, &busts[i].w, &busts[i].h))) return;     /* a painting; left stays 0: nothing in it moves */
     int ow, oh;
     if (!SDL_GetRendererOutputSize(eg.ren, &ow, &oh)) toonscale = clampf(oh / 480.0f, 1, 1.9f);
     busts[i].scale = toonscale; busts[i].toon = t; busts[i].left = 4;
@@ -269,16 +269,26 @@ static void tale_draw(float dt, int ok, int skip, int tx, int ty) {      /* ok, 
     if (tale.out >= 1) { tale_stop(); tale_calm = 0; }
 }
 /* the zone to leave by for the next scene, and the place in this one to go to */
-static int goal_here(float *x, float *y) {
+/* where the story goes on, for whoever is in this land: the place itself, the door of the house it is in, or the way to the
+ * next land. room: the room its place is in, or -1 */
+static int goal_in(int zone, float *x, float *y, int *room) {
     if (me.story < 1 || me.story >= NBEATS) return 0;
     const Beat *b = &STORY[me.story];
-    if (b->zone == my_zone) { beat_spot(b, x, y); return 1; }
-    int to = b->zone, from[NZONES], q[NZONES], n = 0;        /* the shortest way there: outward from the goal until we are reached */
-    memset(from, -1, sizeof from); from[q[n++] = b->zone] = b->zone;
-    for (int h = 0; h < n && from[my_zone] < 0; h++) for (int k = 0; k < NZONES; k++) if (from[k] < 0) for (int i = 0; i < ZN[k].nex; i++) if (ZN[k].ex[i].to == q[h]) { from[k] = q[h]; q[n++] = k; break; }
-    to = from[my_zone];
-    for (int i = 0; i < ZN[my_zone].nex; i++) if (ZN[my_zone].ex[i].to == to) { const Exit *e = &ZN[my_zone].ex[i]; *x = (e->x + e->w * 0.5f) * TILE; *y = (e->y + e->h * 0.5f) * TILE; return 1; }
+    int goal = b->zone, from[NZONES], q[NZONES], n = 0;
+    beat_spot(b, x, y); *room = -1;
+    if (goal == Z_ROOMS) { *room = room_at((int)*x / TILE, (int)*y / TILE); if (*room < 0) return 0; const Room *r = &ROOMS[*room]; goal = r->zone; *x = r->hx * TILE + 8; *y = r->hy * TILE + 12; }
+    if (goal == zone) return 1;
+    memset(from, -1, sizeof from); from[q[n++] = goal] = goal;      /* the shortest way there: outward from the goal until we are reached */
+    for (int h = 0; h < n && from[zone] < 0; h++) for (int k = 0; k < NZONES; k++) if (from[k] < 0) for (int i = 0; i < ZN[k].nex; i++) if (ZN[k].ex[i].to == q[h]) { from[k] = q[h]; q[n++] = k; break; }
+    for (int i = 0; i < ZN[zone].nex; i++) if (ZN[zone].ex[i].to == from[zone]) { const Exit *e = &ZN[zone].ex[i]; *x = (e->x + e->w * 0.5f) * TILE; *y = (e->y + e->h * 0.5f) * TILE; return 1; }
     return 0;
+}
+static int goal_here(float *x, float *y) {
+    int in = my_room(), room;
+    if (!goal_in(in >= 0 ? ROOMS[in].zone : my_zone, x, y, &room)) return 0;
+    if (in < 0) return 1;
+    if (room == in) beat_spot(&STORY[me.story], x, y); else room_exit(in, x, y);
+    return 1;
 }
 static void gem(int x, int y, int r, Col c) { for (int k = -r; k <= r; k++) eg_rect(x - (r - abs(k)), y + k, 2 * (r - abs(k)) + 1, 1, c); }
 static void goal_mark(int x, int y) { gem(x, y, 8, RGB(40, 24, 30)); gem(x, y, 6, RGB(255, 214, 110)); gem(x - 1, y - 1, 3, RGB(255, 250, 220)); }

@@ -4,35 +4,45 @@
 #define VW_WORLD_H
 #include "data.h"
 #include <time.h>
-enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, NZONES };
-static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell"};
-enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE, T_DROP };      /* T_DROP: past the edge of a high land, nothing but air */
-enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, NPROPS };
+enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, NZONES };
+static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors"};
+enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE, T_DROP, T_FLOOR, T_RUG };      /* T_DROP: past the edge of a high land, nothing but air; T_FLOOR: boards, in the houses */
+enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT,
+       PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
 typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles; tx, ty: where you come out */
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
-enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, N_ALDITH, N_JOSS, NNPCS };
+enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, N_ALDITH, N_JOSS,
+       N_NESSA, N_NELL, N_IDONY, N_PERRIN, N_SELA, N_GAR, N_DUNSTAN, N_TOBIN, N_FENNA, N_BRIONY, N_ODILE, N_MARGET, N_RUFUS, N_OSRIC, N_TILDA, N_WAT, N_ALDER, N_THEA, N_COLM, N_MORWEN, N_BRAN, N_PETRA, N_HOB, N_MERCY, N_EVANDER, NNPCS };      /* from N_NESSA on: those one meets at home, see folk.h */
 typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; short x, y; } Npc;
 /* the weather, the same for everyone at the same time: 0 clear, 1 wind, 2 rain, 3 mist */
 static u32 whash(u32 x, u32 y, u32 s);
 static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
-static inline int indoors(int zone) { return zone == Z_TOLL; }
+static inline int indoors(int zone) { return zone == Z_TOLL || zone == Z_ROOMS; }
 static inline int snowy(int zone) { return zone == Z_FELL; }
 /* the vesperwings at the stable: tile, coat, side */
 #define NSTALLS 3
 static const u8 STALLS[NSTALLS][4] = {{154, 64, 2, 7}, {163, 62, 1, 1}, {172, 65, 3, 6}};
 static Npc NPCS[NNPCS] = {
     {"Captain Ysolde", "Quests", Z_TOWN, J_VANGUARD, 1, 2, 1, 99, 88},
-    {"Bram", "Weapons", Z_TOWN, J_DUELIST, 3, 0, 6, 61, 77},
-    {"Pell", "Clothes and supplies", Z_TOWN, J_STRIDER, 2, 1, 3, 54, 112},
-    {"Orla", "Companions", Z_TOWN, J_MENDER, 4, 1, 1, 126, 77},
-    {"Old Tam", "Jobs", Z_TOWN, J_KINDLER, 0, 5, 7, 126, 108},
+    {"Bram", "Weapons", Z_ROOMS, J_DUELIST, 3, 0, 6, 0, 0},
+    {"Pell", "Clothes and supplies", Z_ROOMS, J_STRIDER, 2, 1, 3, 0, 0},
+    {"Orla", "Companions", Z_ROOMS, J_MENDER, 4, 1, 1, 0, 0},
+    {"Old Tam", "Jobs", Z_ROOMS, J_KINDLER, 0, 5, 7, 0, 0},
     {"Wren", "Keeper of the Beacon", Z_TOWN, J_MENDER, 2, 3, 2, 85, 83},
     {"Hollis", "Stable", Z_TOWN, J_STRIDER, 1, 4, 4, 163, 73},
     {"Maud", "Road supplies", Z_DOWN, J_STRIDER, 3, 5, 1, 87, 86},
     {"Innis", "Keeper of the light", Z_SHORE, J_VANGUARD, 1, 4, 7, 88, 48},
     {"Aldith", "The second light", Z_FELL, J_MENDER, 2, 5, 1, 84, 77},
-    {"Joss", "Supplies", Z_FELL, J_STRIDER, 1, 1, 0, 82, 89},
+    {"Joss", "Supplies", Z_ROOMS, J_STRIDER, 1, 1, 0, 0, 0},
+    /* at home; rooms.h says where, folk.h what they have to say. Styles from 3 on are men's */
+#define HOME(name, role, job, skin, hair, style) {name, role, Z_ROOMS, job, skin, hair, style, 0, 0}
+    HOME("Nessa", "Weaver", J_MENDER, 3, 0, 1), HOME("Nell", "Baker", J_STRIDER, 1, 3, 2), HOME("Idony", "Lamplighter", J_KINDLER, 2, 4, 0), HOME("Perrin", "Teacher", J_RED, 4, 0, 4), HOME("Sela", "Healer", J_MENDER, 4, 0, 2),
+    HOME("Gar", "Angler", J_STRIDER, 0, 3, 5), HOME("Dunstan", "Cooper", J_VANGUARD, 2, 1, 6), HOME("Tobin", "Apprentice", J_DUELIST, 1, 3, 3), HOME("Fenna", "Mapmaker", J_RED, 1, 1, 2), HOME("Briony", "Gardener", J_STRIDER, 2, 3, 1),
+    HOME("Odile", "Quilts", J_MENDER, 2, 5, 0), HOME("Marget", "Old Tam's wife", J_KINDLER, 0, 5, 1), HOME("Rufus", "Night watch", J_VANGUARD, 1, 3, 5), HOME("Osric", "Ferryman", J_STRIDER, 3, 5, 6), HOME("Tilda", "Orchard farmer", J_DUELIST, 1, 4, 1),
+    HOME("Wat", "Shepherd", J_MENDER, 1, 1, 4), HOME("Alder", "Carver", J_DUELIST, 4, 0, 7), HOME("Thea", "Woodcutter", J_VANGUARD, 3, 0, 2), HOME("Colm", "Net maker", J_RED, 0, 1, 7), HOME("Morwen", "Pearl diver", J_DUELIST, 3, 1, 0),
+    HOME("Bran", "Harbour master", J_VANGUARD, 2, 5, 4), HOME("Petra", "Ice fisher", J_KINDLER, 1, 2, 2), HOME("Hob", "Baker", J_MENDER, 1, 3, 6), HOME("Mercy", "Knitter", J_STRIDER, 4, 5, 2), HOME("Evander", "The first rider", J_VANGUARD, 3, 5, 5),
+#undef HOME
 };
 #define MAXPROPS 18000
 #define MAXSPAWNS 180
@@ -144,7 +154,7 @@ static void gblob(Zone *z, int zone, int x, int y, int rx, int ry, int t, u32 s)
  * in it, takes twice that: such a place moves as one, by its middle. Everything with a position goes through here. */
 enum { GROWN = 3 };
 enum { TOWN_X = 91, TOWN_Y = 90 };                      /* where one stands on first coming to Lanternrest */
-static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}};
+static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}, {0, 0}};
 static const struct { u8 zone; short x, y, r, k; } SITES[] = {
     {Z_FEN, 0, 59, 14, 1}, {Z_FEN, 161, 66, 8, 1}, {Z_FEN, 142, 11, 9, 1}, {Z_FEN, 93, 55, 7, 1}, {Z_FEN, 50, 98, 12, 2}, {Z_FEN, 142, 96, 11, 1}, {Z_FEN, 104, 22, 9, 1},
     {Z_DOWN, 0, 88, 8, 1}, {Z_DOWN, 206, 173, 9, 1}, {Z_DOWN, 232, 0, 9, 1}, {Z_DOWN, 82, 87, 17, 1}, {Z_DOWN, 180, 44, 27, 1}, {Z_DOWN, 215, 126, 14, 1}, {Z_DOWN, 46, 65, 12, 2}, {Z_DOWN, 66, 30, 24, 2}, {Z_DOWN, 160, 152, 16, 1}, {Z_DOWN, 230, 107, 13, 1},
@@ -324,6 +334,7 @@ static void make_toll(Zone *z) {
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
 #include "lands.h"
+#include "rooms.h"
 /* No way through between rocks is narrower than three tiles: where it is, the rock gives way */
 static void make_room(Zone *z) {
     u8 *wide = calloc((size_t)(z->w * z->h), 1);
@@ -360,7 +371,7 @@ static void find_reach(Zone *z, int sx, int sy) {
 /* The groups the maps name are spread thin over lands this wide: round each of them a few more of its kind */
 static void more_mobs(Zone *z, int zone) {
     static const signed char A[4][2] = {{-34, -20}, {30, -27}, {-24, 31}, {36, 22}};
-    if (zone == Z_TOWN || zone == Z_TOLL) return;
+    if (zone == Z_TOWN || indoors(zone)) return;
     for (int i = 0, n = z->nsp; i < n; i++) if (!is_great(z->sp[i].mob)) for (int k = 0; k < 4 && z->nsp < MAXSPAWNS; k++) {
         u32 h = whash((u32)i, (u32)k, 400 + (u32)zone);
         int x = z->sp[i].x + A[k][0] + (int)(h % 13) - 6, y = z->sp[i].y + A[k][1] + (int)(h >> 8) % 13 - 6, near_ = 0;
@@ -372,6 +383,7 @@ static void more_mobs(Zone *z, int zone) {
 static u32 fnv(u32 h, const void *p, size_t n) { const u8 *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
 static u32 vw_rules;                /* the fingerprint two devices compare */
 static u32 story_print(u32 h);      /* sim.h */
+static u32 errand_print(u32 h);
 static u32 craft_print(u32 h);      /* craft.h */
 /* what was put where nobody gets to, in a rock or a pond, comes to the nearest open ground */
 static void on_ground(Zone *z) {
@@ -387,9 +399,10 @@ static void on_ground(Zone *z) {
 }
 static void make_worlds(void) {
     spread_out();
-    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]);
-    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}};
-    for (int i = 0; i < NZONES; i++) { int x = from[i][0], y = from[i][1]; grow_at(i, &x, &y); find_reach(&ZN[i], x, y); on_ground(&ZN[i]); more_mobs(&ZN[i], i); }
+    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]);
+    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}};
+    for (int i = 0; i < Z_ROOMS; i++) { int x = from[i][0], y = from[i][1]; grow_at(i, &x, &y); find_reach(&ZN[i], x, y); on_ground(&ZN[i]); more_mobs(&ZN[i], i); }
+    for (int k = 0; k < NROOMS; k++) find_reach(&ZN[Z_ROOMS], ROOMS[k].x + ROOMS[k].w / 2, ROOMS[k].y + ROOMS[k].h - 2);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];
@@ -402,6 +415,6 @@ static void make_worlds(void) {
     for (int z = 0; z < NZONES; z++) for (int i = 0; i < ZN[z].nsp; i++) { const Spawn *p = &ZN[z].sp[i]; HF("%d %d %d %d %d", p->mob, p->x, p->y, p->r, p->n); }
     for (int i = 0; i < NQUESTS; i++) HF("%s %d %d %d", QUESTS[i].name, QUESTS[i].need, QUESTS[i].marks, QUESTS[i].xp);
 #undef HF
-    vw_rules = craft_print(story_print(h));
+    vw_rules = craft_print(errand_print(story_print(h)));
 }
 #endif

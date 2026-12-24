@@ -8,11 +8,12 @@
 #include "land.h"
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 
+#define WHITE_ 0xFFFFFFFFu
 enum { MA_LEAF, MA_LEAF1, MA_LEAF2, MA_LEAF3, MA_LEAFB, MA_LEAFB1, MA_LEAFB2, MA_LEAFB3,          /* a clump of each tree's leaves, in two shapes */
        MA_WILLOW, MA_BUSH, MA_BUSH1, MA_BERRY, MA_BERRY1, MA_PINE, MA_PINE1, MA_CURTAIN,
        MA_BLOCK, MA_ROCK, MA_PLANK, MA_SHINGLE, MA_PLAIN, MA_STRIPE, MA_BARK, MA_GLASS,
        MA_BARREL, MA_DOOR, MA_WINDOW, MA_RUNE, MA_MOSS, MA_BARS, MA_SAIL, MA_WATER,
-       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, NMA = MA_BONES + 4 };
+       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, MA_BOOKS = MA_BONES + 4, MA_JARS, MA_FIRE, NMA };
 enum { MTC = 64, MTW = 512, MTH = 512 };                 /* a cell, and the sheet: eight cells in a row */
 static SDL_Texture *mat_tex[2][3];                       /* snow or none; whole, half and quarter size for what is further off */
 static float mat_w[NMA], mat_h[NMA];                     /* how much of its cell it fills */
@@ -45,6 +46,8 @@ static void mat_paint(int m, int snow) {
         for (int i = 0; i < 21; i++) { int x = 1 + i * 3, l = 34 + (int)(whash((u32)i, 3, 7) % 30); for (int j = 0; j < l; j++) { u32 c = leaf_tone(t, 0.66f - 0.26f * j / l + ((j + i) % 5 < 2 ? 0.14f : -0.08f)); if (snow && (j + i) % 7 < 2) c = PX(240, 246, 255); pset(x + (int)(sinf(j * 0.09f + i) * 1.4f), j, c); if ((j + i) % 4 < 3) pset(x + 1, j, mul(c, 0.9f)); } }
         return;
     }
+    if (m == MA_BOOKS || m == MA_JARS) { PIXELS pset(x, y, bit_px(m == MA_BOOKS ? BM_BOOKS : BM_JARS, x, y, MTC, MTC, WHITE_)); return; }
+    if (m == MA_FIRE) { PIXELS { float u = 1 - y / 63.0f, q = fabsf(x - 31.5f) / 32, l = 0.74f + 0.26f * sinf(x * 0.42f); if (u < l * (1 - q * q)) pset(x, y, u > 0.62f * l ? PX(255, 128, 54) : q < 0.5f && u < 0.36f ? PX(255, 246, 204) : PX(255, 198, 88)); } return; }
     if (m >= MA_REED) {                                  /* the small plants keep their drawing, on two sheets that cross */
         static const u8 KIND[5] = {PR_REED, PR_FLOWER, PR_HEATHER, PR_DRIFT, PR_BONES};
         make_prop(KIND[(m - MA_REED) / 4], (m - MA_REED) & 3);
@@ -190,7 +193,6 @@ static void gable(float x, float y, float w, float d, float h0, float h1, u32 ro
 static void crossed(int m, float w, float h) {
     for (int i = 0; i < 2; i++) { float x = (i ? 0.7071f : 0.7071f) * w / 2, y = (i ? 0.7071f : -0.7071f) * w / 2; quad(m, (S3){-x, -y, h}, (S3){x, y, h}, (S3){x, y, 0}, (S3){-x, -y, 0}, 0, 0, 1, 1, 0xFFFFFFFFu, 1, 0); }
 }
-#define WHITE_ 0xFFFFFFFFu
 static void door_on(float y, float h) { quad(MA_DOOR, (S3){-16, y, h + 60}, (S3){16, y, h + 60}, (S3){16, y, h - 3}, (S3){-16, y, h - 3}, 0, 0, 1, 1, WHITE_, 0, 14); }
 static void window_on(float x, float y, float h) { quad(MA_WINDOW, (S3){x - 13, y, h + 28}, (S3){x + 13, y, h + 28}, (S3){x + 13, y, h}, (S3){x - 13, y, h}, 0, 0, 1, 1, WHITE_, 0, 14); }
 
@@ -226,8 +228,23 @@ static void grow_tree(int kind, int v) {
     }
     if (wl) ring(MA_CURTAIN, 0, 0, 10, 84, 34, 62, 122, 0, 1, 1, PX(236, 240, 232), 2);
 }
+/* what stands in the houses: the boxes of rooms.h. What stands on something is drawn after it */
+static void furniture_parts(int kind, int v) {
+    static const u8 M[] = {[BM_WOOD] = MA_PLANK, [BM_PLAIN] = MA_PLAIN, [BM_STONE] = MA_BLOCK, [BM_BOOKS] = MA_BOOKS, [BM_JARS] = MA_JARS, [BM_FIRE] = MA_FIRE, [BM_LEAF] = MA_LEAF, [BM_STEEL] = MA_PLAIN, [BM_CLOTH] = MA_PLAIN};
+    int n = 0;
+    for (int i = 0; i < LEN(BITS); i++) if (BITS[i].kind == kind && BITS[i].vars >> v & 1) {
+        const Bit *b = &BITS[i];
+        int from = nsides;
+        if (b->mat == BM_LEAF) { for (int q = 0; q < 6; q++) leafball((v > 1 ? MA_BERRY : MA_BUSH) + (v & 1), cosf(q * 1.05f) * 5, b->y + sinf(q * 1.05f) * 5, 17 + (q & 1) * 5, 7, 0.9f, q & 1); leafball(MA_BUSH, 0, b->y, 25, 7, 1, 0); }
+        else if (b->mat == BM_FIRE) { u32 lc = so.lc; so.lc = WHITE_; for (int q = 0; q < (b->w < 4 ? 2 : 1); q++) { float X = q ? 0 : b->w, Y = q ? b->w : 0; quad(MA_FIRE, (S3){b->x - X, b->y - Y, b->h1}, (S3){b->x + X, b->y + Y, b->h1}, (S3){b->x + X, b->y + Y, b->h0}, (S3){b->x - X, b->y - Y, b->h0}, 0, 0, 1, 1, WHITE_, 1, 0); } so.lc = lc; }
+        else block(M[b->mat], b->x, b->y, b->w, b->d, b->h0, b->w, b->d, b->h1, b->mat == BM_STONE ? clampf((b->h1 - b->h0) / 60, 0.2f, 1) : 1, b->col);
+        for (int q = from; q < nsides; q++) sides[q].key -= b->h0 * 0.8f + n * 0.3f + (kind == PR_SHELF && n ? 30 : 0);
+        n++;
+    }
+}
 /* everything a thing of this kind is made of */
 static void solid_parts(int kind, int v) {
+    if (is_furniture(kind)) { furniture_parts(kind, v); return; }
     static const u32 TENT[4] = {PX(206, 92, 66), PX(70, 124, 142), PX(214, 160, 74), PX(126, 92, 150)}, BOAT[4] = {PX(74, 134, 160), PX(196, 84, 70), PX(226, 184, 96), PX(98, 142, 104)};
     const u32 ST = PX(170, 170, 184), IR = PX(92, 86, 110), WD = PX(172, 122, 78), GO = PX(236, 190, 96);
     switch (kind) {

@@ -77,6 +77,7 @@ static float step_back(float x, float y, float dx, float dy, float most) {
         }
         if (t1 > t0 && t0 < most) most = t0;
     }
+    if (my_zone == Z_ROOMS) return most;                /* the wall behind us isn't drawn: one looks into the room as into a doll's house */
     for (float d = 8; d < most; d += 5) { int tx = (int)floorf((x + dx * d) / TILE), ty = (int)floorf((y + dy * d) / TILE); if (tx >= 0 && ty >= 0 && tx < z->w && ty < z->h && tile_at(z, tx, ty) == T_ROCK) return d - 5; }
     return most;
 }
@@ -132,13 +133,14 @@ static void follow_tick(float dt, int panel) {
 }
 
 /* ---------- cliffs ---------- */
+#define ROOM_HIGH 118.0f                                /* the rooms in the houses, from floor to beams */
 typedef struct { short x, y; u8 side, drop; } Edge;     /* a side of a rock tile that is open: 0 south, 1 north, 2 west, 3 east. drop: no rock, but the last tile before the land falls away */
 static Edge *edges[NZONES];
 static int nedges[NZONES];
 typedef struct { short x, y; u8 kind, var; } Crown;     /* trees on top of the cliffs */
 static Crown *crowns[NZONES];
 static int ncrowns[NZONES];
-static float cliff_h(int zone) { return zone == Z_TOLL ? 96 : CLIFF; }
+static float cliff_h(int zone) { return zone == Z_TOLL ? 96 : zone == Z_ROOMS ? ROOM_HIGH : CLIFF; }
 static void find_edges(int zone) {
     const Zone *z = &ZN[zone];
     if (edges[zone]) return;
@@ -155,7 +157,7 @@ static void find_edges(int zone) {
             for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1], out = a < 0 || b < 0 || a >= z->w || b >= z->h; if (!out && z->t[b * z->w + a] != T_ROCK) { if (pass) edges[zone][ne] = (Edge){(short)x, (short)y, (u8)k, 0}; ne++; by = 1; } }
             u32 h = whash((u32)x, (u32)y, 77);
             if (z->t == ZN[Z_FEN].t && y < 40 && abs(x - 426) < 9) continue;      /* nothing hangs over the door of the Tollhouse */
-            if (zone == Z_TOLL) continue;
+            if (indoors(zone)) continue;
             int bush = by ? h % 5 == 0 : 0, tree = !by && tree_spot(x, y, 78) && (int)tree_luck(x, y, 78) < 46;
             if (bush || tree) { if (pass) crowns[zone][nc] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), bush ? PR_BUSH : (h >> 14) % 5 < 3 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)}; nc++; }
         }
@@ -199,10 +201,61 @@ static SDL_Texture *wall_of(int zone) {
     free(b);
     return wall_tex[cave] = t;
 }
+/* The walls of the rooms: boards to the height of a table, plaster between timbers above, and windows with the day or the
+ * night in them. The smithy is of stone. H: how high it is painted, less of it for the view from above. */
+static u32 room_wall_px(int style, int dark, int x, int y, int H) {
+    int beam = H / 14 + 2, rail = H * 64 / 100, foot = H - H / 26 - 1, u = x % 32, bay = x / 32 & 3, wide = 11, wy0 = H * 20 / 100, wy1 = H * 54 / 100;
+    float f = 0.96f + (whash((u32)x / 3, (u32)y / 2, 3) & 7) * 0.008f;
+    u32 wood = style == 2 ? PX(132, 82, 56) : PX(122, 82, 58), c;
+    if (y < beam) return mul(wood, y == beam - 1 ? 0.55f : y == 0 ? 0.8f : 0.92f);
+    if (style == 3) {                                   /* the door: its frame, boards, two iron bands and a ring */
+        int top = H * 34 / 100, band = abs(y - H * 48 / 100) < 3 || abs(y - H * 86 / 100) < 3;
+        if (y < top - 4) return PX(236, 222, 194);
+        if (x < 5 || x > 42 || y < top) return mul(wood, 1.14f);
+        if (hypotf(x - 36.0f, y - H * 0.68f) < 2.6f) return PX(224, 184, 98);
+        return band ? PX(84, 84, 98) : mul(PX(150, 98, 62), (x % 8 == 5 ? 0.66f : 0.92f + (whash((u32)(x + 3) / 8, 5, 2) & 15) * 0.012f));
+    }
+    int mx = abs(u - 18), open = !(bay & 1);
+    if (open && mx <= wide + 2 && y >= wy0 - 2 && y <= wy1 + 3) {      /* a window */
+        if (y > wy1 + 1) return mul(wood, 1.3f);
+        if (mx > wide || y < wy0 || y > wy1) return mul(wood, 1.12f);
+        if (mx == 0 || y == (wy0 + wy1) / 2) return mul(wood, 0.8f);
+        float v = (float)(y - wy0) / (float)(wy1 - wy0);
+        if (dark) return whash((u32)x, (u32)y, 23) % 47 == 0 && v < 0.6f ? PX(236, 236, 255) : mix(PX(30, 38, 84), PX(66, 72, 126), v);
+        return u + y < 22 + wy0 && u + y > 14 + wy0 ? PX(255, 255, 250) : v > 0.72f ? mix(PX(150, 190, 120), PX(178, 206, 140), (whash((u32)x / 3, 2, 5) & 3) / 3.0f) : mix(PX(158, 206, 240), PX(226, 240, 246), v);
+    }
+    if (style == 1) {
+        int h = H > 80 ? 12 : 8, row = y / h, a = (x + (row & 1) * 8) % 16, v = y % h;
+        c = mul(PX(158, 150, 156), 0.86f + (whash((u32)(((x + (row & 1) * 8) % WTW) / 16), (u32)row, 15) & 31) * 0.007f);
+        if (a == 0 || v == 0) c = mul(c, 0.7f); else if (v == 1) c = mul(c, 1.08f);
+        return y >= foot ? mul(c, 0.7f) : c;
+    }
+    if (y >= foot) return mul(wood, 0.72f);
+    if (y >= rail) { if (y < rail + 3) return mul(wood, y == rail ? 1.4f : y == rail + 2 ? 0.7f : 1.15f); return mul(wood, (x % 8 == 0 ? 0.74f : x % 8 == 1 ? 1.12f : 1) * (0.94f + (whash((u32)x / 8, 3, 9) & 15) * 0.008f)); }
+    if (u < 5) return mul(wood, u == 0 ? 1.2f : u == 4 ? 0.7f : 0.96f);
+    c = mul(style == 2 ? PX(238, 212, 164) : PX(236, 222, 194), f * (y < beam + 4 ? 0.78f + (y - beam) * 0.05f : 1));
+    if (bay == 3 && mx < 8 && y > wy0 + 1 && y < wy1 - 1) { int e = mx == 7 || y == wy0 + 2 || y == wy1 - 2; float v = (float)(y - wy0) / (float)(wy1 - wy0); return e ? PX(206, 160, 84) : v > 0.62f + 0.1f * sinf(x * 0.5f) ? PX(98, 138, 88) : v > 0.46f + 0.12f * sinf(x * 0.33f + 1) ? PX(140, 158, 178) : PX(236, 206, 160); }      /* a small painting of hills */
+    if (bay == 1 && y < wy0 + (mx < 4 ? 10 : 3) && y > beam + 1 && mx < 6 && (x & 1 || y < wy0 + 1)) return mx & 1 ? PX(110, 142, 80) : PX(150, 160, 96);      /* herbs, hung up to dry */
+    return c;
+}
+static SDL_Texture *room_wall(int k, int flat, int door) {
+    static SDL_Texture *t[4][2][2];
+    int style = door ? 3 : ROOMS[k].kind == PR_SHOP ? 1 : ROOMS[k].kind == PR_INN ? 2 : 0, dark = daytime < 0.25f || daytime > 0.8f, H = flat ? WALL_UP : (int)ROOM_HIGH;
+    SDL_Texture **o = &t[style][dark][flat];
+    if (*o) return *o;
+    u32 *b = malloc(sizeof(u32) * WTW * (size_t)H);
+    if (b && (*o = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WTW, H))) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < WTW; x++) b[y * WTW + x] = room_wall_px(style, dark, x, y, H);
+        SDL_UpdateTexture(*o, NULL, b, WTW * 4); SDL_SetTextureScaleMode(*o, SDL_ScaleModeNearest); SDL_SetTextureBlendMode(*o, SDL_BLENDMODE_BLEND);
+    }
+    free(b);
+    return *o;
+}
+static int my_room(void) { return my_zone == Z_ROOMS ? room_at((int)my_x / TILE, (int)my_y / TILE) : -1; }
 /* seen from above only the faces to the south show */
 static void draw_faces(int zone, u32 lc) {
-    SDL_Texture *t = wall_of(zone);
-    int H = zone == Z_TOLL ? 24 : 22;
+    int room = my_room(), H = room >= 0 ? WALL_UP : zone == Z_TOLL ? 24 : 22;
+    SDL_Texture *t = room >= 0 ? room_wall(room, 1, 0) : wall_of(zone);
     if (!t) return;
     SDL_SetTextureColorMod(t, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(t, 255);
     NEARBY(NR_EDGE, my_x, my_y, VWw + VWh, i) if (edges[zone][i].side == 0 && edges[zone][i].y + 1 < ZN[zone].h) {
@@ -211,7 +264,7 @@ static void draw_faces(int zone, u32 lc) {
             for (int k = 0; k < 4; k++) { SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - cam_y + k * 12 - 4, TILE, 12}, q = {e->x % 8 * TILE, 8 + k * 12, TILE, 12}; if (d.x > -TILE && d.x < VWw && d.y > -12 && d.y < VWh) { SDL_SetTextureAlphaMod(t, (u8)(230 - k * 62)); SDL_RenderCopy(eg.ren, t, &q, &d); } }
             SDL_SetTextureAlphaMod(t, 255); continue;
         }
-        SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - H - cam_y, TILE, H}, s = {e->x % 8 * TILE, 0, TILE, H};
+        SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - H - cam_y, TILE, H}, s = {(room >= 0 ? e->x - ROOMS[room].x + 8 : e->x) % 8 * TILE, 0, TILE, H};
         if (d.x > -TILE && d.x < VWw && d.y > -H && d.y < VWh) SDL_RenderCopy(eg.ren, t, &s, &d);
     }
     SDL_SetTextureColorMod(t, 255, 255, 255);
@@ -293,13 +346,16 @@ static float cut_face(const Zone *z, int x, int y, int side, float *depth) {
 static int edge_seen(const Edge *e, float *depth) {
     float x0 = e->x * TILE, y0 = e->y * TILE, mx = x0 + 8, my = y0 + 8, sx, sy, k;
     if (e->side == 0) { my = y0 + 16; if (eye_y <= my) return 0; } else if (e->side == 1) { my = y0; if (eye_y >= my) return 0; } else if (e->side == 2) { mx = x0; if (eye_x >= mx) return 0; } else { mx = x0 + 16; if (eye_x <= mx) return 0; }
+    if (my_zone == Z_ROOMS) { int r = room_at(e->x, e->y); if (r >= 0 && e->y >= ROOMS[r].y + ROOMS[r].h && eye_y > (ROOMS[r].y + ROOMS[r].h) * TILE - 24) return 0; }      /* the doorway we stand in to look */
     k = cam_see(mx, my, 0, &sx, &sy, depth);
     return k > 0 && *depth < ROCK_FAR && sx > -14 * k && sx < VWw + 14 * k;
 }
 static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float section) {    /* section: a cut through the rock, and how much of it shows; else 0 */
     static const float SH[4] = {1.0f, 0.66f, 0.80f, 0.92f};
-    SDL_Texture *t = wall_of(zone);
-    float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
+    int room = zone == Z_ROOMS ? room_at(e->x, e->y) : -1, ux = room >= 0 ? e->x - ROOMS[room].x + 8 : e->x, uy = room >= 0 ? e->y - ROOMS[room].y + 8 : e->y, door = room >= 0 && e->side == 1 && e->y >= ROOMS[room].y + ROOMS[room].h + 2;
+    if (door) ux = e->x - ROOMS[room].x - ROOMS[room].w / 2 + 1;
+    SDL_Texture *t = room >= 0 ? room_wall(room, 0, door) : wall_of(zone);
+    float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? ux % 8 : uy % 8) / 8.0f, v1 = room >= 0 ? 1 : h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
     if (e->drop) {                                      /* down and down, and gone in the mist */
@@ -308,11 +364,33 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
         return;
     }
     a = 1 - 0.94f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
-    if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
+    if (!indoors(zone)) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
     if (a < 0.02f) return;
     float near_k = depth < 200 ? bc.f / fmaxf(depth - 10, 20) / 14 : 0;       /* close to, in small pieces, or the stones bend */
-    float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
+    float hh = h + (indoors(zone) ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, (int)(20 * near_k), (int)(h * near_k / 3), lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
+}
+
+/* The ceiling of the room we are in, boards on beams, for the eye below it */
+static void draw_ceiling(u32 lc) {
+    static SDL_Texture *t;
+    int k = my_room();
+    if (k < 0 || bc.dist * bc.sp > ROOM_HIGH - 4) return;
+    if (!t) {
+        static u32 b[64 * 64];
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) b[y * 64 + x] = x < 12 ? mul(PX(112, 72, 50), x == 0 ? 1.25f : x > 9 ? 0.6f : 0.95f) : mul(PX(146, 104, 72), (y % 11 == 0 ? 0.62f : 0.88f + (whash((u32)y / 11, 4, 6) & 15) * 0.012f) * (x < 18 ? 0.72f : 1));
+        if (!(t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 64, 64))) return;
+        SDL_UpdateTexture(t, NULL, b, 64 * 4);
+    }
+    const Room *r = &ROOMS[k];
+    for (int y = r->y; y < r->y + r->h; y += 4) for (int x = r->x; x < r->x + r->w; x += 4) {
+        int w = clampi(r->x + r->w - x, 0, 4), h = clampi(r->y + r->h - y, 0, 4);
+        float X = x * TILE, Y = y * TILE, X1 = X + w * TILE, Y1 = Y + h * TILE, u = w / 4.0f, v = h / 4.0f;
+        face3(t, (P3){X, Y, ROOM_HIGH, 0, 0}, (P3){X1, Y, ROOM_HIGH, u, 0}, (P3){X1, Y1, ROOM_HIGH, u, v}, (P3){X, Y1, ROOM_HIGH, 0, v}, w * 2, h * 2, lit(lc, 0.72f, 1));
+    }
+    float X = (r->x + r->w / 2 - 1) * TILE, Y = (r->y + r->h) * TILE;
+    if (eye_y < Y - 24) face3(t, (P3){X, Y, ROOM_HIGH, 0, 0}, (P3){X + 48, Y, ROOM_HIGH, 0.75f, 0}, (P3){X + 48, Y + 32, ROOM_HIGH, 0.75f, 0.5f}, (P3){X, Y + 32, ROOM_HIGH, 0, 0.5f}, 4, 4, lit(lc, 0.6f, 1));
+    gsend();
 }
 
 /* The cliffs that fall away are under the ground, so they are drawn before it: it covers what it hides. */
@@ -372,6 +450,7 @@ static SDL_Color rise_lit(int x, int y, u32 lc, float a) {
 static void draw_rise(int x, int y, int n, float depth, u32 lc) {
     static const u8 N[6] = {0, 1, 2, 0, 2, 3};
     const Zone *z = &ZN[my_zone];
+    if (my_zone == Z_ROOMS && room_at(x + n / 2, y + n / 2) != my_room()) return;
     float X0 = x * TILE, Y0 = y * TILE, S = n * TILE, h[4] = {rise_show(x, y), rise_show(x + n, y), rise_show(x + n, y + n), rise_show(x, y + n)}, u0, v0, u1, v1, dp[4];
     float mh = (h[0] + h[1] + h[2] + h[3]) / 4, sx, sy;
     float a = clampf((LAND_ALL - depth) / 300, 0, 1) * uncut(depth);
@@ -380,7 +459,7 @@ static void draw_rise(int x, int y, int n, float depth, u32 lc) {
     int tx = x, ty = y;                                 /* past the map: the last rows, over and over */
     if (tx < 0) tx = (tx % 8 + 8) % 8; else if (tx + n > z->w) tx = (z->w / 8 - 1) * 8 + tx % 8;
     if (ty < 0) ty = (ty % 8 + 8) % 8; else if (ty + n > z->h) ty = (z->h / 8 - 1) * 8 + ty % 8;
-    SDL_Texture *t = ground_part(depth * 0.5f, tx * TILE, ty * TILE, (tx + n) * TILE, (ty + n) * TILE, &u0, &v0, &u1, &v1);
+    SDL_Texture *t = ground_part(my_zone == Z_ROOMS ? 0 : depth * 0.5f, tx * TILE, ty * TILE, (tx + n) * TILE, (ty + n) * TILE, &u0, &v0, &u1, &v1);
     if (!t) return;
     SDL_Vertex p[4];
     for (int i = 0; i < 4; i++) {

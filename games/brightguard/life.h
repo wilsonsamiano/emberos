@@ -130,7 +130,7 @@ static void weather_tick(float dt) {
     if (wx_force == -2) { const char *e = getenv("BRIGHTGUARD_WEATHER"); wx_force = e ? atoi(e) : -1; }
     int k = wx_force >= 0 ? wx_force : weather_now();
     float dawn = my_zone != Z_TOWN && daytime > 0.2f && daytime < 0.36f ? 0.55f : 0, e = was < 0 ? 1 : fminf(1, dt * 0.25f);     /* you walk into the weather there is; after that it comes and goes slowly */
-    if (my_zone == Z_TOLL) { wx_rain = wx_mist = wx_wind = 0; was = -1; return; }
+    if (indoors(my_zone)) { wx_rain = wx_mist = wx_wind = 0; was = -1; return; }
     was = 1;
     wx_rain += ((k == WX_RAIN) - wx_rain) * e; wx_mist += (fmaxf(k == WX_MIST, dawn) - wx_mist) * e; wx_wind += ((k == WX_BREEZE ? 1.0f : k == WX_RAIN ? 0.7f : 0.2f) - wx_wind) * e;
 }
@@ -139,6 +139,7 @@ static u32 weather_light(u32 lc) { lc = mix(lc, PX(cr(lc) * 176 / 255, cg(lc) * 
 
 /* ---------- on the ground: water and the shadows of clouds ---------- */
 static void ground_life(const Zone *z, float t, float night) {
+    if (my_zone == Z_ROOMS) return;
     int cave = my_zone == Z_TOLL;
     float ox = fmodf(t * 2.6f + 3 * sinf(t * 0.5f), 64), oy = fmodf(t * 1.7f, 64), wa = cave ? 0.3f : 0.62f - 0.25f * night;
     int X0 = cam_x / TILE, X1 = (cam_x + VWw) / TILE, Y0 = cam_y / TILE, Y1 = (cam_y + VWh) / TILE;
@@ -182,13 +183,14 @@ static int nflies;
 static void fly_add(int kind, int var, float x, float y, float h, float a) { if (nflies < LEN(flies)) flies[nflies++] = (Fly){x, y, h, a, (u8)kind, (u8)var}; }
 static float around(float v, float mid, float span) { v = fmodf(v - mid, span); return mid + (v < 0 ? v + span : v) - span / 2; }      /* repeats every span, and always lies about mid */
 static void flies_now(const Zone *z, float t, float night) {
-    int cave = my_zone == Z_TOLL;
+    int cave = indoors(my_zone);
     nflies = 0;
     /* small lives keep to a grid of squares, so that they stay where they belong as you walk */
     for (int gy = (int)my_y / 64 - 3; gy <= (int)my_y / 64 + 3; gy++) for (int gx = (int)my_x / 64 - 4; gx <= (int)my_x / 64 + 4; gx++) {
         u32 h = whash((u32)gx + 99, (u32)gy + 99, 17);
         float x = gx * 64 + (h & 63), y = gy * 64 + (h >> 6 & 63), p = (h >> 12 & 255) * 0.0246f;
         int tl = tile_at(z, (int)floorf(x / TILE), (int)floorf(y / TILE));
+        if (my_zone == Z_ROOMS && (room_at((int)x / TILE, (int)y / TILE) != my_room() || tile_at(z, (int)x / TILE, (int)y / TILE) == T_ROCK)) continue;
         if (cave) { fly_add(FL_MOTE, 0, x + 26 * sinf(t * 0.21f + p), y + 14 * sinf(t * 0.16f + p * 2), 14 + 22 * (0.5f + 0.5f * sinf(t * 0.3f + p)), (60 + 50 * sinf(t + p)) / 255); continue; }
         if (tl == T_ROCK || tl == T_COBBLE || wx_rain >= 0.3f || snowy(my_zone)) continue;
         if (night > 0.45f && h % 3 != 0) {
@@ -226,7 +228,7 @@ static void draw_fly(const Fly *f, float night) {
 }
 /* the weather between the land and the eye */
 static void air_life(float t, float night) {
-    if (my_zone == Z_TOLL) return;
+    if (indoors(my_zone)) return;
     float hy = bc.on ? horizon() : 0;
     if (snowy(my_zone)) {                               /* it is always snowing a little, and when it rains elsewhere, a lot */
         SDL_FRect r[260];

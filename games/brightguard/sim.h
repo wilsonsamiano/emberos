@@ -21,7 +21,7 @@
 #define NDONE 8
 #define NGOODS 8
 #define NSHOP 12
-#define CHARTXT 2800            /* room for a character as text */
+#define CHARTXT 3000            /* room for a character as text */
 typedef struct { u8 item, n; } Good;
 typedef struct { int a, b, peer; u32 pay, paid; u8 ngive, nget, sale; Good give[NGOODS], get[NGOODS]; char with[13]; } Held;      /* a, b: its number, a is 0 when there is none */
 typedef struct { int a, b, peer; } Done;
@@ -35,6 +35,7 @@ typedef struct {
     u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
     u8 ride; char steed[13];                /* the plumage of its vesperwing, from 1, and what it is called */
     u8 wings;                               /* it has learned to run on the air */
+    u8 er[NERRANDS], ern[NERRANDS];         /* folk.h: how far each errand is, and how many for it */
     int x, y;
     Held held[NHELD]; Done done[NDONE]; Ware shop[NSHOP];
 } Char;
@@ -57,7 +58,7 @@ static void char_text(const Char *c, char *o, int max) {
     P("brightguard 1\nid %s\nname %s\nlook %d %d %d\nbody %d\njob %d 255 0\n", c->id, c->name, c->skin, c->hair, c->style % 3, c->style, c->job);
     ARR("lvl", c->lvl, NJOBS); ARR("xp", c->xp, NJOBS); ARR("weap", c->weap, NJOBS); ARR("bag", c->bag, NITEMS); ARR("q", c->q, NQUESTS); ARR("qn", c->qn, NQUESTS); ARR("quick", c->quick, NQUICK); ARR("seen", c->seen, NACTS);
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
-    ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
+    ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH); ARR("er", c->er, NERRANDS); ARR("ern", c->ern, NERRANDS);
     if (c->ride) P("ride %d %s\nwings %d\n", c->ride, c->steed, c->wings);
     P("wear %d %d\nmarks %u\nplayed %u\nfound %u\non %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->found, c->zone, c->x, c->y);
     for (int k = 0; k < NHELD; k++) if (c->held[k].a) {
@@ -109,6 +110,8 @@ static int char_parse(Char *c, const char *t) {
         else ARR("trade", c->trade, NTRADES, 0, 999);
         else ARR("fish", c->fish, NFISH, 0, 9999);
         else ARR("seen", c->seen, NACTS, 0, 1);
+        else ARR("er", c->er, NERRANDS, 0, ER_DONE);
+        else ARR("ern", c->ern, NERRANDS, 0, 99);
         else ARR("weap", c->weap, NJOBS, 0, NITEMS - 1);
         else if (!strcmp(ln, "wear")) { c->arm = clampi(v[0], 0, NITEMS - 1); c->charm = clampi(v[1], 0, NITEMS - 1); }
         else if (!strcmp(ln, "wings")) c->wings = v[0] == 1;
@@ -162,7 +165,7 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY, C_TRADE, C_SHOP, C_SAVED };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY, C_TRADE, C_SHOP, C_SAVED, C_ERRAND };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS, S_TRADE, S_SHOP };
 enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT, EV_FOUND };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
@@ -405,6 +408,7 @@ static void wake(int mi, int who) {
 static int room_for(const Char *c, int it) { int n = 99 - c->bag[it]; for (int k = 0; k < NHELD; k++) { const Held *h = &c->held[k]; if (!h->a) continue; for (int i = 0; i < h->ngive; i++) if (h->give[i].item == it) n -= h->give[i].n; for (int i = 0; i < h->nget; i++) if (h->get[i].item == it) n -= h->get[i].n; } return n < 0 ? 0 : n; }
 static void give(Conn *c, int item, int n) { int r = room_for(&c->c, item); c->c.bag[item] = (u8)(c->c.bag[item] + (n < r ? n : r)); c->changed = 1; }
 static u32 story_print(u32 h) { char s[60]; for (int i = 0; i < NBEATS; i++) { const Beat *b = &STORY[i]; int n = snprintf(s, sizeof s, "%d %d %d %d %d", b->how, b->what, b->need, b->marks, b->xp); h = fnv(h, s, (size_t)n); } return h; }
+static u32 errand_print(u32 h) { char s[90]; for (int i = 0; i < NERRANDS; i++) { const Errand *a = &ERRANDS[i]; int n = snprintf(s, sizeof s, "%d %d %d %d %d %d %d %d %d", a->who, a->kind, a->what, a->need, a->lvl, a->from, a->item, a->marks, a->xp); h = fnv(h, s, (size_t)n); } return h; }
 static void quest_kill(Conn *c, int mob) {
     const Beat *b = &STORY[c->c.story < NBEATS ? c->c.story : 0];
     if (c->c.story < NBEATS && b->how == BT_KILL && b->what == mob && c->c.story_n < b->need) { c->c.story_n++; c->changed = 1; if (b->need > 1) inform(c, LC_GOOD, "%s: %d of %d.", b->title, c->c.story_n, b->need); }
@@ -412,6 +416,12 @@ static void quest_kill(Conn *c, int mob) {
         c->c.qn[q]++; c->changed = 1;
         if (c->c.qn[q] >= QUESTS[q].need) { c->c.q[q] = Q_READY; inform(c, LC_GOOD, "%s: done. Tell Captain Ysolde in Lanternrest.", QUESTS[q].name); }
         else inform(c, LC_GOOD, "%s: %d of %d.", QUESTS[q].name, c->c.qn[q], QUESTS[q].need);
+    }
+    for (int i = 0; i < NERRANDS; i++) if (c->c.er[i] == ER_ON && ERRANDS[i].kind == EK_HUNT && ERRANDS[i].what == mob) {
+        const Errand *a = &ERRANDS[i];
+        c->c.ern[i]++; c->changed = 1;
+        if (c->c.ern[i] >= a->need) { c->c.er[i] = ER_READY; inform(c, LC_GOOD, "%s: done. Tell %s.", a->title, NPCS[a->who].name); }
+        else inform(c, LC_GOOD, "%s: %d of %d.", a->title, c->c.ern[i], a->need);
     }
 }
 static void gain_xp(Conn *c, int xp) {
@@ -844,7 +854,7 @@ static void ent_tick(int i) {
     if (e->rest_t >= 3) {
         e->rest_t = 0;
         if (calm || e->rest) {
-            float r = e->zone == Z_TOWN ? 0.25f : e->rest ? 0.12f : e->type == E_COMP ? 0.04f : 0.015f;
+            float r = e->zone == Z_TOWN || e->zone == Z_ROOMS ? 0.25f : e->rest ? 0.12f : e->type == E_COMP ? 0.04f : 0.015f;
             e->hp = clampf(e->hp + e->mhp * r, 0, e->mhp); e->mp = clampf(e->mp + e->mmp * r, 0, e->mmp);
         } else e->mp = clampf(e->mp + e->mmp * 0.01f, 0, e->mmp);
         if (e->buff[B_RENEW] > 0 && e->hp < e->mhp) { float v = e->mhp * 0.035f + 2; e->hp = clampf(e->hp + v, 0, e->mhp); event(e->zone, EV_HEAL, i, i, (int)v, 0); }
@@ -947,7 +957,7 @@ static int hello(Conn *c, Rd *r) {
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
-static int near_shop(Conn *c) { return near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR) || near_npc(c, N_MAUD) || near_npc(c, N_INNIS) || near_npc(c, N_JOSS); }
+static int near_shop(Conn *c) { return near_npc(c, N_SMITH) || near_npc(c, N_PEDLAR) || near_npc(c, N_MAUD) || near_npc(c, N_INNIS) || near_npc(c, N_JOSS) || near_npc(c, N_NELL) || near_npc(c, N_SELA) || near_npc(c, N_BRAN); }
 /* ---------- the line in the water, and work ---------- */
 static void trade_gain(Conn *c, int t, int pts) {
     int was = trade_lvl(c->c.trade[t]);
@@ -1039,6 +1049,7 @@ static void handle(Conn *c, int type, Rd *r) {
         const Zone *z = &ZN[e->zone];
         if (e->aloft) { int to; float X, Y; if (fly_across(e->zone, x, y, &to, &X, &Y)) { warp(c, to, X, Y); return; } }
         for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
+        if (!e->aloft) { int to; float X, Y; if (door_way(e->zone, (int)x / TILE, (int)y / TILE, &to, &X, &Y)) warp(c, to, X, Y); }
         break; }
     case C_ENGAGE: {
         int t = r8(r);
@@ -1120,6 +1131,24 @@ static void handle(Conn *c, int type, Rd *r) {
             inform(c, LC_GOOD, "Task done: %s. %d marks%s%s.", QUESTS[q].name, QUESTS[q].marks, QUESTS[q].item ? " and " : "", QUESTS[q].item ? ITEMS[QUESTS[q].item].name : "");
             gain_xp(c, QUESTS[q].xp);
         }
+        c->changed = 1;
+        break; }
+    case C_ERRAND: {                                     /* taken, handed in, or what is carried handed over */
+        int i = r8(r);
+        if (i >= NERRANDS || e->dead) return;
+        const Errand *a = &ERRANDS[i];
+        int st = h->er[i], ends = a->kind == EK_CARRY ? a->what : a->who;
+        if (st == ER_NONE) {
+            if (!near_npc(c, a->who) || h->lvl[h->job] < a->lvl || h->story < a->from) return;
+            h->er[i] = ER_ON; h->ern[i] = 0; inform(c, LC_GOOD, "New errand: %s.", a->title);
+        } else if (st != ER_DONE && near_npc(c, ends)) {
+            if (a->kind == EK_HUNT && st != ER_READY) return;
+            if (a->kind == EK_BRING) { if (h->bag[a->what] < a->need) { inform(c, LC_BAD, "%s: %d of %d.", ITEMS[a->what].name, h->bag[a->what], a->need); return; } h->bag[a->what] -= a->need; }
+            h->er[i] = ER_DONE; h->marks += (u32)a->marks; if (h->marks > 999999) h->marks = 999999;
+            if (a->item) give(c, a->item, 1);
+            inform(c, LC_GOOD, "Errand done: %s. %d marks%s%s.", a->title, a->marks, a->item ? " and " : "", a->item ? ITEMS[a->item].name : "");
+            gain_xp(c, a->xp);
+        } else return;
         c->changed = 1;
         break; }
     case C_STORY: {                                      /* a scene has been played, or (255) is being played: nothing should come up from behind meanwhile */

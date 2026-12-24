@@ -70,6 +70,7 @@ static void find_picks(void) {
     npicks = 0;
     for (int zone = 0; zone < NZONES; zone++) {
         const Zone *z = &ZN[zone];
+        if (zone == Z_ROOMS) continue;
         int most = zone == Z_TOWN ? 6 : zone == Z_FEN ? 146 : zone == Z_TOLL ? 170 : zone == Z_DOWN ? 340 : zone == Z_SHORE ? 490 : MAXSPOTS;
         for (int i = 0; i < 20000 && npicks < most; i++) {
             u32 h = whash((u32)i, (u32)zone, 71);

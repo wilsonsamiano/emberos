@@ -125,7 +125,40 @@ static void snow_on(int k, int v) {
         else if ((k == PR_PINE || k == PR_TREE || k == PR_WILLOW || k == PR_BUSH) && y < cv.h * 78 / 100) { int row = (y + (int)(whash((u32)x / 3, 5, 63) % 3)) % 13; if (row < 5 && whash((u32)x / 2, (u32)y / 2, 64) % 4) pset(x, y, row < 2 ? PX(250, 252, 255) : PX(206, 220, 242)); else pset(x, y, mix(c, PX(84, 120, 140), 0.35f)); }
     }
 }
+/* furniture as one sees it from above: of every box its top and its front (rooms.h) */
+static u32 bit_px(int mat, int x, int y, int w, int h, u32 col) {
+    float f = 1;
+    switch (mat) {
+    case BM_WOOD: f = 0.93f + (whash((u32)x / 5, 3, col) & 15) * 0.009f - (x % 5 == 4 && w > 8 ? 0.16f : 0); break;
+    case BM_STONE: { int row = y / 6, u = (x + (row & 1) * 5) % 10; f = 0.92f + (whash((u32)((x + (row & 1) * 5) / 10), (u32)row, 7) & 15) * 0.012f - (u == 0 || y % 6 == 0 ? 0.24f : 0); break; }
+    case BM_BOOKS: { int row = h > 14 ? y * 4 / h : 0, rh = h > 14 ? h / 4 : h, v = y - row * rh, b = x / 3; static const u32 K[6] = {PX(176, 70, 62), PX(74, 108, 152), PX(96, 138, 96), PX(212, 170, 92), PX(128, 82, 134), PX(232, 218, 190)}; u32 q = whash((u32)b, (u32)row, 11); if (h > 14 && (v == 0 || v >= rh - 1)) return PX(98, 64, 46); if (v < 2 + (int)(q >> 8 & 1)) return PX(58, 38, 34); return mul(K[q % 6], x % 3 == 2 ? 0.7f : v == rh / 2 ? 1.2f : 1); }
+    case BM_JARS: { int row = y * 4 / h, rh = h / 4, v = y - row * rh, jw = h > 50 ? 11 : 7, b = x / jw, u = x % jw; static const u32 K[5] = {PX(196, 92, 82), PX(120, 170, 196), PX(150, 178, 110), PX(224, 178, 96), PX(200, 190, 210)}; u32 q = whash((u32)b, (u32)row, 13); if (v >= rh - 1) return PX(98, 64, 46); if (u == 0 || u == jw - 1 || v < rh / 4 || q % 7 == 0) return PX(58, 38, 34); if (v < rh / 4 + rh / 6 + 1) return u > 1 && u < jw - 2 ? PX(180, 140, 100) : PX(58, 38, 34); return u == 2 ? mix(K[q % 5], PX(255, 255, 255), 0.4f) : K[q % 5]; }
+    case BM_STEEL: f = x < w / 3 ? 1.18f : 0.94f; break;
+    case BM_CLOTH: f = 0.97f + ((x + y) % 4 == 0 ? 0.05f : 0) - (y == h - 1 ? 0.14f : 0); break;
+    default: break;
+    }
+    return mul(col, f);
+}
+static void furniture_sprite(int k, int v) {
+    enum { UP = 74 };                                    /* how much of its height a thing shows, in hundredths */
+    float half = 4, top = 0;
+    for (int i = 0; i < LEN(BITS); i++) if (BITS[i].kind == k && BITS[i].vars >> v & 1) { const Bit *b = &BITS[i]; half = fmaxf(half, fabsf(b->x) + b->w); top = fmaxf(top, b->d - b->y + b->h1 * UP / 100); }
+    int W = (int)half * 2 + 6, H = (int)top + 6;
+    cv_new(W, H);
+    for (int i = 0; i < LEN(BITS); i++) if (BITS[i].kind == k && BITS[i].vars >> v & 1) {
+        const Bit *b = &BITS[i];
+        int x0 = (int)floorf(W / 2 + b->x - b->w), w = (int)ceilf(b->w * 2), base = H - 3 + (int)roundf(b->y + b->d), y1 = base - (int)(b->h0 * UP / 100), y0 = base - (int)(b->h1 * UP / 100), d = (int)roundf(b->d * 2);
+        if (b->mat == BM_FIRE) { for (int y = y0; y < y1; y++) { float u = 1 - (float)(y - y0) / (float)(y1 - y0); for (int x = 0; x < w; x++) { float q = fabsf(x + 0.5f - w / 2.0f) / (w / 2.0f), lick = w > 8 ? 0.72f + 0.28f * sinf(x * 1.3f) : 1; if (u < lick * (1 - q * q)) pset(x0 + x, y, u > 0.6f * lick ? PX(255, 120, 50) : q < 0.45f && u < 0.4f ? PX(255, 246, 200) : PX(255, 196, 84)); } } continue; }
+        if (b->mat == BM_LEAF) { Ramp g = ramp(v & 1 ? PX(82, 146, 74) : PX(110, 154, 68)); for (int q = 0; q < 6; q++) ell(W / 2 + cosf(q * 1.05f) * 5, y1 - 8 + sinf(q * 1.05f) * 5, 5, 4.6f, g); ell(W / 2, y1 - 10, 5.5f, 5, g); if (v > 1) for (int q = 0; q < 5; q++) box(W / 2 - 7 + q * 3, y1 - 13 + (q * 5) % 9, 2, 2, v == 2 ? PX(244, 146, 168) : PX(255, 232, 140)); continue; }
+        for (int y = y0 - d; y < y0; y++) for (int x = 0; x < w; x++) pset(x0 + x, y, mul(bit_px(b->mat == BM_BOOKS || b->mat == BM_JARS ? BM_WOOD : b->mat, x, y - y0 + d, w, d, b->col), y == y0 - 1 ? 1.24f : 1.12f));
+        for (int y = y0; y < y1; y++) for (int x = 0; x < w; x++) pset(x0 + x, y, mul(bit_px(b->mat, x, y - y0, w, y1 - y0, b->col), b->mat == BM_BOOKS || b->mat == BM_JARS ? 0.96f : x == w - 1 ? 0.7f : 0.84f));
+    }
+    outline();
+}
+/* how far back from its foot the middle of a thing is */
+static float mid_of(int kind) { return kind == PR_TABLE ? 13 : kind == PR_BED ? 22 : kind == PR_STAIRS ? 24 : kind == PR_HEARTH ? 12 : is_furniture(kind) ? 7 : 0; }
 static void make_prop(int k, int v) {
+    if (is_furniture(k)) { furniture_sprite(k, v); return; }
     u32 s = (u32)(k * 31 + v * 7 + 1);
     switch (k) {
     case PR_TREE: case PR_WILLOW: case PR_PINE: big_tree(k, v, TREE_Z); break;
@@ -229,6 +262,50 @@ static int next_to(const Zone *z, int x, int y, int kind) {
     return 99;
 }
 #include "rise.h"
+/* The floors in the houses, and the top of the walls around them as one sees it from above. */
+enum { WALL_UP = 60 };                                   /* how much of a wall shows from above */
+static const u32 BOARDS[4] = {PX(176, 124, 80), PX(158, 106, 70), PX(190, 142, 96), PX(148, 104, 78)}, RUGS[5] = {PX(170, 66, 62), PX(66, 100, 146), PX(78, 124, 92), PX(196, 146, 70), PX(122, 78, 130)};
+static u32 room_px(const Zone *z, int x, int y) {
+    int t = tile_at(z, x >> 4, y >> 4), k = room_at(x >> 4, y >> 4), n1 = NOISE(1, x + 40, y + 9);
+    if (k < 0) return PX(14, 10, 16);
+    const Room *r = &ROOMS[k];
+    if (t == T_ROCK) {
+        static const signed char D[8][2] = {{6, 0}, {-6, 0}, {0, 6}, {0, -6}, {5, 5}, {-5, 5}, {5, -5}, {-5, -5}};
+#define IN_(X, Y) (tile_at(z, (X) >> 4, (Y) >> 4) != T_ROCK || (tile_at(z, (X) >> 4, ((Y) + WALL_UP) >> 4) != T_ROCK && (Y) < r->y * TILE))
+        if (IN_(x, y)) return PX(60, 42, 40);
+        for (int i = 0; i < 8; i++) if (IN_(x + D[i][0], y + D[i][1])) return IN_(x + D[i][0] / 5, y + D[i][1] / 5) ? PX(92, 62, 48) : mul(PX(128, 86, 60), 0.94f + (n1 & 31) * 0.004f);
+#undef IN_
+        return PX(14, 10, 16);
+    }
+    int px = x - r->x * TILE, py = y - r->y * TILE, smith = r->kind == PR_SHOP;
+    u32 c;
+    if (smith) { int row = y / 16, u = (x + (row & 1) * 11) % 22, v = y % 16; c = mul(PX(146, 138, 142), 0.90f + (whash((u32)((x + (row & 1) * 11) / 22), (u32)row, 8) & 31) * 0.006f); if (u == 0 || v == 0) c = mul(c, 0.72f); else if (u == 1 || v == 1) c = mul(c, 1.07f); }
+    else {
+        int row = py / 9, v = py - row * 9, len = 60, u = (px + (int)(whash((u32)row, (u32)k, 5) % 60) + 60) % len;
+        c = mul(BOARDS[k & 3], 0.92f + (whash((u32)row, (u32)((px + (int)(whash((u32)row, (u32)k, 5) % 60) + 60) / len), 6) & 31) * 0.005f);
+        if (v == 0 || u == 0) c = mul(c, 0.72f); else if (v == 1) c = mul(c, 1.06f);
+        if ((NOISE(0, x / 3, y * 5) & 63) < 7) c = mul(c, 0.93f);
+        if ((u == 3 || u == 57) && v == 5) c = mul(c, 0.66f);
+    }
+    if (t == T_RUG) {
+        int d = 0;
+        while (d < 9 && tile_at(z, (x + d + 1) >> 4, y >> 4) == T_RUG && tile_at(z, (x - d - 1) >> 4, y >> 4) == T_RUG && tile_at(z, x >> 4, (y + d + 1) >> 4) == T_RUG && tile_at(z, x >> 4, (y - d - 1) >> 4) == T_RUG) d++;
+        u32 g = RUGS[(k * 3 + 1) % 5];
+        c = d < 1 ? PX(230, 206, 160) : d < 3 ? mul(g, 0.8f) : d == 4 || d == 8 ? PX(236, 214, 166) : d < 8 ? mul(g, 1.12f) : g;
+        if (d >= 9) { int gx = (px + 4000) % 24 - 12, gy = (py + 4000) % 24 - 12, q = abs(gx) + abs(gy); if (q == 8 || q == 7) c = PX(232, 204, 150); else if (q < 3) c = mul(g, 1.35f); }
+        if ((x + y) & 1) c = mul(c, 0.96f);
+        return c;
+    }
+    if (y >= (r->y + r->h) * TILE) {                    /* the way out: a mat, and the light from outside */
+        int u = abs(px - r->w * TILE / 2), v = py - r->h * TILE;
+        if (u > 21) return PX(86, 58, 46);
+        c = v < 3 ? PX(120, 80, 58) : mix(PX(150, 116, 74), PX(255, 238, 196), clampf((v - 6) / 26.0f, 0, 1));
+        return (x + y) % 3 ? c : mul(c, 0.94f);
+    }
+    int e = px < 7 || px >= r->w * TILE - 7 ? 1 : 0;
+    if (py < 9) c = mul(c, 0.66f + py * 0.035f); else if (e) c = mul(c, 0.84f);      /* in the shade of the wall */
+    return c;
+}
 static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int jx = x + (NOISE(0, x, y + 31) - 128) / 26, jy = y + (NOISE(0, x + 97, y) - 128) / 26;
     int t = tile_at(z, jx >> 4, jy >> 4);
@@ -241,6 +318,7 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int n0 = NOISE(0, x, y), n1 = NOISE(1, x + 40, y + 9), n2 = NOISE(2, x, y);
     u32 h = whash((u32)x, (u32)y, 5), c;
     int cave = zone == Z_TOLL, snow = snowy(zone);
+    if (zone == Z_ROOMS) return room_px(z, x, y);
     switch (t) {
     case T_ICE: {
         c = mix(PX(150, 196, 222), PX(186, 220, 236), n1 / 255.0f);

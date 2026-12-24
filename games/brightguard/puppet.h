@@ -23,7 +23,8 @@ static u32 cel_tick = 1000;
 
 /* who (16 bits), move (4), picture (5), side (3) */
 #define WHO_STEED(coat) (64u | (u32)(coat))
-static int who_rides(u32 who) { return (int)(who >> 13); }       /* the coat of its vesperwing, from 1 */
+#define WHO_HOME (7u << 13)                              /* at home, with nothing in their hands */
+static int who_rides(u32 who) { return who >> 13 == 7 ? 0 : (int)(who >> 13); }      /* the coat of its vesperwing, from 1 */
 #define WHO_MOB(kind) (kind)
 static u32 who_look(int skin, int hair, int style, int job) { return 1u << 12 | (u32)(skin % 5) << 9 | (u32)(hair % 6) << 6 | (u32)(style & 7) << 3 | (u32)job; }
 static u32 cel_key(u32 who, int an, int f, int side) { return who << 12 | (u32)an << 8 | (u32)f << 3 | (u32)(side & 7); }
@@ -41,6 +42,7 @@ static void cel_paint(Easel *e, u32 key, Cel *o) {
     if (who >> 12) {
         Look k = {(u8)(who >> 9 & 7), (u8)(who >> 6 & 7), (u8)(who >> 3 & 7), (u8)(who & 7)};
         Pose p;
+        e->bare = who >> 13 == 7;
         hero(e, &k, an, t, (float)side, who_rides(who));
         if (!who_rides(who)) {
         hero_pose(k.job, is_man(&k), an, t, &p);
