@@ -151,8 +151,32 @@ static void topple(Bones *b, float a, float down) {
     for (int i = 0; i < LEN(pt); i++) *pt[i] = vadd(to, toppled(vsub(*pt[i], o), c, s));
     for (int i = 0; i < LEN(dir); i++) *dir[i] = toppled(*dir[i], c, s);
 }
+/* what holds a limb to the body where the paintings do not meet: the colour of the limb's own top, behind everything else (way: 1 looks for it down the piece, -1 up) */
+static void doll_seam(Easel *e, const Doll *d, const DollPiece *q, const Look *k, V3 a, V3 b, float r, float back, float way) {
+    int x0, y0, x1, y1;
+    u32 col = 0;
+    for (int i = 0; i < 6 && !col; i++) col = doll_at(d, q, k, q->j[0][0], q->j[0][1] + (float)i * d->unit * 0.6f * way);
+    if (!col || !span(e, fminf(a.x, b.x) - r, fminf(a.y, b.y) - r, fmaxf(a.x, b.x) + r, fmaxf(a.y, b.y) + r, &x0, &y0, &x1, &y1)) return;
+    float dx = b.x - a.x, dy = b.y - a.y, l = fmaxf(1e-4f, dx * dx + dy * dy);
+    col = 0xff000000u | (((col >> 1) & 0x7f7f7f) + ((col >> 2) & 0x3f3f3f));
+    EACH(e) {
+        float px = UX(e, x) - a.x, py = UY(e, y) - a.y, t = clampf((px * dx + py * dy) / l, 0, 1), z = a.z + (b.z - a.z) * t - back;
+        size_t i = (size_t)y * EP + (size_t)x;
+        if (hypotf(px - dx * t, py - dy * t) > r || (e->id[i] && e->z[i] >= z)) continue;
+        e->z[i] = z; e->id[i] = MT_DARK + 1; e->tag[i] = e->part; e->over[i] = col; e->lum[i] = 0.56f;
+    }
+}
 /* long hair hides the upper part of an arm on some paintings: then the one from the side is used, which is whole */
-static const DollPiece *arm_piece(const Doll *d, int v, int left) { const DollPiece *q = &d->p[v][DP_ARM_R + left]; return q->j[0][1] < -6 ? &d->p[2][DP_ARM_R + left] : q; }
+static const DollPiece *arm_piece(const Doll *d, int v, int left) {
+    const DollPiece *q = &d->p[v][DP_ARM_R + left], *side = &d->p[2][DP_ARM_R + left];
+    if (q->j[0][1] < -6) return side;
+    for (int i = 1; i < 4; i++) {                       /* or only a sliver of the sleeve could be seen */
+        int y = clampi((int)(q->j[0][1] + (q->j[1][1] - q->j[0][1]) * 0.25f * (float)i), 0, q->h - 1), n = 0;
+        for (int x = 0; x < q->w; x++) n += d->px[(size_t)(q->y + y) * (size_t)d->w + (size_t)(q->x + x)] >> 24 > 128;
+        if ((float)n < 0.7f * d->unit) return side;
+    }
+    return q;
+}
 static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int an, float t, float facing, int coat) {
     Bones b;
     int man = is_man(k), fh = 0, fb = 0, fl = 0, vh = 2, vb = 2, vl = 2, lying = an == AN_FALL && p->pit > 0.02f;
@@ -199,7 +223,15 @@ static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int
     e->part = 3;
     doll_show(e, d, &body, k, 3.4f);
     for (int s = 0; s < 2; s++) { e->part = (u8)(11 + s); doll_limb(e, d, arm_piece(d, vb, s ^ fb), k, b.sh[s], b.el[s], b.hand[s], NULL, fb, 4.6f, 1.6f); }
+    V3 low = card_at(&body, body.q->j[0][0], body.q->j[0][1] - 2.2f * d->unit), chest = card_at(&body, body.q->j[1][0], body.q->j[1][1] + 5.5f * d->unit);
+    for (int s = 0; s < 2; s++) {
+        e->part = (u8)(1 + s);
+        doll_seam(e, d, &d->p[vl][DP_LEG_R + (s ^ fl)], k, b.hip[s], low, 3.0f, 3, 1);
+        e->part = (u8)(11 + s);
+        doll_seam(e, d, arm_piece(d, vb, s ^ fb), k, vadd(b.sh[s], vmul(vsub(b.el[s], b.sh[s]), 0.15f)), chest, 1.7f, 3, 1);
+    }
     e->part = 8;
+    doll_seam(e, d, head.q, k, vmad(head.o, b.D.u, 1.2f), card_at(&body, body.q->j[1][0], body.q->j[1][1] + 2 * d->unit), 1.7f, 2, -1);
     doll_show(e, d, &head, k, 5.4f);
     if (k->job == J_RED && (an == AN_CAST || an == AN_LOOSE)) { V3 c = vmad(vmad(b.hand[1], b.T.u, 2.6f), b.T.f, 1.2f); e->part = 19; ball(e, c, 1.7f + 0.4f * sinf(t * 16), MT_GLOW2); ball(e, c, 1.0f, MT_GLOW); }
     held(e, d, k->job, man, p, an, t, facing, coat, &b.T, b.hand[0], b.hand[1], b.w[0], b.w[1], b.sh[0], b.sh[1], b.ank);

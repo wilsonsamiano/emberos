@@ -120,13 +120,13 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         run_leg(u, p->fr, &p->ar); run_leg(u + 0.5f, p->fl, &p->al);
         p->fr[0] = 2.0f; p->fl[0] = -2.0f;
         p->pel[1] = -0.6f - 0.65f * up2; p->pel[0] = 0.5f * sinf(w);           /* lowest over the foot that carries, highest between two steps */
-        p->lean = man ? 0.13f : 0.15f; p->twist = (man ? -0.17f : -0.15f) * c; p->hy = -0.4f * p->twist; p->hp = -0.05f; p->side = 0.035f * sinf(w);
-        /* the arms go against the legs and hang close to the body, only a little bent at the elbow, more so in front */
-        for (int k = 0; k < 2; k++) { float *h = k ? p->hl : p->hr, sg = k ? -1 : 1, a = -c * sg; h[0] = sg * ((man ? 6.8f : 5.6f) - 1.2f * fmaxf(0, a)); h[1] = -10.9f + 1.5f * a + 0.9f * a * a; h[2] = 1.8f + 4.6f * a; }
+        p->lean = man ? 0.29f : 0.27f; p->twist = (man ? 0.20f : 0.17f) * c; p->hy = -0.4f * p->twist; p->hp = -0.14f; p->side = 0.035f * sinf(w);
+        /* each arm goes with the other side's leg, and its shoulder too (the twist): the whole arm comes forward and the hand rises in front, then the elbow goes back past the body */
+        for (int k = 0; k < 2; k++) { float *h = k ? p->hl : p->hr, sg = k ? -1 : 1, a = -c * sg; h[0] = sg * ((man ? 6.8f : 5.6f) - 1.2f * fmaxf(0, a)); h[1] = -12.4f + 1.5f * a + 2.5f * a * a; h[2] = 3.4f + 5.8f * a; }
         p->cape = 0.60f + 0.10f * cosf(2 * w - 1);
-        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 6.4f; p->hr[1] = -8.6f; p->hr[2] = 4.6f - 1.4f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.34f; }
-        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[0] = -6.0f; p->hl[1] = -8.8f; p->hl[2] = 4.2f + 1.8f * s; }
-        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = man ? 0.17f : 0.24f; }
+        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 6.4f; p->hr[1] = -8.6f; p->hr[2] = 4.6f - 2.6f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.34f; }
+        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[0] = -6.0f; p->hl[1] = -8.8f; p->hl[2] = 4.4f + 2.8f * s; }
+        if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = 0.33f; }
         if (job == J_RED) { p->wr[0] = 0.2f; p->wr[1] = -0.55f; p->wr[2] = -0.75f; }
         if (job == J_STRIDER) { p->wl[1] = 0.7f; p->wl[2] = 0.7f; }
         break; }

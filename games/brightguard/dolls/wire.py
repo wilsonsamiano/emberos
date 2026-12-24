@@ -216,7 +216,7 @@ def wanted(m, kind, nx, hair):
     return out, hid
 
 
-def fill(c, look, have, want, no, body, hid):
+def fill(c, look, have, want, no, body, hid, side=False):
     """the picture and the look of a piece, with what was covered made up from the cloth beside it"""
     al = np.where(have, c[..., 3], 0)
     if want.any():
@@ -234,7 +234,9 @@ def fill(c, look, have, want, no, body, hid):
         if body:                        # in the shade of the arm, with a line round it like everything else
             edge = distance(np.pad(have | want, 1))[1:-1, 1:-1]
             shade = 1 - (1 - np.where(edge < 3.6, 0.16, 0.70)) * np.minimum(1, distance(~(have & ~want)) / 7)
-            soft = soft * np.where(hid & want, shade, 1)[..., None]
+            soft = soft * np.where(hid & want, 1 if side else shade, 1)[..., None]
+            if side:
+                soft = np.where((hid & want)[..., None], cut.across(np.where(core[..., None], rgb, soft).clip(0, 255).astype(np.uint8), core, hid & want, have | want), soft)
         c = np.dstack([np.where((want | ink)[..., None], soft, rgb), np.where(want, 255, al)]).astype(np.uint8)
         look = np.where(want[..., None], look[iy, ix] * np.array([1, 0, 0]) if body else 0, look).astype(np.uint8)     # skin goes on under the chin
     else:
@@ -279,7 +281,7 @@ def pieces(full, h):
             ys, xs = np.nonzero(have | more)
             ax, ay = max(0, xs.min() - 6), max(0, ys.min() - 6)
             at = slice(ay, ys.max() + 7), slice(ax, xs.max() + 7)
-            img, l = fill(lit[:, x0:x1][at], look[at], have[at], more[at], no[at], p == "body", hid[at])
+            img, l = fill(lit[:, x0:x1][at], look[at], have[at], more[at], no[at], p == "body", hid[at], kind == "side")
             done[p] = img, l, [(x - ax, y - ay) for x, y in j[p]]
             if p == "body":
                 spots = [(j[a][0][0] - ax, j[a][0][1] - ay) for a in ("arm_r", "arm_l" if "arm_l" in j else "arm_r")]

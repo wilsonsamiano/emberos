@@ -10,7 +10,7 @@ its joints)."""
 import sys, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import label
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, label
 
 PIECES = ["head", "body", "arm_r", "arm_l", "leg_r", "leg_l"]
 JOINTS = {"head": 1, "body": 2, "arm_r": 3, "arm_l": 3, "leg_r": 3, "leg_l": 3}
@@ -34,6 +34,27 @@ def fill(px, have, want):
             return px.astype(np.uint8), have
         px[now] = s[now] / n[now][:, None]
         have |= now
+
+
+def across(rgb, core, hole, all_, band=34, gap=7):
+    """what an arm hid seen from the side: the coat, its seams and its belt go on round the body, so each row turns back
+    the cloth in front of the arm. Smears of the arm's own colours looked like one more arm behind the one that swings"""
+    H, W = hole.shape
+    rows = np.nonzero(hole.any(1))[0]
+    if not len(rows):
+        return rgb
+    edge = np.array([np.nonzero(hole[y])[0].max() for y in rows], np.float32)
+    edge = gaussian_filter1d(edge, 6, mode="nearest")
+    _, (iy, ix) = distance_transform_edt(~core, return_indices=True)
+    ys, xs = np.nonzero(hole)
+    far = np.maximum(0, edge[np.searchsorted(rows, ys)] - xs) % (2 * band)
+    sx = (edge[np.searchsorted(rows, ys)] + gap + np.minimum(far, 2 * band - far)).round().astype(int).clip(0, W - 1)
+    new = rgb.astype(np.float32).copy()
+    new[ys, xs] = rgb[iy[ys, sx], ix[ys, sx]]
+    n = np.maximum(gaussian_filter(hole.astype(np.float32), (1.2, 3)), 1e-3)
+    soft = np.dstack([gaussian_filter(new[..., i] * hole, (1.2, 3)) / n for i in range(3)])
+    rim = distance_transform_edt(np.pad(hole | all_, 1))[1:-1, 1:-1]
+    return np.where(hole[..., None], soft * np.where(rim < 3.6, 0.3, 0.86)[..., None], rgb).clip(0, 255).astype(np.uint8)
 
 
 def bleed(rgba):
@@ -114,6 +135,8 @@ def build(name, sheet, views, bones, unit, out, want=6.0):
                     plain = core & (c[..., :3].max(2) < 105) & ~cloth
                     r2, h2 = fill(c[..., :3], plain, cloth | m)
                     rgb = np.where((cloth & h2)[..., None], r2, rgb)
+                    if "arm_l" in v.get("far", {}):        # seen from the side
+                        rgb = across(np.where(core[..., None], c[..., :3], rgb), core & ~cloth, cloth, m)
                 keep = m & ~(want_ & ~core)
                 c = np.dstack([np.where(keep[..., None], c[..., :3], rgb), np.where(want_ & have, 255, al)]).astype(np.uint8)
             else:
