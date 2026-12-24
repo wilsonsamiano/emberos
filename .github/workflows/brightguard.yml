@@ -42,6 +42,8 @@ jobs:
           mkdir update && cp Brightguard/brightguard update/linux-x86_64 && update/linux-x86_64 --check
       - name: Update itself, and survive bad updates
         run: games/brightguard/update-test.sh
+      - name: Trade while everything drops out
+        run: cd games/brightguard && cc -O1 -I../common -o "$RUNNER_TEMP/deal-test" deal-test.c -lm && "$RUNNER_TEMP/deal-test" 3000
       - uses: actions/upload-artifact@v4
         with: { name: brightguard-linux, path: brightguard-linux-x86_64.tar.gz, if-no-files-found: error }
       - uses: actions/upload-artifact@v4

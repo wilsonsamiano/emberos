@@ -743,6 +743,7 @@ static void draw_over(float t) {
         int x = (int)(lx(floorf(e->x)) * 2), y = (int)(ly(floorf(e->y) - h) * 2);
         if (e->flags & EF_DEAD && e->type == E_MOB) continue;
         if (e->type != E_MOB && i != my_ent) shade_text(eg.f_small, e->name, x, y - 14, e->type == E_COMP ? RGB(180, 226, 190) : RGB(170, 210, 255), 1);
+        if (e->shop && e->type == E_PLAYER && i != my_ent) { int bw = eg_text_w(eg.f_tiny, "Bazaar") + 14; eg_rect(x - bw / 2, y - 37, bw, 20, RGB(110, 62, 34)); eg_rect(x - bw / 2 + 2, y - 35, bw - 4, 16, RGB(250, 226, 170)); eg_text(eg.f_tiny, "Bazaar", x, y - 36, RGB(80, 40, 24), 1); }
         if (e->type == E_MOB && (i == target || e->target != 255 || e->part < 1)) {
             if (i != target) bar(x - 24, y, 48, 6, e->part, HPC);
             if (bc.on && i == target) {                 /* an arrow over the one you are fighting */
@@ -781,7 +782,7 @@ static void draw_over(float t) {
 
 /* ---------- what the player is doing ---------- */
 static int bench;                                       /* the trade whose bench we stand at */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES };
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES, MN_GREET, MN_ASKED, MN_DEALS, MN_TRADE, MN_OFFER, MN_NUMBER, MN_WARES, MN_ADDWARE, MN_WARE, MN_LOOK, MN_TAKE };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int menu_open(void);
 /* phones and tablets: the picture turns with the device, or stays as the player likes it (GameActivity.java) */
@@ -849,6 +850,8 @@ static void do_act(int a) {
     ask(C_ACT, a, A->target == TG_ENEMY ? (target >= 0 ? target : 255) : my_ent);
     if (A->target == TG_ENEMY && target >= 0 && !engaged() && A->kind == K_ART) ask(C_ENGAGE, target, 0);
 }
+static int greet_here(void);
+static void greet(int who);
 /* The quick skills: hold L2 or R2 for four each on A, B, X and Y. A short press
    of L2 or R2 alone still opens the bag or the map. On a keyboard 3 to 0 are
    the eight; on a touch screen the row of buttons is. */
@@ -949,6 +952,7 @@ static void play_input(void) {
         float bd = 26;
         for (int i = FIRSTMOB; i < MAXENT; i++) if (V[i].type == E_MOB && !(V[i].flags & EF_DEAD) && V[i].zone == my_zone) { lens_at(V[i].x, V[i].y); float d = bc.on ? hypotf(tap_at_x / 2 - lx(V[i].x), tap_at_y / 2 - ly(V[i].y - 12)) / fmaxf(ln.k, 0.3f) : hypotf(wx - V[i].x, wy - V[i].y + 12); if (d < bd) { bd = d; hit = i; } }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && npc_here() == i && (lens_at(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12), hypotf(tap_at_x / 2 - lx(NPCS[i].x * TILE + 8), tap_at_y / 2 - ly(NPCS[i].y * TILE - 4)) < 20 * fmaxf(ln.k, 1))) { talk(i); return; }
+        for (int i = 0; i < FIRSTMOB && hit < 0 && !engaged(); i++) if (i != my_ent && V[i].type == E_PLAYER && V[i].zone == my_zone && !V[i].fly && vdist(&V[i]) < DEAL_REACH - 6 && (lens_at(V[i].x, V[i].y), hypotf(tap_at_x / 2 - lx(V[i].x), tap_at_y / 2 - ly(V[i].y - 16)) < 18 * fmaxf(ln.k, 1))) { greet(i); return; }
         if (hit >= 0) { if (hit == target) { if (!engaged()) { ask(C_ENGAGE, target, 0); snd_ok(); } else open_menu(MN_ACT); } else { target = hit; snd_move(); if (engaged()) ask(C_ENGAGE, target, 0); } }
         return;
     }
@@ -969,6 +973,7 @@ static void play_input(void) {
         if (!engaged() && n >= 0) talk(n);
         else if (!engaged() && w >= 0 && fight_t <= 0) { open_menu(MN_WARP); snd_ok(); }
         else if (!engaged() && g >= 0 && (target < 0 || vdist(&V[target]) > 90)) ask(C_PICK, g, 0);
+        else if (target < 0 && greet_here() >= 0) greet(greet_here());
         else if (!engaged() && target < 0 && has_rod() && fight_t <= 0 && water_here()) cast_out();
         else if (!engaged() && target >= FIRSTMOB) { ask(C_ENGAGE, target, 0); snd_ok(); }
         else if (!engaged() && target < 0) { next_target(1); if (target < 0) { open_menu(MN_ACT); snd_ok(); } }
@@ -989,7 +994,7 @@ static const char *pad_says(int b, const char *s) {
     View *m = mine();
     int n = npc_here(), fight = engaged();
     switch (b) {
-    case EB_A: return fs.st ? "Reel" : fight ? "Act" : m->fly ? "" : n >= 0 ? "Talk" : waystone_here() >= 0 ? "Travel" : pick_here() >= 0 && target < 0 ? "Pick" : target >= 0 ? "Fight" : has_rod() && fight_t <= 0 && water_here() ? "Fish" : "Act";
+    case EB_A: return fs.st ? "Reel" : fight ? "Act" : m->fly ? "" : n >= 0 ? "Talk" : waystone_here() >= 0 ? "Travel" : pick_here() >= 0 && target < 0 ? "Pick" : target < 0 && greet_here() >= 0 ? "Greet" : target >= 0 ? "Fight" : has_rod() && fight_t <= 0 && water_here() ? "Fish" : "Act";
     case EB_B: return fs.st || fight ? "Stop" : "Back";
     case EB_X: return m->fly ? "Land" : m->ride ? me.wings && !indoors(my_zone) ? "Fly" : "" : "Again";
     case EB_Y: return m->ride ? "Down" : "Rest";
@@ -1132,6 +1137,7 @@ static void draw_hud(void) {
     else if (n >= 0) { snprintf(hb, sizeof hb, "A  Talk to %s     START  Menu     SELECT  Chat", NPCS[n].name); hint = hb; }
     else if (waystone_here() >= 0) hint = "A  Waystone     Y  Rest     START  Menu     SELECT  Chat";
     else if (pick_here() >= 0) { snprintf(hb, sizeof hb, "A  Pick up %s     Y  Rest     START  Menu", ITEMS[PICKS[pick_here()].item].name); hint = hb; }
+    else if (target < 0 && greet_here() >= 0) { snprintf(hb, sizeof hb, "A  Greet %s     Y  Rest     START  Menu     SELECT  Chat", V[greet_here()].name); hint = hb; }
     else if (target >= 0) hint = "A  Fight     L/R  Target     B  Let go     Y  Rest";
     else if (fs.st == FS_NONE && water_here()) hint = has_rod() ? "A  Fish     L/R  Target     Y  Rest     START  Menu" : "Pell sells fishing rods     Y  Rest     START  Menu";
     else if (mine()->ride) { snprintf(hb, sizeof hb, me.wings && !indoors(my_zone) ? "X  Fly     Y  Get down     START  Menu     SELECT  Chat" : "Y  Get down     START  Menu     SELECT  Chat"); hint = hb; }
@@ -1299,6 +1305,7 @@ static void sky_row(void) {
     r->off = !me.wings && !sky_ready();
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
 }
+#include "market.h"
 #include "tour.h"
 #include "update.h"
 static void run_menu(void) {
@@ -1373,13 +1380,14 @@ static void run_menu(void) {
         c = choose(eg.w - 292, 84, 284, 60 + nrows * 28, ACTS[pick_act].name);
         if (c >= 0) { ask(C_ACT, pick_act, row_v[c]); menu = MN_NONE; ally = -1; } else if (c == -2) { menu = MN_NONE; ally = -1; }
         break; }
+    case MN_GREET: case MN_ASKED: case MN_DEALS: case MN_TRADE: case MN_OFFER: case MN_NUMBER: case MN_WARES: case MN_ADDWARE: case MN_WARE: case MN_LOOK: case MN_TAKE: market_menu(menu, x, y, w, h); break;
     case MN_TOUR: case MN_PLACES: case MN_BEATS: case MN_FOES: tour_menu(menu); break;
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Trade and bazaar", MN_DEALS}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         int down = mine()->ride, no = !me.ride || indoors(my_zone);
         for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : (it[i].m == -4 && no) || (it[i].m == -5 && !CAN_TURN)) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, mu_on ? "On" : "Off"); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -5) snprintf(r->r, sizeof r->r, "%s", TURNS[turn_how]); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
-        c = choose(x + 60, 30, w - 60, 40 + nrows * 28, "Menu");
+        c = choose(x + 60, 8, w - 60, clampi(40 + nrows * 28, 0, eg.h - 42), "Menu");
         if (c >= 0) c = row_v[c];
         if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = !mu_on; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -5) { turn_how = (turn_how + 1) % LEN(TURNS); save_options(); set_turn(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
         break; }
@@ -1566,7 +1574,7 @@ static void run_menu(void) {
         r = row(share_code ? "On your other device choose \"Bring a character here\", pick this world, and enter the code. It works once, for five minutes." : "Play this same character on another of your devices.", "Move to another device");
         if (share_code) snprintf(r->r, sizeof r->r, "Code %d", share_code);
         c = choose(eg.w / 2 - 270, 90, 540, 290, "Play with others");
-        if (c >= 0 && row_v[c] == 0 && own) { if (W.open) { for (int i = 1; i < LEN(W.c); i++) if (W.c[i].used) { send_char(&W.c[i]); sock_pump(W.c[i].fd, &W.c[i].in, &W.c[i].out); leave(&W.c[i]); } if (W.lst != BADSOCK) sock_close(W.lst); if (W.udp != BADSOCK) sock_close(W.udp); W.lst = W.udp = BADSOCK; W.open = 0; share_code = 0; } else if (!sim_open()) add_log(LC_BAD, "Couldn't open the world: another program is using the network port."); }
+        if (c >= 0 && row_v[c] == 0 && own) { if (W.open) { deals_stop(); for (int i = 1; i < LEN(W.c); i++) if (W.c[i].used) { send_char(&W.c[i]); sock_pump(W.c[i].fd, &W.c[i].in, &W.c[i].out); leave(&W.c[i]); } if (W.lst != BADSOCK) sock_close(W.lst); if (W.udp != BADSOCK) sock_close(W.udp); W.lst = W.udp = BADSOCK; W.open = 0; share_code = 0; } else if (!sim_open()) add_log(LC_BAD, "Couldn't open the world: another program is using the network port."); }
         else if (c >= 0 && row_v[c] == 2) { if (own && !W.open) sim_open(); ask(C_CODE, 0, 0); }
         else if (c == -2) open_menu(MN_MAIN);
         break; }
@@ -1585,6 +1593,7 @@ static void run_menu(void) {
             "From level 5 Hollis at the stable has a vesperwing for you: Ride calls it, Down gets you off. From level 12 Innis on the Saltlight Shore can get it to fly again: then Fly takes you up and Land brings you back.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays.",
             "Fishing: buy a rod from Pell, stand by water, press Fish. When it bites tap at once, then hold to reel and let go while it pulls. Cook at the inn, craft at Bram's.",
+            "Trading: tap a player next to you. You both choose what to give, and nothing changes hands until both agree. Menu > Trade and bazaar puts prices on your own things, for others near you to buy.",
             "Hold the device upright or flat, as you like: the game turns with it. To keep it one way, choose Menu > Screen."};
         static const char *const pads_[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops. Hold L2 or R2 and press A, B, X or Y for eight quick skills of your choice.",
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
@@ -1594,10 +1603,11 @@ static void run_menu(void) {
             "From level 12 Innis on the Saltlight Shore can get it to fly again. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
             "Beat monsters of your level or above without a long break for a chain: more experience each time.",
-            "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's."};
+            "Fishing: buy a rod from Pell, stand by water, press A. When it bites press A again, then hold A to reel and let go while it pulls. Cook at the inn, craft at Bram's.",
+            "Trading: press A next to a player in town, or Menu > Trade and bazaar. There you can also put prices on your own things."};
         const char *const *t = touch_on ? touch : pads_;
         int nt = touch_on ? LEN(touch) - !CAN_TURN : LEN(pads_);
-        int M = upright ? 10 : 30, Y = 20, H = eg.h - 40, all = 0;
+        int M = upright ? 10 : 20, Y = upright ? 20 : 8, H = eg.h - 2 * Y, all = 0;
         window(M, Y, eg.w - 2 * M, H, "How to play");
         for (int i = 0; i < nt; i++) all += wrap(eg.f_small, touch_on ? t[i] : hint_text(t[i]), 0, 0, eg.w - 2 * M - 36, INK, 0) + 6;
         TTF_Font *f = all > H - 44 ? eg.f_tiny : eg.f_small;
@@ -1937,6 +1947,7 @@ int main(int argc, char **argv) {
             if (!told) tale_watch(eg.dt, menu || mine_dead());
             if (tale.on) { my_moving = 0; turn_in = walk_vx = 0; }
             else if (!menu) { if (eg_pressed(EB_START) && !eg.down[EB_SELECT]) { open_menu(MN_MAIN); snd_ok(); } else if (eg_pressed(EB_SELECT) && !eg.down[EB_START]) { open_menu(MN_CHAT); snd_ok(); } }
+            if (!tale.on && my_ent >= 0 && !mine_dead()) market_tick();
             if (menu == was && !tale.on) play_input();
             ride_on(eg.dt);
             float night;

@@ -139,6 +139,24 @@ The host settles what bites as the line goes in, checks place, level and
 material, and hands out the rest; the tug of war and the strokes are played on
 each player's own device. Lines `trade` and `fish` in the character's file.
 
+## Trading, and a bazaar
+
+Two players standing next to each other can trade: A next to them in town, a tap
+on them, or *Menu > Trade and bazaar*. Both choose up to eight kinds of things
+and marks, see what the other gives, and nothing changes hands until both agree.
+Any change takes back both yeses.
+
+*Your bazaar* puts prices on things in your own bag, twelve kinds at most. A sign
+over your head shows it, and others near you can look and buy, also while you
+have put the device down. There is no server, so a bazaar is open only while you
+and the buyer are in the same world with the game running. What you wear, the
+first tool of each job and gifts from the story can't be given away.
+
+A swap is saved on both devices step by step (`deal.h` says how), so goods are
+never lost or doubled when a device, the network or the world's holder drops out
+halfway. At worst they stay *held* until the two players meet again, in anybody's
+world. `deal-test.c` tries that with thousands of accidents.
+
 ## Trying everything
 
 "Try everything" on the first screen (or `brightguard --tour`) starts a test
@@ -208,6 +226,8 @@ per character. A file name is that character's secret: don't publish one.
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |
 | `tour.h` | "Try everything", the test world: see above |
+| `deal.h` | Goods changing hands between two devices: trades and bazaars |
+| `market.h` | The windows for them |
 | `version.h` | The version number and its line of news: raising it releases it |
 | `update.h` | Updates from inside the game: see above |
 | `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |

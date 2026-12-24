@@ -17,6 +17,15 @@
 
 /* ---------- a character ---------- */
 #define NQUICK 8
+#define NHELD 3                 /* swaps under way, see deal.h */
+#define NDONE 8
+#define NGOODS 8
+#define NSHOP 12
+#define CHARTXT 2800            /* room for a character as text */
+typedef struct { u8 item, n; } Good;
+typedef struct { int a, b, peer; u32 pay, paid; u8 ngive, nget, sale; Good give[NGOODS], get[NGOODS]; char with[13]; } Held;      /* a, b: its number, a is 0 when there is none */
+typedef struct { int a, b, peer; } Done;
+typedef struct { u8 item, n; u32 price; } Ware;
 typedef struct {
     char id[20], name[13];                  /* the id is a secret: whoever has it has the character */
     u8 skin, hair, style, job, lvl[NJOBS], weap[NJOBS], arm, charm, bag[NITEMS], q[NQUESTS], qn[NQUESTS], zone;
@@ -27,6 +36,7 @@ typedef struct {
     u8 ride; char steed[13];                /* the plumage of its vesperwing, from 1, and what it is called */
     u8 wings;                               /* it has learned to run on the air */
     int x, y;
+    Held held[NHELD]; Done done[NDONE]; Ware shop[NSHOP];
 } Char;
 enum { Q_NONE, Q_ON, Q_READY, Q_DONE };
 
@@ -50,6 +60,15 @@ static void char_text(const Char *c, char *o, int max) {
     ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
     if (c->ride) P("ride %d %s\nwings %d\n", c->ride, c->steed, c->wings);
     P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
+    for (int k = 0; k < NHELD; k++) if (c->held[k].a) {
+        const Held *h = &c->held[k];
+        P("held %d %d %d %u %u %d %d %d", h->a, h->b, h->peer, h->pay, h->paid, h->sale, h->ngive, h->nget);
+        for (int i = 0; i < h->ngive; i++) P(" %d %d", h->give[i].item, h->give[i].n);
+        for (int i = 0; i < h->nget; i++) P(" %d %d", h->get[i].item, h->get[i].n);
+        P(" : %s\n", h->with);
+    }
+    for (int k = 0; k < NDONE; k++) if (c->done[k].a) P("done %d %d %d\n", c->done[k].a, c->done[k].b, c->done[k].peer);
+    for (int k = 0; k < NSHOP; k++) if (c->shop[k].n) P("ware %d %d %u\n", c->shop[k].item, c->shop[k].n, c->shop[k].price);
 #undef P
 #undef ARR
 }
@@ -95,6 +114,15 @@ static int char_parse(Char *c, const char *t) {
         else if (!strcmp(ln, "wings")) c->wings = v[0] == 1;
         else if (!strcmp(ln, "ride")) { char *q = strchr(a, ' '); c->ride = (u8)clampi(v[0], 0, NCOATS); snprintf(c->steed, sizeof c->steed, "%.12s", q ? q + 1 : ""); if (!name_ok(c->steed)) snprintf(c->steed, sizeof c->steed, "%s", COATS[c->ride ? c->ride - 1 : 0].name); }
         else if (!strcmp(ln, "story")) { c->story = clampi(v[0], 0, NBEATS); c->story_n = clampi(v[1], 0, 99); c->story_pick = clampi(v[2], 0, 2); }
+        else if (!strcmp(ln, "held") && n >= 8 && v[0] > 0 && v[6] >= 0 && v[6] <= NGOODS && v[7] >= 0 && v[7] <= NGOODS && n >= 8 + 2 * (v[6] + v[7])) {
+            Held h = {.a = v[0], .b = v[1], .peer = v[2], .pay = (u32)clampi(v[3], 0, 999999), .paid = (u32)clampi(v[4], 0, 999999), .sale = v[5] == 1 && v[6] == 1};
+            for (int i = 0; i < v[6] + v[7]; i++) { Good g = {(u8)clampi(v[8 + i * 2], 0, NITEMS - 1), (u8)clampi(v[9 + i * 2], 0, 99)}; if (i < v[6]) h.give[h.ngive++] = g; else h.get[h.nget++] = g; }
+            char *q = strstr(a, ": ");
+            snprintf(h.with, sizeof h.with, "%.12s", q ? q + 2 : ""); if (!name_ok(h.with)) snprintf(h.with, sizeof h.with, "someone");
+            for (int k = 0; k < NHELD; k++) if (!c->held[k].a) { c->held[k] = h; break; }
+        }
+        else if (!strcmp(ln, "done") && v[0] > 0) { for (int k = 0; k < NDONE; k++) if (!c->done[k].a) { c->done[k] = (Done){v[0], v[1], v[2]}; break; } }
+        else if (!strcmp(ln, "ware") && v[0] > 0 && v[0] < NITEMS && v[1] > 0 && v[2] > 0) { for (int k = 0; k < NSHOP; k++) if (!c->shop[k].n) { c->shop[k] = (Ware){(u8)v[0], (u8)clampi(v[1], 1, 99), (u32)clampi(v[2], 1, 999999)}; break; } }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
         else if (!strcmp(ln, "played")) c->played = (u32)clampi(v[0], 0, 2000000000);
         else if (!strcmp(ln, "at")) { c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 4000); c->y = clampi(v[2], 0, 4000); }
@@ -123,8 +151,8 @@ static void learn(Char *c) {
 }
 
 /* ---------- messages ---------- */
-enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY };
-enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS };
+enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY, C_TRADE, C_SHOP, C_SAVED };
+enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS, S_TRADE, S_SHOP };
 enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
 
@@ -164,6 +192,12 @@ typedef struct {
     int fetch_tries;
     int fish_st, fish_k, fish_w;            /* what is on the line: 0 no line, 1 waiting for a bite, 2 hooked */
     double fish_at;                         /* when that ends */
+    u32 sent_no, saved_no, need;            /* characters sent, the last one the device has saved, and the one it has to have */
+    int hurry;
+    double live[NHELD], asked_at;           /* since when each swap runs, if it began in this world and isn't decided */
+    int asked, with, looking, ver, agreed, noffer;     /* the living one (+ 1) asked to trade, trading with, at whose bazaar */
+    Good offer[NGOODS];
+    u32 offer_m;
 } Conn;
 
 typedef struct { u32 sparks, wardens; } Realm;       /* what the town remembers: the Beacon's light, wardens beaten */
@@ -301,7 +335,9 @@ static void wake(int mi, int who) {
         }
     }
 }
-static void give(Conn *c, int item, int n) { c->c.bag[item] = (u8)clampi(c->c.bag[item] + n, 0, 99); c->changed = 1; }
+/* what still fits in the bag, beside what is held for a swap: that may come back */
+static int room_for(const Char *c, int it) { int n = 99 - c->bag[it]; for (int k = 0; k < NHELD; k++) { const Held *h = &c->held[k]; if (!h->a) continue; for (int i = 0; i < h->ngive; i++) if (h->give[i].item == it) n -= h->give[i].n; for (int i = 0; i < h->nget; i++) if (h->get[i].item == it) n -= h->get[i].n; } return n < 0 ? 0 : n; }
+static void give(Conn *c, int item, int n) { int r = room_for(&c->c, item); c->c.bag[item] = (u8)(c->c.bag[item] + (n < r ? n : r)); c->changed = 1; }
 static u32 story_print(u32 h) { char s[60]; for (int i = 0; i < NBEATS; i++) { const Beat *b = &STORY[i]; int n = snprintf(s, sizeof s, "%d %d %d %d %d", b->how, b->what, b->need, b->marks, b->xp); h = fnv(h, s, (size_t)n); } return h; }
 static void quest_kill(Conn *c, int mob) {
     const Beat *b = &STORY[c->c.story < NBEATS ? c->c.story : 0];
@@ -751,7 +787,7 @@ static void ent_tick(int i) {
 }
 
 /* ---------- players coming, asking and going ---------- */
-static void send_char(Conn *c) { char t[1600]; Ent *e = &W.e[c->ent]; if (c->ready && !e->aloft) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); m_send(&m, &c->out); c->changed = 0; c->blob_at = W.now; }
+static void send_char(Conn *c) { char t[CHARTXT]; Ent *e = &W.e[c->ent]; if (c->ready && !e->aloft) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); w32(&m, ++c->sent_no); w8(&m, c->need > c->saved_no); m_send(&m, &c->out); c->changed = c->hurry = 0; c->blob_at = W.now; }
 static void warp(Conn *c, int zone, float x, float y) {
     Ent *e = &W.e[c->ent];
     if (indoors(zone)) get_down(e);
@@ -770,6 +806,7 @@ static void apply_char(Conn *c) {
     stats(e);
     for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && W.e[i].owner == c->ent) { W.e[i].lvl = e->lvl; stats(&W.e[i]); }
 }
+#include "deal.h"
 /* who takes over when this host goes: the guest who has been here longest */
 static void send_next(void) {
     Conn *n = NULL;
@@ -778,6 +815,7 @@ static void send_next(void) {
 }
 static void leave(Conn *c) {
     if (!c->used) return;
+    deals_part(c);
     if (c->ready) {
         say(-1, LC_SYS, "%s has left.", c->c.name);
         drop_comps(c->ent);
@@ -795,12 +833,13 @@ static void send_picks(Conn *only);
 static int hello(Conn *c, Rd *r) {
     int proto = r16(r);
     u32 rules = r32(r);
-    char t[1801];
+    char t[CHARTXT + 1];
     rstr(r, t, sizeof t);
     if (proto != VW_PROTO || rules != vw_rules) { refuse(c, "This world runs another version of Brightguard. Update both devices to the same one."); return 0; }
     if (r->bad || !char_parse(&c->c, t)) { refuse(c, "The host couldn't read this character."); return 0; }
     for (int i = 0; i < LEN(W.c); i++) if (&W.c[i] != c && W.c[i].used && W.c[i].ready && !strcmp(W.c[i].c.id, c->c.id)) {
         if (i == 0) { refuse(c, "This character is already playing on the host's device."); return 0; }
+        deals_part(&W.c[i]);
         if (W.c[i].c.played > c->c.played) c->c = W.c[i].c;
         leave(&W.c[i]);
     }
@@ -811,12 +850,13 @@ static int hello(Conn *c, Rd *r) {
     Ent *e = &W.e[s];
     memset(e, 0, sizeof *e);
     e->type = E_PLAYER; e->cast = -1; e->target = -1; e->hurt_at = -99;
-    c->ent = s; c->ready = 1; c->joined = c->moved_at = W.now;
+    c->ent = s; c->ready = 1; c->need = 1; c->joined = c->moved_at = W.now;
     e->zone = c->c.zone; e->x = (float)c->c.x; e->y = (float)c->c.y;
     learn(&c->c); apply_char(c); e->hp = e->mhp; e->mp = e->mmp;
     Msg m; m_begin(&m, S_WELCOME); w8(&m, s); wstr(&m, W.name); m_send(&m, &c->out);
     warp(c, e->zone, e->x, e->y); send_char(c); send_realm(); send_next(); send_picks(c);
     if (c != &W.c[0]) say(-1, LC_SYS, "%s has joined the world.", c->c.name);
+    for (int k = 0; k < NHELD; k++) if (c->c.held[k].a) inform(c, LC_SYS, "A trade with %s was cut off. What you gave is kept safe, and it is settled when you two are in one world again.", c->c.held[k].with);
     return 1;
 }
 static int near_npc(Conn *c, int n) { Ent *e = &W.e[c->ent]; return e->zone == NPCS[n].zone && hypotf(e->x - NPCS[n].x * TILE - 8, e->y - NPCS[n].y * TILE - 12) < 64; }
@@ -895,7 +935,7 @@ static void hire(Conn *c, int j) {
 static void handle(Conn *c, int type, Rd *r) {
     Ent *e = &W.e[c->ent];
     Char *h = &c->c;
-    if (e->aloft && type != C_MOVE && type != C_RIDE && type != C_USE && type != C_CHAT && type != C_EQUIP && type != C_SLOT && type != C_DISMISS && type != C_CODE && type != C_FETCH && type != C_PING) return;      /* the rest is done on the ground */
+    if (e->aloft && type != C_MOVE && type != C_RIDE && type != C_USE && type != C_CHAT && type != C_EQUIP && type != C_SLOT && type != C_DISMISS && type != C_CODE && type != C_FETCH && type != C_PING && type != C_SAVED) return;      /* the rest is done on the ground */
     switch (type) {
     case C_MOVE: {
         int zone = r8(r);
@@ -947,7 +987,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int it = r8(r);
         if (it >= NITEMS || !in_shop(it) || !near_shop(c)) return;
         if (h->marks < (u32)ITEMS[it].price) { inform(c, LC_BAD, "You need %d marks.", ITEMS[it].price); return; }
-        if (h->bag[it] >= 99) return;
+        if (!room_for(h, it)) return;
         h->marks -= (u32)ITEMS[it].price; give(c, it, 1); inform(c, LC_GOOD, "You bought %s.", ITEMS[it].name);
         break; }
     case C_SELL: {
@@ -1027,7 +1067,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int k = r8(r);
         if (k >= npicks || e->dead || e->engaged || PICKS[k].zone != e->zone || W.picked[k] > W.now || hypotf(PICKS[k].x - e->x, PICKS[k].y - e->y) > 48) return;
         int it = PICKS[k].item, n = 1 + (frnd() < 0.45f);
-        if (h->bag[it] >= 99) { inform(c, LC_BAD, "You can't carry more of that."); return; }
+        if (!room_for(h, it)) { inform(c, LC_BAD, "You can't carry more of that."); return; }
         W.picked[k] = W.now + 150 + frnd() * 90; W.picks_told = 0;
         give(c, it, n); inform(c, LC_GOOD, n > 1 ? "You find %s, twice over." : "You find %s.", ITEMS[it].name);
         event(e->zone, EV_PICK, c->ent, c->ent, it, n);
@@ -1039,7 +1079,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int l = trade_lvl(h->trade[q->trade]), gear = ITEMS[q->out].kind != IK_FOOD && ITEMS[q->out].kind != IK_USE;
         if (l < q->lvl) return;
         for (int i = 0; i < 3; i++) if (h->bag[q->mat[i].item] < q->mat[i].n) return;
-        if (h->bag[q->out] >= 99) { inform(c, LC_BAD, "You can't carry more of that."); return; }
+        if (!room_for(h, q->out)) { inform(c, LC_BAD, "You can't carry more of that."); return; }
         int fine = hits == 3 && frnd() < 0.30f + 0.03f * (l - q->lvl);
         for (int i = 0; i < 3; i++) h->bag[q->mat[i].item] -= (u8)(fine && gear ? q->mat[i].n - q->mat[i].n / 2 : q->mat[i].n);
         give(c, q->out, fine && !gear ? q->n * 2 : q->n);
@@ -1108,6 +1148,9 @@ static void handle(Conn *c, int type, Rd *r) {
         if (!ok || e->dead || e->engaged || z >= NZONES || W.now - e->hurt_at < 6) { inform(c, LC_BAD, "The waystone doesn't answer during a fight."); return; }
         for (int i = 0; i < ZN[z].npr; i++) if (ZN[z].pr[i].kind == PR_WAYSTONE && k-- == 0) { warp(c, z, ZN[z].pr[i].x, ZN[z].pr[i].y + 14.0f); return; }
         break; }
+    case C_TRADE: on_trade_msg(c, r); break;
+    case C_SHOP: on_shop_msg(c, r); break;
+    case C_SAVED: { u32 n = r32(r); if (!r->bad && n <= c->sent_no && n > c->saved_no) c->saved_no = n; break; }
     case C_CODE: c->code = 1000 + (int)(frnd() * 9000); c->code_until = W.now + 300; { Msg m; m_begin(&m, S_CODE); w16(&m, c->code); m_send(&m, &c->out); } break;
     }
 }
@@ -1123,7 +1166,7 @@ static void conn_read(Conn *c) {
             int code = r16(&r), hit = 0;
             static int wrong;                            /* five wrong guesses cancel every code */
             for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used && W.c[i].ready && W.c[i].code == code && code && W.now < W.c[i].code_until) {
-                char tx[1600];
+                char tx[CHARTXT];
                 char_text(&W.c[i].c, tx, sizeof tx);
                 Msg m; m_begin(&m, S_FETCHED); wstr(&m, tx); m_send(&m, &c->out);
                 W.c[i].code = 0; hit = 1; wrong = 0;
@@ -1156,7 +1199,7 @@ static void send_snap(Conn *c) {
         for (int k = 0; k < NBUFFS; k++) if (e->buff[k] > 0) b |= 1 << k;
         w16(&m, b);
         w8(&m, e->burst_t > 0 ? e->burst << 4 : e->link_t > 0 ? e->link_prop : 0);
-        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); w8(&m, e->riding | e->aloft << 3); wstr(&m, e->name); }
+        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); { const Conn *q = e->type == E_PLAYER ? conn_of(i) : NULL; w8(&m, e->riding | e->aloft << 3 | (q && has_shop(&q->c)) << 4); } wstr(&m, e->name); }
         n++;
     }
     m.d[at] = (u8)n;
@@ -1219,11 +1262,11 @@ static void sim_update(double now, float dt) {
         for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used && W.c[i].ready) {
             Conn *c = &W.c[i];
             if (c->chain_t > 0 && (c->chain_t -= TICK) <= 0) c->chain = 0;
-            fish_tick(c);
+            fish_tick(c); deals_tick(c);
             if (W.tick % 20 == 0) c->c.played++;
             if (W.tick % 2 == 0 && c->out.n < 12000) send_snap(c);
             if (W.tick % 5 == 0) send_me(c);
-            if ((c->changed && W.now - c->blob_at > 0.3) || W.now - c->blob_at > 15) send_char(c);
+            if ((c->changed && (c->hurry || W.now - c->blob_at > 0.3)) || W.now - c->blob_at > 15) send_char(c);
         }
         if (W.tick % 100 == 0 || !W.picks_told) { W.picks_told = 1; send_picks(NULL); }
         if (W.tick % 600 == 0) send_realm();
@@ -1231,8 +1274,10 @@ static void sim_update(double now, float dt) {
     if (W.open) for (int i = 1; i < LEN(W.c); i++) if (W.c[i].used && !sock_pump(W.c[i].fd, &W.c[i].in, &W.c[i].out)) leave(&W.c[i]);
 }
 /* the host goes: everyone gets their character and carries on without us */
+static void deals_stop(void) { for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used) deals_part(&W.c[i]); }
 static void sim_stop(void) {
     if (!W.on) return;
+    deals_stop();
     for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used && W.c[i].ready) {
         send_char(&W.c[i]);
         Msg m; m_begin(&m, S_BYE); m_send(&m, &W.c[i].out);

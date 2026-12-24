@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 
 typedef struct {
-    int type, kind, zone, lvl, flags, dir, target, buffs, link, skin, hair, style, ride, fly;
+    int type, kind, zone, lvl, flags, dir, target, buffs, link, skin, hair, style, ride, fly, shop;
     float hp, mhp, mp, mmp, focus, part, x, y, nx, ny, flash, ox, oy;                  /* ox, oy: shown a little aside, to not stand inside its foe */
     char name[13];
     unsigned seen;
@@ -72,6 +72,10 @@ static int write_file(const char *name, const char *text) {
     if (fflush(f) != 0 || fsync(fileno(f)) != 0) ok = 0;
     if (fclose(f) != 0) ok = 0;
     if (ok) ok = eg_replace(t, p) == 0; else remove(t);
+#ifndef _WIN32
+    int d = ok ? open(save_dir, O_RDONLY) : -1;          /* and its new name, should the power go */
+    if (d >= 0) { (void)!fsync(d); close(d); }
+#endif
     return ok;
 }
 static int read_file(const char *name, char *o, size_t max) {
@@ -93,7 +97,7 @@ static void load_chars(void) {
     struct dirent *e;
     while ((e = readdir(d)) && nchars < LEN(chars)) {
         size_t n = strlen(e->d_name);
-        char t[2000];
+        char t[CHARTXT + 200];
         if (n < 5 || strcmp(e->d_name + n - 4, ".chr") || !read_file(e->d_name, t, sizeof t)) continue;
         Char c;
         if (!char_parse(&c, t)) continue;
@@ -106,14 +110,16 @@ static void load_chars(void) {
 }
 static double saved_at;
 static u32 saved_hash;
-static void save_char(const Char *c) {
-    char t[1600], n[40];
-    if (strlen(c->id) != 16) return;
+static int save_char(const Char *c) {                   /* 1 when it is in the file for good */
+    char t[CHARTXT], n[40];
+    if (strlen(c->id) != 16) return 0;
     char_text(c, t, sizeof t);
     u32 h = fnv(2166136261u, t, strlen(t));
-    if (h == saved_hash) return;
+    if (h == saved_hash) return 1;
     snprintf(n, sizeof n, "%s.chr", c->id);
-    if (write_file(n, t)) { saved_hash = h; saved_at = now_s; } else fprintf(stderr, "brightguard: could not save to %s\n", save_dir);
+    if (write_file(n, t)) { saved_hash = h; saved_at = now_s; return 1; }
+    fprintf(stderr, "brightguard: could not save to %s\n", save_dir);
+    return 0;
 }
 static void erase_char(const Char *c) { char p[600]; snprintf(p, sizeof p, "%s/%s.chr", save_dir, c->id); char q[620]; snprintf(q, sizeof q, "%s.deleted", p); eg_replace(p, q); }
 static void save_realm(void) { char t[80]; const Realm *r = W.on ? &W.realm : &realm; snprintf(t, sizeof t, "sparks %u\nwardens %u\ntime %d\n", r->sparks, r->wardens, (int)((W.on ? W.daytime : daytime) * 1000)); write_file("world.txt", t); }
@@ -123,8 +129,9 @@ static void load_realm(void) { char t[200]; unsigned a = 0, b = 0; int d = 300; 
 static Buf *to_host(void) { return L.mode == L_OWN ? &W.c[0].in : &L.out; }
 static void ask(int type, int a, int b) { if (L.mode != L_OWN && L.mode != L_AWAY) return; Msg m; m_begin(&m, type); w8(&m, a); w8(&m, b); m_send(&m, to_host()); L.sent = now_s; }
 static void ask_text(int type, const char *s) { Msg m; m_begin(&m, type); wstr(&m, s); m_send(&m, to_host()); L.sent = now_s; }
-static void say_hello(void) { char t[1600]; char_text(&me, t, sizeof t); Msg m; m_begin(&m, C_HELLO); w16(&m, VW_PROTO); w32(&m, vw_rules); wstr(&m, t); m_send(&m, to_host()); }
-static void forget_world(void) { memset(V, 0, sizeof V); my_ent = -1; cast_act = 255; memset(rec, 0, sizeof rec); share_code = 0; chain_n = chain_s = 0; meal = 0; memset(picks_up, 0, sizeof picks_up); }
+static void say_hello(void) { char t[CHARTXT]; char_text(&me, t, sizeof t); Msg m; m_begin(&m, C_HELLO); w16(&m, VW_PROTO); w32(&m, vw_rules); wstr(&m, t); m_send(&m, to_host()); }
+static void trade_forget(void);
+static void forget_world(void) { memset(V, 0, sizeof V); my_ent = -1; cast_act = 255; memset(rec, 0, sizeof rec); share_code = 0; chain_n = chain_s = 0; meal = 0; memset(picks_up, 0, sizeof picks_up); trade_forget(); }
 static void link_down(void) {
     if (L.fd != BADSOCK) sock_close(L.fd);
     L.fd = BADSOCK; L.in.n = L.out.n = 0; L.mode = L_NONE; L.fetch = 0; L.bye = 0; L.next_me = 0; L.next_ip[0] = 0;
@@ -139,8 +146,15 @@ static void start_own(int open) {
     if (open && !sim_open()) add_log(LC_BAD, "Others can't join: another program is using the network port.");
     say_hello();
 }
+static void read_link(Buf *b);
+/* our own world ends: swaps on the way are called off first, and we hear of it */
+static void own_ends(void) {
+    if (!W.on) return;
+    if (playing && L.mode == L_OWN) { deals_stop(); if (W.c[0].ready) { send_char(&W.c[0]); read_link(&W.c[0].out); } }
+    save_realm();
+}
 static void start_away(const char *where) {
-    if (W.on) { save_realm(); sim_stop(); }
+    if (W.on) { own_ends(); sim_stop(); }
     link_down();
     L.fd = tcp_connect(where);
     snprintf(L.where, sizeof L.where, "%s", where);
@@ -148,8 +162,9 @@ static void start_away(const char *where) {
     L.mode = L_CONNECTING; L.since = L.heard = now_s;
 }
 static void leave_world(void) {
+    own_ends();
     if (playing) save_char(&me);
-    if (W.on) { save_realm(); sim_stop(); }
+    if (W.on) sim_stop();
     if (L.mode == L_AWAY && L.fd != BADSOCK) sock_pump(L.fd, &L.in, &L.out);
     link_down(); forget_world(); playing = 0; L.retry_until = 0;
     load_chars();
@@ -175,18 +190,42 @@ static void host_gone(int said_bye) {
     if (said_bye) take_over(); else retry(where, 4);
 }
 
+/* a trade face to face, ours first; and the bazaar we are looking at */
+static struct { int st, who, ver, yes[2], n[2], told; Good g[2][NGOODS]; u32 m[2]; double at; } TR;
+static struct { int who, n; Ware w[NSHOP]; } SH = {.who = -1};
+static double SH_at;
 static void on_event(int ev, int src, int dst, int v, int w);       /* pictures and sounds: main.c */
 static void on_warp(void);
+static void trade_forget(void) { memset(&TR, 0, sizeof TR); SH.who = -1; SH.n = 0; }
 static void on_fish(int st, int k, int w);                         /* work.h */
 static void on_message(int t, Rd *r) {
     switch (t) {
     case S_WELCOME: my_ent = r8(r); rstr(r, L.host, sizeof L.host); playing = 1; L.retry_until = 0; break;
     case S_REFUSE: rstr(r, L.why, sizeof L.why); link_down(); if (playing && !L.retry_until) { start_own(0); add_log(LC_BAD, L.why); L.why[0] = 0; } break;
     case S_WARP: my_zone = clampi(r8(r), 0, NZONES - 1); my_x = r16(r); my_y = r16(r); on_warp(); break;
-    case S_CHAR: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; if (!strstr(s, "\nbody ")) c.style = me.style; me = c; if (news || now_s - saved_at > 10) save_char(&me); } break; }
-    case S_FETCHED: { char s[1801]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s)) { saved_hash = 0; save_char(&c); load_chars(); snprintf(L.why, sizeof L.why, "%s is on this device now.", c.name); } link_down(); break; }
+    case S_CHAR: { char s[CHARTXT + 1]; Char c; rstr(r, s, sizeof s); u32 no = r32(r); int must = r8(r); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; if (!strstr(s, "\nbody ")) c.style = me.style; me = c; int ok = 0; if (must || news || now_s - saved_at > 10) ok = save_char(&me); if (must && ok) { Msg m; m_begin(&m, C_SAVED); w32(&m, no); m_send(&m, to_host()); } } break; }
+    case S_FETCHED: { char s[CHARTXT + 1]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s)) { saved_hash = 0; save_char(&c); load_chars(); snprintf(L.why, sizeof L.why, "%s is on this device now.", c.name); } link_down(); break; }
     case S_ME: cast_act = r8(r); cast_pct = r8(r); for (int a = 0; a < NACTS; a++) rec[a] = r8(r); chain_n = r8(r); chain_s = r8(r); meal = r8(r) % NITEMS; meal_min = r8(r); break;
     case S_FISH: { int st = r8(r), k = r8(r), w = r16(r); if (!r->bad) on_fish(st, k, w); break; }
+    case S_TRADE: {
+        int st = r8(r), who = r8(r), ver = r16(r), a = r8(r), b = r8(r);
+        Good g[2][NGOODS] = {{{0, 0}}};
+        int n[2] = {0, 0};
+        u32 q[2] = {0, 0};
+        for (int s = 0; s < 2; s++) { q[s] = r32(r); n[s] = clampi(r8(r), 0, NGOODS); for (int i = 0; i < n[s]; i++) { int it = r8(r), k = r8(r); g[s][i] = (Good){(u8)clampi(it, 0, NITEMS - 1), (u8)k}; } }
+        if (r->bad || st > TR_OPEN) break;
+        if (st == TR_ASKED) { if (TR.st != TR_OPEN) { TR.st = TR_ASKED; TR.who = who; TR.at = now_s; TR.told = 0; } break; }
+        if (st == TR_OFF && TR.st == TR_ASKED) break;
+        if (st != TR.st || q[1] != TR.m[1] || n[1] != TR.n[1] || memcmp(g[1], TR.g[1], sizeof g[1])) TR.at = now_s;
+        TR.st = st; TR.who = who; TR.ver = ver; TR.yes[0] = a; TR.yes[1] = b;
+        memcpy(TR.g, g, sizeof g); memcpy(TR.n, n, sizeof n); memcpy(TR.m, q, sizeof q);
+        break; }
+    case S_SHOP: {
+        int who = r8(r), n = clampi(r8(r), 0, NSHOP);
+        Ware w[NSHOP];
+        for (int i = 0; i < n; i++) { w[i].item = (u8)clampi(r8(r), 0, NITEMS - 1); w[i].n = (u8)r8(r); w[i].price = r32(r); }
+        if (!r->bad) { SH.who = who < FIRSTMOB ? who : -1; SH.n = n; memcpy(SH.w, w, sizeof(Ware) * (size_t)n); }
+        break; }
     case S_PICKS: for (int i = 0; i < MAXSPOTS / 8; i++) picks_up[i] = (u8)r8(r); break;
     case S_EV: { int e = r8(r), a = r8(r), b = r8(r), v = r16(r), w = r8(r); if (!r->bad && a < MAXENT && b < MAXENT) on_event(e, a, b, v, w); break; }
     case S_LOG: { int c = r8(r); char s[200]; rstr(r, s, sizeof s); add_log(clampi(c, 0, 5), s); break; }
@@ -205,7 +244,7 @@ static void on_message(int t, Rd *r) {
             int fresh = !e->type || e->type != tz >> 4 || e->kind != kind || snap_no - e->seen > 5;
             e->type = tz >> 4; e->zone = tz & 15; e->kind = clampi(kind, 0, e->type == E_MOB ? NMOBS - 1 : NJOBS - 1); e->lvl = lvl; e->nx = x; e->ny = y;
             e->flags = r8(r); e->dir = r8(r) & 3; e->target = r8(r); e->part = r8(r) / 200.0f; e->buffs = r16(r); e->link = r8(r);
-            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; e->ride = r8(r); e->fly = e->ride >> 3 & 1; e->ride = (e->ride & 7) % (NCOATS + 1); rstr(r, e->name, sizeof e->name); }
+            if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; e->ride = r8(r); e->fly = e->ride >> 3 & 1; e->shop = e->ride >> 4 & 1; e->ride = (e->ride & 7) % (NCOATS + 1); rstr(r, e->name, sizeof e->name); }
             if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
             if (e->type < E_PLAYER || e->type > E_MOB || e->zone >= NZONES) e->type = E_NONE;
             e->seen = snap_no;

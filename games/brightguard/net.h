@@ -49,7 +49,7 @@ static void m_begin(Msg *m, int type) { m->n = 3; m->bad = 0; m->d[2] = (u8)type
 static void w8(Msg *m, int v) { if (m->n + 1 > (int)sizeof m->d) { m->bad = 1; return; } m->d[m->n++] = (u8)v; }
 static void w16(Msg *m, int v) { w8(m, v & 255); w8(m, v >> 8 & 255); }
 static void w32(Msg *m, u32 v) { w16(m, (int)(v & 65535)); w16(m, (int)(v >> 16)); }
-static void wstr(Msg *m, const char *s) { size_t n = strlen(s); if (n > 1800) n = 1800; w16(m, (int)n); for (size_t i = 0; i < n; i++) w8(m, s[i]); }
+static void wstr(Msg *m, const char *s) { size_t n = strlen(s); if (n > 2800) n = 2800; w16(m, (int)n); for (size_t i = 0; i < n; i++) w8(m, s[i]); }
 static int m_send(Msg *m, Buf *b) {
     if (m->bad || b->n + m->n > BUFSZ) return 0;
     m->d[0] = (u8)((m->n - 2) & 255); m->d[1] = (u8)((m->n - 2) >> 8);
