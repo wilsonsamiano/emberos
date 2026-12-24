@@ -174,29 +174,59 @@ static void ground_life(const Zone *z, float t, float night) {
 
 /* ---------- in the air ---------- */
 static void glow(float x, float y, float r, u32 c, int a);
-static void dot(float x, float y, float h, float s, Col c) { lens_at(x, y); if (ln.k > 0) lrect(x - s / 2, y - h, s, s, c); }
-static void air_life(const Zone *z, float t, float night) {
+/* each of these has a place in the land and is drawn in its turn, so that trees, walls and people in front hide it */
+enum { FL_MOTE, FL_FIREFLY, FL_BUTTERFLY, FL_LEAF, FL_SPLASH };
+typedef struct { float x, y, h, a; u8 kind, var; } Fly;
+static Fly flies[160];
+static int nflies;
+static void fly_add(int kind, int var, float x, float y, float h, float a) { if (nflies < LEN(flies)) flies[nflies++] = (Fly){x, y, h, a, (u8)kind, (u8)var}; }
+static float around(float v, float mid, float span) { v = fmodf(v - mid, span); return mid + (v < 0 ? v + span : v) - span / 2; }      /* repeats every span, and always lies about mid */
+static void flies_now(const Zone *z, float t, float night) {
     int cave = my_zone == Z_TOLL;
+    nflies = 0;
     /* small lives keep to a grid of squares, so that they stay where they belong as you walk */
     for (int gy = (int)my_y / 64 - 3; gy <= (int)my_y / 64 + 3; gy++) for (int gx = (int)my_x / 64 - 4; gx <= (int)my_x / 64 + 4; gx++) {
         u32 h = whash((u32)gx + 99, (u32)gy + 99, 17);
         float x = gx * 64 + (h & 63), y = gy * 64 + (h >> 6 & 63), p = (h >> 12 & 255) * 0.0246f;
         int tl = tile_at(z, (int)floorf(x / TILE), (int)floorf(y / TILE));
-        if (cave) { x += 26 * sinf(t * 0.21f + p); y += 14 * sinf(t * 0.16f + p * 2); dot(x, y, 14 + 22 * (0.5f + 0.5f * sinf(t * 0.3f + p)), 1, RGBA(200, 190, 230, (u8)(60 + 50 * sinf(t + p)))); continue; }
-        if (tl == T_ROCK || tl == T_COBBLE) continue;
-        if (night > 0.45f && wx_rain < 0.3f && !snowy(my_zone) && h % 3 != 0) {
-            float a = fmaxf(0, sinf(t * 1.7f + p * 3)), hh = 9 + 7 * sinf(t * 0.9f + p);
-            x += 22 * sinf(t * 0.5f + p) + 9 * sinf(t * 1.3f + p * 2); y += 12 * sinf(t * 0.4f + p * 3);
-            if (a > 0.05f) { lens_at(x, y); if (ln.k > 0) glow(x, y - hh, 9, PX(190, 255, 110), (int)(170 * a * night)); dot(x, y, hh, 1.5f, RGBA(236, 255, 170, (u8)(255 * a))); }
-        } else if (night < 0.3f && wx_rain < 0.3f && h % 4 == 0 && !snowy(my_zone) && (tl == T_MEADOW || tl == T_GRASS)) {      /* butterflies */
-            static const Col BF[3] = {{255, 240, 170, 255}, {255, 190, 120, 255}, {190, 214, 255, 255}};
-            float f = fabsf(sinf(t * 11 + p)), hh = 13 + 5 * sinf(t * 1.9f + p);
-            x += 30 * sinf(t * 0.43f + p) + 8 * sinf(t * 1.7f + p); y += 17 * sinf(t * 0.61f + p * 2);
-            lens_at(x, y);
-            if (ln.k > 0) { Col c = BF[h >> 20 & 1 ? 0 : 1 + (h >> 21 & 1)]; for (int k = -1; k <= 1; k += 2) { float a = 2.2f * f, b = 1.4f * f; lrect(k < 0 ? x - 0.3f - a : x + 0.3f, y - hh - 1.6f, a, 1.5f, c); lrect(k < 0 ? x - 0.3f - b : x + 0.3f, y - hh, b, 1.1f, RGB(c.r * 7 / 8, c.g * 5 / 8, c.b * 5 / 8)); } lrect(x - 0.3f, y - hh - 1.4f, 0.6f, 2.4f, RGB(60, 44, 54)); }
-        }
+        if (cave) { fly_add(FL_MOTE, 0, x + 26 * sinf(t * 0.21f + p), y + 14 * sinf(t * 0.16f + p * 2), 14 + 22 * (0.5f + 0.5f * sinf(t * 0.3f + p)), (60 + 50 * sinf(t + p)) / 255); continue; }
+        if (tl == T_ROCK || tl == T_COBBLE || wx_rain >= 0.3f || snowy(my_zone)) continue;
+        if (night > 0.45f && h % 3 != 0) {
+            float a = sinf(t * 1.7f + p * 3);
+            if (a > 0.05f) fly_add(FL_FIREFLY, 0, x + 22 * sinf(t * 0.5f + p) + 9 * sinf(t * 1.3f + p * 2), y + 12 * sinf(t * 0.4f + p * 3), 9 + 7 * sinf(t * 0.9f + p), a);
+        } else if (night < 0.3f && h % 4 == 0 && (tl == T_MEADOW || tl == T_GRASS))
+            fly_add(FL_BUTTERFLY, h >> 20 & 1 ? 0 : 1 + (h >> 21 & 1), x + 30 * sinf(t * 0.43f + p) + 8 * sinf(t * 1.7f + p), y + 17 * sinf(t * 0.61f + p * 2), 13 + 5 * sinf(t * 1.9f + p), fabsf(sinf(t * 11 + p)));
     }
     if (cave) return;
+    if (bc.on && !snowy(my_zone) && wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(40 * wx_wind); i++) {      /* leaves on the wind, blown through between the trees */
+        float p = i * 37.7f;
+        fly_add(FL_LEAF, i % 3, around(p * 13 + t * (46 + i % 5 * 9), my_x, 520), around(p * 29 + 14 * sinf(t * 0.7f + p), my_y, 520), 8 + fmodf(p * 3, 44) + 6 * sinf(t * 2.3f + p), sinf(t * 6 + p));
+    }
+    if (wx_rain > 0.03f && !snowy(my_zone)) for (int i = 0; i < (int)(26 * wx_rain); i++) {      /* where the drops land */
+        float q = t * 2.4f + i * 0.37f; u32 h = whash((u32)i, (u32)floorf(q), 31);
+        fly_add(FL_SPLASH, 0, my_x + (int)(h % 420) - 210, my_y + (int)(h / 420 % 260) - 150, 0, q - floorf(q));
+    }
+}
+static void draw_fly(const Fly *f, float night) {
+    float x = f->x, y = f->y, h = f->h, a = f->a;
+    lens_at(x, y);
+    if (ln.k <= 0) return;
+    switch (f->kind) {
+    case FL_MOTE: lrect(x - 0.5f, y - h, 1, 1, RGBA(200, 190, 230, (u8)(255 * a))); break;
+    case FL_FIREFLY: glow(x, y - h, 9, PX(190, 255, 110), (int)(170 * a * night)); lrect(x - 0.75f, y - h, 1.5f, 1.5f, RGBA(236, 255, 170, (u8)(255 * a))); break;
+    case FL_BUTTERFLY: {
+        static const Col BF[3] = {{255, 240, 170, 255}, {255, 190, 120, 255}, {190, 214, 255, 255}};
+        Col c = BF[f->var];
+        for (int k = -1; k <= 1; k += 2) { float u = 2.2f * a, l = 1.4f * a; lrect(k < 0 ? x - 0.3f - u : x + 0.3f, y - h - 1.6f, u, 1.5f, c); lrect(k < 0 ? x - 0.3f - l : x + 0.3f, y - h, l, 1.1f, RGB(c.r * 7 / 8, c.g * 5 / 8, c.b * 5 / 8)); }
+        lrect(x - 0.3f, y - h - 1.4f, 0.6f, 2.4f, RGB(60, 44, 54)); break;
+    }
+    case FL_LEAF: lrect(x - 1, y - h, a > 0 ? 2.2f : 1.4f, a > 0 ? 0.9f : 1.6f, f->var == 0 ? RGB(222, 150, 62) : f->var == 1 ? RGB(142, 178, 78) : RGB(204, 106, 58)); break;
+    default: { float w = 1.5f + 4 * a; lrect(x - w / 2, y, w, 1 / fmaxf(1, ln.k), RGBA(214, 232, 250, (u8)(150 * (1 - a)))); }
+    }
+}
+/* the weather between the land and the eye */
+static void air_life(float t, float night) {
+    if (my_zone == Z_TOLL) return;
     float hy = bc.on ? horizon() : 0;
     if (snowy(my_zone)) {                               /* it is always snowing a little, and when it rains elsewhere, a lot */
         SDL_FRect r[260];
@@ -210,8 +240,8 @@ static void air_life(const Zone *z, float t, float night) {
         SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(eg.ren, 255, 255, 255, (u8)(230 - 70 * night)); SDL_RenderFillRectsF(eg.ren, r, nr);
         eg_rect(0, 0, VWw, VWh, RGBA(196, 210, 236, (u8)(56 * wx_rain)));
     }
-    /* leaves on the wind */
-    else if (wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(16 * wx_wind); i++) {
+    /* leaves on the wind, seen from above */
+    else if (!bc.on && wx_wind > 0.35f && wx_rain < 0.5f) for (int i = 0; i < (int)(16 * wx_wind); i++) {
         float p = i * 37.7f, u = fmodf(t * (46 + i % 5 * 9) + p * 11, VWw + 40.0f) - 20, v = fmodf(p * 5 + t * 14, VWh - 10.0f) + 9 * sinf(t * 2.3f + p);
         Col c = i % 3 == 0 ? RGB(222, 150, 62) : i % 3 == 1 ? RGB(142, 178, 78) : RGB(204, 106, 58);
         eg_rect((int)u, (int)v, sinf(t * 6 + p) > 0 ? 3 : 2, sinf(t * 6 + p) > 0 ? 1 : 2, c);
@@ -231,11 +261,6 @@ static void air_life(const Zone *z, float t, float night) {
             r[nr++] = (SDL_FRect){floorf(x), floorf(y), 1, (float)(l / 2)}; r[nr++] = (SDL_FRect){floorf(x) - 1, floorf(y) + l / 2, 1, (float)(l / 2)};
         }
         SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(eg.ren, c.r, c.g, c.b, c.a); SDL_RenderFillRectsF(eg.ren, r, nr);
-        for (int i = 0; i < (int)(26 * wx_rain); i++) {   /* where the drops land */
-            float q = t * 2.4f + i * 0.37f, f = q - floorf(q); u32 h = whash((u32)i, (u32)floorf(q), 31);
-            float x = my_x + (int)(h % 420) - 210, y = my_y + (int)(h / 420 % 260) - 150, w = 1.5f + 4 * f;
-            lens_at(x, y); if (ln.k > 0) lrect(x - w / 2, y, w, 1 / fmaxf(1, ln.k), RGBA(214, 232, 250, (u8)(150 * (1 - f))));
-        }
         eg_rect(0, 0, VWw, VWh, RGBA(70, 90, 130, (u8)(26 * wx_rain)));
     }
 }

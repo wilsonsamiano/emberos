@@ -222,14 +222,6 @@ static float cut_face(const Zone *z, int x, int y, int side, float *depth) {
     if ((k = cam_see(mx, my, 0, &sx, &sy, depth)) <= 0 || sx < -14 * k || sx > VWw + 14 * k) return 0;
     return clampf(uncut(own) - uncut(his), 0, 1);
 }
-/* below the ground: is there a wall between us and this spot? */
-static int walled(float x, float y) {
-    const Zone *z = &ZN[my_zone];
-    float dx = eye_x - x, dy = eye_y - y, l = hypotf(dx, dy), sx, sy, dp;
-    if (my_zone != Z_TOLL || !bc.on) return 0;
-    for (float d = 8; d < l; d += 6) { float X = x + dx / l * d, Y = y + dy / l * d; if (cam_see(X, Y, 0, &sx, &sy, &dp) <= 0 || dp < hero_d) break; if (tile_at(z, (int)X / TILE, (int)Y / TILE) == T_ROCK) return 1; }
-    return 0;
-}
 static int edge_seen(const Edge *e, float *depth) {
     float x0 = e->x * TILE, y0 = e->y * TILE, mx = x0 + 8, my = y0 + 8, sx, sy, k;
     if (e->side == 0) { my = y0 + 16; if (eye_y <= my) return 0; } else if (e->side == 1) { my = y0; if (eye_y >= my) return 0; } else if (e->side == 2) { mx = x0; if (eye_x >= mx) return 0; } else { mx = x0 + 16; if (eye_x <= mx) return 0; }

@@ -411,7 +411,7 @@ static void glow(float x, float y, float r, u32 c, int a) {
     SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
     SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
-typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant, 6 something to pick up */
+typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant, 6 something to pick up, 11 a small thing in the air, 12 to 14 a light; the rest are named where they are drawn */
 static int drawn_cmp(const void *a, const void *b) { float d = ((const Drawn *)a)->y - ((const Drawn *)b)->y; return d < 0 ? -1 : d > 0; }
 /* a living one, its feet at x, y; returns nothing drawn while it isn't painted yet */
 static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float alpha) {
@@ -462,6 +462,10 @@ static void drawn_at(const Zone *z, const Drawn *d, float *x, float *y) {
     case 5: *x = i % z->w * TILE + 8; *y = i / z->w * TILE + 8; break;
     case 6: *x = PICKS[i].x; *y = PICKS[i].y; break;
     case 7: *x = STALLS[i][0] * TILE + 8; *y = STALLS[i][1] * TILE + 12; break;
+    case 12: *x = z->pr[i].x; *y = z->pr[i].y + 6; break;      /* (in front of its house) */
+    case 13: *x = V[i].x + P[i].hx; *y = V[i].y + P[i].hy; break;
+    case 14: *x = STALLS[i][0] * TILE + 8; *y = STALLS[i][1] * TILE + 12; break;
+    case 11: *x = flies[i].x; *y = flies[i].y; break;
     case 8: *x = tops[my_zone][i].x * TILE + tops[my_zone][i].n * 8; *y = tops[my_zone][i].y * TILE + 8; break;
     default: *x = ((i & 4095) - 500) * 72; *y = ((i >> 12) - 500) * 72;
     }
@@ -485,6 +489,56 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
         for (int i = lo; i <= hi; i++) if (i != at) { drawn_at(z, &dr[i], &x, &y); if (before_house(&pl, x, y)) dr[k++] = dr[i]; else late[l++] = dr[i]; }
         dr[k++] = me_;
         memcpy(dr + k, late, sizeof(Drawn) * (size_t)l);
+    }
+}
+/* what gives light: kind 12 something that stands there, 13 one of the living, 14 a bird at the stable */
+static int gives_light(const Zone *z, int kind, int i, float night) {
+    int late = (int)(night * 150) > 4;
+    if (kind == 13) { const View *e = &V[i]; return late && e->type && ((e->type == E_MOB && (e->kind == M_WISP || e->kind == M_BELL || e->kind == M_CRAB) && !(e->flags & EF_DEAD)) || (i < FIRSTMOB && e->ride && e->zone == my_zone)); }
+    if (kind == 14) return late && my_zone == Z_TOWN;
+    const Prop *p = &z->pr[i];
+    switch (p->kind) {
+    case PR_BEACON: case PR_TORCH: return 1;
+    case PR_LAMP: case PR_WAYSTONE: case PR_TENT: case PR_MILL: case PR_LIGHT: return late;
+    case PR_HOUSE: case PR_SHOP: case PR_INN: return late && !(bc.on && eye_y < p->y);
+    case PR_MENHIR: return late && (p->var & 3) == 3;
+    default: return 0;
+    }
+}
+static void draw_light(const Zone *z, int kind, int i, float t, float night) {
+    int la = (int)(night * 150);
+    if (kind == 14) { lens_at(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12); glow(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE - 34, 40, COATC[STALLS[i][2]][5] | 0xff000000u, la * 3 / 4); return; }
+    if (kind == 13) {
+        const View *e = &V[i];
+        if (e->type == E_MOB) { lens_at(e->x, e->y); glow(e->x, e->y - 24, 38, e->kind == M_WISP ? PX(90, 180, 255) : e->kind == M_BELL ? PX(200, 120, 255) : PX(255, 200, 100), la); return; }
+        float a = P[i].side * 0.785398f, x = e->x + sinf(a) * 14, y = e->y + cosf(a) * 6;      /* the lantern a bird wears */
+        y -= lens_on(i, x, y);
+        glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(e->ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la);
+        return;
+    }
+    const Prop *p = &z->pr[i];
+    float fl = 1 + 0.05f * sinf(t * 9 + i);
+    lens_at(p->x, p->y);
+    if (bc.on && ln.k <= 0) return;
+    if (bc.on) ln.k *= grown(p->kind);
+    switch (p->kind) {
+    case PR_LAMP: glow(p->x, p->y - 32, 46 * fl, PX(255, 190, 100), la); break;
+    case PR_HOUSE: case PR_SHOP: case PR_INN: { int o = p->kind == PR_INN ? 57 : 27; for (int f = 0; f < (bc.on ? 2 : 1); f++) { glow(p->x - o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); } break; }
+    case PR_WAYSTONE: glow(p->x, p->y - 18, 34 * fl, PX(90, 220, 220), la); break;
+    case PR_TENT: case PR_MILL: glow(p->x, p->y - 18, 44, PX(255, 180, 90), la * 3 / 4); break;
+    case PR_LIGHT: { float w = 0.5f + 0.5f * sinf(t * 1.1f); glow(p->x - 6, p->y - 156, 60 + 70 * w * w * w, PX(255, 230, 160), la); break; }
+    case PR_MENHIR: glow(p->x, p->y - 22, 26 * fl, PX(90, 220, 190), la * 2 / 3); break;
+    case PR_BEACON: {
+        int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks), up = bc.on ? 154 : 138;     /* seen from below, over the wall of the lamp room */
+        int white = my_zone == Z_TOWN && me.story >= CHAPTER_TWO;       /* (since the last of the old hours) */
+        glow(p->x, p->y - (bc.on ? 158 : 148), (60 + lv * 10) * (1 + 0.06f * sinf(t * 7)), white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
+        for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 6 + (int)(7 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 9 + (int)(8 + 8 * sinf(a)), p->y - up - h, 4, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+        break;
+    }
+    case PR_TORCH:
+        if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > (bc.on ? 280 : 200) || (SCENE && ln.k > bc.f / (bc.dist + 14))) return;
+        for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); lrect(p->x - 3 + k * 2, p->y - 19 - h, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
+        glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
     }
 }
 static void draw_world(float t) {
@@ -551,6 +605,20 @@ static void draw_world(float t) {
         if (!bc.on) { if (abs(PICKS[i].x - cam_x - VWw / 2) < VWw / 2 + 12 && abs(PICKS[i].y - cam_y - VWh / 2) < VWh / 2 + 20) dr[n++] = (Drawn){PICKS[i].y, 6, i}; }
         else if (cam_see(PICKS[i].x, PICKS[i].y, 0, &sx, &sy, &dp) > 0 && dp > 60 && dp < 520) dr[n++] = (Drawn){-dp, 6, i};
     }
+    /* the lights, each right after what carries it, so that what stands in front hides them */
+    static Drawn lights[MAXPROPS + MAXENT + NSTALLS];
+    int nlights = 0;
+    for (int k = 0; k < n; k++) {
+        int kind = dr[k].kind == 0 ? 12 : dr[k].kind == 1 ? 13 : dr[k].kind == 7 ? 14 : 0;
+        if (kind && nlights < LEN(lights) && gives_light(z, kind, dr[k].i, night)) lights[nlights++] = (Drawn){dr[k].y + 3, kind, dr[k].i};
+    }
+    if (bc.on) for (int k = 0; k < nlights && n < LEN(dr); k++) dr[n++] = lights[k];
+    flies_now(z, t, night);
+    for (int i = 0; i < nflies && n < LEN(dr); i++) {
+        float sx, sy, dp;
+        if (!bc.on) dr[n++] = (Drawn){flies[i].y, 11, i};
+        else if (cam_see(flies[i].x, flies[i].y, flies[i].h, &sx, &sy, &dp) > 0 && sx > -20 && sx < VWw + 20 && sy > -20 && sy < VWh + 20) dr[n++] = (Drawn){-dp, 11, i};
+    }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
     if (bc.on) sort_houses(z, dr, n);
     if (target >= 0 && V[target].type && !(V[target].type == E_MOB && V[target].flags & EF_DEAD)) {                 /* a ring under the target */
@@ -580,6 +648,8 @@ static void draw_world(float t) {
             draw_cel(cel_show(WHO_STEED(STALLS[i][2]), AN_IDLE, t + i * 1.1f, side, NULL), x, y, 0, living, bc.on && !tale.on ? clampf((-dr[k].y - 84) / 60, 0.12f, 1) : 1);
             continue;
         }
+        if (dr[k].kind >= 12) { draw_light(z, dr[k].kind, dr[k].i, t, night); continue; }
+        if (dr[k].kind == 11) { draw_fly(&flies[dr[k].i], night); continue; }
         if (dr[k].kind == 6) { draw_pick(dr[k].i, t, living); continue; }
         if (dr[k].kind == 9) {
             int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12) - 500;
@@ -668,48 +738,9 @@ static void draw_world(float t) {
         }
     }
     gsend(); stand_off(); lens_at(my_x, my_y);
-    /* the lights of the night */
-    int la = (int)(night * 150);
-    if (la > 4) {
-        for (int i = 0; i < z->npr; i++) {
-            const Prop *p = &z->pr[i];
-            float fl = 1 + 0.05f * sinf(t * 9 + i);
-            lens_at(p->x, p->y);
-            if (bc.on && (ln.k <= 0 || walled(p->x, p->y))) continue;
-            if (bc.on) ln.k *= grown(p->kind);
-            if (p->kind == PR_LAMP) glow(p->x, p->y - 32, 46 * fl, PX(255, 190, 100), la);
-            else if (p->kind == PR_HOUSE || p->kind == PR_SHOP || p->kind == PR_INN) { if (bc.on && eye_y < p->y) continue; int o = p->kind == PR_INN ? 57 : 27; for (int f = 0; f < (bc.on ? 2 : 1); f++) { glow(p->x - o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); } }
-            else if (p->kind == PR_WAYSTONE) glow(p->x, p->y - 18, 34 * fl, PX(90, 220, 220), la);
-            else if (p->kind == PR_TENT || p->kind == PR_MILL) glow(p->x, p->y - 18, 44, PX(255, 180, 90), la * 3 / 4);
-            else if (p->kind == PR_LIGHT) { float w = 0.5f + 0.5f * sinf(t * 1.1f); glow(p->x - 6, p->y - 156, 60 + 70 * w * w * w, PX(255, 230, 160), la); }
-            else if (p->kind == PR_MENHIR && (p->var & 3) == 3) glow(p->x, p->y - 22, 26 * fl, PX(90, 220, 190), la * 2 / 3);
-        }
-        lens_at(my_x, my_y);
-        if (my_zone == Z_TOLL) glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80);
-        for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB && (V[i].kind == M_WISP || V[i].kind == M_BELL || V[i].kind == M_CRAB) && !(V[i].flags & EF_DEAD)) { lens_at(V[i].x, V[i].y); glow(V[i].x, V[i].y - 24, 38, V[i].kind == M_WISP ? PX(90, 180, 255) : V[i].kind == M_BELL ? PX(200, 120, 255) : PX(255, 200, 100), la); }
-        for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].ride && V[i].zone == my_zone) { float a = P[i].side * 0.785398f, x = V[i].x + sinf(a) * 14, y = V[i].y + cosf(a) * 6; { y -= lens_on(i, x, y); } glow(x, y - 50, (bc.on ? 30 : 58) + 2 * sinf(t * 3 + i), COATC[(V[i].ride - 1) % NCOATS][5] | 0xff000000u, bc.on ? la / 3 : la); }     /* the lanterns they wear */
-        if (my_zone == Z_TOWN) for (int i = 0; i < NSTALLS; i++) { lens_at(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12); glow(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE - 34, 40, COATC[STALLS[i][2]][5] | 0xff000000u, la * 3 / 4); }
-    }
-    for (int i = 0; i < z->npr; i++) {
-        const Prop *p = &z->pr[i];
-        if (p->kind != PR_BEACON && p->kind != PR_TORCH) continue;
-        lens_at(p->x, p->y);
-        if (bc.on && (ln.k <= 0 || walled(p->x, p->y))) continue;
-        if (bc.on) ln.k *= grown(p->kind);
-        if (p->kind == PR_BEACON) {
-            int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks);
-            float fl = 1 + 0.06f * sinf(t * 7);
-            int white = my_zone == Z_TOWN && me.story >= CHAPTER_TWO;       /* (since the last of the old hours) */
-            glow(p->x, p->y - (bc.on ? 158 : 148), (60 + lv * 10) * fl, white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
-            int up = bc.on ? 154 : 138;     /* seen from below, over the wall of the lamp room */
-            for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 6 + (int)(7 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 9 + (int)(8 + 8 * sinf(a)), p->y - up - h, 4, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
-        } else if (p->kind == PR_TORCH) {
-            if (abs(p->x - (int)my_x) > 280 || abs(p->y - (int)my_y) > (bc.on ? 280 : 200) || (SCENE && ln.k > bc.f / (bc.dist + 14))) continue;
-            for (int k = 0; k < 3; k++) { int h = 3 + (int)(3 * (0.5f + 0.5f * sinf(t * 11 + k * 2 + i))); lrect(p->x - 3 + k * 2, p->y - 19 - h, 2, h, k == 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
-            glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
-        }
-    }
-    air_life(z, t, night);
+    if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
+    if (my_zone == Z_TOLL && night * 150 > 4) { lens_at(my_x, my_y); glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80); }
+    air_life(t, night);
     /* the light of blows and spells on what is around */
     for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF && fxs[i].kind != F_SPIRIT) { lens_at(fxs[i].gx, fxs[i].gy); vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
     draw_shots();
