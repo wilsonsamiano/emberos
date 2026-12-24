@@ -4,6 +4,12 @@ Strings must match the launcher's text exactly. Run: python3 gen.py"""
 T = {
 # English: (Spanish, Portuguese (Brazil), French, German)
 "(ROMS/music, or upload them in the companion app)": ("(ROMS/music, o súbelos con la app complementaria)", "(ROMS/music, ou envie pelo app complementar)", "(ROMS/music, ou envoyez-les avec l'appli compagnon)", "(ROMS/music oder per Begleit-App hochladen)"),
+"Chapters": ("Capítulos", "Capítulos", "Chapitres", "Kapitel"),
+"Chapter": ("Capítulo", "Capítulo", "Chapitre", "Kapitel"),
+"This video has no chapters": ("Este vídeo no tiene capítulos", "Este vídeo não tem capítulos", "Cette vidéo n'a pas de chapitres", "Dieses Video hat keine Kapitel"),
+"This is the last chapter": ("Este es el último capítulo", "Este é o último capítulo", "C'est le dernier chapitre", "Das ist das letzte Kapitel"),
+"A  pause    SELECT  next chapter    START  chapters    B  stop": ("A  pausa    SELECT  capítulo siguiente    START  capítulos    B  parar", "A  pausa    SELECT  próximo capítulo    START  capítulos    B  parar", "A  pause    SELECT  chapitre suivant    START  chapitres    B  arrêt", "A  Pause    SELECT  nächstes Kapitel    START  Kapitel    B  Stopp"),
+"UP/DOWN  choose     A  play from here     B  close": ("UP/DOWN  elegir     A  ver desde aquí     B  cerrar", "UP/DOWN  escolher     A  ver daqui     B  fechar", "UP/DOWN  choisir     A  lire d'ici     B  fermer", "UP/DOWN  wählen     A  ab hier ansehen     B  schließen"),
 "Problem report": ("Informe de problemas", "Relatório de problemas", "Rapport de problème", "Problembericht"),
 "Save to the card": ("Guardar en la tarjeta", "Salvar no cartão", "Enregistrer sur la carte", "Auf der Karte speichern"),
 "Saving...": ("Guardando...", "Salvando...", "Enregistrement...", "Wird gespeichert..."),

@@ -411,6 +411,9 @@ to the launcher.
 - [ ] Companion app > Videos & music, from a phone: a movie over 1 GB goes in on battery with the
       device left alone for longer than its sleep time (10 minutes). It stays awake until the file is
       in, sleeps by itself afterwards, and the movie plays in Videos.
+- [ ] Videos, chapters: a video with "<name>.chapters.txt" beside it (tools/video-chapters.py makes
+      one) or with chapters inside. START lists them, A goes there, SELECT goes to the next, also
+      while paused; the marks on the bar fit. A video without any keeps its old buttons.
 - [ ] Companion app > Videos & music with a second SD card in: pick it under Card, send a video and
       an album. They land in videos/ and music/ on that card and play in Videos and Music. Without a
       second card there is no Card choice.
