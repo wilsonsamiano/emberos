@@ -166,6 +166,7 @@ A  open its website     B  back	A  ouvrir son site     B  retour
 A  pair     Y  search     B  back	A  associer     Y  rechercher     B  retour
 A  pair a controller     Y  skip     B  back	A  appairer une manette     Y  passer     B  retour
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pause     X  annuler     Y  +1 minute     L/R  onglets     B  retour (continue)
+A  pause    SELECT  next chapter    START  chapters    B  stop	A  pause    SELECT  chapitre suivant    START  chapitres    B  arrêt
 A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  pause   L/R  morceau   GAUCHE/DROITE  -/+10s   START  options   SELECT  bibliothèque
 A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  pause   L/R  chanson   GAUCHE/DROITE  -/+10s   X  aléatoire   Y  répéter   SELECT  bibliothèque
 A  pause   L/R  station   SELECT  library	A  pause   L/R  station   SELECT  bibliothèque
@@ -380,6 +381,8 @@ Change it with X on the game > Hold it	Change-le avec X sur le jeu > Tenue
 Changes apply to this game only	Les changements ne s'appliquent qu'à ce jeu
 Changes here are for this game only.	Ces changements ne valent que pour ce jeu.
 Channel	Canal
+Chapter	Chapitre
+Chapters	Chapitres
 Charge battery	Charger la batterie
 Charge limit	Limite de charge
 Charge the battery	Charger la batterie
@@ -1204,6 +1207,7 @@ This device doesn't have that game: copy the same file to its card first	Cet app
 This device has no analog sticks	Cet appareil n'a pas de sticks analogiques
 This goes to an Ember handheld, not a computer	Ça va sur une console Ember, pas un ordinateur
 This handheld's USB port can't act as a drive	Le port USB de cette console ne peut pas servir de clé
+This is the last chapter	C'est le dernier chapitre
 This manual can't be opened here	Ce manuel ne peut pas s'ouvrir ici
 This manual's file can't be read	Le fichier de ce manuel est illisible
 This map can't be shown	Cette carte ne peut pas s'afficher
@@ -1212,6 +1216,7 @@ This picture could not be opened	Impossible d'ouvrir cette image
 This song	Ce morceau
 This station isn't answering. Try another one	Cette station ne répond pas. Essaie une autre
 This theme	Ce thème
+This video has no chapters	Cette vidéo n'a pas de chapitres
 Thu	Jeu
 Tick the games you want on your shelf. New ones go at the end.	Coche les jeux à mettre sur ton étagère. Les nouveaux vont à la fin.
 Tick the games you want out. Shelves then show only those.	Coche les jeux à mettre en avant. Les étagères n'afficheront qu'eux.
@@ -1251,6 +1256,7 @@ Type an address like 192.168.1.20	Saisissez une adresse comme 192.168.1.20
 Type something first	Saisissez d'abord du texte
 Type, then press Enter     Esc  cancel	Tapez puis Entrée     Échap  annuler
 UP/DOWN  choose     A  next     B  back	HAUT/BAS  choisir     A  suivant     B  retour
+UP/DOWN  choose     A  play from here     B  close	UP/DOWN  choisir     A  lire d'ici     B  fermer
 UP/DOWN  choose     A  type     Y  skip     B  back	HAUT/BAS  choisir     A  saisir     Y  passer     B  retour
 UP/DOWN  choose     LEFT/RIGHT  change     B  close	HAUT/BAS  choisir     GAUCHE/DROITE  changer     B  fermer
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	HAUT/BAS  événement     A  ouvrir     X  nouveau     Y  aujourd'hui     L/R  vue     START  affichage     B  retour

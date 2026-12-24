@@ -46,6 +46,7 @@
  * played full screen through the video preview pipe (pv, main.c) with sound.
  * Pause, seek, next; each video picks up where you stopped it
  * (DATA/video-resume).
+ * Chapters come from "<video>.chapters.txt" beside it, or from inside the file.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -1575,6 +1576,83 @@ static void vd_resume_set(const char *path, double at) {
     free(keep);
 }
 
+/* chapters: "<video>.chapters.txt" beside it, a line each ("1:45 Part 1" or
+   "1:02:30 Part 5"; lines without a time are left out), else the ones inside
+   the file. START lists them, SELECT goes to the next. */
+#define VD_CHAPS 99
+static struct { double at; char name[96]; } vd_chap[VD_CHAPS];
+static int vd_nchap, vd_chap_open, vd_chap_sel;
+
+static void vd_chap_add(double at, const char *name) {
+    if (vd_nchap >= VD_CHAPS || at < 0 || (vd_dur > 0 && at >= vd_dur - 2)) return;
+    int i = vd_nchap++;
+    for (; i > 0 && vd_chap[i - 1].at > at; i--) vd_chap[i] = vd_chap[i - 1];   /* in order */
+    vd_chap[i].at = at;
+    if (name && *name) snprintf(vd_chap[i].name, sizeof vd_chap[i].name, "%s", name);
+    else vd_chap[i].name[0] = 0;
+}
+
+static void vd_chap_load(const char *path) {
+    vd_nchap = vd_chap_open = 0;
+    char p[PATH_LEN + 32], line[256];
+    snprintf(p, sizeof p, "%s", path);
+    char *dot = strrchr(p, '.'), *sl = strrchr(p, '/');
+    if (dot && dot > sl) *dot = 0;
+    snprintf(p + strlen(p), sizeof p - strlen(p), ".chapters.txt");
+    FILE *f = fopen(p, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            const char *c = line;
+            if (!strncmp(c, "\xef\xbb\xbf", 3)) c += 3;      /* a text editor's mark */
+            while (*c == ' ' || *c == '\t') c++;
+            double at = 0;
+            int parts = 0;
+            for (char *e; isdigit((unsigned char)*c); c = e + 1) {
+                double v = strtod(c, &e);
+                at = at * 60 + v;
+                parts++;
+                if (*e != ':') { c = e; break; }
+            }
+            if (parts < 2 || parts > 3 || (*c && *c != ' ' && *c != '\t')) continue;
+            while (*c == ' ' || *c == '\t') c++;
+            vd_chap_add(at, c);
+        }
+        fclose(f);
+        if (vd_nchap) return;
+    }
+    char *argv[] = {"ffprobe", "-v", "quiet", "-show_entries", "chapter=start_time:chapter_tags=title", "-of", "default", (char *)path, NULL};
+    int fd;
+    pf_pid pid = pf_spawn_reader(argv, PF_NO_INPUT | PF_WITH_PARENT, &fd, 0, 0);
+    if (pid < 0) return;
+    static char buf[16384];
+    size_t have = 0;
+    long n;
+    while (have < sizeof buf - 1 && (n = pf_read(fd, buf + have, sizeof buf - 1 - have)) > 0) have += (size_t)n;
+    buf[have] = 0;
+    pf_close(fd);                         /* before the wait: a longer list can't hold it up */
+    pf_wait(pid);
+    double at = -1;
+    char name[96] = "";
+    for (char *l = strtok(buf, "\r\n"); l; l = strtok(NULL, "\r\n")) {
+        if (!strncmp(l, "start_time=", 11)) at = atof(l + 11);
+        else if (!strncasecmp(l, "TAG:title=", 10)) snprintf(name, sizeof name, "%s", l + 10);
+        else if (!strcmp(l, "[/CHAPTER]")) { vd_chap_add(at, name); at = -1; name[0] = 0; }
+    }
+}
+
+/* the chapter playing at a time, -1 before the first */
+static int vd_chap_at(double at) {
+    int i = vd_nchap - 1;
+    while (i >= 0 && vd_chap[i].at > at + 0.5) i--;
+    return i;
+}
+
+static void vd_chap_name(int i, char *out, size_t n) {
+    if (vd_chap[i].name[0]) snprintf(out, n, "%s", vd_chap[i].name);
+    else snprintf(out, n, "%s %d", tr("Chapter"), i + 1);
+}
+
 static double vd_elapsed(void) {
     if (vd_paused) return vd_pause_pos;
     double e = vd_pos0 + (SDL_GetTicks() - vd_t0) / 1000.0;
@@ -1599,6 +1677,7 @@ static void vd_play(int idx, int resume) {
     if (song_pid > 0 && !song_paused) { vd_was_music = 1; music_stop(); }   /* one sound at a time */
     vd_cur = idx;
     vd_dur = md_probe(vd_lib.files[idx], NULL, NULL, NULL, 0);
+    vd_chap_load(vd_lib.files[idx]);
     double at = resume ? vd_resume_get(vd_lib.files[idx]) : 0;
     if (vd_dur > 0 && at > vd_dur - 10) at = 0;
     vd_spawn(at);
@@ -1635,6 +1714,12 @@ static void vd_seek(double by) {
     if (vd_dur > 0 && at > vd_dur - 2) at = vd_dur - 2 > 0 ? vd_dur - 2 : 0;
     if (vd_paused) { vd_pause_pos = at; return; }
     vd_spawn(at);
+}
+
+/* to a chapter (keeps playing or paused) */
+static void vd_chap_go(int i) {
+    if (i < 0 || i >= vd_nchap) return;
+    vd_seek(vd_chap[i].at - vd_elapsed());   /* (the bar shows its name) */
 }
 
 /* ================= the screens ================= */
@@ -2116,6 +2201,27 @@ static void draw_mu_now(void) {
     if (mu_opts) draw_mu_opts();
 }
 
+#define VD_CHAP_ROWS 7
+static void draw_vd_chapters(void) {
+    int w = 540, rh = 44, rows = vd_nchap < VD_CHAP_ROWS ? vd_nchap : VD_CHAP_ROWS;
+    int h = rows * rh + 68, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
+    int top = vd_chap_sel - rows / 2, now = vd_chap_at(vd_elapsed());
+    if (top > vd_nchap - rows) top = vd_nchap - rows;
+    if (top < 0) top = 0;
+    fill_round(x, y, w, h, 16, C_PANEL);
+    draw_text(G.f_med, "Chapters", SCREEN_W / 2, y + 12, C_ACCENT2, 1, w - 40);
+    for (int r = 0; r < rows; r++) {
+        int i = top + r, ry = y + 56 + r * rh, sel = i == vd_chap_sel;
+        char nm[96], t[32];
+        if (sel) fill_round(x + 12, ry, w - 24, rh - 4, 10, C_ACCENT);
+        vd_chap_name(i, nm, sizeof nm);
+        md_time(vd_chap[i].at, t, sizeof t);
+        draw_text(G.f_med, nm, x + 28, ry + 6, sel ? C_DARK : i == now ? C_ACCENT2 : C_TEXT, 0, w - 160);
+        draw_text(G.f_small, t, x + w - 28, ry + 10, sel ? C_DARK : C_DIM, 2, 110);
+    }
+    mu_footer("UP/DOWN  choose     A  play from here     B  close");
+}
+
 static void draw_vd_player(void) {
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 255});
     SDL_Texture *t = vd_paused ? pv.tex : preview_pump();
@@ -2134,6 +2240,7 @@ static void draw_vd_player(void) {
         if (vd_was_music) { vd_was_music = 0; if (song_cur >= 0 && song_pid <= 0) mu_spawn(mu_stop_pos); }
         return;
     }
+    if (vd_chap_open) { draw_vd_chapters(); return; }
     if (!vd_paused && (int)SDL_GetTicks() > vd_osd_until) return;
     /* the bar at the bottom: name, time, progress */
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
@@ -2141,15 +2248,24 @@ static void draw_vd_player(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
     char nm[256], a[32], b[32], line[96];
     md_base(vd_lib.files[vd_cur], nm, sizeof nm);
-    draw_text(G.f_med, nm, 24, SCREEN_H - 90, C_TEXT, 0, SCREEN_W - 150);
+    draw_text(G.f_med, nm, 24, SCREEN_H - 90, C_TEXT, 0, SCREEN_W - (vd_nchap && !vd_paused ? 260 : 150));
     if (vd_paused) draw_text(G.f_med, "Paused", SCREEN_W - 24, SCREEN_H - 90, C_ACCENT, 2, 0);
     double e = vd_elapsed();
     md_bar(24, SCREEN_H - 52, SCREEN_W - 48, 8, vd_dur > 0 ? e / vd_dur : 0);
+    for (int i = 0; vd_dur > 0 && i < vd_nchap; i++)       /* where the chapters start */
+        if (vd_chap[i].at > 1) fill(24 + (int)((SCREEN_W - 48) * vd_chap[i].at / vd_dur) - 1, SCREEN_H - 55, 3, 14, C_TEXT);
+    int ch = vd_chap_at(e);
+    if (ch >= 0) {
+        char cn[96];
+        vd_chap_name(ch, cn, sizeof cn);
+        if (!vd_paused) draw_text(G.f_small, cn, SCREEN_W - 24, SCREEN_H - 84, C_ACCENT2, 2, 200);
+    }
     md_time(e, a, sizeof a);
     if (vd_dur > 0) { md_time(vd_dur, b, sizeof b); snprintf(line, sizeof line, "%s / %s", a, b); }
     else snprintf(line, sizeof line, "%s", a);
     draw_text(G.f_small, line, 24, SCREEN_H - 36, C_DIM, 0, 0);
-    draw_text(G.f_small, "A  pause    LEFT/RIGHT  seek    L/R  video    B  stop", SCREEN_W - 24, SCREEN_H - 36, C_DIM, 2, SCREEN_W - 160);
+    draw_text(G.f_small, vd_nchap ? "A  pause    SELECT  next chapter    START  chapters    B  stop"
+                                  : "A  pause    LEFT/RIGHT  seek    L/R  video    B  stop", SCREEN_W - 24, SCREEN_H - 36, C_DIM, 2, SCREEN_W - 160);
 }
 
 /* ---------- Video cover art & thumbnails (side panel, like Games list) ---------- */
@@ -2500,6 +2616,26 @@ static void music_input(enum Action a) {
     if (md_videos) {
         if (vd_cur < 0) { md_list_input(a); return; }
         vd_osd();
+        if (vd_chap_open) {
+            if (a == A_UP) vd_chap_sel = (vd_chap_sel + vd_nchap - 1) % vd_nchap;
+            if (a == A_DOWN) vd_chap_sel = (vd_chap_sel + 1) % vd_nchap;
+            if (a == A_OK) { vd_chap_open = 0; vd_chap_go(vd_chap_sel); }
+            if (a == A_BACK || a == A_MENU) vd_chap_open = 0;
+            return;
+        }
+        if (a == A_MENU) {
+            if (!vd_nchap) { toast("This video has no chapters"); return; }
+            vd_chap_sel = vd_chap_at(vd_elapsed());
+            if (vd_chap_sel < 0) vd_chap_sel = 0;
+            vd_chap_open = 1;
+            return;
+        }
+        if (a == A_CANCEL && vd_nchap) {
+            int nx = vd_chap_at(vd_elapsed()) + 1;
+            if (nx < vd_nchap) vd_chap_go(nx);
+            else toast("This is the last chapter");
+            return;
+        }
         if (a == A_BACK) { vd_close(); return; }
         if (a == A_OK || a == A_X) vd_toggle_pause();
         if (a == A_LEFT) vd_seek(-10);

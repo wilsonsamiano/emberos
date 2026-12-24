@@ -98,12 +98,13 @@
 
   <!-- Videos and music -->
   <section id="media" class="tab">
-    <p class="dim small">Files go over Wi-Fi straight onto the main card, so it can stay in the device. Keep this page open until they are done.</p>
+    <p class="dim small">Files go over Wi-Fi straight onto the card you pick, so it can stay in the device. Keep this page open until they are done.</p>
     <article class="card" data-media="videos">
       <div class="row between">
         <div><h3>Videos</h3><p class="dim small md-sum"></p></div>
         <button class="btn primary md-add" type="button">Add videos</button>
       </div>
+      <label class="field" hidden>Card <select class="md-card"></select></label>
       <label class="drop" tabindex="0">
         <input type="file" accept="video/*,.mkv,.avi,.wmv,.flv,.ts" multiple hidden>
         <b>Drop movies and videos here</b> or tap to choose them from your phone or computer
@@ -117,6 +118,7 @@
         <div><h3>Music</h3><p class="dim small md-sum"></p></div>
         <button class="btn primary md-add" type="button">Add music</button>
       </div>
+      <label class="field" hidden>Card <select class="md-card"></select></label>
       <label class="drop" tabindex="0">
         <input type="file" accept="audio/*,.flac,.opus,.wma,.m3u,.m3u8" multiple hidden>
         <b>Drop songs or album folders here</b> or tap to choose them from your phone or computer

@@ -72,10 +72,12 @@ loaders.overview = loadOverview;
 
 /* ---------- files ---------- */
 let info, st = '', dir = '', files = [];
+/* the cards to pick from, and the folders the second one can hold as well */
+const CARD_NAMES = { internal: 'Main card (ROMS)', sd2: 'Second SD card' }, ANY_CARD = ['music', 'videos'];
+const cardOptions = list => list.map(s => `<option value="${esc(s.id)}">${esc(CARD_NAMES[s.id] || s.id)} – ${fmtBytes(s.free)} free</option>`).join('');
 async function loadInfo() {
   info = await api('/api/info');
-  const names = { internal: 'Main card (ROMS)', sd2: 'Second SD card' };
-  $('st').innerHTML = info.storage.map(s => `<option value="${esc(s.id)}">${esc(names[s.id] || s.id)} – ${fmtBytes(s.free)} free</option>`).join('');
+  $('st').innerHTML = cardOptions(info.storage);
   if (!info.storage.find(s => s.id === st)) st = info.storage[0] ? info.storage[0].id : '';
   $('st').value = st;
   if (!dir) dir = info.systems[0].id;
@@ -84,7 +86,7 @@ async function loadInfo() {
 function renderNav() {
   const btn = x => `<button data-id="${esc(x.id)}" class="${x.id === dir ? 'on' : ''}">${esc(x.name)}</button>`;
   $('nav-sys').innerHTML = info.systems.map(btn).join('');
-  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : '<p class="dim small">BIOS files, saves, themes and music live on the main card. Pick it under <i>Card</i> above.</p>';
+  $('nav-other').innerHTML = st === 'internal' ? info.folders.map(btn).join('') : info.folders.filter(f => ANY_CARD.includes(f.id)).map(btn).join('') + '<p class="dim small">BIOS files, saves and themes live on the main card. Pick it under <i>Card</i> above.</p>';
   const cur = info.systems.find(s => s.id === dir) || info.folders.find(f => f.id === dir);
   $('f-title').textContent = cur ? cur.name : '';
   $('f-hint').textContent = cur && cur.exts ? 'File types: .' + cur.exts.split(/\s+/).join('  .')
@@ -103,7 +105,7 @@ function renderNav() {
 }));
 $('st').addEventListener('change', e => {
   st = e.target.value;
-  if (st !== 'internal' && info.folders.find(f => f.id === dir)) dir = info.systems[0].id;
+  if (st !== 'internal' && !ANY_CARD.includes(dir) && info.folders.find(f => f.id === dir)) dir = info.systems[0].id;
   renderNav();
   loadFiles();
 });
@@ -897,7 +899,7 @@ $('ph-grid').addEventListener('click', async e => {
 });
 loaders.photos = loadPhotos;
 
-/* ---------- videos and music: ROMS/videos and ROMS/music, as they are ----------
+/* ---------- videos and music: the videos and music folders of either card, as they are ----------
    ext: what the device's players open (VD_EXT and MU_EXT in launcher/src/media.h);
    also: files that belong with them (an album's cover, playlists) */
 const MEDIA = {
@@ -909,28 +911,44 @@ document.querySelectorAll('[data-media]').forEach(card => {
   const el = s => card.querySelector(s), input = el('input');
   const count = n => `${n} ${n === 1 ? M.one : M.many}`;
   let sending = Promise.resolve();
+  const pick = el('.md-card');
+  try { at.st = localStorage.getItem('card-' + folder) || at.st; } catch { }
+  pick.addEventListener('change', () => {
+    at.st = pick.value;
+    try { localStorage.setItem('card-' + folder, at.st); } catch { }
+    M.load();
+  });
   M.load = async () => {
     let list = [], free = '';
+    try {
+      const cards = (await api('/api/info')).storage;
+      if (!cards.find(s => s.id === at.st)) at.st = 'internal';
+      pick.innerHTML = cardOptions(cards);
+      pick.value = at.st;
+      pick.parentElement.hidden = cards.length < 2;
+      free = fmtBytes(cards.find(s => s.id === at.st).free) + ' free on the card';
+    } catch { }
+    const shown = at.st;
     try { list = await api('/api/files?' + qs(at)); } catch { }
-    try { free = fmtBytes((await api('/api/info')).storage.find(s => s.id === 'internal').free) + ' free on the card'; } catch { }
+    if (shown !== at.st) return;          /* another card was picked meanwhile */
     list = list.filter(f => M.ext.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     el('.md-sum').textContent = [list.length ? `${count(list.length)}, ${fmtBytes(list.reduce((a, f) => a + f.size, 0))}` : `No ${M.many} yet`, free].filter(Boolean).join(' · ');
     el('tbody').innerHTML = list.slice(0, 500).map(f => `<tr><td class="n">${esc(f.name)}</td><td class="s">${fmtBytes(f.size)}</td>
       <td class="a"><a href="/api/download?${qs({ ...at, name: f.name })}" download>Download</a><button type="button" data-n="${esc(f.name)}">Delete</button></td></tr>`).join('')
       + (list.length > 500 ? `<tr><td class="s" colspan="3">… ${list.length - 500} more in Games &amp; files</td></tr>` : '');
   };
-  const send = async list => {
+  const send = async (list, to) => {
     list = list.filter(x => keep(x.path));
     const good = list.filter(x => (M.ext.test(x.path) || (M.also && M.also.test(x.path))) && x.path.split('/').length <= MAX_FOLDERS + 1);
     const skipped = list.length - good.length;
     if (!good.length) { toast(`Nothing there the device can play as ${folder}`); return; }
     let ok = 0;
-    for (const x of good) ok += await upload('/api/upload?' + qs({ ...at, name: x.path }), x.file, el('.md-queue'), x.path);
+    for (const x of good) ok += await upload('/api/upload?' + qs({ ...to, name: x.path }), x.file, el('.md-queue'), x.path);
     if (ok) toast(`${ok} file${ok === 1 ? '' : 's'} sent${skipped ? `, ${skipped} skipped (not ${folder})` : ''}`);
     M.load();
   };
   /* more files picked while some are on their way wait their turn */
-  const queue = list => { sending = sending.then(() => send(list)).catch(err => toast('Could not send: ' + err.message)); };
+  const queue = list => { const to = { ...at }; sending = sending.then(() => send(list, to)).catch(err => toast('Could not send: ' + err.message)); };
   el('.md-add').addEventListener('click', () => input.click());
   input.addEventListener('change', () => { queue(picked(input)); input.value = ''; });
   dropZone(el('.drop'), input, queue);
