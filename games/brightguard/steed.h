@@ -79,7 +79,7 @@ static void bird(Easel *e, Frame F, int coat, int go, float t, float len, const 
     /* legs: feathered to the heel, which bends backward, then the long scaled foot */
     for (int s = -1; s <= 1; s += 2) {
         float f[3] = {0, 0, 0}, toe = 0;
-        if (go == GO_RUN) { run_leg(g.w / 6.2831853f + (s > 0 ? 0 : 0.5f), f, &toe); f[2] *= 1.18f; f[1] *= 1.15f; }
+        if (go == GO_RUN) { bird_leg(g.w / 6.2831853f + (s > 0 ? 0 : 0.5f), f, &toe); f[2] *= 1.18f; f[1] *= 1.15f; }
         else if (go == GO_FLY) { f[1] = 13.0f + g.y + 0.8f * sinf(g.w + s); f[2] = -11.5f; toe = 1.25f; }
         else f[2] = s > 0 ? 1.8f : -1.0f;
         e->part = (u8)(20 + (s > 0));

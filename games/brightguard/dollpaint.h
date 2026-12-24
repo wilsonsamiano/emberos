@@ -86,6 +86,19 @@ static void doll_show(Easel *e, const Doll *d, const Card *c, const Look *k, flo
     for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { float x = (float)(i * c->q->w), y = (float)(j * c->q->h); n[j][i] = (Pin){card_at(c, x, y), x, y}; n[j][i].p.z += front; }
     doll_net(e, d, c->q, k, n, 2, 2);
 }
+/* where a bone points on the picture. When it points at us or away that is hardly anywhere: then it takes the way of the bone
+   before, or hands and feet would stick out sideways */
+static float bone_dir(float *v, const float *before, float least) {
+    float l = hypotf(v[0], v[1]), by = before ? fmaxf(0, least - l) : 0, x = v[0] + (before ? before[0] * by : 0), y = v[1] + (before ? before[1] * by : 0), m = hypotf(x, y);
+    if (m < 0.05f) { v[0] = before ? before[0] : 0; v[1] = before ? before[1] : -1; } else { v[0] = x / m; v[1] = y / m; }
+    return l;
+}
+/* the elbow and the hand as they will be painted, so that the arm holds together and what it carries is in the hand */
+static void arm_shown(const Doll *d, const DollPiece *q, V3 a, V3 *el, V3 *hand) {
+    float u[2] = {el->x - a.x, el->y - a.y}, f[2] = {hand->x - el->x, hand->y - el->y}, lu = 0.5f * hypotf(q->j[1][0] - q->j[0][0], q->j[1][1] - q->j[0][1]) / d->unit, lf = 0.5f * hypotf(q->j[2][0] - q->j[1][0], q->j[2][1] - q->j[1][1]) / d->unit;
+    lu = fmaxf(lu, bone_dir(u, NULL, 0)); lf = fmaxf(lf, bone_dir(f, u, lf));
+    el->x = a.x + u[0] * lu; el->y = a.y + u[1] * lu; hand->x = el->x + f[0] * lf; hand->y = el->y + f[1] * lf;
+}
 /* an arm or a leg: two bones, the painting bent over the joint. A leg ends in a foot that keeps to its own slope */
 static void doll_limb(Easel *e, const Doll *d, const DollPiece *q, const Look *k, V3 a, V3 b, V3 c, const Frame *foot, int flip, float front, float more) {
     Pin n[NETM][NETM];
@@ -97,14 +110,14 @@ static void doll_limb(Easel *e, const Doll *d, const DollPiece *q, const Look *k
     for (int i = 0; i < 2; i++) {
         rd[i][0] = J[i + 1][0] - J[i][0]; rd[i][1] = J[i + 1][1] - J[i][1]; rl[i] = fmaxf(1, hypotf(rd[i][0], rd[i][1])); rd[i][0] /= rl[i]; rd[i][1] /= rl[i];
         pd[i][0] = P[i + 1].x - P[i].x; pd[i][1] = P[i + 1].y - P[i].y; pl[i] = hypotf(pd[i][0], pd[i][1]);
-        if (pl[i] < 0.05f) { pd[i][0] = i ? pd[0][0] : 0; pd[i][1] = i ? pd[0][1] : -1; } else { pd[i][0] /= pl[i]; pd[i][1] /= pl[i]; }
+        pl[i] = bone_dir(pd[i], i ? pd[0] : NULL, 0.5f * rl[i] / d->unit);
     }
     for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
         float u = (float)(i * q->w) / (W - 1), w = (float)(j * q->h) / (H - 1), x = u * sx, y = -w, px[2], py[2], pz[2];
         for (int s = 0; s < 2; s++) {
             float dx = x - J[s][0], dy = y - J[s][1], al = dx * rd[s][0] + dy * rd[s][1], ac = (dx * -rd[s][1] + dy * rd[s][0]) / d->unit;
             float g = al / rl[s], out = g < 0 ? al / d->unit : g > 1 ? (al - rl[s]) / d->unit : 0;       /* past an end it keeps its size */
-            float len = clampf(g, 0, 1) * fmaxf(pl[s], 0.42f * rl[s] / d->unit) + out;       /* pointing at us it gets short, but not flat */
+            float len = clampf(g, 0, 1) * fmaxf(pl[s], 0.5f * rl[s] / d->unit) + out;       /* pointing at us it gets short, but not flat */
             px[s] = P[s].x + pd[s][0] * len - pd[s][1] * ac; py[s] = P[s].y + pd[s][1] * len + pd[s][0] * ac; pz[s] = P[s].z + (P[s + 1].z - P[s].z) * clampf(g, 0, 1);
         }
         float mx = rd[0][0] + rd[1][0], my = rd[0][1] + rd[1][1], ml = fmaxf(0.1f, hypotf(mx, my)), soft = 1.6f * d->unit;
@@ -138,6 +151,8 @@ static void topple(Bones *b, float a, float down) {
     for (int i = 0; i < LEN(pt); i++) *pt[i] = vadd(to, toppled(vsub(*pt[i], o), c, s));
     for (int i = 0; i < LEN(dir); i++) *dir[i] = toppled(*dir[i], c, s);
 }
+/* long hair hides the upper part of an arm on some paintings: then the one from the side is used, which is whole */
+static const DollPiece *arm_piece(const Doll *d, int v, int left) { const DollPiece *q = &d->p[v][DP_ARM_R + left]; return q->j[0][1] < -6 ? &d->p[2][DP_ARM_R + left] : q; }
 static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int an, float t, float facing, int coat) {
     Bones b;
     int man = is_man(k), fh = 0, fb = 0, fl = 0, vh = 2, vb = 2, vl = 2, lying = an == AN_FALL && p->pit > 0.02f;
@@ -152,7 +167,17 @@ static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int
         fh = fb = fl = left < 0;
         topple(&b, left * p->pit, (vdot(vsub(b.H.o, b.G.o), b.G.u) * cosf(TILT) - 4.5f) * u);
     } else doll_bones(d, p, man, an, facing, &b);
-    if (!lying) { vh = doll_view(&b.D, &fh); vb = doll_view(&b.T, &fb); vl = doll_view(&b.H, &fl); }
+    if (!lying) {
+        /* head and body always come from the same painting: hair, collar and shoulders were painted as one, and only meet there. So a chest that is
+           wound up for a blow turns less than its bones do; the arms still go the whole way */
+        V3 f = vadd(vmul(b.D.f, 0.75f), vmul(b.T.f, 0.25f));
+        f = vnorm(vmad(f, b.T.u, -vdot(f, b.T.u)));
+        V3 r = vcross(b.T.u, f);
+        b.T.f = f; b.T.r = vdot(r, b.T.r) < 0 ? vmul(r, -1) : r;
+        vb = vh = doll_view(&b.D, &fh); fb = fh; vl = doll_view(&b.H, &fl);
+        int turn = (fl ? -vl : vl) - (fb ? -vb : vb);
+        if (abs(turn) > 1 && abs(turn) < 7) { vl = vb; fl = fb; }
+    }
     if (!coat && (an == AN_WALK || an == AN_IDLE)) { vh = vb = vl = doll_view(&b.R, &fh); fb = fl = fh; }      /* a stride turns the chest to and fro, but never enough for another painting */
     /* the painted shoulders and neck are never quite where bones would have them: arms and head go to the painted ones, and swing about them as the bones do */
     Card body = doll_card(d, &d->p[vb][DP_BODY], &b.T, b.H.o, vb, fb), head = doll_card(d, &d->p[vh][DP_HEAD], &b.D, b.D.o, vh, fh);
@@ -164,6 +189,7 @@ static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int
         V3 by = v3(to.x + (lying ? 0 : swing) - b.sh[s].x, to.y - b.sh[s].y, 0);
         b.sh[s] = vadd(b.sh[s], by); b.el[s] = vadd(b.el[s], by); b.hand[s] = vadd(b.hand[s], by);
     }
+    for (int s = 0; s < 2; s++) arm_shown(d, arm_piece(d, vb, s ^ fb), b.sh[s], &b.el[s], &b.hand[s]);
     { V3 to = card_at(&body, body.q->j[1][0], body.q->j[1][1]); head.o.x = to.x; head.o.y = to.y; }
     for (int s = 0; s < 2; s++) {
         Frame ft = turned(b.G, coat ? -0.12f : an == AN_WALK ? (s ? p->al : p->ar) : (s ? p->fl : p->fr)[1] > 1 ? 0.5f : 0, 0, 0);
@@ -172,7 +198,7 @@ static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int
     }
     e->part = 3;
     doll_show(e, d, &body, k, 3.4f);
-    for (int s = 0; s < 2; s++) { e->part = (u8)(11 + s); doll_limb(e, d, &d->p[vb][DP_ARM_R + (s ^ fb)], k, b.sh[s], b.el[s], b.hand[s], NULL, fb, 4.6f, 1.6f); }
+    for (int s = 0; s < 2; s++) { e->part = (u8)(11 + s); doll_limb(e, d, arm_piece(d, vb, s ^ fb), k, b.sh[s], b.el[s], b.hand[s], NULL, fb, 4.6f, 1.6f); }
     e->part = 8;
     doll_show(e, d, &head, k, 5.4f);
     if (k->job == J_RED && (an == AN_CAST || an == AN_LOOSE)) { V3 c = vmad(vmad(b.hand[1], b.T.u, 2.6f), b.T.f, 1.2f); e->part = 19; ball(e, c, 1.7f + 0.4f * sinf(t * 16), MT_GLOW2); ball(e, c, 1.0f, MT_GLOW); }

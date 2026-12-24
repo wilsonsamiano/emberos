@@ -26,7 +26,7 @@ static const char *const STANCE[NJOBS] = {
     "0 pel=0,-1.6,0 yaw=.4 lean=.1 hy=-.35 fr=3,0,-4 fl=-2.6,0,4 hr=5,-7.5,3.5 hl=-2.4,-3.6,6.6 wr=-.52,.78,.35 cape=.08",
     "0 pel=0,-1.8,0 yaw=-.4 lean=.14 hy=.35 fr=2.6,0,4.2 fl=-3,0,-4.4 hr=4.4,-3.4,7.6 wr=-.05,.72,.7 hl=-6.6,-7,1.2 cape=.14",
     "0 pel=0,-2,0 yaw=.95 lean=.06 hy=-.85 fr=3.2,0,-4.4 fl=-2.8,0,4.8 hl=-8,-3.6,6.4 wl=0,1,0 hr=1.6,-6,6 wr=-.6,0,.75 cape=.1",
-    "0 pel=0,-2.8,0 yaw=-.72 lean=.06 hy=.62 fr=3,0,5.8 fl=-2.8,0,-5 hr=8.2,-4.6,5.8 wr=.58,.34,.72 hl=-6.4,1.6,-2.6 wl=0,1,0 cape=.18",
+    "0 pel=0,-2.8,0 yaw=-.72 lean=.06 hy=.62 fr=3,0,5.8 fl=-2.8,0,-5 hr=8.2,-4.6,5.8 wr=.58,.34,.72 hl=-6.6,-7.6,-1.4 wl=0,1,0 cape=.18",
 };
 #define BACK " ; "
 static const Move MOVES[NJOBS][NANIMS] = {
@@ -84,7 +84,7 @@ static const Move MOVES[NJOBS][NANIMS] = {
 };
 /* the moves everyone shares; what differs is in hero_pose */
 static const Move COMMON[NANIMS] = {
-    [AN_IDLE] = {NULL, 3.0f, 0, 12, 1}, [AN_WALK] = {NULL, 0.72f, 0, 16, 1}, [AN_READY] = {NULL, 1.1f, 0, 8, 1}, [AN_CAST] = {NULL, 0.8f, 0, 8, 1},
+    [AN_IDLE] = {NULL, 3.0f, 0, 12, 1}, [AN_WALK] = {NULL, 0.69f, 0, 16, 1}, [AN_READY] = {NULL, 1.1f, 0, 8, 1}, [AN_CAST] = {NULL, 0.8f, 0, 8, 1},
     [AN_LOOSE] = {"0 ; .06 pel=0,-3,-1 lean=-.1; ^.15 trail=0 lean=.4 pel=0,-2,2 go=3 cape=1 face=1; .34 ; .42 face=0", 0.56f, 0.13f, 10, 0},
     [AN_CHEER] = {"0 ; .12 pel=0,-4,0 lean=.25; ^.24 pel=0,2,0 lean=-.14 hr=7,9.6,2 wr=.12,1,.05 hl=-7.4,-5,2 fr=3,0,0 fl=-3,0,0 yaw=0 hy=0 face=1 cape=1; .32 pel=0,0,0; .58 ; .62 face=0", 0.80f, 0.24f, 13, 0},
     [AN_HURT] = {"0 lean=-.42 hp=-.5 hr=7.6,-2,1 hl=-7.6,-2,2 go=-5 pel=0,-2.6,-2 face=2 cape=-.3 twist=.4; .1 go=-6; .2 lean=-.2", 0.32f, 0, 6, 0},
@@ -92,7 +92,7 @@ static const Move COMMON[NANIMS] = {
     [AN_FALL] = {"0 lean=-.4 hp=-.5 pel=0,-2,-1 hr=8,0,1 hl=-8,0,1 face=2 go=-3; .22 pel=0,-8.6,0 lean=.55 hp=.5 pit=0 fr=2.6,0,-6 fl=-2.6,0,-6 hr=5,-9,6 hl=-5,-9,6 go=-4; .34 ; ^.6 pel=0,-14.6,-3 pit=1.42 lean=.1 fr=3.4,0,-10 fl=-3,0,-9 hr=8,1,2 hl=-7,3,3 hy=.7 hp=0 cape=0; .7", 0.70f, 0, 12, 0},
     [AN_REST] = {NULL, 2.6f, 0, 6, 1}, [AN_FISH] = {NULL, 1.6f, 0, 8, 1},
 };
-static const Move STRIDE = {NULL, 0.78f, 0, 16, 1};         /* a man's: longer steps, and fewer of them */
+static const Move STRIDE = {NULL, 0.745f, 0, 16, 1};         /* a man's: longer steps, and fewer of them */
 static const Move *move_of(int job, int an) { const Move *m = &MOVES[job][an]; return m->len > 0 ? m : &COMMON[an]; }
 static void run_text(const char *s, float t, const Pose *base, Pose *p) { read_motion(s, KNOBS, LEN(KNOBS), (const float *)base, NPOSE, t, (float *)p); }
 static void hero_pose(int job, int man, int an, float t, Pose *p) {
@@ -119,13 +119,13 @@ static void hero_pose(int job, int man, int an, float t, Pose *p) {
         float u = t / m->len, c = cosf(w), up2 = cosf(2 * w - 4 * 3.1415927f * FOOT_DOWN / 2), s = c;      /* c: 1 as the right foot lands, -1 as the left one does */
         run_leg(u, p->fr, &p->ar); run_leg(u + 0.5f, p->fl, &p->al);
         p->fr[0] = 2.0f; p->fl[0] = -2.0f;
-        p->pel[1] = -1.5f - 1.1f * up2; p->pel[0] = 0.5f * sinf(w);           /* lowest over the foot that carries, highest between two steps */
-        p->lean = man ? 0.13f : 0.15f; p->twist = (man ? -0.30f : -0.24f) * c; p->hy = -0.4f * p->twist; p->hp = -0.05f; p->side = 0.035f * sinf(w);
-        /* the arms go against the legs, bent at the elbow, forward and in, back and out */
-        for (int k = 0; k < 2; k++) { float *h = k ? p->hl : p->hr, sg = k ? -1 : 1, a = -c * sg; h[0] = sg * ((man ? 6.6f : 6.2f) - 1.9f * fmaxf(0, a)); h[1] = -8.4f + 2.3f * a + 0.8f * a * a; h[2] = 3.0f + 5.6f * a; }
+        p->pel[1] = -0.6f - 0.65f * up2; p->pel[0] = 0.5f * sinf(w);           /* lowest over the foot that carries, highest between two steps */
+        p->lean = man ? 0.13f : 0.15f; p->twist = (man ? -0.17f : -0.15f) * c; p->hy = -0.4f * p->twist; p->hp = -0.05f; p->side = 0.035f * sinf(w);
+        /* the arms go against the legs and hang close to the body, only a little bent at the elbow, more so in front */
+        for (int k = 0; k < 2; k++) { float *h = k ? p->hl : p->hr, sg = k ? -1 : 1, a = -c * sg; h[0] = sg * ((man ? 6.8f : 5.6f) - 1.2f * fmaxf(0, a)); h[1] = -10.9f + 1.5f * a + 0.9f * a * a; h[2] = 1.8f + 4.6f * a; }
         p->cape = 0.60f + 0.10f * cosf(2 * w - 1);
-        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 7; p->hr[1] = -7; p->hr[2] = 4.6f - 1.4f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.34f; }
-        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[0] = -6.4f; p->hl[1] = -7.0f; p->hl[2] = 4.4f + 1.8f * s; }
+        if (job == J_MENDER || job == J_KINDLER) { p->hr[0] = 6.4f; p->hr[1] = -8.6f; p->hr[2] = 4.6f - 1.4f * s; p->wr[0] = 0; p->wr[1] = 1; p->wr[2] = 0.34f; }
+        if (job == J_VANGUARD) { p->wr[2] = -0.55f; p->wr[1] = -0.7f; p->hl[0] = -6.0f; p->hl[1] = -8.8f; p->hl[2] = 4.2f + 1.8f * s; }
         if (job == J_DUELIST) { p->wr[2] = p->wl[2] = -0.9f; p->wr[1] = p->wl[1] = -0.35f; p->lean = man ? 0.17f : 0.24f; }
         if (job == J_RED) { p->wr[0] = 0.2f; p->wr[1] = -0.55f; p->wr[2] = -0.75f; }
         if (job == J_STRIDER) { p->wl[1] = 0.7f; p->wl[2] = 0.7f; }

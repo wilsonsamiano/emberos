@@ -293,16 +293,35 @@ static V3 bend(V3 a, V3 *b, float l1, float l2, V3 hint) {
 }
 
 /* ---------- running ---------- */
-/* One leg of somebody running, u from 0 to 1 over the two steps. While the foot is down it goes back exactly as fast as the
- * ground under it (78 a second), or they would skate; then the heel comes up behind and the knee carries it forward. */
-#define FOOT_DOWN 0.34f
+/* One leg of somebody jogging, u from 0 to 1 over the two steps. While the foot is down it goes back exactly as fast as the
+ * ground under it (78 a second), or they would skate. Then the heel comes up behind, passes low under the hips and swings
+ * forward: the thigh never gets near level, or the knees stick out. Ankle, forward and up, and how far the toes point down. */
+#define FOOT_DOWN 0.29f
+static float through(const float *k, int n, float x) {   /* a smooth line through points that are evenly apart */
+    x = clampf(x, 0, 1) * (float)(n - 1);
+    int i = (int)x < n - 2 ? (int)x : n - 2;
+    float t = x - (float)i, b = k[i], c = k[i + 1], m0 = i ? (c - k[i - 1]) / 2 : c - b, m1 = i < n - 2 ? (k[i + 2] - b) / 2 : c - b;
+    return b + t * (m0 + t * (3 * (c - b) - 2 * m0 - m1 + t * (2 * (b - c) + m0 + m1)));
+}
 static void run_leg(float u, float *f, float *toe) {
+    static const float Z[] = {-10.1f, -11.7f, -8.6f, -2.4f, 4.6f, 8.0f}, Y[] = {2.0f, 6.2f, 7.4f, 4.6f, 2.0f, 0}, TOE[] = {0.75f, 1.15f, 1.05f, 0.45f, -0.10f, -0.34f};
     u -= floorf(u);
     if (u < FOOT_DOWN) {
         float q = u / FOOT_DOWN;
+        f[2] = 8.0f - 18.1f * q; f[1] = 2.0f * clampf((q - 0.7f) / 0.3f, 0, 1); *toe = q < 0.25f ? -0.34f * (1 - q * 4) : 0.75f * clampf((q - 0.55f) / 0.45f, 0, 1);
+    } else {
+        float v = (u - FOOT_DOWN) / (1 - FOOT_DOWN);
+        f[2] = through(Z, LEN(Z), v); f[1] = fmaxf(0, through(Y, LEN(Y), v)); *toe = through(TOE, LEN(TOE), v);
+    }
+}
+/* a big bird's: longer steps, and the knees come up high */
+static void bird_leg(float u, float *f, float *toe) {
+    u -= floorf(u);
+    if (u < 0.34f) {
+        float q = u / 0.34f;
         f[2] = 10.4f - 22.2f * q; f[1] = 2.0f * clampf((q - 0.7f) / 0.3f, 0, 1); *toe = q < 0.25f ? -0.34f * (1 - q * 4) : 0.75f * clampf((q - 0.55f) / 0.45f, 0, 1);
     } else {
-        float v = (u - FOOT_DOWN) / (1 - FOOT_DOWN), g = v * v * (3 - 2 * v), up = sinf(3.1415927f * powf(v, 0.72f));
+        float v = (u - 0.34f) / (1 - 0.34f), g = v * v * (3 - 2 * v), up = sinf(3.1415927f * powf(v, 0.72f));
         f[2] = -11.8f + 22.2f * g - 2.4f * sinf(3.1415927f * fminf(1, v * 2.4f)) + 2.4f * sinf(3.1415927f * clampf((v - 0.45f) / 0.55f, 0, 1));
         f[1] = 2.0f * (1 - v) + 8.4f * up; *toe = 0.75f + 0.45f * up - 1.09f * g - 0.3f * up * g;
     }
