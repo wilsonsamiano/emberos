@@ -17,6 +17,10 @@
 #   ember-ports prelaunch PATH       before a game in Ports starts (the launcher):
 #                                    exit 0 start it; 10 it must be installed
 #                                    first; 11 it can't start, the reason on stdout
+#   ember-ports check [--quiet]      look for newer builds of the installed ports;
+#                                    the list goes to ports-updates.txt (data folder)
+#   ember-ports updates              that list: key, title, installed, newest, feed
+#   ember-ports update KEY|all       install the newer builds (saves stay)
 #   ember-ports run PATH             start an installed port (computers; the .eport file)
 #   ember-ports stubs DIR [--pc]     write a .eport file per port (build)
 #
@@ -305,25 +309,15 @@ def pm_port_dir(e):
     return os.path.join(PORTS_DIR, e.get("portmaster-dir", e["portmaster"][:-4]))
 
 
-def install_handheld(e):
-    title = e.get("title", e["id"])
-    if not pm_dir():
-        status("running", "Getting PortMaster first...")
-        r = subprocess.run(["ember-portmaster", "install"])
-        if r.returncode != 0 or not pm_dir():
-            raise Fail("couldn't get PortMaster")
-    status("running", f"Looking up {title}...")
-    ports = pm_ports(e.get("portmaster-feed", "main"), refresh=True)
-    p = ports.get(e["portmaster"])
-    if not p:
-        raise Fail(f"PortMaster no longer lists {title}")
+def pm_get(p, title):
+    """download one PortMaster package (its ports.json entry p), check it, unpack it over ports/"""
     src = p.get("source", {})
     url, md5 = src.get("url"), src.get("md5")
     if not url:
         raise Fail(f"PortMaster has no download for {title}")
     size = src.get("size") or 0
     status("running", f"Downloading {title}" + (f" ({size // 1048576} MB)..." if size else "..."))
-    zpath = os.path.join(TMP, e["portmaster"])
+    zpath = os.path.join(TMP, p["name"])
     curl(url, zpath)
     if md5:
         h = hashlib.md5()
@@ -341,6 +335,23 @@ def install_handheld(e):
             os.unlink(zpath)
         except OSError:
             pass
+    remember(p)
+
+
+def install_handheld(e):
+    title = e.get("title", e["id"])
+    if not pm_dir():
+        status("running", "Getting PortMaster first...")
+        r = subprocess.run(["ember-portmaster", "install"])
+        if r.returncode != 0 or not pm_dir():
+            raise Fail("couldn't get PortMaster")
+    status("running", f"Looking up {title}...")
+    ports = pm_ports(e.get("portmaster-feed", "main"), refresh=True)
+    p = ports.get(e["portmaster"])
+    if not p:
+        raise Fail(f"PortMaster no longer lists {title}")
+    p = dict(p, name=e["portmaster"])
+    pm_get(p, title)
     if not os.path.isfile(pm_script(e)):
         raise Fail(f"{title} was installed under another name; find it in Ports")
     runtime = (p.get("attr") or {}).get("runtime")
@@ -350,6 +361,194 @@ def install_handheld(e):
     if runtime:
         return f"{title} is ready. The first start downloads what it needs to run"
     return f"{title} is ready"
+
+
+# ---------- update checks: is there a newer build of a port that is installed? ----------
+# Handheld: every port in ports/ that has PortMaster's port.json (whoever
+# installed it: Ember, PortMaster or the player), looked up in both of
+# PortMaster's lists. What was installed is known from Ember's own record
+# (the package's md5, written at install), else PortMaster's (port.json
+# "status"), else the date the port's files were written against the date
+# PortMaster last updated the package. Computers: the GitHub release that
+# was installed (ember-port.json) against the newest one for this computer.
+def record_file():
+    return os.path.join(os.environ.get("EMBER_DATA", "/roms/.ember") if HANDHELD else data_dir(),
+                        "ports-installed.json")
+
+
+def updates_file():
+    return os.path.join(os.environ.get("EMBER_DATA", "/roms/.ember") if HANDHELD else data_dir(),
+                        "ports-updates.txt")
+
+
+def load_record():
+    try:
+        with open(record_file(), encoding="utf-8") as f:
+            r = json.load(f)
+        return r if isinstance(r, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(p):
+    r = load_record()
+    src = p.get("source", {})
+    r[p["name"]] = {"md5": src.get("md5"), "updated": src.get("date_updated"), "installed": int(time.time())}
+    try:
+        os.makedirs(os.path.dirname(record_file()), exist_ok=True)
+        with open(record_file() + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(r, f, indent=1)
+        os.replace(record_file() + ".tmp", record_file())
+    except OSError:
+        pass
+
+
+def installed_pm():
+    """[(package name, port folder, its port.json)] for every PortMaster port in ports/"""
+    out = []
+    try:
+        names = sorted(os.listdir(PORTS_DIR))
+    except OSError:
+        return out
+    for d in names:
+        pj = os.path.join(PORTS_DIR, d, "port.json")
+        if d == "PortMaster" or not os.path.isfile(pj):
+            continue
+        try:
+            with open(pj, encoding="utf-8") as f:
+                j = json.load(f)
+        except (OSError, ValueError):
+            continue
+        name = j.get("name") if isinstance(j, dict) else None
+        if isinstance(name, str) and name.endswith(".zip"):
+            out.append((name, os.path.join(PORTS_DIR, d), j))
+    return out
+
+
+def newer_pm(name, pdir, pj, p, rec):
+    """is PortMaster's package p newer than what is in pdir?"""
+    src = p.get("source", {})
+    want = (src.get("md5") or "").lower()
+    mine = rec.get(name, {}).get("md5") or ((pj.get("status") or {}).get("md5") if isinstance(pj.get("status"), dict) else None)
+    if mine and want:
+        return mine.lower() != want
+    upd = src.get("date_updated") or ""
+    try:
+        when = rec.get(name, {}).get("installed") or os.path.getmtime(os.path.join(pdir, "port.json"))
+        return bool(upd) and upd > time.strftime("%Y-%m-%d", time.gmtime(when + 86400))
+    except OSError:
+        return False
+
+
+def check_handheld():
+    found = installed_pm()
+    if not found:
+        return []
+    feeds = {}
+    for f in PM_FEEDS:
+        try:
+            feeds[f] = pm_ports(f)
+        except (Fail, OSError, ValueError):
+            feeds[f] = {}
+    if not any(feeds.values()):
+        raise Fail("couldn't reach PortMaster: check the internet connection")
+    rec, out = load_record(), []
+    for name, pdir, pj in found:
+        for f, ports in feeds.items():
+            p = ports.get(name)
+            if not p:
+                continue
+            if newer_pm(name, pdir, pj, p, rec):
+                title = (p.get("attr") or {}).get("title") or name[:-4]
+                out.append((name, title, rec.get(name, {}).get("updated") or "?", p.get("source", {}).get("date_updated") or "new", f))
+            break
+    return out
+
+
+def check_pc():
+    out = []
+    for e in pc_ports(catalog()):
+        st = pc_state(e)
+        if not st:
+            continue
+        try:
+            rel, a = pick_asset(e, releases(e["github"]))
+        except Fail:
+            continue
+        if rel and rel.get("tag_name") and rel.get("tag_name") != st.get("tag"):
+            out.append((e["id"], e.get("title", e["id"]), st.get("tag") or "?", rel["tag_name"], "github"))
+    return out
+
+
+def check(quiet=False):
+    status("running", "Checking ports for updates...")
+    ups = check_handheld() if HANDHELD else check_pc()
+    try:
+        os.makedirs(os.path.dirname(updates_file()), exist_ok=True)
+        with open(updates_file() + ".tmp", "w", encoding="utf-8") as f:
+            f.write(f"checked {int(time.time())} {len(ups)}\n")
+            for u in ups:
+                f.write("\t".join(str(x) for x in u) + "\n")
+        os.replace(updates_file() + ".tmp", updates_file())
+    except OSError:
+        pass
+    if quiet:
+        return ""
+    if not ups:
+        return "Your ports are up to date"
+    if len(ups) == 1:
+        return f"An update for {ups[0][1]}: Settings > Library > Port updates"
+    return f"Updates for {len(ups)} ports: Settings > Library > Port updates"
+
+
+def read_updates():
+    try:
+        with open(updates_file(), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    return [l.split("\t") for l in lines[1:] if l.count("\t") >= 4]
+
+
+def update(which):
+    ups = read_updates()
+    if not ups:
+        check(quiet=True)
+        ups = read_updates()
+    if which != "all":
+        ups = [u for u in ups if u[0] == which or u[0] == which + ".zip"]
+    if not ups:
+        return "Nothing to update"
+    done, failed = [], []
+    for key, title, _old, _new, feed in ups:
+        try:
+            if HANDHELD:
+                ports = pm_ports(feed if feed in PM_FEEDS else "main", refresh=True)
+                p = ports.get(key)
+                if not p:
+                    raise Fail(f"PortMaster no longer lists {title}")
+                pm_get(dict(p, name=key), title)
+            else:
+                install_pc(entry(catalog(), key))
+            done.append((key, title))
+        except Fail as x:
+            failed.append(f"{title} ({x})")
+    if hasattr(os, "sync"):
+        os.sync()
+    left = [u for u in read_updates() if u[0] not in [k for k, _ in done]]
+    try:
+        with open(updates_file(), encoding="utf-8") as f:
+            head = f.readline().split()
+        with open(updates_file() + ".tmp", "w", encoding="utf-8") as f:
+            f.write(f"checked {head[1] if len(head) > 1 else int(time.time())} {len(left)}\n")
+            for u in left:
+                f.write("\t".join(u) + "\n")
+        os.replace(updates_file() + ".tmp", updates_file())
+    except (OSError, IndexError):
+        pass
+    if failed:
+        raise Fail("Couldn't update " + "; ".join(failed))
+    return f"Updated {done[0][1]}" if len(done) == 1 else f"Updated {len(done)} ports"
 
 
 # ---------- computers: each project's own GitHub releases ----------
@@ -605,7 +804,7 @@ def list_ports():
 
 def main(argv):
     if len(argv) < 2:
-        print(__doc__ or "usage: ember-ports list|install ID|rom ID|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
+        print(__doc__ or "usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
         return 2
     cmd = argv[1]
     try:
@@ -620,6 +819,13 @@ def main(argv):
                 place_rom(dict(e, **{"rom-to": pc_rom_to(e)}), pc_dir(e))
             print("ROM in place" if ok else rom_hint(e))
             return 0 if ok else 1
+        elif cmd == "check":
+            status("done", check("--quiet" in argv))
+        elif cmd == "update" and len(argv) > 2:
+            status("done", update(argv[2]))
+        elif cmd == "updates":
+            for u in read_updates():
+                print("\t".join(u))
         elif cmd == "prelaunch" and len(argv) > 2:
             return prelaunch(argv[2])
         elif cmd == "run" and len(argv) > 2:
@@ -627,7 +833,7 @@ def main(argv):
         elif cmd == "stubs" and len(argv) > 2:
             stubs(argv[2], "--pc" in argv)
         else:
-            print("usage: ember-ports list|install ID|rom ID|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
+            print("usage: ember-ports list|install ID|rom ID|check|updates|update KEY|all|prelaunch PATH|run PATH|stubs DIR [--pc]", file=sys.stderr)
             return 2
     except Fail as x:
         status("failed", str(x))

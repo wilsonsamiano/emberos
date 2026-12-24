@@ -193,7 +193,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_SHARE };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -3612,7 +3612,7 @@ static void wifi_refresh(int with_list) {
 static void wifi_poll(void) {
     Uint32 now = SDL_GetTicks();
     /* (the companion app's QR screen too: its code follows the address) */
-    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR) return;
+    if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR && G.screen != SCR_SHARE) return;
     if (now < G.wifi_poll_at) return;
     G.wifi_poll_at = now + (G.screen == SCR_WIFI ? 2000 : 4000);
     wifi_refresh(G.screen == SCR_WIFI);
@@ -5570,10 +5570,10 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_PORTUPD, SET_NETSHARE, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
-static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
+static const struct { const char *name, *about, *icon; int items[16]; } SET_CATS[] = {
 #ifdef __ANDROID__
     /* the picture filters and in-game menu settings go to RetroArch through
        its command line, which Android's RetroArch doesn't take from us */
@@ -5597,14 +5597,14 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Controls", "Confirm button, fast-forward, rewind", "controls",
      {SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, -1}},
     {"Library", "Emulators, home screen, box art, achievements", "library",
-     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_RESCAN, -1}},
+     {SET_EMUS, SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_RA, SET_PORTUPD, SET_RESCAN, -1}},
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"System", "Language, netplay name, about", "system",
      {SET_LANG, SET_NICK, SET_SUPPORT, SET_ABOUT, -1}},
 #else
-    {"Network", "Wi-Fi, Bluetooth, companion app, streaming", "wifi",
-     {SET_WIFI, SET_BT, SET_WEB, SET_STREAM, SET_NICK, -1}},
+    {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
+     {SET_WIFI, SET_BT, SET_WEB, SET_NETSHARE, SET_STREAM, SET_NICK, -1}},
     {"Saves", "Save sync, cloud backup", "saves",
      {SET_SYNC, SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, -1}},
     {"Display", "Brightness, theme, picture size, filters", "display",
@@ -5614,7 +5614,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
      {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
-     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
+     {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_PORTUPD, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
     {"Battery & charging", "Performance, charge limit, battery history", "battery",
@@ -5624,7 +5624,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
-static int cat_count(int c) { int n = 0; while (n < 11 && SET_CATS[c].items[n] >= 0) n++; return n; }
+static int cat_count(int c) { int n = 0; while (n < 15 && SET_CATS[c].items[n] >= 0) n++; return n; }
 
 static const int CHARGE_LIMITS[] = {100, 90, 80, 70, 60};
 static const char *RUMBLE_NAMES[3] = {"< On, added to more games >", "< Only games with it >", "< Off >"};
@@ -5725,6 +5725,98 @@ static void draw_webqr(void) {
     draw_footer("X  turn off     B  back");
 }
 
+/* ---------- Settings > Network > Network share: the games card as a network
+   drive (Windows/Mac/Linux file browsers, over SMB) and over SFTP (FileZilla,
+   WinSCP, phone file managers). ember-share runs both; off by default. The
+   password is the device's own, made at random the first time, shown here so
+   it can be typed on the computer; Y makes a new one. ---------- */
+static char share_pass[40];
+static void share_read(void) {
+    char p[PATH_LEN + 32];
+    snprintf(p, sizeof p, "%s/netshare-pass", G.data_dir);
+    share_pass[0] = 0;
+    FILE *f = fopen(p, "r");
+    if (f) { if (!fgets(share_pass, sizeof share_pass, f)) share_pass[0] = 0; fclose(f); }
+    share_pass[strcspn(share_pass, "\r\n")] = 0;
+}
+
+static void share_value(char *out, size_t n) {
+    if (!pref_int("netshare", 0)) snprintf(out, n, "%s", tr("Off"));
+    else if (G.wip[0]) snprintf(out, n, "On  -  \\\\%s", G.wip);
+    else snprintf(out, n, "%s", tr("On (needs Wi-Fi)"));
+}
+
+static void share_cmd(const char *what) {
+    char *argv[] = {"ember-share", (char *)what, NULL};
+    run_quiet(argv);
+    share_read();
+}
+
+static void share_open(void) {
+    share_read();
+    G.screen = SCR_SHARE;
+    G.wifi_poll_at = 0;                  /* the address as it is now */
+}
+
+static void draw_share(void) {
+    draw_header("Network share");
+    int on = pref_int("netshare", 0), x = 36, w = SCREEN_W - 72;
+    wrap_center = 0;
+    if (!on) {
+        draw_text(G.f_med, "Network share is off", x, 78, C_TEXT, 0, w);
+        draw_wrapped(G.f_small, tr("Turn it on to open this device's games, saves and screenshots from a computer on the same Wi-Fi, like a USB drive. Windows, Mac and Linux have what it takes built in. SFTP apps (FileZilla, WinSCP, phone file managers) work too."),
+                     x, 122, w, 26, 0, 6, C_DIM);
+        draw_wrapped(G.f_small, tr("Anyone on your Wi-Fi who has the password can change the files, so turn it off when you are done on a network you don't trust."),
+                     x, 250, w, 26, 0, 3, C_DIM);
+        draw_footer("A  turn on     B  back");
+        return;
+    }
+    if (!G.wip[0]) {
+        draw_text(G.f_med, "Connect to Wi-Fi first", SCREEN_W / 2, 170, C_TEXT, 1, SCREEN_W - 40);
+        draw_text(G.f_small, "Settings > Network > Wi-Fi. The share starts by itself once it is connected.", SCREEN_W / 2, 210, C_DIM, 1, SCREEN_W - 40);
+        draw_footer("X  turn off     B  back");
+        return;
+    }
+    char a[160];
+    struct { const char *who, *fmt, *note; } rows[] = {
+        {"Windows", "\\\\%s\\Games", "File Explorer's address bar"},
+        {"Mac", "smb://%s/Games", "Finder > Go > Connect to Server"},
+        {"Linux", "smb://%s/Games", "Files > Other Locations"},
+        {"SFTP", "sftp://%s", "port 22"},
+    };
+    int y = 64;
+    for (int i = 0; i < 4; i++, y += 56) {
+        draw_text(G.f_small, rows[i].who, x, y + 4, C_DIM, 0, 110);
+        snprintf(a, sizeof a, rows[i].fmt, G.wip);
+        draw_text_fit(a, x + 120, y, C_ACCENT2, 0, w - 120);
+        draw_text(G.f_small, tr(rows[i].note), x + 120, y + 28, C_DIM, 0, w - 120);
+    }
+    y += 8;
+    fill_round(x - 12, y, w + 24, 64, 12, C_PANEL);
+    draw_text(G.f_small, "User", x, y + 8, C_DIM, 0, 110);
+    draw_text(G.f_med, "ember", x + 120, y + 4, C_TEXT, 0, 200);
+    draw_text(G.f_small, "Password", x + 330, y + 8, C_DIM, 0, 120);
+    draw_text(G.f_med, share_pass[0] ? share_pass : "...", x + 460, y + 4, C_TEXT, 0, w - 460);
+    draw_text(G.f_small, "The SD2 card, when there is one, is the share named SD2.", x, y + 36, C_DIM, 0, w);
+    draw_footer("X  turn off     Y  new password     B  back");
+}
+
+static void share_input(enum Action a) {
+    int on = pref_int("netshare", 0);
+    if (a == A_OK && !on) {
+        share_cmd("on");
+        pref_set_int("netshare", 1);     /* (ember-share writes it too) */
+        toast(G.wip[0] ? "Network share is on" : "Network share starts once Wi-Fi is connected");
+    } else if (a == A_X && on) {
+        share_cmd("off");
+        pref_set_int("netshare", 0);
+        toast("Network share turned off");
+    } else if (a == A_Y && on) {
+        share_cmd("newpass");
+        toast("New password: type it again on your computer");
+    } else if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
+}
+
 static void draw_settings(void) {
     if (G.set_cat < 0 || G.set_cat >= NSET_CATS) { draw_set_cats(); return; }
     draw_header(SET_CATS[G.set_cat].name);
@@ -5732,7 +5824,7 @@ static void draw_settings(void) {
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Port updates", "Network share"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -5855,6 +5947,8 @@ static void draw_settings(void) {
         case SET_NICK: netplay_name(val, sizeof val); break;
         case SET_ART: scrape_status(val, sizeof val); break;
         case SET_PORTMASTER: pm_status(val, sizeof val); break;
+        case SET_PORTUPD: eupd_value(val, sizeof val); break;
+        case SET_NETSHARE: share_value(val, sizeof val); break;
         case SET_SHAREART: snprintf(val, sizeof val, "%s", G.players_pid > 0 ? "Working..." : ""); break;
         case SET_LANG: snprintf(val, sizeof val, "< %s >", LANGS[lang_sel][1]); break;
         case SET_CONFIRM: snprintf(val, sizeof val, "%s", confirm_b ? "< B confirms, A cancels >" : "< A confirms, B cancels >"); break;
@@ -5888,6 +5982,7 @@ static void draw_settings(void) {
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
              G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
+    else if (G.set_sel == SET_NETSHARE) hint = "A  open (address and password)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
     if (G.set_sel == SET_ART && G.scrape_pid > 0) {
@@ -8283,6 +8378,8 @@ static void settings_select(void) {
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
     case SET_ART: scrape_open(); break;
     case SET_PORTMASTER: pm_start(); break;
+    case SET_PORTUPD: eupd_select(); break;
+    case SET_NETSHARE: share_open(); break;
     case SET_SHAREART:
         /* copies EmberOS's box art next to the games and lists it in gamelist.xml,
            so Knulli/Batocera/ES-DE on the same card see it too */
@@ -9785,6 +9882,7 @@ static void handle(enum Action a) {
         break;
     case SCR_PADS: pads_input(a); break;
     case SCR_NEARBY: nearby_input(a); break;
+    case SCR_SHARE: share_input(a); break;
     case SCR_WEBQR:
         if (a == A_X) {                     /* turn the companion app off */
             char *argv[] = {"ember-webshare", "off", NULL};
@@ -10030,6 +10128,7 @@ static void render(void) {
     case SCR_HOMESET: draw_homeset(); break;
     case SCR_BATHIST: draw_bathist(); break;
     case SCR_WEBQR: draw_webqr(); break;
+    case SCR_SHARE: draw_share(); break;
     case SCR_PADS: draw_pads(); break;
     case SCR_NEARBY: draw_nearby(); break;
     case SCR_STREAM: draw_stream(); break;
@@ -10379,6 +10478,7 @@ int main(int argc, char **argv) {
         scrape_reap();
         pm_reap();
         eport_reap();
+        eupd_tick();
         players_reap();
         lobby_reap();
         wifi_poll();
