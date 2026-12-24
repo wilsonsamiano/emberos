@@ -2,6 +2,11 @@
 # mq-deadline serves reads before queued writes, so a game or a menu that is
 # loading doesn't wait behind an autosave or a screenshot being written. It
 # is the kernel's usual pick for a card already; set here so it stays so.
-# Read-ahead 1 MB instead of 128 KB: big games (PSP, PS1, Dreamcast, N64
-# images) are read in larger pieces, fewer round trips to a slow card.
-ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]", ATTR{queue/scheduler}="mq-deadline", ATTR{queue/read_ahead_kb}="1024"
+# Read-ahead 1 MB instead of 128 KB on the second card: big games (PSP, PS1,
+# Dreamcast, N64 images) are read in larger pieces, fewer round trips to a slow
+# card. The first card keeps the kernel's 128 KB: the system is on it, and an
+# RG34XX froze twice while files were read from it at full speed with 1 MB (the
+# cause isn't known; slower reads with 128 KB went through).
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]", ATTR{queue/scheduler}="mq-deadline"
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk0", ATTR{queue/read_ahead_kb}="128"
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk[1-9]", ATTR{queue/read_ahead_kb}="1024"
