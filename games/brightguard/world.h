@@ -298,7 +298,7 @@ static void make_fen(Zone *z) {
         else if (t == T_MEADOW && h % 22 == 3) wprop(z, PR_FLOWER, x, y, 0, 0);
     }
     z->ex[z->nex++] = (Exit){0, 174, 1, 7, Z_TOWN, 187, 82};
-    { int x = 142, y = 11; grow_at(Z_FEN, &x, &y); z->ex[z->nex++] = (Exit){(short)(x - 3), (short)(y - 3), 7, 2, Z_TOLL, 22, 111}; }
+    { int x = 142, y = 11; grow_at(Z_FEN, &x, &y); z->ex[z->nex++] = (Exit){(short)(x - 3), (short)(y - 3), 7, 2, Z_TOLL, 22, 118}; }
     z->ex[z->nex++] = gexit(Z_FEN, 161, 63, 1, 7, Z_DOWN, 4, 88);
     static const Spawn sp[] = {{M_HOPPER, 23, 49, 10, 5}, {M_HOPPER, 26, 70, 12, 5}, {M_HOPPER, 44, 38, 12, 5}, {M_HOPPER, 49, 73, 10, 4}, {M_BEETLE, 36, 20, 10, 5}, {M_BEETLE, 64, 41, 10, 5}, {M_BEETLE, 62, 90, 12, 5},
                                {M_BEETLE, 46, 80, 7, 3}, {M_BOAR, 104, 41, 12, 5}, {M_BOAR, 122, 54, 12, 5}, {M_BOAR, 133, 41, 10, 4}, {M_WISP, 113, 81, 12, 5}, {M_WISP, 125, 96, 10, 4}, {M_WISP, 128, 61, 10, 3}, {M_THORNBACK, 150, 78, 3, 1},
@@ -328,8 +328,8 @@ static void make_toll(Zone *z) {
         int x = 3 + whash(i, 1, 90) % 134, y = 3 + whash(i, 2, 90) % 120;
         if (!blocked(z, x, y) && tile_at(z, x, y) == T_CAVE && near_tile(z, x, y, T_ROCK, 3)) wprop(z, i % 3 ? PR_BONES : PR_CRATE, x, y, 0, 0);
     }
-    int fx = 142, fy = 15; grow_at(Z_FEN, &fx, &fy);
-    z->ex[z->nex++] = (Exit){17, 123, 10, 3, Z_FEN, (short)fx, (short)fy};
+    int fx = 142, fy = 11; grow_at(Z_FEN, &fx, &fy);
+    z->ex[z->nex++] = (Exit){17, 123, 10, 3, Z_FEN, (short)fx, (short)(fy + 5)};      /* just before the gate */
     static const Spawn sp[] = {{M_BAT, 22, 68, 9, 4}, {M_BAT, 67, 66, 10, 4}, {M_BONES, 67, 104, 9, 4}, {M_BONES, 114, 100, 11, 5}, {M_BAT, 22, 32, 9, 4}, {M_BONES, 67, 29, 9, 4}, {M_BONES, 116, 64, 10, 4}, {M_BAT, 100, 100, 6, 3}, {M_BONES, 44, 69, 5, 2}, {M_BAT, 44, 31, 5, 2}, {M_WARDEN, 115, 20, 1, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }

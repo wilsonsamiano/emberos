@@ -273,6 +273,12 @@ static void on_warp(float dx, float dy) {
     static int was;
     banner_t = 2.6f; snprintf(banner, sizeof banner, "%s", home >= 0 ? HOMES[home].name : ZONE_NAMES[my_zone]); banner2[0] = 0;
     if (home >= 0) my_dir = 1; else if (was == Z_ROOMS) my_dir = 0;      /* in at the door, and out of it */
+    else for (int i = 0; i < ZN[was].nex; i++) {        /* by road or gate: looking the way it leads */
+        const Exit *q = &ZN[was].ex[i];
+        if (q->to != my_zone || hypotf(q->tx * TILE + 8 - my_x, q->ty * TILE + 8 - my_y) > 40) continue;
+        int s = way_side(&ZN[was], q);
+        my_dir = s < 0 ? 1 : (int[]){2, 3, 1, 0}[s];
+    }
     was = my_zone;
     for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0;
     stage_clear(); line_off();
@@ -647,7 +653,7 @@ static void draw_world(float t) {
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), indoors(my_zone) ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); }
+    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); }
     else { if (snowy(my_zone)) draw_depths(lc, t); ground_flat(cam_x, cam_y, VWw, VWh, lc); }
     if (!bc.on) draw_faces(my_zone, lc);
     ground_life(z, t, night);
@@ -822,6 +828,10 @@ static void draw_world(float t) {
     }
     gsend(); stand_off(); lens_at(my_x, my_y);
     if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
+    if (my_zone == Z_TOLL && my_y > 100 * TILE) {       /* the light that falls in at the gate */
+        int dark = daytime < 0.25f || daytime > 0.8f;
+        for (int k = 0; k < 2; k++) { float y = (ZN[Z_TOLL].h - 1 - k * 4) * TILE; lens_at(22 * TILE, y); if (!bc.on || (ln.k > 0 && (22 * TILE - my_x) * bc.s - (y - my_y) * bc.c > 0)) glow(22 * TILE, y, 130 - k * 30, dark ? PX(120, 150, 230) : PX(255, 236, 190), dark ? 45 : 65); }
+    }
     if (my_zone == Z_TOLL && night * 150 > 4) { lens_at(my_x, my_y); glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80); }
     air_life(t, night);
     /* the light of blows and spells on what is around */
@@ -895,6 +905,21 @@ static void draw_over(float t) {
         if (hypotf(my_x - X, my_y - Y) > 100) continue;
         lens_at(X, Y);
         if (ln.k > 0) shade_text(eg.f_small, HOMES[k].name, (int)(lx(X) * 2), (int)(ly(Y - 62) * 2), RGB(214, 236, 255), 1);
+    }
+    if (!SCENE && !mine()->fly) for (int i = 0; i < ZN[my_zone].npr; i++) {      /* the towers */
+        const Prop *p = &ZN[my_zone].pr[i];
+        const char *nm = p->kind == PR_BEACON ? "The Beacon" : p->kind == PR_MILL ? "The Windmill" : p->kind == PR_LIGHT ? "The Lighthouse" : NULL;
+        if (!nm || hypotf(my_x - p->x, my_y - p->y) > 175) continue;
+        lens_at(p->x, p->y + (bc.on ? 40 : 0));
+        if (ln.k > 0) { char s[64]; snprintf(s, sizeof s, "%s (locked)", nm); shade_text(eg.f_small, s, (int)(lx(p->x) * 2), (int)(ly(p->y - 70) * 2), RGB(214, 236, 255), 1); }
+    }
+    if (!SCENE && !mine()->fly) for (int i = 0; i < ZN[my_zone].nex; i++) {      /* where this road or gate goes */
+        const Exit *q = &ZN[my_zone].ex[i];
+        float X = (q->x + q->w * 0.5f) * TILE, Y = (q->y + q->h * 0.5f) * TILE;
+        if (hypotf(my_x - X, my_y - Y) > 230) continue;
+        lens_at(X, Y);
+        if (bc.on && (X - my_x) * bc.s - (Y - my_y) * bc.c < 0) continue;      /* behind our back */
+        if (ln.k > 0) { char s[64]; const char *nm = ZONE_NAMES[q->to]; int the = !strncmp(nm, "The ", 4); snprintf(s, sizeof s, "To %s%s", the ? "the " : "", nm + (the ? 4 : 0)); int hw = eg_text_w(eg.f_small, s) / 2; shade_text(eg.f_small, s, clampi((int)(lx(X) * 2), hw + 8, eg.w - hw - 8), clampi((int)(ly(Y - 62) * 2), 70, eg.h - 110), RGB(214, 236, 255), 1); }
     }
     float gx, gy;
     if (!SCENE && goal_here(&gx, &gy)) {                /* where the story goes on */

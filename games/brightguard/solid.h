@@ -279,6 +279,11 @@ static void solid_parts(int kind, int v) {
     case PR_WAYSTONE: block(MA_ROCK, 0, 0, 12, 10, 0, 11, 9, 5, 0.3f, ST); block(MA_RUNE, 0, 0, 9, 7, 5, 6, 5, 44, 1, PX(158, 166, 200)); block(MA_ROCK, 0, 0, 6, 5, 44, 2.5f, 2, 49, 0.3f, PX(158, 166, 200)); break;
     case PR_PILLAR: {
         u32 c = PX(148, 152, 178); int broken = v & 1; float H = broken ? 58 : 70;
+        if (my_zone == Z_TOLL) {                        /* in the halls they carry the vault */
+            block(MA_BLOCK, 0, 0, 13, 13, 0, 13, 13, 9, 0.25f, c);
+            for (int j = 0; j < 4; j++) ring(MA_ROCK, 0, 0, 8, 9.5f - j * 0.25f, 9 + j * 39.5f, 9.25f - j * 0.25f, 48.5f + j * 39.5f, 0, 1, 0.33f, c, 0);
+            block(MA_BLOCK, 0, 0, 10, 10, 167, 15, 15, 180, 0.25f, c); break;
+        }
         block(MA_BLOCK, 0, 0, 13, 13, 0, 13, 13, 7, 0.25f, c); ring(MA_ROCK, 0, 0, 8, 9.5f, 7, 8.5f, 38, 0, 1, 0.33f, c, 0); ring(MA_ROCK, 0, 0, 8, 8.5f, 38, 8.5f, H, 0, 1, 0.33f, c, 0);
         if (broken) disc(MA_ROCK, 0, 0, 8, 8.5f, H, c, 0); else block(MA_BLOCK, 0, 0, 10, 10, 70, 13, 13, 77, 0.25f, c); break; }
     case PR_GATE: {

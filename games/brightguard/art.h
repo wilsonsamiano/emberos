@@ -306,7 +306,7 @@ static u32 room_px(const Zone *z, int x, int y) {
     if (py < 9) c = mul(c, 0.66f + py * 0.035f); else if (e) c = mul(c, 0.84f);      /* in the shade of the wall */
     return c;
 }
-static u32 ground_px(const Zone *z, int zone, int x, int y) {
+static u32 ground_bare(const Zone *z, int zone, int x, int y) {
     int jx = x + (NOISE(0, x, y + 31) - 128) / 26, jy = y + (NOISE(0, x + 97, y) - 128) / 26;
     int t = tile_at(z, jx >> 4, jy >> 4);
 #define SOFT(t_) ((t_) == T_GRASS || (t_) == T_MEADOW || (t_) == T_PATH || (t_) == T_MUD || (t_) == T_SAND)
@@ -399,6 +399,14 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
         if (h % 97 == 0) c = mul(c, 1.16f);
         return c; }
     }
+}
+static u32 ground_px(const Zone *z, int zone, int x, int y) {
+    u32 c = ground_bare(z, zone, x, y);
+    if (zone != Z_TOLL || y < 112 * TILE || !(c >> 24)) return c;
+    float v = clampf((y - 112 * TILE) / (14.0f * TILE), 0, 1), u = fabsf(x - 22.0f * TILE) / (40 + 40 * v), k = 0.95f * v * v * clampf((1.25f - u) * 3, 0, 1);      /* light falls in at the gate */
+    if (tile_at(z, x >> 4, y >> 4) == T_ROCK || k <= 0) return c;
+    k = floorf(k * 10 + ((x + y) & 1) * 0.5f) / 10;
+    return mix(c, PX(250, 236, 190), k);
 }
 #include "ground.h"
 
