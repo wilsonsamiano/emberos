@@ -193,7 +193,7 @@ typedef struct {
 } Recent;
 
 enum Screen { SCR_HOME, SCR_GAMES, SCR_RECENT, SCR_SETTINGS, SCR_WIFI, SCR_KEYBOARD, SCR_POWER,
-              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS };
+              SCR_BT, SCR_ABOUT, SCR_CHEEVOS, SCR_UPDATE, SCR_GMENU, SCR_JOIN, SCR_HOMESET, SCR_BATHIST, SCR_SWITCH, SCR_STREAM, SCR_MUSIC, SCR_SUPPORT, SCR_INFO, SCR_SAVER, SCR_CONTROLS, SCR_GENRES, SCR_INTRO, SCR_WELCOME, SCR_EMUS, SCR_CLOCK, SCR_CALENDAR, SCR_PHOTOS, SCR_WEBQR, SCR_PADS, SCR_NEARBY, SCR_SCRAPE, SCR_COLLS, SCR_QMENU };
 enum KbFor { KB_WIFI, KB_RA_USER, KB_RA_PASS, KB_NICK, KB_NETIP, KB_STREAMIP, KB_SEARCH, KB_ALARM, KB_CAL, KB_SS_USER, KB_SS_PASS, KB_COLL, KB_COLLREN };
 enum Action { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_MENU, A_PGUP, A_PGDN, A_X, A_Y, A_CANCEL, A_SEARCH, A_OPTS, A_QUIT };   /* A_OPTS: a TV remote's OK held (opts.h) */
 
@@ -5570,8 +5570,9 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_QMENU, SET_BOOTRESUME, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
+static int qm_mode(void);             /* M in a game (quickmenu.h) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
 #ifdef __ANDROID__
@@ -5612,7 +5613,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Sound", "Volume, music, fast-forward and screensaver sound", "sound",
      {SET_VOL, SET_MUSIC, SET_STARTSND, SET_FFSOUND, SET_SAVERSOUND, -1}},
     {"Controls", "Controllers, fast-forward, rewind, d-pad", "controls",
-     {SET_CTRLS, SET_CONFIRM, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
+     {SET_CTRLS, SET_CONFIRM, SET_QMENU, SET_FFKEYS, SET_FFSPEED, SET_REWIND, SET_PADS, SET_DPAD, SET_RUMBLE, -1}},
     {"Library", "Home screen, previews, box art, ports, achievements", "library",
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
@@ -5620,7 +5621,7 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, battery history", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
     {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_TZ, SET_BOOTRESUME, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -5729,10 +5730,11 @@ static void draw_settings(void) {
     if (G.set_cat < 0 || G.set_cat >= NSET_CATS) { draw_set_cats(); return; }
     draw_header(SET_CATS[G.set_cat].name);
     const char *names[SET_COUNT] = {"Wi-Fi", "Bluetooth", "Companion app", "Brightness", "Volume", "Language", "Confirm button", "Other controllers", "Theme",
-                                    "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
+                                    "RetroArch menu style", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed",
+                                    "M in a game", "On start-up"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -5818,6 +5820,12 @@ static void draw_settings(void) {
         }
         case SET_BORDER: snprintf(val, sizeof val, "< %s >", pref_int("ember/border", 0) ? "Theme" : "Off"); break;
         case SET_REWIND: snprintf(val, sizeof val, "< %s >", pref_int("ember/rewind", 1) ? "On" : "Off"); break;
+        case SET_QMENU: {
+            static const char *n3[3] = {"< Quick menu >", "< Ember menu >", "< RetroArch menu >"};
+            snprintf(val, sizeof val, "%s", n3[qm_mode()]);
+            break;
+        }
+        case SET_BOOTRESUME: snprintf(val, sizeof val, "< %s >", pref_int("ember/boot_resume", 0) ? "Resume last game" : "Home screen"); break;
         case SET_HIDDEN: {
             int k = 0;
             for (int i = 0; i < G.ngopts; i++) k += !strcmp(G.gopts[i].key, "hide");
@@ -5886,7 +5894,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN || G.set_sel == SET_QMENU || G.set_sel == SET_BOOTRESUME) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -6295,6 +6303,16 @@ static void write_menu_cfg(FILE *f) {
     if (dk_bundled) fprintf(f, "input_joypad_driver = \"%s\"\n", dk_sandboxed() ? "sdl2" : "udev");
 #endif
 #else
+    /* the Quick Menu is the in-game menu (M, quickmenu.h): only the rows that
+       matter in a handheld game, and Close Content goes back to Ember */
+    fprintf(f, "quit_on_close_content = \"1\"\n"
+               "quick_menu_show_start_recording = \"false\"\nquick_menu_show_start_streaming = \"false\"\n"
+               "quick_menu_show_add_to_favorites = \"false\"\nquick_menu_show_add_to_playlist = \"false\"\n"
+               "quick_menu_show_set_core_association = \"false\"\nquick_menu_show_reset_core_association = \"false\"\n"
+               "quick_menu_show_download_thumbnails = \"false\"\nquick_menu_show_replay = \"false\"\n"
+               "quick_menu_show_information = \"false\"\nquick_menu_show_recording = \"false\"\n"
+               "quick_menu_show_streaming = \"false\"\nquick_menu_show_save_core_overrides = \"false\"\n"
+               "quick_menu_show_save_game_overrides = \"false\"\nquick_menu_show_save_content_dir_overrides = \"false\"\n");
     fprintf(f, "assets_directory = \"/usr/share/retroarch/assets\"\n"
                "menu_scale_factor = \"1.350000\"\nozone_font_scale_factor_global = \"1.150000\"\n"
                "rgui_internal_upscale_level = \"0\"\n"
@@ -6316,8 +6334,10 @@ static void write_menu_cfg(FILE *f) {
                        "rgui_title_color = \"0x%08X\"\nrgui_bg_dark_color = \"0x%08X\"\nrgui_bg_light_color = \"0x%08X\"\n"
                        "rgui_border_dark_color = \"0x%08X\"\nrgui_border_light_color = \"0x%08X\"\n"
                        "rgui_shadow_color = \"0xFF000000\"\nrgui_particle_color = \"0x%08X\"\n",
-                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2), col_argb(t->bg),
-                    col_argb(col_mix(t->bg, t->text, 4)), col_argb(border), col_argb(border), col_argb(t->dim));
+                    col_argb(t->text), col_argb(t->accent), col_argb(t->accent2),
+                    /* the background a little see-through: the paused game shows behind the menu */
+                    (col_argb(t->bg) & 0xFFFFFFu) | 0xD8000000u,
+                    (col_argb(col_mix(t->bg, t->text, 4)) & 0xFFFFFFu) | 0xD8000000u, col_argb(border), col_argb(border), col_argb(t->dim));
             fclose(r);
         }
     }
@@ -6909,6 +6929,14 @@ static void near_host_end(void);
 #include "play.h"               /* games played inside Ember: libretro cores (Android) */
 #endif
 static void launch_net_run(int sys_idx, const char *rom, const Net *net);
+/* Ember's in-game menu (quickmenu.h) */
+static void qm_leaving(void);
+static void qm_game_start(const System *s, const Net *net);
+static void qm_game_tick(Uint32 ms);
+static int qm_game_end(void);
+static void qm_open(int sys, const char *rom, enum Screen ret);
+static void qm_open_states(int sys, const char *rom);
+static int qm_has_states(const char *rom);
 /* with the emulator chosen for the game or its console (cores.h), if any */
 static void launch_net(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
@@ -6928,6 +6956,7 @@ static void launch_net(int sys_idx, const char *rom, const Net *net) {
 }
 static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     System *s = &G.systems[sys_idx];
+    qm_leaving();                         /* started from the in-game menu: it closes */
 #ifdef __ANDROID__
     (void)net;                            /* GUESS: netplay from Ember isn't there yet on Android */
     push_recent(s->id, rom);
@@ -6971,6 +7000,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
     const char *ffrw_run = env_or("EMBER_FFRW_RUN", RP("/run/ember-ffrw"));
     if (ffrw_plain(s)) write_int_file(ffrw_run, 1); else unlink(ffrw_run);
+    qm_game_start(s, net);                /* M: Ember's in-game menu or RetroArch's */
     /* Settings' fast-forward speed, for holding R2 after SELECT + R2 has
        stepped through the others (ember-padd) */
     const char *ffsp_run = env_or("EMBER_FFSPEED_RUN", RP("/run/ember-ffspeed"));
@@ -7059,7 +7089,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
         int plain = ffrw_plain(s);
         Uint32 next_clk = 0;
         while (!pf_done(pid, &code)) {
-            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); next_clk = SDL_GetTicks() + 250; }
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), next_clk)) { clk_check(1); near_host_tick(); qm_game_tick(SDL_GetTicks() - play_t0); next_clk = SDL_GetTicks() + 250; }
 #ifdef EMBER_DESKTOP
             if (dk_cmd_fd >= 0) { dk_game_tick(plain); SDL_Delay(8); continue; }   /* the controllers, often */
 #endif
@@ -7088,7 +7118,9 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* the game time was play, not idling: the idle count (screensaver, sleep)
        starts again now, or a game longer than the sleep time ends in sleep */
     G.last_input = SDL_GetTicks();
-    cloud_auto();                          /* the game's new saves to the cloud (if on) */
+    /* M in the game: Ember's in-game menu, and the game isn't over yet */
+    int to_qm = qm_game_end() && pid > 0 && code != 127;
+    if (!to_qm) cloud_auto();              /* the game's new saves to the cloud (if on) */
 
 #ifdef EMBER_DESKTOP
     if (!G.running) return;
@@ -7100,6 +7132,7 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
 #ifdef EMBER_DESKTOP
     if (emu) { dk_emu_done(emu, closed, pid > 0 ? code : 127); return; }
 #endif
+    if (to_qm) { qm_open(sys_idx, rom, G.screen); return; }
     /* (code -1: it didn't end by itself, as before no message then) */
     if (pid < 0 || code == 127)
         toast("Could not start the emulator");
@@ -7197,7 +7230,7 @@ static void list_toggle_fav(void) {
 }
 
 /* ---------- game options menu (X on a game) ---------- */
-enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE };
+enum { GM_PLAY, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_FAV, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_DPAD, GM_TAP, GM_FILTER, GM_PERF, GM_DELETE, GM_VIEW, GM_FRESH, GM_RUMBLE, GM_PAK, GM_COLL, GM_HIDE, GM_CORE, GM_STATES };
 
 /* where RetroArch keeps a game's resume point (savestate_auto_save):
    /roms/saves/<the game's folder>/<game>.state.auto */
@@ -7220,7 +7253,7 @@ static void gmenu_open(int sys, const char *path) {
     const char *b = strrchr(path, '/');
     make_label(b ? b + 1 : path, G.gm_label, sizeof G.gm_label);
     G.gm_n = 0;
-    int items[] = {GM_PLAY, GM_FRESH, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
+    int items[] = {GM_PLAY, GM_FRESH, GM_STATES, GM_INFO, GM_CONTROLS, GM_CONFIRM, GM_DPADMODE, GM_PAK, GM_FAV, GM_COLL, GM_HOST_NET, GM_HOST_LAN, GM_JOIN, GM_PLAYERS, GM_CORE, GM_DPAD, GM_RUMBLE, GM_FILTER, GM_PERF};
     int ctl = ctrl_for(sys);
     int cores = core_menu_load(sys);      /* more than one emulator for it here */
     int port = own_program(sys);          /* no netplay or filter */
@@ -7233,6 +7266,7 @@ static void gmenu_open(int sys, const char *path) {
     for (size_t i = 0; i < sizeof items / sizeof *items; i++)
         if (items[i] == GM_INFO && !has_info) continue;
         else if (items[i] == GM_FRESH && !has_resume) continue;
+        else if (items[i] == GM_STATES && (port || G.screen == SCR_QMENU || !qm_has_states(path))) continue;
         else if (items[i] == GM_CONTROLS && ctl < 0) continue;
         else if (items[i] == GM_CONFIRM && !is_sony(sys)) continue;
         else if (items[i] == GM_PAK && !is_n64) continue;
@@ -7244,9 +7278,11 @@ static void gmenu_open(int sys, const char *path) {
             G.gm_items[G.gm_n++] = items[i];
     if (tap_kind(sys)) G.gm_items[G.gm_n++] = GM_TAP;
     if (G.screen == SCR_GAMES) G.gm_items[G.gm_n++] = GM_VIEW;     /* how the list looks */
-    G.gm_items[G.gm_n++] = GM_HIDE;
     struct stat st;
-    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) G.gm_items[G.gm_n++] = GM_DELETE;   /* (a whole folder isn't deleted from here) */
+    if (G.screen != SCR_QMENU) {           /* (from the in-game menu: the game is still going) */
+        G.gm_items[G.gm_n++] = GM_HIDE;
+        if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) G.gm_items[G.gm_n++] = GM_DELETE;   /* (a whole folder isn't deleted from here) */
+    }
     G.gm_del_armed = 0;
     G.gm_sel = G.gm_top = 0;
     G.gm_ret = G.screen;
@@ -7350,6 +7386,7 @@ static const char *gm_name(int item) {
     case GM_VIEW: return "View";
     case GM_CORE: return "Emulator";
     case GM_FRESH: return "Start over";
+    case GM_STATES: return "Save states";
     case GM_DELETE: return G.gm_del_armed ? "Press A again to delete" : "Delete game";
     }
     return "";
@@ -7820,6 +7857,7 @@ static void gm_select(void) {
         else toggle_fav(G.gm_sys, path);
         break;
     case GM_COLL: colls_open(); break;
+    case GM_STATES: qm_open_states(G.gm_sys, path); break;
     case GM_HIDE: hide_toggle(G.gm_sys, path); break;
     case GM_HOST_NET: case GM_HOST_LAN: {
         if (!G.wip[0]) { toast("Connect to Wi-Fi first"); break; }
@@ -8144,6 +8182,20 @@ static void settings_change(int d) {
         toast(hid_show ? "Hidden games show in the lists, marked (hidden). X > Unhide game puts one back for good"
                        : "Hidden games are left out of every list");
         break;
+    case SET_QMENU:
+    {
+        pref_set_int("ember/qmenu", (qm_mode() + 3 + d) % 3);
+        static const char *what[3] = {"M in a game: a quick menu at once over the paused game (resume, save states with pictures, options). B goes back to the game",
+                                      "M in a game: Ember's own menu with save slots in a grid. The game closes and reopens around it, a few seconds on PlayStation",
+                                      "M in a game: RetroArch's whole menu"};
+        toast(what[qm_mode()]);
+    }
+        break;
+    case SET_BOOTRESUME:
+        pref_set_int("ember/boot_resume", !pref_int("ember/boot_resume", 0));
+        toast(pref_int("ember/boot_resume", 0) ? "Ember starts the last game where you left it. Press B during the start-up animation for the home screen"
+                                               : "Ember starts on the home screen");
+        break;
     case SET_REWIND:
         pref_set_int("ember/rewind", !pref_int("ember/rewind", 1));
         toast(pref_int("ember/rewind", 1) ? "Rewind on: hold L2 (or SELECT + L2). Not on GBA, PlayStation and other heavy consoles, where it makes games lag"
@@ -8277,7 +8329,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_QMENU: case SET_BOOTRESUME: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8404,6 +8456,8 @@ static void switch_input(enum Action a) {
         else toast("That game isn't on the card any more");
     }
 }
+
+#include "quickmenu.h"           /* Ember's in-game menu, save-state slots, resume on start-up */
 
 /* ---------- game streaming (Moonlight; backend ember-stream) ----------
    Streams from a PC running Sunshine (or NVIDIA GameStream). Pair once with a
@@ -8787,7 +8841,11 @@ static int welcome_due(void) { return !pref_int("ember/welcome_done", 0); }
 static void welcome_open(void);
 static void intro_end(void) {
     if (welcome_due()) welcome_open();
-    else G.screen = SCR_HOME;
+    else {
+        G.screen = SCR_HOME;
+        /* Settings > On start-up: Resume last game (B during the animation: not now) */
+        if (!DESKTOP && pref_int("ember/boot_resume", 0) && !qm_boot_skip) qm_boot_due = 1;
+    }
 }
 
 static void draw_intro(void) {
@@ -8911,7 +8969,7 @@ static void draw_welcome(void) {
         static const char *rows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: sleep, power off"}, {"R2", "search"},
-            {"START + M", "in a game: back to Ember OS"}, {"M + VOLUME", "brightness; M alone in a game: RetroArch menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
+            {"START + M", "in a game: back to Ember OS"}, {"M + VOLUME", "brightness; M alone in a game: the in-game menu"}, {"Hold R2 / L2", "in a game: fast-forward / rewind"}};
         static const char *drows[][2] = {
             {"A", "open, play"}, {"B", "back"}, {"X", "game options: controls, delete..."}, {"Y", "favorite"},
             {"SELECT", "switch between recent games"}, {"START", "menu: full screen, quit"}, {"R2", "search"},
@@ -9665,6 +9723,7 @@ static void handle(enum Action a) {
     }
 
     if (G.screen == SCR_SWITCH) { switch_input(a); return; }
+    if (G.screen == SCR_QMENU) { qm_input(a); return; }
     if (G.screen == SCR_STREAM) { stream_input(a); return; }
     if (G.screen == SCR_MUSIC) { music_input(a); return; }
     if (G.screen == SCR_CLOCK) { clock_input(a); return; }
@@ -9694,7 +9753,7 @@ static void handle(enum Action a) {
     }
 
     switch (G.screen) {
-    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: break;   /* handled above */
+    case SCR_SWITCH: case SCR_STREAM: case SCR_MUSIC: case SCR_CLOCK: case SCR_CALENDAR: case SCR_PHOTOS: case SCR_SUPPORT: case SCR_INFO: case SCR_SAVER: case SCR_CONTROLS: case SCR_EMUS: case SCR_QMENU: break;   /* handled above */
     case SCR_HOME: {
         int n = home_count();
         if (a == A_LEFT || a == A_PGUP) G.home_sel = (G.home_sel + n - 1) % n;
@@ -9741,6 +9800,7 @@ static void handle(enum Action a) {
         if (a == A_BACK) { G.screen = G.list_kind == T_GENRE ? SCR_GENRES : SCR_HOME; G.coll_dirty = 1; }
         break;
     case SCR_INTRO:
+        if (a == A_BACK) qm_boot_skip = 1;   /* B: the home screen, not the last game */
         if (a) intro_end();                  /* any button skips it */
         break;
     case SCR_WELCOME:
@@ -9987,6 +10047,7 @@ static void render(void) {
     if (base == SCR_SAVER) { draw_saver(); draw_toast(); goto shot; }
     if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
     if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
+    if (base == SCR_QMENU) draw_qmenu();
     switch (base) {
     case SCR_HOME: draw_home(); break;
     case SCR_GAMES: {
@@ -10404,6 +10465,7 @@ int main(int argc, char **argv) {
         if (G.screen == SCR_PHOTOS) ph_frame_tick();
         pads_tick();
         near_poll();
+        if (qm_boot_due) { qm_boot_due = 0; if (G.screen == SCR_HOME) qm_boot_resume(); }   /* Settings > On start-up */
         if (G.running && G.ren) { render(); detail_check(); }
         if (*env_or("EMBER_FPS", "")) {                  /* dev aid: frames drawn per second */
             static Uint32 t0, frames;
