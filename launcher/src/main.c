@@ -3908,12 +3908,44 @@ static void bt_reap(void) {
     int code = -1;
     if (pf_done(G.bt_pid, &code)) {
         int ok = code == 0;
-        if (!strncmp(G.bt_busy, "Pairing", 7)) toast(ok ? "Paired" : "Pairing failed - put the pad in pairing mode");
+        if (!strncmp(G.bt_busy, "Pairing", 7)) toast(ok ? "Paired" : "Pairing failed - put it in pairing mode and try again");
+        else if (!strncmp(G.bt_busy, "Connecting", 10) && !ok) toast("Couldn't connect - is it on and nearby?");
         else if (!strncmp(G.bt_busy, "Turning on", 10) && !ok) toast("Bluetooth not available");
         G.bt_pid = 0;
         G.bt_busy[0] = 0;
         G.bt_poll_at = 0;
     }
+}
+
+/* Bluetooth headphones/speaker the sound plays on now (ember-volume writes
+   /run/ember-audio-bt: address, then name), "" = the speaker or the TV */
+static char bt_audio_mac[18], bt_audio_name[64];
+static void bt_audio_check(void) {
+    if (DESKTOP) return;
+    char mac[18] = "", name[64] = "";
+    FILE *f = fopen(RP("/run/ember-audio-bt"), "r");
+    if (f) {
+        char line[96];
+        if (fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; snprintf(mac, sizeof mac, "%s", line); }
+        if (fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; snprintf(name, sizeof name, "%s", line); }
+        fclose(f);
+    }
+    if (!strcmp(mac, bt_audio_mac)) return;
+    static int first = 1;
+    if (!first) {
+        char m[160];
+        if (mac[0]) snprintf(m, sizeof m, "%s: %s", tr("Sound plays on"), name[0] ? name : "Bluetooth");
+        else {
+            char out[16] = "";
+            FILE *o = fopen(RP("/run/ember-audio-out"), "r");
+            if (o) { if (!fgets(out, sizeof out, o)) out[0] = 0; fclose(o); }
+            snprintf(m, sizeof m, "%s", tr(!strncmp(out, "tv", 2) ? "Sound is back on the TV" : "Sound is back on the speaker"));
+        }
+        toast(m);
+    }
+    first = 0;
+    snprintf(bt_audio_mac, sizeof bt_audio_mac, "%s", mac);
+    snprintf(bt_audio_name, sizeof bt_audio_name, "%s", name);
 }
 
 static void bt_poll(void) {
@@ -3929,7 +3961,8 @@ static const char *bt_summary(void) {
     if (!G.bt_on) return "Off";
     int c = 0;
     for (int i = 0; i < G.nbts; i++) c += G.bts[i].connected;
-    static char b[64];
+    static char b[128];
+    if (bt_audio_mac[0]) { snprintf(b, sizeof b, "%s: %s", tr("Sound plays on"), bt_audio_name[0] ? bt_audio_name : "Bluetooth"); return b; }
     if (c) { snprintf(b, sizeof b, "%d connected", c); return b; }
     return G.bt_scanning ? "Searching..." : "On";
 }
@@ -3948,9 +3981,9 @@ static void draw_bt(void) {
 
     int ly = y0 + 70, rows = (SCREEN_H - 34 - ly - 4) / row_h;
     if (!G.bt_on) {
-        draw_text(G.f_med, "Turn Bluetooth on to add a controller", SCREEN_W / 2, ly + 50, C_DIM, 1, 0);
+        draw_text(G.f_med, "Turn Bluetooth on to add a controller or headphones", SCREEN_W / 2, ly + 50, C_DIM, 1, SCREEN_W - 40);
     } else if (G.nbts == 0) {
-        draw_text(G.f_med, "Put your controller in pairing mode", SCREEN_W / 2, ly + 40, C_DIM, 1, 0);
+        draw_text(G.f_med, "Put your controller or headphones in pairing mode", SCREEN_W / 2, ly + 40, C_DIM, 1, SCREEN_W - 40);
         draw_text(G.f_small, G.bt_scanning ? "Searching..." : "Press Y to search", SCREEN_W / 2, ly + 76, C_DIM, 1, 0);
     } else {
         int sel = G.bt_sel - 1;
@@ -3963,10 +3996,11 @@ static void draw_bt(void) {
             if (s) fill_round(12, y, SCREEN_W - 24, row_h - 4, 10, C_ACCENT);
             Col c = s ? C_DARK : C_TEXT, d = s ? C_DARK : C_DIM;
             const char *icon = !strcmp(G.bts[i].kind, "pad") ? "Pad" : !strcmp(G.bts[i].kind, "keyboard") ? "Kbd" :
-                               !strcmp(G.bts[i].kind, "audio") ? "Audio" : "";
-            draw_text(G.f_small, icon, 30, y + 11, s ? C_DARK : C_ACCENT2, 0, 0);
-            draw_text(G.f_med, G.bts[i].name, 90, y + 6, c, 0, SCREEN_W - 300);
-            const char *tag = G.bts[i].connected ? "Connected" : G.bts[i].paired ? "Paired" : "Tap A to pair";
+                               !strcmp(G.bts[i].kind, "audio") ? "Audio" : !strcmp(G.bts[i].kind, "mouse") ? "Mouse" : "";
+            draw_text(G.f_small, icon, 30, y + 11, s ? C_DARK : C_ACCENT2, 0, 62);
+            draw_text(G.f_med, G.bts[i].name, 98, y + 6, c, 0, SCREEN_W - 308);
+            const char *tag = G.bts[i].connected ? (!strcmp(G.bts[i].mac, bt_audio_mac) ? "Sound plays here" : "Connected")
+                            : G.bts[i].paired ? "Paired" : "Tap A to pair";
             draw_text(G.f_small, tag, SCREEN_W - 30, y + 11, G.bts[i].connected && !s ? C_ACCENT : d, 2, 0);
         }
     }
@@ -10397,7 +10431,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); bt_audio_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }

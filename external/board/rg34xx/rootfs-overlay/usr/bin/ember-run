@@ -24,26 +24,35 @@ rm -f "$FIFO"; mkfifo -m 600 "$FIFO"
 LOG=/roms/.ember/logs/retroarch.log
 mkdir -p /roms/.ember/logs
 [ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
-# a panel on its side (RG28XX): the launcher turns its picture by
-# EMBER_LCD_ROTATE degrees clockwise; RetroArch's screen_orientation counts
-# quarter turns the other way. Added to any per-game --appendconfig.
+# Settings for this run only, added to any per-game --appendconfig:
+# - a panel on its side (RG28XX): the launcher turns its picture by
+#   EMBER_LCD_ROTATE degrees clockwise; RetroArch's screen_orientation counts
+#   quarter turns the other way.
+# - Bluetooth headphones (/run/ember-audio-bt, see ember-volume): a bigger
+#   sound buffer, as BlueALSA takes the sound in bursts and a small buffer
+#   crackles. Bluetooth itself adds about 0.15-0.25 s whatever is set here.
+#   When headphones come or go mid-game, ember-volume has RetroArch reopen
+#   its sound device with the other buffer size (AUDIO_REINIT).
+EXTRA=/run/ember-ra-extra.cfg
+: > "$EXTRA"
 case "$EMBER_LCD_ROTATE" in
-90) ORIENT=3 ;;
-270) ORIENT=1 ;;
-*) ORIENT= ;;
+90) echo 'screen_orientation = "3"' >> "$EXTRA" ;;
+270) echo 'screen_orientation = "1"' >> "$EXTRA" ;;
 esac
-if [ -n "$ORIENT" ]; then
-	ROT=/run/ember-ra-rotate.cfg
-	echo "screen_orientation = \"$ORIENT\"" > "$ROT"
+# always written: RetroArch saves its settings on exit, so a Bluetooth game's
+# 128 would otherwise stay for the next game on the speaker
+if [ -s /run/ember-audio-bt ]; then echo 'audio_latency = "128"' >> "$EXTRA"
+else echo 'audio_latency = "64"' >> "$EXTRA"; fi
+if [ -s "$EXTRA" ]; then
 	n=$#; found=
 	while [ "$n" -gt 0 ]; do
 		a=$1; shift; n=$((n - 1))
 		if [ "$a" = --appendconfig ] && [ "$n" -gt 0 ]; then
-			set -- "$@" "$a" "$1|$ROT"; shift; n=$((n - 1)); found=1
+			set -- "$@" "$a" "$1|$EXTRA"; shift; n=$((n - 1)); found=1
 		else
 			set -- "$@" "$a"
 		fi
 	done
-	[ -n "$found" ] || set -- "$@" --appendconfig "$ROT"
+	[ -n "$found" ] || set -- "$@" --appendconfig "$EXTRA"
 fi
 exec /usr/bin/retroarch --config "$CFG" "$@" -L "$CORE" "$ROM" <> "$FIFO" > "$LOG" 2>&1

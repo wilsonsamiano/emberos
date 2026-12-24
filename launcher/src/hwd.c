@@ -669,6 +669,12 @@ static void go_to_sleep(void) {
                   "&& wpa_cli -i wlan0 reassociate >/dev/null 2>&1; }", (char *)NULL);
             _exit(127);
         }
+        /* Bluetooth headphones: the link went down with the sleep and most
+           headphones wait to be called back (controllers call by themselves) */
+        if (fork() == 0) {
+            execl("/bin/sh", "sh", "-c", "sleep 3; ember-bt reconnect", (char *)NULL);
+            _exit(127);
+        }
         _exit(0);
     }
     if (p1 > 0) waitpid(p1, NULL, 0);
