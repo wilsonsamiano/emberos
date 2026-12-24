@@ -10,6 +10,7 @@ static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera
 static float cam_sy = 158;
 static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
 #define LAND_FAR (760 * reach)
+#define ROCK_FAR fmaxf(LAND_FAR, 540)                    /* cliffs hold the land together: thinned out any nearer, it looks hollow */
 #define FOLLOW_DIST 236.0f
 #define FOLLOW_TILT 0.28f                               /* how far down it looks: low enough that trees and houses stand up against the sky */
 
@@ -22,9 +23,10 @@ static void pace_tick(float dt) {
     if ((told -= dt) < 0) { told = 60; fprintf(stderr, "brightguard: %s, %.1f ms a frame, reach %.2f\n", follow ? "behind view" : bc.on ? "a fight" : "from above", pace * 1000, reach); }
 }
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
-/* how far one can step back from here, in this direction, before a house or a cliff is in the way */
+/* how far one can step back from here, in this direction, before a house, a cliff or the edge of the map is in the way */
 static float step_back(float x, float y, float dx, float dy, float most) {
     const Zone *z = &ZN[my_zone];
+    for (int a = 0; a < 2; a++) { float at_ = a ? y : x, d = a ? dy : dx, end = d > 0 ? (float)((a ? z->h : z->w) * TILE) : 0; if (fabsf(d) > 0.001f) most = fminf(most, fmaxf(0, (end - at_) / d)); }
     if (indoors(my_zone)) return most;
     for (int i = 0; i < z->npr; i++) {
         const Prop *p = &z->pr[i];
@@ -46,8 +48,9 @@ static void follow_tick(float dt, int panel) {
     static float off_x, off_y;                          /* from where we are to where it looks: ahead, when we fly */
     bc.x -= off_x; bc.y -= off_y; off_x = off_y = 0;
     if (!bc.on || hypotf(my_x - bc.x, my_y - bc.y) > 150) {
-        bc.on = follow = 1; bc.x = my_x; bc.y = my_y; bc.sx = 0; bc.dist = FOLLOW_DIST + 90; bc.pitch = 0.62f; cam_sy = 176;
-        bc.yaw = ahead_yaw(D[my_dir & 3][0], D[my_dir & 3][1]);
+        bc.on = follow = 1; bc.x = my_x; bc.y = my_y; bc.sx = 0; cam_sy = 176;
+        bc.yaw = ahead_yaw(D[my_dir & 3][0], D[my_dir & 3][1]); bc.pitch = 0.40f;
+        bc.dist = fmaxf(130, step_back(my_x, my_y, -sinf(bc.yaw), cosf(bc.yaw), FOLLOW_DIST)) + 34;
     }
     follow = 1;
     turn_at += dt;
@@ -102,7 +105,7 @@ static void find_edges(int zone) {
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
         if (z->t[y * z->w + x] != T_ROCK) continue;
         int by = 0;
-        for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1]; if (a >= 0 && b >= 0 && a < z->w && b < z->h && z->t[b * z->w + a] != T_ROCK) { edges[zone][nedges[zone]++] = (Edge){(short)x, (short)y, (u8)k}; by = 1; } }
+        for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1]; int out = a < 0 || b < 0 || a >= z->w || b >= z->h; if (out ? zone != Z_TOLL : z->t[b * z->w + a] != T_ROCK) { edges[zone][nedges[zone]++] = (Edge){(short)x, (short)y, (u8)k}; by |= !out; } }       /* (and where the map ends: who comes in looks from out there) */
         u32 h = whash((u32)x, (u32)y, 77);
         if (zone != Z_TOLL && (by ? h % 5 == 0 : h % (snowy(zone) ? 3 : 2) == 0)) crowns[zone][ncrowns[zone]++] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), by ? PR_BUSH : (h >> 14) % 5 < 2 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)};
     }
@@ -149,7 +152,7 @@ static void draw_faces(int zone, u32 lc) {
     int H = zone == Z_TOLL ? 24 : 22;
     if (!t) return;
     SDL_SetTextureColorMod(t, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(t, 255);
-    for (int i = 0; i < nedges[zone]; i++) if (edges[zone][i].side == 0) {
+    for (int i = 0; i < nedges[zone]; i++) if (edges[zone][i].side == 0 && edges[zone][i].y + 1 < ZN[zone].h) {
         const Edge *e = &edges[zone][i];
         SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - H - cam_y, TILE, H}, s = {e->x % 8 * TILE, 0, TILE, H};
         if (d.x > -TILE && d.x < VWw && d.y > -H && d.y < VWh) SDL_RenderCopy(eg.ren, t, &s, &d);
@@ -207,6 +210,18 @@ static void cut_tick(float dt) {
     cut += clampf(hit - cut, -dt * 4, dt * 4);
 }
 static float uncut(float depth) { return 1 - cut * clampf((hero_d - 6 - depth) / 24, 0, 1); }
+/* Where a cliff is cut it is not hollow: between a tile that stands and the one before it that is gone there is rock.
+   How much of it shows; side: which way it looks */
+static float cut_face(const Zone *z, int x, int y, int side, float *depth) {
+    static const signed char N[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
+    int a = x + N[side][0], b = y + N[side][1];
+    float mx = x * TILE + 8 + N[side][0] * 8.0f, my = y * TILE + 8 + N[side][1] * 8.0f, sx, sy, own, his, k;
+    if (a < 0 || b < 0 || a >= z->w || b >= z->h || z->t[b * z->w + a] != T_ROCK) return 0;      /* a side of its own (find_edges) */
+    if ((eye_x - mx) * N[side][0] + (eye_y - my) * N[side][1] <= 0) return 0;
+    if (cam_see(x * TILE + 8, y * TILE + 8, 0, &sx, &sy, &own) <= 0 || cam_see(a * TILE + 8, b * TILE + 8, 0, &sx, &sy, &his) <= 0) return 0;
+    if ((k = cam_see(mx, my, 0, &sx, &sy, depth)) <= 0 || sx < -14 * k || sx > VWw + 14 * k) return 0;
+    return clampf(uncut(own) - uncut(his), 0, 1);
+}
 /* below the ground: is there a wall between us and this spot? */
 static int walled(float x, float y) {
     const Zone *z = &ZN[my_zone];
@@ -219,16 +234,16 @@ static int edge_seen(const Edge *e, float *depth) {
     float x0 = e->x * TILE, y0 = e->y * TILE, mx = x0 + 8, my = y0 + 8, sx, sy, k;
     if (e->side == 0) { my = y0 + 16; if (eye_y <= my) return 0; } else if (e->side == 1) { my = y0; if (eye_y >= my) return 0; } else if (e->side == 2) { mx = x0; if (eye_x >= mx) return 0; } else { mx = x0 + 16; if (eye_x <= mx) return 0; }
     k = cam_see(mx, my, 0, &sx, &sy, depth);
-    return k > 0 && *depth < LAND_FAR && sx > -14 * k && sx < VWw + 14 * k;
+    return k > 0 && *depth < ROCK_FAR && sx > -14 * k && sx < VWw + 14 * k;
 }
-static void draw_edge(int zone, const Edge *e, float depth, u32 lc) {
+static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float section) {    /* section: a cut through the rock, and how much of it shows; else 0 */
     static const float SH[4] = {1.0f, 0.66f, 0.80f, 0.92f};
     SDL_Texture *t = wall_of(zone);
     float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
     a = 1 - 0.78f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
-    if (zone != Z_TOLL) a *= clampf((LAND_FAR - depth) / 160, 0, 1) * uncut(depth);
+    if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 90, 0, 1) * (section > 0 ? section : uncut(depth));
     if (a < 0.02f) return;
     float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, depth < 120 ? 3 : 1, 1, lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
@@ -250,10 +265,45 @@ static void find_tops(int zone) {
 static void draw_top(int zone, const Top *o, float depth, u32 lc) {
     const Zone *z = &ZN[zone];
     SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
-    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((LAND_FAR - depth) / 160, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
+    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 90, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
     cam_see(x + o->n * 8, y + 8, h, &sx, &sy, NULL);
     a *= 1 - 0.78f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
     if (t && a > 0.02f) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 3 : 1, depth < 140 ? 2 : 1, lit(lc, 1.05f, a));
+}
+
+/* The road goes on where the map ends: the last tiles inside, turned over again and again, until it is lost in the meadow.
+   Without it a way out looks like a hole with a green cloth behind it. */
+static int way_out(const Zone *z, const Exit *q, float *x, float *y, float *dx, float *dy) {       /* the middle of the border there, and which way is out */
+    *x = (q->x + q->w * 0.5f) * TILE; *y = (q->y + q->h * 0.5f) * TILE; *dx = *dy = 0;
+    if (q->x == 0 && q->w < q->h) { *x = 0; *dx = -1; } else if (q->x + q->w >= z->w && q->w < q->h) { *x = (float)(z->w * TILE); *dx = 1; }
+    else if (q->y == 0) { *y = 0; *dy = -1; } else if (q->y + q->h >= z->h) { *y = (float)(z->h * TILE); *dy = 1; }
+    return !indoors(my_zone) && *dx + *dy != 0;
+}
+static void draw_ways(const Zone *z, SDL_Texture *g, u32 lc) {
+    enum { STEP = 4 * TILE, STEPS = 8 };
+    float W = (float)(z->w * TILE), H = (float)(z->h * TILE), x, y, dx, dy;
+    if (g) for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_FAR) {
+        float half = (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 6;
+        for (int k = 0; k < STEPS; k++) {
+            P3 p[4];
+            for (int j = 0; j < 4; j++) {
+                int far_ = j == 0 || j == 1;
+                float side = j == 0 || j == 3 ? -half : half, out = (float)((k + far_) * STEP) - 10, in = (k + far_) & 1 ? (float)STEP : 12;      /* (the last tiles are ragged with the rock beside them) */
+                p[j] = (P3){x + dx * out + dy * side, y + dy * out + dx * side, 0, (x - dx * in + dy * side) / W, (y - dy * in + dx * side) / H};
+            }
+            face3(g, p[0], p[1], p[2], p[3], 4, 4, lit(lc, 1, k < STEPS - 3 ? 1 : (STEPS - k) * 0.25f));
+        }
+    }
+    gsend();
+}
+/* trees out there, seen through the gap: this near to a way out, but not on it */
+static int by_way_out(const Zone *z, float px, float py) {
+    float x, y, dx, dy;
+    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_FAR) {
+        float out = (px - x) * dx + (py - y) * dy, side = fabsf((px - x) * dy + (py - y) * dx);
+        if (out > 40 && out < 520 && side < 260 && (out > 400 || side > (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 26)) return 1;
+    }
+    return 0;
 }
 
 /* ---------- houses: a box under a roof, papered with homes.h ---------- */

@@ -374,6 +374,7 @@ static SDL_Texture *ground(int zone) {
     }
     if (ground_tex[zone]) return ground_tex[zone];
     const Zone *z = &ZN[zone];
+    if (ahead.zone >= 0) { int z2 = ahead.zone; ahead_stop(); ground_drop(z2); }      /* somewhere quite different: both would shade with the same paint */
     u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * 16));
     if (!b) return NULL;
     if (!ground_new(zone)) { free(b); return NULL; }

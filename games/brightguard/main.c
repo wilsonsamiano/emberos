@@ -501,7 +501,7 @@ static void draw_world(float t) {
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); }
+    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); draw_ways(z, g, lc); }
     else if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
     if (!bc.on) draw_faces(my_zone, lc);
     ground_life(z, t, night);
@@ -518,17 +518,24 @@ static void draw_world(float t) {
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 7, i};
         for (int i = 0; i < nedges[my_zone] && n < LEN(dr); i++) if (edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
         for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -90 * k && sx < VWw + 90 * k && dp > 70 && (q->kind == PR_BUSH || (q->x + q->y * 3) % 7 < 3) && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
-        if (my_ent >= 0 && P[my_ent].high > 0 && my_zone != Z_TOLL) {      /* and trees out past the edge of the map, where nobody goes */
+        if (cut > 0.02f) for (int i = 0; i < ntops[my_zone]; i++) for (int o = 0; o < tops[my_zone][i].n; o++) {
+            int tx = tops[my_zone][i].x + o, ty = tops[my_zone][i].y;
+            if (cam_see(tx * TILE + 8, ty * TILE + 8, 0, &sx, &sy, &dp) <= 0 || dp < hero_d - 34 || dp > hero_d + 30) continue;
+            for (int s = 0; s < 4 && n < LEN(dr); s++) if (cut_face(z, tx, ty, s, &dp) > 0.02f) dr[n++] = (Drawn){-dp, 10, ty << 12 | tx << 2 | s};
+        }
+        if (my_ent >= 0 && my_zone != Z_TOLL) {      /* and trees out past the edge of the map, where nobody goes: all of them from the air, else those by the ways out */
+            int up = P[my_ent].high > 0;
             int cx = (int)floorf(my_x / 72), cy = (int)floorf(my_y / 72), rc = (int)(1500 * reach / 72);
             for (int gy = cy - rc; gy <= cy + rc; gy++) for (int gx = cx - rc; gx <= cx + rc; gx++) {
                 if (gx >= 0 && gy >= 0 && gx * 72 < z->w * TILE && gy * 72 < z->h * TILE) continue;
                 u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
                 if (wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) < 128 || (h >> 24) % 5 > 2 || (my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
+                if (!up && !by_way_out(z, gx * 72 + h % 64, gy * 72 + (h >> 8) % 64)) continue;
                 float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
                 if (k > 0 && dp > 70 && dp < 1500 * reach && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 9, (gy + 500) << 12 | (gx + 500)};
             }
         }
-        if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < 270) dr[n++] = (Drawn){-dp - 6, 8, i}; }
+        if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < ROCK_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < VWh + 36 * k) dr[n++] = (Drawn){-dp - 6, 8, i}; }
     } else {
         for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + VWh) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0) + (P[i].high > 12 ? 400 : 0), 1, i}; }
@@ -555,7 +562,8 @@ static void draw_world(float t) {
     }
     draw_fx(1);
     for (int k = 0; k < n; k++) {
-        if (dr[k].kind == 3) { draw_edge(my_zone, &edges[my_zone][dr[k].i], -dr[k].y, lc); continue; }
+        if (dr[k].kind == 3) { draw_edge(my_zone, &edges[my_zone][dr[k].i], -dr[k].y, lc, 0); continue; }
+        if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3)}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
         if (dr[k].kind == 8) { draw_top(my_zone, &tops[my_zone][dr[k].i], -dr[k].y, lc); continue; }
         if (dr[k].kind != 0 && dr[k].kind != 4 && dr[k].kind != 5 && dr[k].kind != 9) gsend();
         if (dr[k].kind == 5) {
