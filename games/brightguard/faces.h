@@ -47,6 +47,14 @@
     X(N_INNIS, "innis") \
     X(N_ALDITH, "aldith") \
     X(N_JOSS, "joss") \
+    X(N_NELL, "nell") \
+    X(N_HOB, "hob") \
+    X(N_MARGET, "marget") \
+    X(N_EVANDER, "evander") \
+    X(N_BRAN, "bran") \
+    X(N_THEA, "thea") \
+    X(N_DUNSTAN, "dunstan") \
+    X(N_PETRA, "petra") \
     X(SP_WARDEN, "toll-warden") \
     X(SP_CREDITOR, "the-creditor") \
     X(SP_EDRIC, "edric")
@@ -88,7 +96,14 @@ static void face_dye(SDL_Surface *s, const SDL_Surface *l, const Look *k) {
         }
     }
 }
-/* the painting of one of the story's people, or for who < 0 of a player who looks like this; NULL: none */
+/* does this person have a painting of their own? */
+static int has_face(int who) {
+#define X(who_, file) if (who == who_) return 1;
+    FOLK_FACES(X)
+#undef X
+    return 0;
+}
+/* the painting of one of the world's people, or for who < 0 of a player who looks like this; NULL: none */
 static SDL_Texture *face_of(int who, const Look *k, int *w, int *h) {
     const unsigned char *a = NULL, *b = NULL, *c = NULL, *d = NULL;
 #define X(job_, man, file) if (who < 0 && k->job == job_ && is_man(k) == man) { a = face_##job_##_##man; b = face_##job_##_##man##_end; c = look_##job_##_##man; d = look_##job_##_##man##_end; }
