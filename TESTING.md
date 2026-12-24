@@ -509,6 +509,8 @@ and sharing (S24 on) start beside it (`/usr/libexec/ember-rc`). After a start,
 second each script started, `sound-ready`, and `started at`, `first frame at`
 and `menu at` from the launcher. Check after a change to the start-up:
 
+- the games are counted on a thread while the animation plays: the `ready, in s:`
+  line says when the settings, theme, screen and games were done
 - the start-up chime plays, and the volume is the one saved
 - Wi-Fi, a Bluetooth pad and save sync come back by themselves
 - power off right after the logo: the next start has no "not properly
