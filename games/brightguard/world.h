@@ -29,12 +29,12 @@ static const Npc NPCS[NNPCS] = {
     {"Old Tam", "Jobs", Z_TOWN, J_KINDLER, 0, 5, 7, 49, 41},
     {"Wren", "Keeper of the Beacon", Z_TOWN, J_MENDER, 2, 3, 2, 28, 26},
     {"Hollis", "Stable", Z_TOWN, J_STRIDER, 1, 4, 4, 55, 20},
-    {"Maud", "Road supplies", Z_DOWN, J_STRIDER, 3, 5, 1, 60, 59},
-    {"Innis", "Keeper of the light", Z_SHORE, J_VANGUARD, 1, 4, 7, 61, 33},
-    {"Aldith", "The second light", Z_FELL, J_MENDER, 2, 5, 1, 58, 53},
-    {"Joss", "Supplies", Z_FELL, J_STRIDER, 1, 1, 0, 57, 62},
+    {"Maud", "Road supplies", Z_DOWN, J_STRIDER, 3, 5, 1, 87, 86},
+    {"Innis", "Keeper of the light", Z_SHORE, J_VANGUARD, 1, 4, 7, 88, 48},
+    {"Aldith", "The second light", Z_FELL, J_MENDER, 2, 5, 1, 84, 77},
+    {"Joss", "Supplies", Z_FELL, J_STRIDER, 1, 1, 0, 82, 89},
 };
-#define MAXPROPS 1900
+#define MAXPROPS 4600
 typedef struct { int w, h; u8 *t, *block, *reach; Prop pr[MAXPROPS]; int npr; Exit ex[4]; int nex; Spawn sp[24]; int nsp; } Zone;
 static Zone ZN[NZONES];
 
@@ -145,6 +145,7 @@ static void zsolid(Zone *z) { for (int i = 0; i < z->w * z->h; i++) if (z->t[i] 
 /* houses take the room they need: see homes.h */
 static void whouse(Zone *z, int kind, int tx, int ty) { if (kind == PR_INN) wprop(z, kind, tx, ty, 13, 7); else wprop(z, kind, tx, ty, 9, 5); }
 static void make_room(Zone *z);
+#include "sights.h"
 static void make_town(Zone *z) {
     zalloc(z, 68, 56);
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
@@ -174,10 +175,10 @@ static void make_town(Zone *z) {
         int x = 4 + whash(i, 1, 21) % 60, y = 4 + whash(i, 2, 21) % 48;
         if (!blocked(z, x, y) && (tile_at(z, x, y) == T_MEADOW || (tile_at(z, x, y) == T_GRASS && i % 3 == 0))) wprop(z, i % 4 ? PR_FLOWER : PR_BUSH, x, y, 0, 0);
     }
-    z->ex[z->nex++] = (Exit){67, 25, 1, 6, Z_FEN, 4, 41};
+    z->ex[z->nex++] = (Exit){67, 25, 1, 6, Z_FEN, 4, 59};
 }
 static void make_fen(Zone *z) {
-    zalloc(z, 112, 80);
+    zalloc(z, 162, 116);
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
         int e = x < y ? x : y, f = z->w - 1 - x < z->h - 1 - y ? z->w - 1 - x : z->h - 1 - y;
         if (f < e) e = f;
@@ -187,19 +188,20 @@ static void make_fen(Zone *z) {
         z->t[y * z->w + x] = (u8)t;
     }
     /* the river from the north, the mere in the south */
-    for (int y = 0; y < 62; y++) { int x = 53 + (wnoise(y, 3, 12, 34) - 128) / 14; wrect(z, x, y, 4 + (y & 8 ? 1 : 0), 1, T_WATER); }
-    wblob(z, 60, 62, 15, 9, T_WATER, 35); wblob(z, 60, 60, 4, 2, T_GRASS, 36);
-    wblob(z, 24, 60, 6, 4, T_WATER, 37); wblob(z, 88, 40, 7, 5, T_MUD, 38); wblob(z, 78, 58, 6, 4, T_MUD, 39);
+    for (int y = 0; y < 90; y++) { int x = 77 + (wnoise(y, 3, 15, 34) - 128) / 11; wrect(z, x, y, 4 + (y & 8 ? 1 : 0), 1, T_WATER); }
+    wblob(z, 87, 90, 22, 13, T_WATER, 35); wblob(z, 87, 87, 6, 3, T_GRASS, 36);
+    wblob(z, 35, 87, 9, 6, T_WATER, 37); wblob(z, 128, 58, 10, 7, T_MUD, 38); wblob(z, 113, 84, 9, 6, T_MUD, 39);
     /* roads: the town gate, over the bridge, up to the Tollhouse, and side trails */
-    wpath(z, 0, 40, 50, 38, 3, T_PATH, 40); wrect(z, 0, 39, 6, 4, T_PATH);
-    wpath(z, 49, 38, 64, 38, 3, T_PATH, 41); wpath(z, 63, 38, 97, 20, 3, T_PATH, 42); wpath(z, 97, 20, 98, 9, 3, T_PATH, 43);
-    wpath(z, 30, 39, 26, 14, 2, T_PATH, 44); wpath(z, 40, 39, 38, 66, 2, T_PATH, 45); wpath(z, 70, 38, 86, 62, 2, T_PATH, 46);
-    wrect(z, 95, 4, 8, 6, T_ROCK); wrect(z, 98, 8, 3, 3, T_PATH);
-    wpath(z, 82, 32, 111, 45, 3, T_PATH, 49); wrect(z, 105, 44, 7, 5, T_PATH);       /* the old road east */
-    make_room(z); zsolid(z);
-    wprop(z, PR_GATE, 99, 9, 0, 0);
-    wprop(z, PR_WAYSTONE, 8, 37, 1, 1); wprop(z, PR_WAYSTONE, 66, 36, 1, 1); wprop(z, PR_WAYSTONE, 95, 13, 1, 1);
-    for (int i = 0; i < 6; i++) wprop(z, PR_LAMP, 12 + i * 8, 37 + (i & 1) * 6, tile_at(z, 12 + i * 8, 37 + (i & 1) * 6) == T_PATH ? 0 : 1, 1);
+    wpath(z, 0, 58, 73, 55, 3, T_PATH, 40); wrect(z, 0, 57, 6, 4, T_PATH);
+    wpath(z, 71, 55, 93, 55, 3, T_PATH, 41); wpath(z, 91, 55, 140, 29, 3, T_PATH, 42); wpath(z, 140, 29, 141, 11, 3, T_PATH, 43);
+    wpath(z, 44, 57, 38, 20, 3, T_PATH, 44); wpath(z, 58, 57, 55, 96, 3, T_PATH, 45); wpath(z, 102, 55, 125, 90, 3, T_PATH, 46);
+    wrect(z, 138, 6, 8, 6, T_ROCK); wrect(z, 141, 10, 3, 3, T_PATH);
+    wpath(z, 119, 46, 161, 65, 3, T_PATH, 49); wrect(z, 155, 64, 7, 5, T_PATH);       /* the old road east */
+    sight_ground(z, Z_FEN); make_room(z); zsolid(z);
+    wprop(z, PR_GATE, 142, 11, 0, 0);
+    wprop(z, PR_WAYSTONE, 12, 54, 1, 1); wprop(z, PR_WAYSTONE, 96, 52, 1, 1); wprop(z, PR_WAYSTONE, 138, 15, 1, 1);
+    sight_props(z, Z_FEN);
+    for (int i = 0; i < 7; i++) wprop(z, PR_LAMP, 17 + i * 9, 53 + (i & 1) * 7, tile_at(z, 17 + i * 9, 53 + (i & 1) * 7) == T_PATH ? 0 : 1, 1);
     for (int y = 3; y < z->h - 2; y++) for (int x = 3; x < z->w - 2; x++) {
         int t = tile_at(z, x, y);
         u32 h = whash(x, y, 47);
@@ -207,17 +209,18 @@ static void make_fen(Zone *z) {
         if (near_tile(z, x, y, T_WATER, 1)) { if (h % 3 == 0) wprop(z, PR_REED, x, y, 0, 0); else if (h % 17 == 1) wprop(z, PR_WILLOW, x, y, 1, 1); continue; }
         if (t == T_MUD) { if (h % 13 == 0) wprop(z, PR_STONE, x, y, 1, 1); else if (h % 7 == 0) wprop(z, PR_REED, x, y, 0, 0); continue; }
         int wood = wnoise(x, y, 8, 48);
-        if (wood > 160 && h % 6 == 0) wprop(z, x > 60 ? PR_PINE : PR_TREE, x, y, 1, 1);
+        if (wood > 160 && h % 6 == 0) wprop(z, x > 87 ? PR_PINE : PR_TREE, x, y, 1, 1);
         else if (h % 70 == 0) wprop(z, PR_TREE, x, y, 1, 1);
         else if (h % 90 == 1) wprop(z, PR_STONE, x, y, 1, 1);
         else if (h % 40 == 2) wprop(z, PR_BUSH, x, y, 0, 0);
         else if (t == T_MEADOW && h % 9 == 3) wprop(z, PR_FLOWER, x, y, 0, 0);
     }
-    z->ex[z->nex++] = (Exit){0, 38, 1, 6, Z_TOWN, 64, 27};
-    z->ex[z->nex++] = (Exit){98, 7, 3, 2, Z_TOLL, 8, 49};
-    z->ex[z->nex++] = (Exit){111, 43, 1, 7, Z_DOWN, 4, 61};
-    static const Spawn sp[] = {{M_HOPPER, 16, 34, 7, 5}, {M_HOPPER, 18, 48, 8, 5}, {M_HOPPER, 30, 26, 8, 5}, {M_HOPPER, 34, 50, 7, 4}, {M_BEETLE, 25, 14, 7, 5}, {M_BEETLE, 44, 28, 7, 5}, {M_BEETLE, 38, 64, 8, 5},
-                               {M_BEETLE, 34, 58, 5, 3}, {M_BOAR, 72, 28, 8, 5}, {M_BOAR, 82, 34, 8, 5}, {M_BOAR, 92, 28, 7, 4}, {M_WISP, 78, 56, 8, 5}, {M_WISP, 86, 66, 7, 4}, {M_WISP, 88, 42, 7, 3}, {M_THORNBACK, 104, 52, 3, 1}};
+    z->ex[z->nex++] = (Exit){0, 56, 1, 6, Z_TOWN, 64, 27};
+    z->ex[z->nex++] = (Exit){141, 9, 3, 2, Z_TOLL, 8, 49};
+    z->ex[z->nex++] = (Exit){161, 63, 1, 7, Z_DOWN, 4, 88};
+    static const Spawn sp[] = {{M_HOPPER, 23, 49, 10, 5}, {M_HOPPER, 26, 70, 12, 5}, {M_HOPPER, 44, 38, 12, 5}, {M_HOPPER, 49, 73, 10, 4}, {M_BEETLE, 36, 20, 10, 5}, {M_BEETLE, 64, 41, 10, 5}, {M_BEETLE, 55, 93, 12, 5},
+                               {M_BEETLE, 49, 84, 7, 3}, {M_BOAR, 104, 41, 12, 5}, {M_BOAR, 119, 49, 12, 5}, {M_BOAR, 133, 41, 10, 4}, {M_WISP, 113, 81, 12, 5}, {M_WISP, 125, 96, 10, 4}, {M_WISP, 128, 61, 10, 3}, {M_THORNBACK, 151, 75, 3, 1},
+                               {M_HOPPER, 18, 92, 10, 5}, {M_HOPPER, 66, 104, 9, 4}, {M_BEETLE, 62, 20, 10, 5}, {M_BOAR, 100, 34, 9, 4}, {M_BOAR, 146, 40, 9, 5}, {M_WISP, 98, 106, 9, 4}, {M_WISP, 146, 104, 8, 3}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
 static void make_toll(Zone *z) {
@@ -244,7 +247,7 @@ static void make_toll(Zone *z) {
         int x = 3 + whash(i, 1, 90) % 58, y = 3 + whash(i, 2, 90) % 50;
         if (!blocked(z, x, y) && tile_at(z, x, y) == T_CAVE) wprop(z, i % 3 ? PR_BONES : PR_CRATE, x, y, 0, 0);
     }
-    z->ex[z->nex++] = (Exit){6, 53, 5, 1, Z_FEN, 99, 12};
+    z->ex[z->nex++] = (Exit){6, 53, 5, 1, Z_FEN, 142, 14};
     static const Spawn sp[] = {{M_BAT, 10, 32, 4, 4}, {M_BAT, 28, 28, 5, 4}, {M_BONES, 25, 42, 4, 3}, {M_BONES, 45, 40, 5, 4}, {M_BAT, 12, 15, 5, 3}, {M_BONES, 31, 14, 4, 3}, {M_BONES, 49, 30, 5, 4}, {M_WARDEN, 49, 13, 1, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
@@ -288,7 +291,7 @@ static u32 story_print(u32 h);      /* sim.h */
 static u32 craft_print(u32 h);      /* craft.h */
 static void make_worlds(void) {
     make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]);
-    find_reach(&ZN[Z_TOWN], 34, 32); find_reach(&ZN[Z_FEN], 4, 41); find_reach(&ZN[Z_TOLL], 8, 49); find_reach(&ZN[Z_DOWN], 4, 61); find_reach(&ZN[Z_SHORE], 32, 5); find_reach(&ZN[Z_FELL], 60, 102);
+    find_reach(&ZN[Z_TOWN], 34, 32); find_reach(&ZN[Z_FEN], 4, 59); find_reach(&ZN[Z_TOLL], 8, 49); find_reach(&ZN[Z_DOWN], 4, 88); find_reach(&ZN[Z_SHORE], 46, 5); find_reach(&ZN[Z_FELL], 87, 151);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];

@@ -2,5 +2,5 @@
  * higher number has passed its checks, .github/workflows/brightguard.yml
  * publishes the programs, and every Brightguard offers them (update.h). NEWS is
  * the one line players see about it. */
-#define VW_BUILD 104
-#define VW_NEWS "A better view from behind: straight walls, cliffs down to the ground, woods all around, and nothing in the way when you fight or walk along a wall."
+#define VW_BUILD 105
+#define VW_NEWS "A bigger world: four lands about twice as large, twelve hidden places to find, three more waystones, and monsters further apart."

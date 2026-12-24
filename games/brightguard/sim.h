@@ -30,7 +30,7 @@ typedef struct {
     char id[20], name[13];                  /* the id is a secret: whoever has it has the character */
     u8 skin, hair, style, job, lvl[NJOBS], weap[NJOBS], arm, charm, bag[NITEMS], q[NQUESTS], qn[NQUESTS], zone;
     u8 quick[NQUICK], seen[NACTS];          /* skills on the quick buttons (act + 1), and those offered a place there already */
-    u32 xp[NJOBS], marks, played;
+    u32 xp[NJOBS], marks, played, found;                  /* found: a bit for each of SIGHTS */
     u8 story, story_n, story_pick;          /* the beat it is at (story.h), monsters counted for it, the answer given */
     u16 trade[NTRADES], fish[NFISH];        /* points in each trade; the heaviest of each fish, 0 while there is none */
     u8 ride; char steed[13];                /* the plumage of its vesperwing, from 1, and what it is called */
@@ -59,7 +59,7 @@ static void char_text(const Char *c, char *o, int max) {
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
     ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
     if (c->ride) P("ride %d %s\nwings %d\n", c->ride, c->steed, c->wings);
-    P("wear %d %d\nmarks %u\nplayed %u\nat %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->zone, c->x, c->y);
+    P("wear %d %d\nmarks %u\nplayed %u\nfound %u\nin %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->found, c->zone, c->x, c->y);
     for (int k = 0; k < NHELD; k++) if (c->held[k].a) {
         const Held *h = &c->held[k];
         P("held %d %d %d %u %u %d %d %d", h->a, h->b, h->peer, h->pay, h->paid, h->sale, h->ngive, h->nget);
@@ -125,7 +125,14 @@ static int char_parse(Char *c, const char *t) {
         else if (!strcmp(ln, "ware") && v[0] > 0 && v[0] < NITEMS && v[1] > 0 && v[2] > 0) { for (int k = 0; k < NSHOP; k++) if (!c->shop[k].n) { c->shop[k] = (Ware){(u8)v[0], (u8)clampi(v[1], 1, 99), (u32)clampi(v[2], 1, 999999)}; break; } }
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
         else if (!strcmp(ln, "played")) c->played = (u32)clampi(v[0], 0, 2000000000);
-        else if (!strcmp(ln, "at")) { c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 4000); c->y = clampi(v[2], 0, 4000); }
+        else if (!strcmp(ln, "found")) c->found = (u32)v[0] & ((1u << NSIGHTS) - 1);
+        else if (!strcmp(ln, "in") || !strcmp(ln, "at")) {
+            c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 4090); c->y = clampi(v[2], 0, 4090);
+            if (ln[0] == 'a' && c->zone != Z_TOWN && c->zone != Z_TOLL) {      /* saved before the lands grew (version 105) */
+                float x = c->x * 1.45f, y = c->y * 1.45f;
+                if (find_ground(&ZN[c->zone], &x, &y)) { c->x = (int)x; c->y = (int)y; } else c->x = c->y = 0;      /* (nowhere to stand: the town, below) */
+            }
+        }
 #undef ARR
     }
     for (int j = 0; j < NJOBS; j++) {
@@ -153,7 +160,7 @@ static void learn(Char *c) {
 /* ---------- messages ---------- */
 enum { C_HELLO = 1, C_MOVE, C_ENGAGE, C_ACT, C_USE, C_REST, C_CHAT, C_BUY, C_SELL, C_EQUIP, C_JOB, C_SLOT, C_HIRE, C_DISMISS, C_QUEST, C_RETURN, C_CODE, C_FETCH, C_PING, C_WARP, C_STORY, C_FISH, C_PICK, C_MAKE, C_RIDE, C_STABLE, C_SKY, C_TRADE, C_SHOP, C_SAVED };
 enum { S_WELCOME = 1, S_REFUSE, S_SNAP, S_ME, S_EV, S_LOG, S_CHAR, S_WARP, S_CODE, S_BYE, S_NEXT, S_WORLD, S_FETCHED, S_PONG, S_FISH, S_PICKS, S_TRADE, S_SHOP };
-enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT };
+enum { EV_HIT, EV_MISS, EV_HEAL, EV_LEVEL, EV_FX, EV_LINK, EV_BURST, EV_XP, EV_DIE, EV_CRIT, EV_READY, EV_PICK, EV_MAKE, EV_CATCH, EV_MOUNT, EV_FOUND };
 enum { LC_SYS, LC_CHAT, LC_GOOD, LC_BAD, LC_FIGHT, LC_LINK };
 
 /* ---------- living things ---------- */
@@ -772,6 +779,17 @@ static void ent_tick(int i) {
     for (int a = 0; a < NACTS; a++) if (e->rec[a] > 0) e->rec[a] -= TICK;
     if (e->type == E_COMP) { if ((e->think -= TICK) <= 0) { e->think = 0.4f; comp_think(i); } comp_tick(i); if (e->type == E_NONE) return; }
     if (e->dead) return;
+    if (e->type == E_PLAYER && !e->engaged) {
+        Conn *c = conn_of(i);
+        int s = c ? sight_near(e->zone, e->x, e->y, c->c.found) : -1;
+        if (s >= 0) {
+            c->c.found |= 1u << s; c->c.marks += (u32)sight_marks(s); c->changed = 1;
+            event(e->zone, EV_FOUND, i, i, s, 0);
+            inform(c, LC_GOOD, "%s", SIGHTS[s].line); inform(c, LC_GOOD, "You find %d marks.", sight_marks(s));
+            gain_xp(c, sight_xp(s));
+            if (c->c.found == (1u << NSIGHTS) - 1) { c->c.marks += 2000; inform(c, LC_GOOD, "You have found every hidden place in the land. 2000 marks."); }
+        }
+    }
     /* getting better: slowly out of a fight, properly when resting, quickly in town */
     int calm = W.now - e->hurt_at > 6 && !e->engaged;
     e->rest_t += TICK;

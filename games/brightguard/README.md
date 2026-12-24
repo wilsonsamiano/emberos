@@ -107,6 +107,8 @@ air nothing can be fought, picked up or talked to, and nothing can hurt you. It
 lands on the nearest ground you could also have walked to; a character that leaves
 in mid-air is saved where it took off. The host checks all of it (`can_land` in `world.h`).
 
+The lands grew by 1.45 each way in version 105. A save from before says `at`, a newer one `in`; `char_parse` turns the first into the second.
+
 Each place is a map of its own. On foot the road leads from one to the next. In the
 air any point along a side that has a neighbour will do: the bird goes through a
 cloud and comes out over the next place, still flying (`fly_across`). A side with
@@ -217,6 +219,7 @@ per character. A file name is that character's secret: don't publish one.
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
+| `sights.h` | the twelve hidden places: where they are, the ground and houses there, what finding one pays. Found ones are a bit each in the save (`found`) and named on the map |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
 | `homes.h` | houses, from above and, much taller, piece by piece for the walking view: a villager comes up to the lintel of a door, a house has two floors and the inn three. The footprint in `world.h` is as large as the walls |

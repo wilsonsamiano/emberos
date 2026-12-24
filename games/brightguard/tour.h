@@ -73,7 +73,7 @@ static void tour_go(int z, float x, float y) {
 static void tour_fit(int l) { if (tour.fit) tour_level(l); }
 
 /* ---------- places ---------- */
-typedef struct { const char *name; u8 zone, how, k, lvl; } Place;     /* how: 0 a waystone, 1 a person, 2 water to fish in */
+typedef struct { const char *name; u8 zone, how, k, lvl; } Place;     /* how: 0 a waystone, 1 a person, 2 water to fish in, 3 one of SIGHTS */
 static const Place PLACES[] = {
     {"Lanternrest, by the waystone", Z_TOWN, 0, 0, 1}, {"Captain Ysolde, who has work", Z_TOWN, 1, N_CAPTAIN, 1}, {"Bram's smithy and workbench", Z_TOWN, 1, N_SMITH, 5},
     {"Pell's stall: rods, food, bottles", Z_TOWN, 1, N_PEDLAR, 5}, {"The inn: friends for hire", Z_TOWN, 1, N_INN, 5}, {"The stable: vesperwings", Z_TOWN, 1, N_STABLE, 8},
@@ -82,6 +82,8 @@ static const Place PLACES[] = {
     {"Harrowdown, Maud's camp", Z_DOWN, 1, N_MAUD, 10}, {"Harrowdown, the stone circle", Z_DOWN, 0, 1, 12}, {"Harrowdown, the mill", Z_DOWN, 0, 2, 11},
     {"Saltlight Shore, the pier", Z_SHORE, 0, 0, 13}, {"Saltlight Shore, sea fishing", Z_SHORE, 2, 0, 13}, {"Saltlight Shore, Innis's lighthouse", Z_SHORE, 1, N_INNIS, 13},
     {"Stillwick Fell, the swept road", Z_FELL, 0, 0, 13}, {"Stillwick Fell, the second light", Z_FELL, 1, N_ALDITH, 14}, {"Stillwick Fell, below the circle", Z_FELL, 0, 2, 14},
+    {"Hidden: the Ferryman's House", Z_FEN, 3, 0, 4}, {"Hidden: the Woodcutters' Camp", Z_FEN, 3, 1, 7}, {"Hidden: Orchard Farm", Z_DOWN, 3, 3, 9}, {"Hidden: the Long Row", Z_DOWN, 3, 4, 11},
+    {"Hidden: the wreck", Z_SHORE, 3, 6, 12}, {"Hidden: Pinewatch", Z_SHORE, 3, 7, 12}, {"Hidden: the hearth in the snow", Z_FELL, 3, 10, 14},
 };
 static void tour_place(int p) {
     const Place *P_ = &PLACES[p];
@@ -89,6 +91,7 @@ static void tour_place(int p) {
     float x = 0, y = 0;
     int face_ = -1;
     if (P_->how == 1) { x = NPCS[P_->k].x * TILE + 8; y = NPCS[P_->k].y * TILE + 12; tour_stand(P_->zone, &x, &y, 18); face_ = 1; }
+    else if (P_->how == 3) { x = SIGHTS[P_->k].x * TILE + 8; y = SIGHTS[P_->k].y * TILE + 8; tour_stand(P_->zone, &x, &y, 14); }
     else {
         for (int i = 0, k = P_->k; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && k-- == 0) { x = z->pr[i].x; y = z->pr[i].y; tour_stand(P_->zone, &x, &y, 14); break; }
         if (P_->how == 2) {                             /* the closest bank with water in front of it */

@@ -33,7 +33,7 @@ static const Fish FISH[] = {
 };
 #define NFISH ((int)(sizeof FISH / sizeof *FISH))
 #define JUNK 200                                         /* what bites that isn't a fish */
-static inline int which_water(int zone, float x, float y) { return zone == Z_TOWN ? WA_POND : zone == Z_TOLL ? WA_TOLL : zone == Z_DOWN || zone == Z_FELL ? WA_BROOK : zone == Z_SHORE ? (y < 40 * TILE && x > 90 * TILE && x < 120 * TILE ? WA_BROOK : WA_SEA) : x < 44 * TILE ? WA_WEST : y > 50 * TILE ? WA_MERE : WA_RIVER; }
+static inline int which_water(int zone, float x, float y) { return zone == Z_TOWN ? WA_POND : zone == Z_TOLL ? WA_TOLL : zone == Z_DOWN || zone == Z_FELL ? WA_BROOK : zone == Z_SHORE ? (y < 58 * TILE && x > 131 * TILE && x < 174 * TILE ? WA_BROOK : WA_SEA) : x < 64 * TILE ? WA_WEST : y > 73 * TILE ? WA_MERE : WA_RIVER; }
 /* where a line cast from here would land: the way it faces first, then all round. dir: 0 down, 1 up, 2 left, 3 right */
 static int cast_spot(const Zone *z, float x, float y, int dir, int *way, float *bx, float *by) {
     static const signed char D[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
@@ -54,7 +54,7 @@ static int cast_spot(const Zone *z, float x, float y, int dir, int *way, float *
 }
 
 /* ---------- what can be picked up on the way ---------- */
-#define MAXSPOTS 160
+#define MAXSPOTS 224
 typedef struct { u8 zone, item; short x, y; } Pick;
 static Pick PICKS[MAXSPOTS];
 static int npicks;
@@ -63,14 +63,14 @@ static void add_pick(int zone, int item, int tx, int ty) {
     if (npicks >= MAXSPOTS || blocked(z, tx, ty) || !z->reach[ty * z->w + tx]) return;
     int t = tile_at(z, tx, ty);
     if (t == T_PATH || t == T_BRIDGE || (t == T_COBBLE && zone != Z_TOLL)) return;
-    for (int i = 0; i < npicks; i++) if (PICKS[i].zone == zone && abs(PICKS[i].x / TILE - tx) + abs(PICKS[i].y / TILE - ty) < (zone == Z_TOWN || zone == Z_TOLL ? 5 : zone == Z_FEN ? 9 : 14)) return;
+    for (int i = 0; i < npicks; i++) if (PICKS[i].zone == zone && abs(PICKS[i].x / TILE - tx) + abs(PICKS[i].y / TILE - ty) < (zone == Z_TOWN || zone == Z_TOLL ? 5 : zone == Z_FEN ? 12 : 18)) return;
     PICKS[npicks++] = (Pick){(u8)zone, (u8)item, (short)(tx * TILE + 8), (short)(ty * TILE + 10)};
 }
 static void find_picks(void) {
     npicks = 0;
     for (int zone = 0; zone < NZONES; zone++) {
         const Zone *z = &ZN[zone];
-        int most = zone == Z_TOWN ? 6 : zone == Z_FEN ? 48 : zone == Z_TOLL ? 64 : zone == Z_DOWN ? 98 : zone == Z_SHORE ? 128 : MAXSPOTS;
+        int most = zone == Z_TOWN ? 6 : zone == Z_FEN ? 64 : zone == Z_TOLL ? 80 : zone == Z_DOWN ? 130 : zone == Z_SHORE ? 176 : MAXSPOTS;
         for (int i = 0; i < 6000 && npicks < most; i++) {
             u32 h = whash((u32)i, (u32)zone, 71);
             int x = 2 + (int)(h % (u32)(z->w - 4)), y = 2 + (int)((h >> 9) % (u32)(z->h - 4));

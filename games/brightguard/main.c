@@ -343,6 +343,9 @@ static void touch_down(const Later *q) {
         for (int i = 0; i < 10; i++) spark(x + (eg_rand() - 0.5f) * 20, y - eg_rand() * 20, 0, -26 - eg_rand() * 20, 0.8f, PX(170, 255, 180), 1);
         if (act < 0 && src != dst) fx(F_BEAM, x, y, 0.7f, 0, 13, PX(140, 255, 170), 0);
         sfx(SX_HEAL, (src == dst ? 0.35f : 0.8f) * vol, pan, 0); break;
+    case EV_FOUND:
+        if (dst == my_ent && v >= 0 && v < NSIGHTS) { snprintf(banner, sizeof banner, "%s", SIGHTS[v].name); snprintf(banner2, sizeof banner2, "You found a hidden place"); banner_t = 3.2f; stinger(ST_LEVEL); }
+        break;
     case EV_LEVEL:
         if (dst == my_ent) { snprintf(banner, sizeof banner, "Level %d", v); snprintf(banner2, sizeof banner2, "%s", JOBS[clampi(d->kind, 0, NJOBS - 1)].name); banner_t = 2.6f; stinger(ST_LEVEL); light_up(PX(255, 230, 150), 0.4f); }
         fx(F_BEAM, x, y, 1.5f, 0, 22, PX(255, 210, 110), 0); fx(F_RING, x, y, 0.9f, 0, 70, PX(255, 220, 120), 0); fx(F_RING, x, y, 0.9f, 0, 50, white, 0.2f); burst(x, y - 16, 50, 100, 1.1f, PX(255, 220, 120), white, 2);
@@ -616,7 +619,7 @@ static void draw_world(float t) {
                 int belt = gx >= -2 && gy >= -2 && (gx - 1) * 72 < z->w * TILE && (gy - 1) * 72 < z->h * TILE, some = wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) >= 128 && (h >> 24) % 5 < 3;
                 float px = gx * 72 + h % 64, py = gy * 72 + (h >> 8) % 64;
                 if (!some && !(belt && h % 7 > 0)) continue;
-                if ((my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
+                if ((my_zone == Z_SHORE && gy * 72 > 44 * TILE) || n >= LEN(dr)) continue;
                 int here = (belt && !near_way(z, px, py)) || by_way_out(z, px, py);         /* seen from the ground too */
                 if (!here && !(up && some)) continue;
                 float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
@@ -1365,9 +1368,19 @@ static void draw_map(void) {
     for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) { eg_circle(x + NPCS[i].x * k + k / 2, y + NPCS[i].y * k + k / 2, 4, RGB(255, 214, 110)); eg_text(eg.f_tiny, NPCS[i].role, x + NPCS[i].x * k, y + NPCS[i].y * k + 5, RGB(30, 20, 34), 1); }
     for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].zone == my_zone) { Col c = i == my_ent ? RGB(255, 80, 60) : V[i].type == E_PLAYER ? RGB(70, 120, 255) : RGB(90, 190, 110); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 6, RGB(255, 255, 255)); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 4, c); }
 #undef AT
+    int got = 0;
+    for (int i = 0; i < NSIGHTS; i++) {
+        if (!(me.found >> i & 1)) continue;
+        got++;
+        if (SIGHTS[i].zone != my_zone) continue;
+        int X = x + SIGHTS[i].x * k + k / 2, Y = y + SIGHTS[i].y * k + k / 2, hw = eg_text_w(eg.f_tiny, SIGHTS[i].name) / 2;
+        eg_circle(X, Y, 4, RGB(255, 255, 255)); eg_text(eg.f_tiny, SIGHTS[i].name, clampi(X, x + hw + 4, x + w - hw - 4), Y + 5, RGB(30, 20, 34), 1);
+    }
     float gx, gy;
     if (goal_here(&gx, &gy)) goal_mark(x + (int)(gx * k / TILE), y + (int)(gy * k / TILE) - 12);
-    eg_text(eg.f_small, touch_on ? "Tap to close" : hint_text("B  Close"), eg.w / 2, y + h + 8, SOFT, 1);
+    char foot[80];
+    snprintf(foot, sizeof foot, "%s     Hidden places: %d of %d", touch_on ? "Tap to close" : hint_text("B  Close"), got, NSIGHTS);
+    eg_text(eg.f_small, foot, eg.w / 2, y + h + 8, SOFT, 1);
 }
 static int host_firewall(void) {                          /* Omarchy and others switch ufw on: say so before someone wonders */
 #ifdef __linux__
@@ -1643,9 +1656,9 @@ static void run_menu(void) {
         break; }
     case MN_WARP: {
         rows_clear();
-        static const char *const names[NZONES][3] = {{"Lanternrest", "", ""}, {"Goldenfen: town gate", "Goldenfen: the bridge", "Goldenfen: Tollhouse door"}, {"Sunken Tollhouse: entrance", "Sunken Tollhouse: Warden's hall", ""}, {"Harrowdown: Maud's camp", "Harrowdown: the circle", "Harrowdown: the mill"}, {"Saltlight Shore: the pier", "Saltlight Shore: the lighthouse", ""}, {"Stillwick Fell: the swept road", "Stillwick: the second light", "Stillwick Fell: below the circle"}};
-        static const u8 need[NZONES][3] = {{1, 1, 1}, {1, 4, 8}, {8, 10, 10}, {7, 11, 10}, {10, 12, 12}, {11, 12, 14}};
-        for (int z = 0; z < NZONES; z++) for (int k = 0; k < 3; k++) if (names[z][k][0]) { row_v[nrows] = z << 4 | k; Row *r = row("The stone hums. Put a hand on it and think of a place.", "%s", names[z][k]); r->off = me.lvl[me.job] < need[z][k]; if (r->off) snprintf(r->r, sizeof r->r, "Lv %d", need[z][k]); }
+        static const char *const names[NZONES][4] = {{"Lanternrest"}, {"Goldenfen: town gate", "Goldenfen: the bridge", "Goldenfen: Tollhouse door"}, {"Sunken Tollhouse: entrance", "Sunken Tollhouse: Warden's hall"}, {"Harrowdown: Maud's camp", "Harrowdown: the circle", "Harrowdown: the mill", "Harrowdown: the Long Row"}, {"Saltlight Shore: the pier", "Saltlight Shore: the lighthouse", "Saltlight Shore: Pinewatch"}, {"Stillwick Fell: the swept road", "Stillwick: the second light", "Stillwick Fell: below the circle", "Stillwick Fell: the hearth"}};
+        static const u8 need[NZONES][4] = {{1}, {1, 4, 8}, {8, 10}, {7, 11, 10, 11}, {10, 12, 12}, {11, 12, 14, 14}};
+        for (int z = 0; z < NZONES; z++) for (int k = 0; k < 4; k++) if (names[z][k]) { row_v[nrows] = z << 4 | k; Row *r = row("The stone hums. Put a hand on it and think of a place.", "%s", names[z][k]); r->off = me.lvl[me.job] < need[z][k]; if (r->off) snprintf(r->r, sizeof r->r, "Lv %d", need[z][k]); }
         c = choose(x - 30, y, w + 30, 330, "Waystone");
         if (c >= 0) { ask(C_WARP, row_v[c] >> 4, row_v[c] & 15); menu = MN_NONE; } else if (c == -2) menu = MN_NONE;
         break; }

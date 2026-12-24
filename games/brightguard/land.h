@@ -272,7 +272,7 @@ static void draw_apron(SDL_Texture *g, u32 lc) {
         float x0 = gx * AP, y0 = gy * AP, x1 = x0 + AP, y1 = y0 + AP, sx, sy, dp;
         if (x0 >= 0 && y0 >= 0 && x1 <= W && y1 <= H) continue;
         if (x0 >= 0 && x0 < W && y0 >= 0 && y0 < H) { if (x1 > W) x0 = W; else if (y1 > H) y0 = H; }      /* the map ends within this piece */
-        if (my_zone == Z_SHORE && y0 > 30 * TILE) continue;
+        if (my_zone == Z_SHORE && y0 > 44 * TILE) continue;
         if (cam_see((x0 + x1) / 2, (y0 + y1) / 2, 0, &sx, &sy, &dp) <= -1 || dp > 430 || dp < -AP) continue;
         float a = clampf((430 - dp) / 220, 0, 1), u0 = (from[my_zone][0] * TILE + 0.5f) / W, u1 = ((from[my_zone][0] + 3) * TILE - 0.5f) / W, v0 = (from[my_zone][1] * TILE + 0.5f) / H, v1 = ((from[my_zone][1] + 3) * TILE - 0.5f) / H;
         if (gx & 1) { float q = u0; u0 = u1; u1 = q; }      /* every other piece the other way round, so that they join */

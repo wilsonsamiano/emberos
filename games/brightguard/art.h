@@ -310,7 +310,7 @@ static void ground_rows(const Zone *z, int zone, int y0, int n, u32 *b) {
 }
 /* The land next door is painted while you are still here, on a thread of its
    own, and hung a little at a time: crossing over then takes no waiting. Lands
-   further off are let go again, since a wide one is 20 MB. */
+   further off are let go again, since a wide one is 40 MB. */
 static struct { SDL_Thread *th; SDL_atomic_t rows, stop; int zone, hung; u32 *b; } ahead = {.zone = -1};
 static int ahead_run(void *u) {
     (void)u;
@@ -365,6 +365,8 @@ static void ground_ahead(int here) {
         return;
     }
 }
+typedef struct { int zone, y; u32 *b; } Strip;
+static int strip_run(void *u) { Strip *s = u; ground_rows(&ZN[s->zone], s->zone, s->y, 16, s->b); return 0; }
 static SDL_Texture *ground(int zone) {
     if (ahead.zone == zone) {                           /* sooner than thought: wait for the rest */
         Uint32 t0 = SDL_GetTicks();
@@ -375,12 +377,21 @@ static SDL_Texture *ground(int zone) {
     if (ground_tex[zone]) return ground_tex[zone];
     const Zone *z = &ZN[zone];
     if (ahead.zone >= 0) { int z2 = ahead.zone; ahead_stop(); ground_drop(z2); }      /* somewhere quite different: both would shade with the same paint */
-    u32 *b = malloc(sizeof(u32) * (size_t)(z->w * TILE * 16));
+    enum { HANDS = 4 };                                  /* strips painted side by side: a wide land takes seconds on a small device */
+    int W = z->w * TILE, H = z->h * TILE;
+    u32 *b = malloc(sizeof(u32) * (size_t)(W * 16 * HANDS));
     if (!b) return NULL;
     if (!ground_new(zone)) { free(b); return NULL; }
     Uint32 t0 = SDL_GetTicks();
     make_shade(z);
-    for (int y = 0; y < z->h * TILE; y += 16) { ground_rows(z, zone, y, 16, b); ground_hang(zone, y, b); }
+    for (int y = 0; y < H; y += 16 * HANDS) {
+        Strip st[HANDS]; SDL_Thread *th[HANDS] = {0};
+        int n = (H - y) / 16 < HANDS ? (H - y) / 16 : HANDS;
+        for (int i = 0; i < n; i++) { st[i] = (Strip){zone, y + i * 16, b + (size_t)(W * 16 * i)}; if (i) th[i] = SDL_CreateThread(strip_run, "strip", &st[i]); }
+        strip_run(&st[0]);
+        for (int i = 1; i < n; i++) if (th[i]) SDL_WaitThread(th[i], NULL); else strip_run(&st[i]);
+        for (int i = 0; i < n; i++) ground_hang(zone, st[i].y, st[i].b);
+    }
     free(b); free(shade); shade = NULL;
     fprintf(stderr, "brightguard: painted %s in %u ms\n", ZONE_NAMES[zone], SDL_GetTicks() - t0);
     return ground_tex[zone];
