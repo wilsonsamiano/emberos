@@ -46,6 +46,7 @@
  * played full screen through the video preview pipe (pv, main.c) with sound.
  * Pause, seek, next; each video picks up where you stopped it
  * (DATA/video-resume).
+ * Chapters come from "<video>.chapters.txt" beside it, or from inside the file.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -1575,6 +1576,83 @@ static void vd_resume_set(const char *path, double at) {
     free(keep);
 }
 
+/* chapters: "<video>.chapters.txt" beside it, a line each ("1:45 Part 1" or
+   "1:02:30 Part 5"; lines without a time are left out), else the ones inside
+   the file. START lists them, SELECT goes to the next. */
+#define VD_CHAPS 99
+static struct { double at; char name[96]; } vd_chap[VD_CHAPS];
+static int vd_nchap, vd_chap_open, vd_chap_sel;
+
+static void vd_chap_add(double at, const char *name) {
+    if (vd_nchap >= VD_CHAPS || at < 0 || (vd_dur > 0 && at >= vd_dur - 2)) return;
+    int i = vd_nchap++;
+    for (; i > 0 && vd_chap[i - 1].at > at; i--) vd_chap[i] = vd_chap[i - 1];   /* in order */
+    vd_chap[i].at = at;
+    if (name && *name) snprintf(vd_chap[i].name, sizeof vd_chap[i].name, "%s", name);
+    else vd_chap[i].name[0] = 0;
+}
+
+static void vd_chap_load(const char *path) {
+    vd_nchap = vd_chap_open = 0;
+    char p[PATH_LEN + 32], line[256];
+    snprintf(p, sizeof p, "%s", path);
+    char *dot = strrchr(p, '.'), *sl = strrchr(p, '/');
+    if (dot && dot > sl) *dot = 0;
+    snprintf(p + strlen(p), sizeof p - strlen(p), ".chapters.txt");
+    FILE *f = fopen(p, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            const char *c = line;
+            if (!strncmp(c, "\xef\xbb\xbf", 3)) c += 3;      /* a text editor's mark */
+            while (*c == ' ' || *c == '\t') c++;
+            double at = 0;
+            int parts = 0;
+            for (char *e; isdigit((unsigned char)*c); c = e + 1) {
+                double v = strtod(c, &e);
+                at = at * 60 + v;
+                parts++;
+                if (*e != ':') { c = e; break; }
+            }
+            if (parts < 2 || parts > 3 || (*c && *c != ' ' && *c != '\t')) continue;
+            while (*c == ' ' || *c == '\t') c++;
+            vd_chap_add(at, c);
+        }
+        fclose(f);
+        if (vd_nchap) return;
+    }
+    char *argv[] = {"ffprobe", "-v", "quiet", "-show_entries", "chapter=start_time:chapter_tags=title", "-of", "default", (char *)path, NULL};
+    int fd;
+    pf_pid pid = pf_spawn_reader(argv, PF_NO_INPUT | PF_WITH_PARENT, &fd, 0, 0);
+    if (pid < 0) return;
+    static char buf[16384];
+    size_t have = 0;
+    long n;
+    while (have < sizeof buf - 1 && (n = pf_read(fd, buf + have, sizeof buf - 1 - have)) > 0) have += (size_t)n;
+    buf[have] = 0;
+    pf_close(fd);                         /* before the wait: a longer list can't hold it up */
+    pf_wait(pid);
+    double at = -1;
+    char name[96] = "";
+    for (char *l = strtok(buf, "\r\n"); l; l = strtok(NULL, "\r\n")) {
+        if (!strncmp(l, "start_time=", 11)) at = atof(l + 11);
+        else if (!strncasecmp(l, "TAG:title=", 10)) snprintf(name, sizeof name, "%s", l + 10);
+        else if (!strcmp(l, "[/CHAPTER]")) { vd_chap_add(at, name); at = -1; name[0] = 0; }
+    }
+}
+
+/* the chapter playing at a time, -1 before the first */
+static int vd_chap_at(double at) {
+    int i = vd_nchap - 1;
+    while (i >= 0 && vd_chap[i].at > at + 0.5) i--;
+    return i;
+}
+
+static void vd_chap_name(int i, char *out, size_t n) {
+    if (vd_chap[i].name[0]) snprintf(out, n, "%s", vd_chap[i].name);
+    else snprintf(out, n, "%s %d", tr("Chapter"), i + 1);
+}
+
 static double vd_elapsed(void) {
     if (vd_paused) return vd_pause_pos;
     double e = vd_pos0 + (SDL_GetTicks() - vd_t0) / 1000.0;
@@ -1599,6 +1677,7 @@ static void vd_play(int idx, int resume) {
     if (song_pid > 0 && !song_paused) { vd_was_music = 1; music_stop(); }   /* one sound at a time */
     vd_cur = idx;
     vd_dur = md_probe(vd_lib.files[idx], NULL, NULL, NULL, 0);
+    vd_chap_load(vd_lib.files[idx]);
     double at = resume ? vd_resume_get(vd_lib.files[idx]) : 0;
     if (vd_dur > 0 && at > vd_dur - 10) at = 0;
     vd_spawn(at);
@@ -1637,6 +1716,12 @@ static void vd_seek(double by) {
     vd_spawn(at);
 }
 
+/* to a chapter (keeps playing or paused) */
+static void vd_chap_go(int i) {
+    if (i < 0 || i >= vd_nchap) return;
+    vd_seek(vd_chap[i].at - vd_elapsed());   /* (the bar shows its name) */
+}
+
 /* ================= the screens ================= */
 
 static void md_scan_now(void) {
@@ -1666,14 +1751,14 @@ static void videos_open_from(enum Screen ret) {
     G.screen = SCR_MUSIC;
 }
 
-static void draw_md_list(int y0, int rows) {
+static void draw_md_list_w(int y0, int rows, int w) {
     int rh = 40;
     if (md_sel < md_top) md_top = md_sel;
     if (md_sel >= md_top + rows) md_top = md_sel - rows + 1;
     for (int r = 0; r < rows && md_top + r < md_nents; r++) {
         int i = md_top + r, y = y0 + r * rh, sel = i == md_sel;
         MdEnt *e = &md_ents[i];
-        if (sel) fill_round(16, y, SCREEN_W - 32, rh - 4, 10, C_ACCENT);
+        if (sel) fill_round(16, y, w - 32, rh - 4, 10, C_ACCENT);
         Col c = sel ? C_DARK : C_TEXT;
         char right[48] = "";
         if (e->kind == ME_DIR) snprintf(right, sizeof right, "%d  >", e->count);
@@ -1684,14 +1769,16 @@ static void draw_md_list(int y0, int rows) {
             md_time(vd_resume_get(e->path), t, sizeof t);
             snprintf(right, sizeof right, "%s %s", tr("at"), t);
         }
-        int rw = right[0] ? 110 : 0;
+        int rw = right[0] ? (w < SCREEN_W ? 76 : 110) : 0;
         char name[300];
         int folder = e->kind == ME_DIR && (md_videos || (md_dir[0] && md_dir[0] != MD_V) || (md_dir[0] == MD_V && md_dir[1] == 'F'));
         snprintf(name, sizeof name, "%s%s", folder ? "/ " : e->kind == ME_SHUFFLE ? "~ " : "", e->kind == ME_FILE || !md_dir[0] || e->kind == ME_ALL ? tr(e->name) : e->name);
-        draw_text(G.f_med, name, 32, y + 6, !sel && e->kind == ME_FILE && !md_videos && e->idx == song_cur ? C_ACCENT2 : c, 0, SCREEN_W - 72 - rw);
-        if (right[0]) draw_text(G.f_small, right, SCREEN_W - 32, y + 10, sel ? C_DARK : C_DIM, 2, rw);
+        draw_text(G.f_med, name, 32, y + 6, !sel && e->kind == ME_FILE && !md_videos && e->idx == song_cur ? C_ACCENT2 : c, 0, w - 72 - rw);
+        if (right[0]) draw_text(G.f_small, right, w - 32, y + 10, sel ? C_DARK : C_DIM, 2, rw);
     }
 }
+
+static void draw_md_list(int y0, int rows) { draw_md_list_w(y0, rows, SCREEN_W); }
 
 static void draw_md_title(const char *what) {
     char t[PATH_LEN + 64];
@@ -2114,10 +2201,31 @@ static void draw_mu_now(void) {
     if (mu_opts) draw_mu_opts();
 }
 
+#define VD_CHAP_ROWS 7
+static void draw_vd_chapters(void) {
+    int w = 540, rh = 44, rows = vd_nchap < VD_CHAP_ROWS ? vd_nchap : VD_CHAP_ROWS;
+    int h = rows * rh + 68, x = (SCREEN_W - w) / 2, y = (SCREEN_H - h) / 2 - 10;
+    int top = vd_chap_sel - rows / 2, now = vd_chap_at(vd_elapsed());
+    if (top > vd_nchap - rows) top = vd_nchap - rows;
+    if (top < 0) top = 0;
+    fill_round(x, y, w, h, 16, C_PANEL);
+    draw_text(G.f_med, "Chapters", SCREEN_W / 2, y + 12, C_ACCENT2, 1, w - 40);
+    for (int r = 0; r < rows; r++) {
+        int i = top + r, ry = y + 56 + r * rh, sel = i == vd_chap_sel;
+        char nm[96], t[32];
+        if (sel) fill_round(x + 12, ry, w - 24, rh - 4, 10, C_ACCENT);
+        vd_chap_name(i, nm, sizeof nm);
+        md_time(vd_chap[i].at, t, sizeof t);
+        draw_text(G.f_med, nm, x + 28, ry + 6, sel ? C_DARK : i == now ? C_ACCENT2 : C_TEXT, 0, w - 160);
+        draw_text(G.f_small, t, x + w - 28, ry + 10, sel ? C_DARK : C_DIM, 2, 110);
+    }
+    mu_footer("UP/DOWN  choose     A  play from here     B  close");
+}
+
 static void draw_vd_player(void) {
     fill(0, 0, SCREEN_W, SCREEN_H, (Col){0, 0, 0, 255});
     SDL_Texture *t = vd_paused ? pv.tex : preview_pump();
-    if (t && pv.gen == ren_gen) { SDL_Rect r = {0, 0, SCREEN_W, SCREEN_H}; SDL_RenderCopy(G.ren, t, NULL, &r); }
+    if (t && pv.gen == ren_gen) { SDL_Rect r = {0, 0, SCREEN_W, SCREEN_H}; preview_draw(t, &r); }
     else if (!vd_paused) draw_text(G.f_small, "Starting...", SCREEN_W / 2, SCREEN_H / 2 - 10, C_DIM, 1, 0);
     if (!vd_paused && pv.eof && pv.pid > 0) {
         /* the end: the next one in the folder, else back to the list */
@@ -2132,6 +2240,7 @@ static void draw_vd_player(void) {
         if (vd_was_music) { vd_was_music = 0; if (song_cur >= 0 && song_pid <= 0) mu_spawn(mu_stop_pos); }
         return;
     }
+    if (vd_chap_open) { draw_vd_chapters(); return; }
     if (!vd_paused && (int)SDL_GetTicks() > vd_osd_until) return;
     /* the bar at the bottom: name, time, progress */
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
@@ -2139,15 +2248,148 @@ static void draw_vd_player(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
     char nm[256], a[32], b[32], line[96];
     md_base(vd_lib.files[vd_cur], nm, sizeof nm);
-    draw_text(G.f_med, nm, 24, SCREEN_H - 90, C_TEXT, 0, SCREEN_W - 150);
+    draw_text(G.f_med, nm, 24, SCREEN_H - 90, C_TEXT, 0, SCREEN_W - (vd_nchap && !vd_paused ? 260 : 150));
     if (vd_paused) draw_text(G.f_med, "Paused", SCREEN_W - 24, SCREEN_H - 90, C_ACCENT, 2, 0);
     double e = vd_elapsed();
     md_bar(24, SCREEN_H - 52, SCREEN_W - 48, 8, vd_dur > 0 ? e / vd_dur : 0);
+    for (int i = 0; vd_dur > 0 && i < vd_nchap; i++)       /* where the chapters start */
+        if (vd_chap[i].at > 1) fill(24 + (int)((SCREEN_W - 48) * vd_chap[i].at / vd_dur) - 1, SCREEN_H - 55, 3, 14, C_TEXT);
+    int ch = vd_chap_at(e);
+    if (ch >= 0) {
+        char cn[96];
+        vd_chap_name(ch, cn, sizeof cn);
+        if (!vd_paused) draw_text(G.f_small, cn, SCREEN_W - 24, SCREEN_H - 84, C_ACCENT2, 2, 200);
+    }
     md_time(e, a, sizeof a);
     if (vd_dur > 0) { md_time(vd_dur, b, sizeof b); snprintf(line, sizeof line, "%s / %s", a, b); }
     else snprintf(line, sizeof line, "%s", a);
     draw_text(G.f_small, line, 24, SCREEN_H - 36, C_DIM, 0, 0);
-    draw_text(G.f_small, "A  pause    LEFT/RIGHT  seek    L/R  video    B  stop", SCREEN_W - 24, SCREEN_H - 36, C_DIM, 2, SCREEN_W - 160);
+    draw_text(G.f_small, vd_nchap ? "A  pause    SELECT  next chapter    START  chapters    B  stop"
+                                  : "A  pause    LEFT/RIGHT  seek    L/R  video    B  stop", SCREEN_W - 24, SCREEN_H - 36, C_DIM, 2, SCREEN_W - 160);
+}
+
+/* ---------- Video cover art & thumbnails (side panel, like Games list) ---------- */
+static SDL_Texture *vd_art_tex;
+static unsigned vd_art_gen;
+static char vd_art_key[PATH_LEN];
+static pf_pid vd_thumb_pid;
+static char vd_thumb_for[PATH_LEN];
+static char vd_thumb_out[PATH_LEN + 64];
+static int vd_thumb_early;              /* looking at the first frame now: shorter than 10 s */
+
+static void vd_art_drop(void) {
+    if (vd_art_tex && vd_art_gen == ren_gen) SDL_DestroyTexture(vd_art_tex);
+    vd_art_tex = NULL;
+    vd_art_key[0] = 0;
+}
+
+static int vd_cover_in_dir(const char *dir, char *out, size_t n) {
+    static const char *const names[] = {"cover", "folder", "poster", "front", NULL};
+    static const char *const exts[] = {".jpg", ".jpeg", ".png", ".webp", NULL};
+    for (int i = 0; names[i]; i++)
+        for (int j = 0; exts[j]; j++) {
+            snprintf(out, n, "%s/%s%s", dir, names[i], exts[j]);
+            if (file_exists(out)) return 1;
+        }
+    return 0;
+}
+
+static void vd_thumb_cache_path(const char *video, char *out, size_t n) {
+    unsigned long h = 2166136261u;
+    for (const char *c = video; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    snprintf(out, n, "%s/cache/vthumbs/%08lx.jpg", G.data_dir, h & 0xffffffffu);
+}
+
+/* a frame from 10 s in, or the first one of a shorter video. Behind the menus
+   and the player, and under another name until it is whole. */
+static void vd_thumb_start(const char *video, int early) {
+    char part[PATH_LEN + 80];
+    snprintf(part, sizeof part, "%s.part", vd_thumb_out);
+    char *argv[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-y", "-ss", early ? "0" : "10", "-i", (char *)video,
+                    "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", "-f", "mjpeg", part, NULL};
+    vd_thumb_early = early;
+    vd_thumb_pid = pf_spawn(argv, PF_QUIET | PF_NO_INPUT | PF_LOW_PRIORITY);
+}
+
+/* 1 when the one that was being made is finished, with or without a picture */
+static int vd_thumb_done(void) {
+    if (vd_thumb_pid <= 0 || !pf_done(vd_thumb_pid, NULL)) return 0;
+    vd_thumb_pid = 0;
+    char part[PATH_LEN + 80];
+    struct stat st;
+    snprintf(part, sizeof part, "%s.part", vd_thumb_out);
+    if (stat(part, &st) == 0 && st.st_size > 0) { if (rename(part, vd_thumb_out) != 0) remove(part); return 1; }
+    remove(part);
+    if (vd_thumb_early) return 1;
+    vd_thumb_start(vd_thumb_for, 1);
+    return 0;
+}
+
+/* finds a sidecar picture (<video>.jpg/.png), folder cover (cover/folder/poster),
+   or cached frame thumbnail for a video entry */
+static int vd_art_find(const MdEnt *e, char *out, size_t n) {
+    static const char *const exts[] = {".jpg", ".jpeg", ".png", ".webp", NULL};
+    if (e->kind == ME_DIR) {
+        if (vd_cover_in_dir(e->path, out, n)) return 1;
+        for (int j = 0; exts[j]; j++) {
+            snprintf(out, n, "%s%s", e->path, exts[j]);
+            if (file_exists(out)) return 1;
+        }
+        return 0;
+    }
+    if (e->kind != ME_FILE) return 0;
+    char base[PATH_LEN];
+    snprintf(base, sizeof base, "%s", e->path);
+    char *dot = strrchr(base, '.'), *sl = strrchr(base, '/');
+    if (dot && (!sl || dot > sl)) *dot = 0;
+    for (int j = 0; exts[j]; j++) {
+        snprintf(out, n, "%s%s", base, exts[j]);
+        if (file_exists(out)) return 1;
+    }
+    /* cached video frame thumbnail (or kick off extraction in background) */
+    char th[PATH_LEN + 64];
+    vd_thumb_cache_path(e->path, th, sizeof th);
+    if (file_exists(th)) { snprintf(out, n, "%s", th); return 1; }
+    if (md_available() && vd_thumb_pid <= 0 && strcmp(vd_thumb_for, e->path)) {
+        char dir[PATH_LEN + 32];
+        snprintf(dir, sizeof dir, "%s/cache", G.data_dir);
+        pf_mkdir(dir);
+        snprintf(dir, sizeof dir, "%s/cache/vthumbs", G.data_dir);
+        pf_mkdir(dir);
+        snprintf(vd_thumb_for, sizeof vd_thumb_for, "%s", e->path);
+        snprintf(vd_thumb_out, sizeof vd_thumb_out, "%s", th);
+        vd_thumb_start(e->path, 0);
+    }
+    /* fallback while thumbnail extracts or if extraction fails: folder cover */
+    if (sl) {
+        char dir[PATH_LEN];
+        snprintf(dir, sizeof dir, "%.*s", (int)(sl - base), base);
+        if (vd_cover_in_dir(dir, out, n)) return 1;
+    }
+    return 0;
+}
+
+static SDL_Texture *vd_art_for(const MdEnt *e) {
+    if (vd_thumb_done()) vd_art_drop();    /* look again: its picture is there, or it's the next one's turn */
+    if (vd_art_gen != ren_gen) vd_art_drop();
+    if (!strcmp(vd_art_key, e->path)) return vd_art_tex;
+    /* debounce fast scrolling just like art_for() in main.c */
+    static char want[PATH_LEN];
+    static Uint32 want_at;
+    if (G.held && is_dir(G.held)) {
+        if (strcmp(want, e->path)) { snprintf(want, sizeof want, "%s", e->path); want_at = SDL_GetTicks(); }
+        if (SDL_GetTicks() - want_at < 150) return vd_art_tex;
+    }
+    vd_art_drop();
+    snprintf(vd_art_key, sizeof vd_art_key, "%s", e->path);
+    char p[PATH_LEN + 64];
+    if (!vd_art_find(e, p, sizeof p)) return NULL;
+    SDL_Surface *sf = load_art_cached(p);
+    if (!sf) return NULL;
+    vd_art_tex = SDL_CreateTextureFromSurface(G.ren, sf);
+    vd_art_gen = ren_gen;
+    SDL_FreeSurface(sf);
+    return vd_art_tex;
 }
 
 static void draw_vd_library(void) {
@@ -2160,7 +2402,14 @@ static void draw_vd_library(void) {
         draw_footer("B  back");
         return;
     }
-    draw_md_list(56, (SCREEN_H - 34 - 56) / 40);
+    SDL_Texture *art = (md_sel >= 0 && md_sel < md_nents) ? vd_art_for(&md_ents[md_sel]) : NULL;
+    int lw = art ? SCREEN_W - 290 : SCREEN_W;
+    draw_md_list_w(56, (SCREEN_H - 34 - 56) / 40, lw);
+    if (art) {
+        int px = SCREEN_W - 284;            /* box art panel on the right, matching Games list */
+        fill_round(px, 56, 272, 380, 14, C_PANEL);
+        draw_art(art, px + 10, 66, 252, 360);
+    }
     draw_footer("A  play     Y  from the start     B  back");
 }
 
@@ -2367,6 +2616,26 @@ static void music_input(enum Action a) {
     if (md_videos) {
         if (vd_cur < 0) { md_list_input(a); return; }
         vd_osd();
+        if (vd_chap_open) {
+            if (a == A_UP) vd_chap_sel = (vd_chap_sel + vd_nchap - 1) % vd_nchap;
+            if (a == A_DOWN) vd_chap_sel = (vd_chap_sel + 1) % vd_nchap;
+            if (a == A_OK) { vd_chap_open = 0; vd_chap_go(vd_chap_sel); }
+            if (a == A_BACK || a == A_MENU) vd_chap_open = 0;
+            return;
+        }
+        if (a == A_MENU) {
+            if (!vd_nchap) { toast("This video has no chapters"); return; }
+            vd_chap_sel = vd_chap_at(vd_elapsed());
+            if (vd_chap_sel < 0) vd_chap_sel = 0;
+            vd_chap_open = 1;
+            return;
+        }
+        if (a == A_CANCEL && vd_nchap) {
+            int nx = vd_chap_at(vd_elapsed()) + 1;
+            if (nx < vd_nchap) vd_chap_go(nx);
+            else toast("This is the last chapter");
+            return;
+        }
         if (a == A_BACK) { vd_close(); return; }
         if (a == A_OK || a == A_X) vd_toggle_pause();
         if (a == A_LEFT) vd_seek(-10);

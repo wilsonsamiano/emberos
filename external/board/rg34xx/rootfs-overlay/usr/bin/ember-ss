@@ -183,6 +183,8 @@ class Client:
         self.last = 0.0
 
     def _get(self, url, timeout=40):
+        # some of their picture links have spaces in them ("maps(Overworld A)")
+        url = urllib.parse.quote(url, safe="%/:=&?#+!$,;'@()*[]~")
         req = urllib.request.Request(url, headers={"User-Agent": self.s["softname"]})
         return urllib.request.urlopen(req, timeout=timeout)
 
@@ -280,6 +282,8 @@ class Client:
                     return False
                 os.replace(tmp, dest)
                 return True
+            except ValueError:                     # a link that can't be used: skip that picture
+                return False
             except (urllib.error.URLError, OSError, TimeoutError):
                 time.sleep(3 * (attempt + 1))
         try:

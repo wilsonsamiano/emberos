@@ -64,8 +64,25 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/* While the cards are used on a computer (ember-usbdrive) DATA is away with
+   them, and every setting would read as its default: no charge limit, so the
+   battery filled to 100%. ember-usbdrive leaves a copy of the settings read
+   here in CARDS_AWAY for that time. */
+#define CARDS_AWAY "/run/ember-cards-away"
+static FILE *open_value(const char *p) {
+    size_t n = strlen(DATA);
+    if (!strncmp(p, DATA, n) && p[n] == '/') {
+        char c[300];
+        snprintf(c, sizeof c, "%s%s", CARDS_AWAY, p + n);
+        FILE *f = fopen(c, "r");
+        if (f) return f;
+        if (access(CARDS_AWAY, F_OK) == 0) return NULL;   /* never set: the default */
+    }
+    return fopen(p, "r");
+}
+
 static int read_int(const char *p, int def) {
-    FILE *f = fopen(p, "r");
+    FILE *f = open_value(p);
     int v = def;
     if (f) { if (fscanf(f, "%d", &v) != 1) v = def; fclose(f); }
     return v;
@@ -527,6 +544,9 @@ static void lights_run(const char *what) {
 
 static int history_force;
 static void history_log(void);
+static void charge_check(void);
+static int charge_limit(void);
+#define CHARGE_CHECK_S (10 * 60)
 static void go_to_sleep(void) {
     char blp[256] = "", bp[300];
     glob_t g;
@@ -587,7 +607,11 @@ static void go_to_sleep(void) {
         int alarm_s, for_clock = 0;
         if (wake_in > 0 && (keep || !limit || wake_in < left)) { alarm_s = wake_in; for_clock = 1; }
         else alarm_s = limit ? left : 0;
-        if (plugged && !for_clock) alarm_s = limit;            /* plugged in: just look again now and then */
+        if (plugged && !for_clock) {                           /* plugged in: just look again now and then */
+            alarm_s = limit;
+            /* the chip alone stops at about 80%: a lower limit needs a look */
+            if (!limit && charge_limit() < 80) alarm_s = CHARGE_CHECK_S;
+        }
         if (for_clock && !plugged && wake_in > ALARM_CHECK_S) { alarm_s = ALARM_CHECK_S; for_clock = 0; }  /* battery check */
         if (alarm_s) rtc_alarm(alarm_s);
         if (for_clock && first) fprintf(stderr, "hwd: the Clock wakes the device in %d s\n", wake_in);
@@ -619,6 +643,7 @@ static void go_to_sleep(void) {
            is unknown) it starts over from now, so unplugging a console that
            slept on the charger doesn't switch it off soon after. */
         if (plugged || was_plugged) {
+            charge_check();                 /* the charge limit holds asleep too */
             if (!plugged) fprintf(stderr, "hwd: charger taken off while asleep, power-off countdown starts now\n");
             was_plugged = plugged;
             slept_at = bat_since = time(NULL);
@@ -741,12 +766,49 @@ static void go_to_sleep(void) {
 }
 
 /* ---- charge limit / run from charger ---- */
+
+/* The limit in percent (100 = none). The last good one is kept on the system
+   partition too: with the card missing, unreadable or its file damaged (power
+   lost while saving) the limit still holds, and the file is put back. */
+#define LIMIT_COPY "/var/lib/ember/charge_limit"
+static void write_limit(const char *p, int v) {
+    char tmp[300], b[16];
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    int n = snprintf(b, sizeof b, "%d\n", v), fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    int ok = write(fd, b, (size_t)n) == n && fsync(fd) == 0;
+    close(fd);
+    if (!ok || rename(tmp, p) != 0) unlink(tmp);
+}
+
+static int charge_limit(void) {
+    static int copy = -1, bad;
+    char p[256];
+    snprintf(p, sizeof p, "%s/charge_limit", DATA);
+    if (copy < 0) copy = read_int(LIMIT_COPY, 0);
+    int v = read_int(p, 0);
+    if (v >= 50 && v <= 100) {
+        bad = 0;
+        if (v != copy) {
+            copy = v;
+            mkdir("/var/lib/ember", 0755);
+            write_limit(LIMIT_COPY, v);
+        }
+        return v;
+    }
+    if (copy < 50 || copy > 100) return 100;        /* never set */
+    /* missing twice in a row (not just being saved): put it back */
+    if (++bad == 2) {
+        fprintf(stderr, "hwd: the charge limit can't be read from the card, keeping %d%%\n", copy);
+        if (access(CARDS_AWAY, F_OK) != 0) write_limit(p, copy);
+    }
+    return copy;
+}
+
 static void charge_check(void) {
     static int disabled_by_us, first = 1;
     char p[256];
-    snprintf(p, sizeof p, "%s/charge_limit", DATA);
-    int limit = read_int(p, 100);
-    if (limit < 50 || limit > 100) limit = 100;
+    int limit = charge_limit();
     /* charge_bypass: 0 ask (the launcher's popup writes /run/ember-bypass for
        this time plugged in; no answer = charge), 1 always, 2 never */
     snprintf(p, sizeof p, "%s/charge_bypass", DATA);
@@ -761,20 +823,20 @@ static void charge_check(void) {
 
     /* The charging chip's own full-charge voltage, so the limit also holds
        while Ember OS isn't running (switched off, starting up): the chip
-       charges by itself then. Its steps are 4.0 / 4.1 / 4.2 V, roughly 80, 90
-       and 100%; below we still stop at the exact percentage while running. */
+       charges by itself then. It keeps this voltage while switched off (only
+       "charging paused" is forgotten), and the kernel leaves it alone at
+       start-up (linux patch 0224). Its steps are 4.0 / 4.1 / 4.2 V, roughly
+       80, 90 and 100%; below we still stop at the exact percentage while
+       running. */
     {
-        static int set_uv;
         int uv = limit <= 85 ? 4000000 : limit <= 95 ? 4100000 : 4200000;
-        if (uv != set_uv) {
-            snprintf(p, sizeof p, "%s/voltage_max", bat);
+        snprintf(p, sizeof p, "%s/voltage_max", bat);
+        if (read_int(p, 0) != uv) {
             char v[16];
             snprintf(v, sizeof v, "%d", uv);
             write_str(p, v);
-            if (read_int(p, 0) == uv) {
-                set_uv = uv;
+            if (read_int(p, 0) == uv)
                 fprintf(stderr, "hwd: charging chip stops at %.1f V (charge limit %d%%)\n", uv / 1e6, limit);
-            }
         }
     }
 

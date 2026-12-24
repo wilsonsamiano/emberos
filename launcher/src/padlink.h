@@ -58,6 +58,7 @@ static void pl_refresh(void) {
     pl.on = pid > 0 && kill(pid, 0) == 0;
     if (pl.on) pl.grace = 0;
     else if (pl.grace && t < pl.grace) pl.on = 1;         /* on its way */
+    if (pl.on && !pl.grace && !strcmp(state, "stopping")) pl.on = 0;     /* only putting Bluetooth back */
     int con = pl.on && !strcmp(state, "connected");
     if (con && !pl.connected) pl.since = t;
     pl.connected = con;
@@ -121,12 +122,13 @@ static void draw_padlink(void) {
             draw_text(G.f_med, m, cx, 172, C_ACCENT2, 1, w);
         } else draw_text(G.f_med, big, cx, 172, pl.connected ? C_ACCENT2 : C_TEXT, 1, w);
         const char *more;
-        if (pl.connected) more = "Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.";
+        if (pl.connected && pl.bt) more = "Your games see an Xbox controller. M is the Xbox button. One device at a time: to use another, turn off Bluetooth on this one first.";
+        else if (pl.connected) more = "Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.";
         else if (pl.bt) more = "On the computer, open Bluetooth, look for a device whose name starts with Ember and pair it. Next time, choose Connect there if it doesn't connect by itself.";
         else more = "Use a USB-C cable that carries data, straight into the computer. The handheld charges while you play.";
         draw_wrapped(G.f_small, tr(more), 30, 212, w, 26, 0, 4, C_DIM);
         wrap_center = 0;
-        draw_footer("Hold M + B for a second to stop");
+        draw_footer("Hold M + B to stop, or M + START for 3 seconds");
         SDL_Delay(40);                                     /* nothing moves here: save the battery */
         return;
     }

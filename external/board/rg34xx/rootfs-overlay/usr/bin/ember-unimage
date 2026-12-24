@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""ember-unimage IMAGE OUTDIR DEVICE - takes a card image (the
+emberos-<device>-<version>.img.xz of a release, or .img.gz / .img) apart into
+what ember-update installs: OUTDIR/boot.vfat, OUTDIR/rootfs.ext4 and
+OUTDIR/manifest (sizes and SHA-256; ember-update adds the version).
+
+The image is read once, as it unpacks, to its very end: xz and gzip carry a
+checksum, so a copy that was cut off or damaged is noticed. The boot files
+come first and say which handheld they are for, so another one's image is
+refused before anything big is written.
+
+Progress goes to EMBER_UPDATE_STATUS as "card PERCENT". What's wrong goes to
+stderr, one line for the player. Exit: 1 the file can't be used, 4 it may
+work later (not enough space, a card that didn't answer).
+
+SPDX-License-Identifier: GPL-2.0-or-later
+"""
+import gzip, hashlib, lzma, os, re, shutil, struct, sys, zlib
+
+CHUNK = 1 << 20
+STATUS = os.environ.get("EMBER_UPDATE_STATUS", "/tmp/ember-update.status")
+
+
+def stop(msg, code=1):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+class Source:
+    """the unpacked image, front to back, with progress by the packed file"""
+
+    def __init__(self, path):
+        self.raw = open(path, "rb")
+        self.size = max(1, os.path.getsize(path))
+        opener = lzma.open if path.endswith(".xz") else gzip.open if path.endswith(".gz") else None
+        self.f = opener(self.raw) if opener else self.raw
+        self.pos, self.pct = 0, -1
+
+    def read(self, n):
+        b = self.f.read(n)
+        self.pos += len(b)
+        pct = min(99, self.raw.tell() * 100 // self.size)
+        if pct != self.pct:
+            self.pct = pct
+            with open(STATUS + ".tmp", "w") as s:
+                s.write(f"card {pct}\n")
+            os.replace(STATUS + ".tmp", STATUS)
+        return b
+
+    def exactly(self, n):
+        out = bytearray()
+        while len(out) < n:
+            b = self.read(min(CHUNK, n - len(out)))
+            if not b:
+                raise EOFError
+            out += b
+        return bytes(out)
+
+    def skip_to(self, pos):
+        if pos < self.pos:
+            stop("this isn't an Ember OS card image")
+        while self.pos < pos:
+            self.exactly(min(CHUNK, pos - self.pos))
+
+
+def main():
+    path, out, device = sys.argv[1:4]
+    os.nice(10)                     # the player may be in a game meanwhile
+    src = Source(path)
+    mbr = src.exactly(512)
+    # Ember OS images: an MBR with the signature "EMBR", 1 = boot, 2 = system
+    if mbr[510:] != b"\x55\xaa" or struct.unpack("<I", mbr[440:444])[0] != 0x454D4252:
+        stop("this isn't an Ember OS card image")
+    (boot_at, boot_len), (root_at, root_len) = (
+        tuple(512 * x for x in struct.unpack("<II", mbr[446 + 16 * i + 8:446 + 16 * i + 16])) for i in (0, 1))
+    if not 0 < boot_len <= 1 << 30 or not 0 < root_len <= 1 << 33:
+        stop("this isn't an Ember OS card image")
+    need, free = boot_len + root_len + (10 << 20), shutil.disk_usage(out).free
+    if free < need:
+        stop(f"not enough space on the games card (need {need >> 20} MB free)", 4)
+
+    src.skip_to(boot_at)
+    boot = src.exactly(boot_len)
+    m = re.search(rb"FDT /sun50i-h700-anbernic-([a-z0-9-]+)\.dtb", boot)
+    if not m:
+        stop("this isn't an Ember OS card image")
+    if m.group(1).decode() != device:
+        stop(f"this update is for the {m.group(1).decode()}, not this {device}")
+    with open(os.path.join(out, "boot.vfat"), "wb") as f:
+        f.write(boot)
+        f.flush()
+        os.fsync(f.fileno())
+
+    src.skip_to(root_at)
+    h, left = hashlib.sha256(), root_len
+    with open(os.path.join(out, "rootfs.ext4"), "wb") as f:
+        while left:
+            b = src.read(min(CHUNK, left))
+            if not b:
+                raise EOFError
+            f.write(b)
+            h.update(b)
+            left -= len(b)
+        f.flush()
+        os.fsync(f.fileno())
+    while src.read(CHUNK):          # to the end, where the checksum is
+        pass
+    with open(os.path.join(out, "manifest"), "w") as f:
+        f.write(f"device={device}\nboot_size={boot_len}\nboot_sha256={hashlib.sha256(boot).hexdigest()}\n"
+                f"rootfs_size={root_len}\nrootfs_sha256={h.hexdigest()}\n")
+
+
+try:
+    main()
+except (EOFError, lzma.LZMAError, zlib.error, gzip.BadGzipFile):
+    stop("the update file is damaged or wasn't copied completely")
+except OSError as e:
+    if e.errno is None:              # gzip and lzma say it this way too
+        stop("the update file is damaged or wasn't copied completely")
+    stop(f"the update file couldn't be read ({e.strerror})", 4)

@@ -6,6 +6,11 @@
 #   ember-update prepare    unpack + verify a received update (status file)
 #   ember-update install    write it to the card and reboot (ROMS is untouched)
 #
+#   ember-update card       an update file copied onto a card (over USB or in a
+#                           card reader): get it ready to install. Run by
+#                           S05roms at start-up and after USB drive mode
+#   ember-update card-stop  stop that (the card is about to be unmounted)
+#
 #   ember-update status     state as JSON (for the companion app)
 #   ember-update check      ask GitHub for the newest release (JSON; also
 #                           key=value lines in /tmp/ember-update.online.txt)
@@ -19,6 +24,9 @@
 # If the card's system was changed, it falls back to the full image.
 #
 # Received files: $DIR/{manifest,boot.vfat.gz,rootfs.ext4.gz}
+# Update files on a card: emberos-<device>-<version>.img.xz (the image a
+# release has for new cards; .img.gz and .img too) in the update folder of the
+# games card or the second card, or beside that folder.
 # Online updates come from GitHub releases of $UPDATE_REPO (/etc/ember/update.conf),
 # assets named <device>.manifest and <device>.boot.vfat.gz, and the system
 # image the manifest names (rootfs_file=; every device shares one), else
@@ -27,6 +35,11 @@ DIR=${EMBER_UPDATE_DIR:-/roms/.ember/update}
 STATUS=${EMBER_UPDATE_STATUS:-/tmp/ember-update.status}
 DISK=/dev/mmcblk0
 SYSPART=${EMBER_UPDATE_SYSPART:-${DISK}p2}   # the system partition (overridable for tests)
+CARDS=${EMBER_UPDATE_CARDS:-/roms /sd2}
+CARDPID=${EMBER_UPDATE_CARDPID:-/run/ember-update-card.pid}
+CARDMSG=/tmp/ember-update.card   # the status is about a file on the card: the
+                                 # Update screen shows it instead of clearing it
+TRIED=${DIR%/*}/update-tried     # files that can't be used, not to try again
 VERFILE=${EMBER_VERSION_FILE:-/etc/emberos-version}
 
 status() { echo "$*" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; }
@@ -48,6 +61,32 @@ is_newer() {
 	[ -n "$m" ] || return 0
 	[ "$n" != "$m" ] && [ "$(printf '%s\n%s\n' "$n" "$m" | sort | tail -1)" = "$n" ]
 }
+# the unpacked images are what the manifest says
+verify() {
+	status "check"
+	[ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] || fail "boot image checksum mismatch"
+	[ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ] || fail "system image checksum mismatch"
+	[ "$(stat -c %s "$DIR/rootfs.ext4")" -le "$(blockdev --getsize64 ${DISK}p2 2>/dev/null || echo 999999999999)" ] || \
+		fail "update is larger than the system partition"
+}
+file_id() { echo "$1 $(stat -c '%s %Y' "$1")"; }
+# the update file on a card, if there is one that wasn't tried (the newest)
+card_file() {
+	for c in $CARDS; do
+		for f in "$c"/update/*.img.xz "$c"/update/*.img.gz "$c"/update/*.img \
+		         "$c"/emberos-*.img.xz "$c"/emberos-*.img.gz "$c"/emberos-*.img; do
+			[ -f "$f" ] || continue
+			grep -qxF "$(file_id "$f")" "$TRIED" 2>/dev/null || echo "${f##*/}|$f"
+		done
+	done | sort | tail -1 | cut -d'|' -f2-
+}
+# what version a system image is
+image_version() {
+	m=$(mktemp -d)
+	mount -t ext4 -o loop,ro,noload "$1" "$m" 2>/dev/null && { head -1 "$m/etc/emberos-version"; umount "$m"; }
+	rmdir "$m"
+}
+drop_images() { rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest"; }
 # download with progress for the launcher: status "download NAME SIZE"
 get() {   # url file label size
 	status "download $3 ${4:-0}"
@@ -58,7 +97,7 @@ case "$1" in
 listen)
 	mkdir -p "$DIR"
 	# an update that already arrived and was checked stays ready to install
-	grep -q "^ready" "$STATUS" 2>/dev/null || rm -f /tmp/ember-update.received "$STATUS"
+	grep -q "^ready" "$STATUS" 2>/dev/null || [ -f $CARDMSG ] || rm -f /tmp/ember-update.received "$STATUS"
 	: > /tmp/ember-update.allow
 	if ! pidof ember-web >/dev/null; then
 		: > /tmp/ember-update.tempweb
@@ -88,12 +127,46 @@ prepare)
 		gunzip -c "$DIR/rootfs.ext4.gz" > "$DIR/rootfs.ext4" || fail "update file is damaged"
 	fi
 	rm -f "$DIR/boot.vfat.gz" "$DIR/rootfs.ext4.gz"
-	status "check"
-	[ "$(sha256sum "$DIR/boot.vfat" | cut -d' ' -f1)" = "$(mval boot_sha256)" ] || fail "boot image checksum mismatch"
-	[ "$(sha256sum "$DIR/rootfs.ext4" | cut -d' ' -f1)" = "$(mval rootfs_sha256)" ] || fail "system image checksum mismatch"
-	[ "$(stat -c %s "$DIR/rootfs.ext4")" -le "$(blockdev --getsize64 ${DISK}p2 2>/dev/null || echo 999999999999)" ] || \
-		fail "update is larger than the system partition"
+	verify
 	status "ready $(mval version)" ;;
+card)
+	f=$(card_file)
+	[ -n "$f" ] || { rm -f "$CARDPID"; exit 0; }
+	echo $$ > "$CARDPID"
+	: > $CARDMSG
+	mkdir -p "$DIR"
+	drop_images
+	status "card 0"
+	msg=$(EMBER_UPDATE_STATUS="$STATUS" ember-unimage "$f" "$DIR" "$DEVICE" 2>&1)
+	rc=$?
+	if [ $rc = 0 ]; then
+		ver=$(image_version "$DIR/rootfs.ext4")
+		if [ -z "$ver" ]; then rc=1; msg="this isn't an Ember OS card image"
+		elif ! is_newer "$ver"; then rc=1; msg="${ver%% *} isn't newer than the installed version"
+		fi
+	fi
+	if [ $rc != 0 ]; then
+		drop_images
+		# without space, or a card that didn't answer, it can work later; anything else stays wrong
+		[ $rc = 4 ] || file_id "$f" >> "$TRIED"
+		rm -f "$CARDPID"
+		fail "$(printf '%s\n' "$msg" | tail -1)"
+	fi
+	echo "version=$ver" >> "$DIR/manifest"
+	verify
+	# it's unpacked now: the file would only take space (and be found again)
+	rm -f "$f" "$TRIED"
+	sync
+	rm -f "$CARDPID" $CARDMSG
+	status "ready $ver" ;;
+card-stop)
+	[ -f "$CARDPID" ] || exit 0
+	# S05roms starts it with setsid: the whole group is its own
+	kill -9 -"$(cat "$CARDPID")" 2>/dev/null
+	rm -f "$CARDPID"
+	# half unpacked: from the start next time (not an update that was ready)
+	[ -f $CARDMSG ] && { drop_images; rm -f $CARDMSG "$STATUS"; }
+	exit 0 ;;
 install)
 	grep -q "^ready" "$STATUS" 2>/dev/null || fail "update not verified"
 	cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
@@ -111,7 +184,7 @@ status)
 	if [ -f $ONLINE ]; then printf '"online":%s}\n' "$(cat $ONLINE)"; else printf '"online":null}\n'; fi ;;
 check)
 	[ -n "$UPDATE_REPO" ] || { echo '{"error":"Online updates are not set up in this build"}'; exit 0; }
-	rm -f $ONLINE.txt
+	rm -f $ONLINE.txt $CARDMSG
 	J=$(curl -fsL --connect-timeout 8 --max-time 25 -H 'Accept: application/vnd.github+json' \
 		"https://api.github.com/repos/$UPDATE_REPO/releases?per_page=20") || {
 		printf 'error=Could not reach GitHub - is Wi-Fi connected?\n' > $ONLINE.txt
@@ -225,5 +298,5 @@ cleanup)
 	else
 		rm -f "$DIR/boot.vfat" "$DIR/rootfs.ext4" "$DIR/manifest" "$DIR"/*.gz "$DIR"/*.part "$DIR/rootfs.delta" "$DIR"/.upload-* 2>/dev/null
 	fi ;;
-*) echo "usage: ember-update listen|unlisten|prepare|install|status|check|fetch|channel [stable|test]|cleanup" >&2; exit 2 ;;
+*) echo "usage: ember-update listen|unlisten|prepare|install|card|card-stop|status|check|fetch|channel [stable|test]|cleanup" >&2; exit 2 ;;
 esac

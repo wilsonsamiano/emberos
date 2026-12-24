@@ -1,6 +1,6 @@
 #!/bin/sh
 # ember-gamepad usb|bt [--places] [--dpad-stick] - Settings > Controls > Use as
-# a PC controller: runs until M + B is held, or "ember-gamepad stop".
+# a PC controller: runs until M + B is held (or pressed three times), or "ember-gamepad stop".
 #
 #   usb  the USB-C port becomes a wired Xbox 360 controller (configfs +
 #        FunctionFS on the H700's OTG port, as ember-usbdrive uses it)
@@ -14,10 +14,12 @@
 # ember-gamepadd does the work; /run/ember-gamepad says how it goes.
 STATUS=/run/ember-gamepad
 PIDFILE=/run/ember-gamepad.pid
+ENDING=/run/ember-gamepad.ending           # only cleaning up now
 G=/sys/kernel/config/usb_gadget/emberpad
 FFS=/run/ember-gamepad-ffs
 CONF=/run/ember-gamepad-bluetooth.conf
 DAEMON=/usr/libexec/bluetooth/bluetoothd
+LOG=/roms/.ember/logs/gamepad.log            # this time; .1 the time before
 
 log() { echo "ember-gamepad: $*" >&2; logger -t ember-gamepad "$*" 2>/dev/null; }
 fail() { printf 'mode=%s\nstate=error\nwhat=%s\n' "$MODE" "$1" > "$STATUS"; log "$1"; exit 1; }
@@ -39,6 +41,12 @@ run() {
 	trap '' TERM INT HUP                 # what follows puts things back: let it finish
 	return $r
 }
+
+alive() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+
+# the buttons are the launcher's again. What is left (Bluetooth starting anew)
+# can take a while, and nobody should have to wait for it at a dead screen
+stopping() { : > "$ENDING"; grep -q '^state=error' "$STATUS" 2>/dev/null || printf 'mode=%s\nstate=stopping\nwhat=\n' "$MODE" > "$STATUS"; }
 
 usb_up() {
 	[ -f /run/ember-usbdrive ] && fail "The USB port is in use by the USB drive"
@@ -91,7 +99,7 @@ bt_up() {
 	[ -d /var/lib/bluetooth ] && ember-bt save
 	bt_daemon_stop
 	# (no hostname plugin: it would replace the name)
-	"$DAEMON" -n -f "$CONF" -P hostname >/dev/null 2>&1 &
+	"$DAEMON" -n -d src/adapter.c:src/device.c:src/agent.c -f "$CONF" -P hostname >&2 &
 	HCI=
 	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
 		HCI=$(ls /sys/class/bluetooth 2>/dev/null | grep -m1 '^hci[0-9]*$')
@@ -113,27 +121,43 @@ bt_down() {
 
 case "$1" in
 usb|bt)
-	if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then log "already on"; exit 1; fi
+	# the last one may still be putting Bluetooth back
+	for i in $(seq 60); do alive && [ -f "$ENDING" ] || break; sleep 0.5; done
+	if alive; then log "already on"; exit 1; fi
 	echo $$ > "$PIDFILE"
-	trap 'rm -f "$PIDFILE"' EXIT
+	trap 'rm -f "$PIDFILE" "$ENDING"' EXIT
+	rm -f "$ENDING"
 	trap 'STOP=1' TERM INT HUP           # stopped while still starting: see run
 	MODE=$1
 	shift
+	mkdir -p "${LOG%/*}" 2>/dev/null
+	[ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
+	: 2>/dev/null > "$LOG" && exec 2>> "$LOG"
+	log "$MODE $* $(date)"
 	printf 'mode=%s\nstate=starting\nwhat=\n' "$MODE" > "$STATUS"
 	if [ "$MODE" = usb ]; then
 		usb_up
 		run usb "$FFS" "$G" "$UDC" "$@"; r=$?
+		stopping
 		usb_down
 		otg_mode host
 	else
 		bt_up
 		run bt "$HCI" "$NAME" "$@"; r=$?
+		stopping
 		bt_down
 	fi
 	# an error stays there for the launcher to show
-	[ $r = 0 ] && rm -f "$STATUS"
+	grep -q '^state=error' "$STATUS" 2>/dev/null || rm -f "$STATUS"
 	log "off"
 	exit $r ;;
-stop) [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null ;;
+stop)
+	alive || exit 0
+	kill "$(cat "$PIDFILE")" 2>/dev/null
+	# ember-gamepadd should be gone at once; if it hangs, not politely
+	for i in 1 2 3 4 5 6; do pidof ember-gamepadd >/dev/null || exit 0; sleep 0.5; done
+	log "ember-gamepadd doesn't answer: killed"
+	killall -q -9 ember-gamepadd
+	exit 0 ;;
 *) echo "usage: ember-gamepad usb|bt [--places] [--dpad-stick] | stop" >&2; exit 2 ;;
 esac

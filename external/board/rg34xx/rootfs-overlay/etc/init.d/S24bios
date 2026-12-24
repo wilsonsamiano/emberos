@@ -1,0 +1,11 @@
+#!/bin/sh
+# The BIOS folder: files put where their emulator looks, and the free ones
+# Ember ships. Beside the launcher (ember-rc late), not before it: it reads
+# every file's name, and ember-run does the first part again before a game.
+# Also after the card was on a computer (ember-usbdrive).
+case "$1" in
+start)
+	mountpoint -q /roms || exit 0
+	/usr/bin/ember-biosfix /roms/bios
+	/usr/bin/ember-biosfree /roms/bios >/dev/null ;;
+esac

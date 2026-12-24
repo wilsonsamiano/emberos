@@ -20,6 +20,8 @@ BR2_SYSTEM_BIN_SH_BUSYBOX=y
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_EMBEROS_PATH)/board/rg34xx/rootfs-overlay"
 BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_EMBEROS_PATH)/board/rg34xx/post-build.sh"
 BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_EMBEROS_PATH)/board/rg34xx/post-image.sh"
+# Fixes for packages of Buildroot itself, by package name (Mesa)
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_EMBEROS_PATH)/patches"
 BR2_ENABLE_LOCALE_WHITELIST="C en_US"
 
 # Kernel: Linux 7.2 + ROCKNIX H700 patches and RG34XX device tree

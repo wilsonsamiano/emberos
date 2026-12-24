@@ -1,0 +1,28 @@
+From ad3f0fd9a13ec63bbaa5816cb228d7f4ed8e5eb1 Mon Sep 17 00:00:00 2001
+From: EmberOS <emberos@localhost>
+Date: Wed, 23 Dec 2026 03:16:38 +0000
+Subject: [PATCH] dts: rg35xx-2024: leave the charger's full voltage as it is
+
+The driver wrote 4.2 V (100%) at every start. A console switched off, or
+stuck, before ember-hwd applied the charge limit then charged to 100% while
+off. The AXP717 keeps this voltage while switched off; ember-hwd sets it to
+4.0, 4.1 or 4.2 V for the limit, and 4.2 V is the chip's own default.
+---
+ .../boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts      | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+index 0383b9d..cf4a014 100644
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+@@ -47,7 +47,6 @@
+ 	battery: battery {
+ 		compatible = "simple-battery";
+ 		constant-charge-current-max-microamp = <1024000>;
+-		voltage-max-design-microvolt = <4200000>;
+ 	};
+ 
+ 	chosen {
+-- 
+2.43.0
+

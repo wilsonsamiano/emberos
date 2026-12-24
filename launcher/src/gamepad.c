@@ -49,6 +49,8 @@
 #include <unistd.h>
 
 #define EXIT_HOLD 1.0                  /* M + B held this long: the end */
+#define EXIT_PRESSES 3                 /* or pressed this many times, */
+#define EXIT_AGAIN 1.5                 /* each within this long of the one before */
 
 static int by_place, dpad_stick;
 static const char *status_file = "/run/ember-gamepad";
@@ -61,6 +63,15 @@ static double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/* the log is on the card (logs/gamepad.log), to see why a device won't pair */
+static void note(const char *what, const char *more) {
+    time_t t = time(NULL);
+    struct tm tm;
+    char at[16] = "";
+    if (localtime_r(&t, &tm)) strftime(at, sizeof at, "%H:%M:%S", &tm);
+    fprintf(stderr, "%s gamepad: %s %s %s\n", at, mode_name, what, more);
+}
+
 /* state: waiting | connected | error; what: the computer's name, or why not */
 static void status(const char *state, const char *what) {
     static char last[256];
@@ -68,7 +79,7 @@ static void status(const char *state, const char *what) {
     snprintf(line, sizeof line, "mode=%s\nstate=%s\nwhat=%s\n", mode_name, state, what ? what : "");
     if (!strcmp(line, last)) return;
     snprintf(last, sizeof last, "%s", line);
-    fprintf(stderr, "gamepad: %s %s %s\n", mode_name, state, what ? what : "");
+    note(state, what ? what : "");
     snprintf(tmp, sizeof tmp, "%s.tmp", status_file);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
@@ -90,6 +101,8 @@ static int axis[4];                    /* ABS_X, Y, RX, RY as -32767..32767, dow
 static const int AXES[4] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
 static struct { int min, max; } range[4];
 static double chord_since;             /* M + B went down */
+static int chord_presses;              /* M + B pressed again and again ends it too */
+static double chord_last;
 static int chorded;                    /* and the computer sees neither until both are up again */
 
 static int find_pad(void) {
@@ -183,7 +196,14 @@ static int input_read(void (*sync)(void)) {
             struct input_absinfo ai;
             for (int a = 0; a < 4; a++) if (ioctl(in_fd, EVIOCGABS(AXES[a]), &ai) == 0) axis[a] = scale(a, ai.value);
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            if (key[BTN_MODE] && key[BTN_SOUTH]) { chorded = 1; if (!chord_since) chord_since = now(); }
+            if (key[BTN_MODE] && key[BTN_SOUTH]) {
+                chorded = 1;
+                if (!chord_since) {
+                    chord_since = now();
+                    chord_presses = chord_since - chord_last < EXIT_AGAIN ? chord_presses + 1 : 1;
+                    chord_last = chord_since;
+                }
+            }
             else { chord_since = 0; if (!key[BTN_MODE] && !key[BTN_SOUTH]) chorded = 0; }
             sync();
         }
@@ -191,7 +211,7 @@ static int input_read(void (*sync)(void)) {
     return n < 0 && errno != EAGAIN && errno != EINTR ? -1 : 0;
 }
 
-static int chord_done(void) { return chord_since && now() - chord_since >= EXIT_HOLD; }
+static int chord_done(void) { return chord_presses >= EXIT_PRESSES || (chord_since && now() - chord_since >= EXIT_HOLD); }
 
 /* ---------- rumble: on a thread of its own, since uploading an effect waits
    for ember-padd's answer and the buttons shouldn't ---------- */
@@ -565,11 +585,17 @@ static int bluez_bool(const char *path, const char *prop) {
 }
 
 static char bt_host[256];                              /* the computer playing, "" = none */
+static double bt_save_at;                             /* then: keep the pairings on the card */
 
 /* a computer came or went, or finished pairing */
 static void bt_device(const char *dev) {
-    if (bluez_bool(dev, "Connected") && bluez_bool(dev, "Paired")) {
+    int con = bluez_bool(dev, "Connected"), paired = bluez_bool(dev, "Paired");
+    note(dev + strlen(bt_under), con ? paired ? "connected, paired" : "connected, not paired" : "disconnected");
+    if (con && paired) {
         if (bt_host[0] && strcmp(bt_host, dev)) return;
+        /* not only when the mode ends: it may end by turning the handheld off,
+           and after an update the card's copy is all there is */
+        if (!bt_host[0]) bt_save_at = now() + 3;
         snprintf(bt_host, sizeof bt_host, "%s", dev);
         GVariant *v = bluez_get(dev, "org.bluez.Device1", "Alias");
         status("connected", v && g_variant_is_of_type(v, G_VARIANT_TYPE_STRING) ? g_variant_get_string(v, NULL) : "");
@@ -623,6 +649,7 @@ static void bt_call(GDBusConnection *c, const char *from, const char *path, cons
         GVariant *v = g_variant_get_child_value(args, 0);
         dev = g_variant_get_string(v, NULL);
         int ok = !bt_host[0] || !strcmp(bt_host, dev);
+        note(dev, ok ? "may pair" : "refused: another device is connected");
         g_variant_unref(v);
         if (!ok) { g_dbus_method_invocation_return_dbus_error(inv, "org.bluez.Error.Rejected", "in use"); return; }
     }
@@ -702,6 +729,10 @@ static gboolean bt_input(gint fd, GIOCondition cond, gpointer d) {
 static gboolean bt_tick(gpointer d) {
     (void)d;
     if (quit || chord_done()) { g_main_loop_quit(loop); return G_SOURCE_REMOVE; }
+    if (bt_save_at && now() >= bt_save_at) {
+        bt_save_at = 0;
+        if (system("ember-bt save &") != 0) note("pairings", "not saved");
+    }
     static int n;
     /* until the first report, a computer takes the sticks for pushed to the
        top left (0), and it may not be listening yet when it connects: the

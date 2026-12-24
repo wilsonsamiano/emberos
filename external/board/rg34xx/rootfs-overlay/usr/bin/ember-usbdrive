@@ -1,7 +1,8 @@
 #!/bin/sh
-# ember-usbdrive start | stop | status - Settings > Network > USB drive mode:
-# the games card (ROMS) shows up on a computer as a USB drive over the USB-C
-# port, like ROCKNIX's USB file transfer. The handheld lets go of the card
+# ember-usbdrive start | stop | status - Settings > Network > Use the card on
+# a computer: the games card (ROMS) shows up on a computer as a USB drive over
+# the USB-C port, like ROCKNIX's USB file transfer, and a second card as
+# another drive beside it. The handheld lets go of the card
 # first (two systems writing to one card would break it), so the launcher
 # shows only this screen until it is stopped; then the card is mounted again.
 # USB gadget (configfs mass storage) on the H700's OTG port.
@@ -12,9 +13,23 @@ ERR=/run/ember-usbdrive.err       # why it didn't start, for the launcher
 # The launcher asks for it by writing /run/ember-usbdrive-want and quitting:
 # ember-session runs "start" while nothing of Ember has the card open, then
 # the launcher comes back showing only the USB drive screen (B stops).
-SERVICES="S08diaglog S45webshare S46sync S47share S50sshd"
+# The settings ember-hwd reads from the card, kept here while the card is away
+# (its read_int looks here first): without them the charge limit was gone and
+# the battery filled to 100%. A setting added to ember-hwd belongs here too.
+AWAY=/run/ember-cards-away
+HWD_SETTINGS="charge_limit charge_bypass low_battery low_battery_off battery_osd power_hold sleep_poweroff bt_wake brightness volume perf_mode usb_hub_power tv_out"
+SERVICES="S08diaglog S24bios S45webshare S46sync S47share S50sshd"
 
 log() { echo "ember-usbdrive: $*" >&2; logger -t ember-usbdrive "$*" 2>/dev/null; }
+
+# both in one step (mv), so ember-hwd never sees half of them
+keep_settings() {
+	rm -rf "$AWAY" "$AWAY.new"
+	mkdir -p "$AWAY.new" || return
+	for n in $HWD_SETTINGS; do [ -f "/roms/.ember/$n" ] && cp "/roms/.ember/$n" "$AWAY.new/$n"; done
+	mv "$AWAY.new" "$AWAY"
+}
+drop_settings() { [ -d "$AWAY" ] && mv "$AWAY" "$AWAY.old"; rm -rf "$AWAY.old"; }
 
 otg_mode() {   # host | peripheral, where the kernel lets us choose
 	for f in /sys/devices/platform/soc*/*.usb/musb-hdrc.*/mode /sys/bus/platform/devices/musb-hdrc.*/mode; do
@@ -32,8 +47,11 @@ start() {
 	# the language for the launcher's screen while the card is away
 	cp /roms/.ember/ember/language /run/ember-usbdrive.lang 2>/dev/null
 	for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s stop >/dev/null 2>&1; done
+	ember-update card-stop        # an update file being unpacked: again afterwards
 	sync
+	mountpoint -q /roms && keep_settings
 	if mountpoint -q /roms && ! umount /roms 2>/dev/null; then
+		drop_settings
 		log "busy: $(fuser -m /roms 2>/dev/null)"
 		for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1; done
 		fail 3 "Something is still using the card. Restart and try again"
@@ -44,7 +62,9 @@ start() {
 		cp /run/ember-usbdrive.lang /roms/.ember/ember/language 2>/dev/null
 		mount -o remount,ro /roms
 	}
-	mountpoint -q /sd2 && umount /sd2 2>/dev/null
+	# the second card, unless something still uses it (never both at once)
+	SD2=$(awk '$2 == "/sd2" { print $1 }' /proc/mounts | tail -n 1)
+	[ -n "$SD2" ] && ! umount /sd2 2>/dev/null && { log "second card busy: not shared"; SD2=; }
 	mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 	mkdir -p "$G" || { stop; fail 4 "This handheld's USB port can't act as a drive"; }
 	echo 0x1d6b > "$G/idVendor"            # Linux Foundation
@@ -57,18 +77,28 @@ start() {
 	echo 500 > "$G/configs/c.1/MaxPower"
 	echo 1 > "$G/functions/mass_storage.0/lun.0/removable"
 	echo "$PART" > "$G/functions/mass_storage.0/lun.0/file"
+	echo "Ember   Games card" > "$G/functions/mass_storage.0/lun.0/inquiry_string" 2>/dev/null
+	if [ -n "$SD2" ] && mkdir "$G/functions/mass_storage.0/lun.1" 2>/dev/null; then
+		echo 1 > "$G/functions/mass_storage.0/lun.1/removable"
+		echo "Ember   Second card" > "$G/functions/mass_storage.0/lun.1/inquiry_string" 2>/dev/null
+		echo "$SD2" > "$G/functions/mass_storage.0/lun.1/file" 2>/dev/null || SD2=
+	else
+		SD2=
+	fi
 	[ -e "$G/configs/c.1/mass_storage.0" ] || ln -s "$G/functions/mass_storage.0" "$G/configs/c.1/"
 	otg_mode peripheral
 	echo "$UDC" > "$G/UDC" || { stop; fail 5 "The USB drive didn't start"; }
-	: > "$STATE"
-	log "on ($UDC)"
+	echo "$SD2" > "$STATE"        # the second card's device, or empty (the launcher reads it)
+	log "on ($UDC) ${SD2:+with $SD2}"
 }
 
 stop() {
+	SD2=$(cat "$STATE" 2>/dev/null)
 	if [ -d "$G" ]; then
 		echo "" > "$G/UDC" 2>/dev/null
-		echo "" > "$G/functions/mass_storage.0/lun.0/file" 2>/dev/null
+		for l in "$G"/functions/mass_storage.0/lun.*; do echo "" > "$l/file" 2>/dev/null; done
 		rm -f "$G/configs/c.1/mass_storage.0"
+		rmdir "$G/functions/mass_storage.0/lun.1" 2>/dev/null
 		rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/functions/mass_storage.0" "$G/strings/0x409" "$G" 2>/dev/null
 	fi
 	otg_mode host
@@ -76,7 +106,9 @@ stop() {
 	grep -q '^ember-usb /roms ' /proc/mounts && umount /roms
 	# the computer may not have ejected it: a quick check before mounting
 	mountpoint -q /roms || fsck.exfat -p "$PART" >/dev/null 2>&1
+	[ -b "$SD2" ] && [ "$(blkid -o value -s TYPE "$SD2" 2>/dev/null)" = exfat ] && fsck.exfat -p "$SD2" >/dev/null 2>&1
 	/etc/init.d/S05roms start >/dev/null 2>&1
+	mountpoint -q /roms && drop_settings        # not mounted: the limit still holds
 	for s in $SERVICES; do [ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1; done
 	for p in /dev/mmcblk1p1 /dev/mmcblk1; do [ -b "$p" ] && { ember-sd2 add "${p#/dev/}" >/dev/null 2>&1; break; }; done
 	log "off"

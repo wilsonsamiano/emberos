@@ -24,6 +24,10 @@
 /screenscraper-dev
 /android/app/src/main/jniLibs/
 /launcher/ember.exe
+/games/brightguard/app/android/.gradle/
+/games/brightguard/app/android/build/
+/games/brightguard/app/android/app/build/
+/games/brightguard/app/android/app/.cxx/
 /launcher/windows/sdl/
 /launcher/dist-windows/
 /launcher/Ember-windows-x64.zip

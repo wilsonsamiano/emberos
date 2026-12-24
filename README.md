@@ -90,7 +90,8 @@ controlled yet.
   Doom and Cave Story (what runs depends on each port and this device's 1 GB of RAM).
   Download it from Settings › PortMaster. Built-in games are under Ports, too: Apotris
   (a block-stacking puzzle game, [AGPL-3.0](https://gitea.com/akouzoukos/apotris)),
-  Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling and Bastion.
+  Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling, Bastion and
+  [Brightguard](games/brightguard/README.md), a small online world for up to six with no server.
 - **Game streaming** from your PC with Moonlight (Sunshine or GameStream on the PC).
 - **TV out** over HDMI (experimental). The picture and sound move to the TV when you plug it
   in. On a widescreen TV the launcher is laid out wide, games keep their shape, PSP games
@@ -132,7 +133,10 @@ controlled yet.
 - **Companion web app** on your Wi-Fi. Use it to upload games, BIOS files, themes and music;
   download saves; change settings; see the battery chart; install updates; and run
   diagnostics.
-- **Updates** over Wi-Fi from GitHub releases (Settings › Update). Installing always
+- **USB**: Settings › Network › Use the card on a computer shows both SD cards as USB drives. Your own
+  files go in the `music`, `videos` and `photos` folders.
+- **Updates** over Wi-Fi from GitHub releases (Settings › Update), or without Wi-Fi: copy the release's
+  `emberos-<device>-<version>.img.xz` into the `update` folder over USB. Installing always
   needs a press on the device itself.
 - **Problem reports**: a diagnostic log on the card survives freezes and resets. Settings ›
   System › Problem report (or the companion app) saves it as a text file without network names,

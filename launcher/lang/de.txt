@@ -166,6 +166,7 @@ A  open its website     B  back	A  Website öffnen     B  zurück
 A  pair     Y  search     B  back	A  koppeln     Y  suchen     B  zurück
 A  pair a controller     Y  skip     B  back	A  Controller koppeln     Y  überspringen     B  zurück
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  Pause     X  abbrechen     Y  +1 Minute     L/R  Tabs     B  zurück (läuft weiter)
+A  pause    SELECT  next chapter    START  chapters    B  stop	A  Pause    SELECT  nächstes Kapitel    START  Kapitel    B  Stopp
 A  pause   L/R  song   LEFT/RIGHT  -/+10s   START  options   SELECT  library	A  Pause   L/R  Titel   LINKS/RECHTS  -/+10s   START  Optionen   SELECT  Bibliothek
 A  pause   L/R  song   LEFT/RIGHT  -/+10s   X  shuffle   Y  repeat   SELECT  library	A  Pause   L/R  Lied   LINKS/RECHTS  -/+10s   X  Zufall   Y  Wiederholen   SELECT  Bibliothek
 A  pause   L/R  station   SELECT  library	A  Pause   L/R  Sender   SELECT  Bibliothek
@@ -334,6 +335,7 @@ Battery saver: CPU capped at 1 GHz	Energiesparen: CPU auf 1 GHz begrenzt
 Beat'em Up	Beat'em up
 Beeps	Piepen
 Below 50%: charging to your limit first, then running from the charger	Unter 50 %: erst bis zur Ladegrenze laden, dann vom Netzteil laufen
+Besides games, it has folders for your own files:	Neben Spielen hat sie Ordner für eigene Dateien:
 Best: %d days  ·  %d done in all	Bestwert: %d Tage  ·  %d insgesamt geschafft
 Best: 1 day  ·  %d done in all	Bestwert: 1 Tag  ·  %d insgesamt geschafft
 Bezel	Bildschirmrahmen
@@ -354,6 +356,7 @@ Board game	Brettspiel
 Boot files	Startdateien
 Boot logo	Startlogo
 Borders	Rahmen
+Both cards are on the computer	Beide Karten sind am Computer
 Box art	Cover
 Box art & players	Cover & Spielerzahl
 Box art updated	Cover aktualisiert
@@ -378,6 +381,8 @@ Change it with X on the game > Hold it	Ändern mit X auf dem Spiel > Halten
 Changes apply to this game only	Änderungen gelten nur für dieses Spiel
 Changes here are for this game only.	Änderungen hier gelten nur für dieses Spiel.
 Channel	Kanal
+Chapter	Kapitel
+Chapters	Kapitel
 Charge battery	Akku laden
 Charge limit	Ladegrenze
 Charge the battery	Akku laden
@@ -502,6 +507,7 @@ Edit this event	Diesen Termin bearbeiten
 Educational	Lernspiel
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS ist kostenlos. Wenn es dir gefällt, kannst du mir einen Kaffee spendieren.
 Ember OS is up to date	Ember OS ist aktuell
+Ember OS update (.img.xz file)	Update (.img.xz-Datei)
 Ember doesn't know this console's emulator	Ember kennt den Emulator dieser Konsole nicht
 Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too.	Ember pausiert, solange der Computer die Karte hat: Spiele, Spielstände und Einstellungen liegen darauf. WLAN-Freigabe und Sync pausieren auch.
 Emulator exited with an error	Emulator mit Fehler beendet
@@ -551,6 +557,8 @@ First-time tips	Erste Tipps
 Flat	Flach
 Folders	Ordner
 Font	Schrift
+Found an update on the card	Update auf der Karte gefunden
+Found an update on the card. Getting it ready...	Update auf der Karte gefunden. Wird vorbereitet...
 Free account at retroachievements.org. Needs Wi-Fi.	Kostenloses Konto auf retroachievements.org. Braucht WLAN.
 Fri	Fr
 Friendly	Freundlich
@@ -595,7 +603,7 @@ Hidden: A shows it again	Ausgeblendet: A zeigt es wieder
 Hide	Verbergen
 Highest rated	Am besten bewertet
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Im Spiel L2 halten zum Zurückspulen, R2 zum Vorspulen (8/16-Bit-Konsolen)
-Hold M + B for a second to stop	M + B eine Sekunde halten zum Beenden
+Hold M + B to stop, or M + START for 3 seconds	M + B halten zum Beenden, oder M + START 3 Sekunden
 Hold R2 / L2	R2 / L2 halten
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	R2 halten zum Vorspulen, L2 zum Zurückspulen. START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+X Screenshot.
@@ -735,6 +743,7 @@ Most played	Meistgehört
 Most players	Meiste Spieler
 Mouse	Maus
 Move it with the d-pad, A puts it down here	Mit dem Steuerkreuz bewegen, A stellt es hier ab
+Movies and videos	Filme und Videos
 Moving: %s	Verschieben: %s
 Music	Musik
 Music keeps playing while you browse, and in games if you like.	Musik läuft beim Stöbern weiter, und im Spiel, wenn du willst.
@@ -766,6 +775,7 @@ Night light on: warmer colours here and in games (not in ports)	Nachtlicht an: w
 Night light warmth	Nachtlicht-Wärme
 Night owl	Nachteule
 No	Nein
+No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder.	Kein WLAN? Lade am Computer die .img.xz-Datei für dein Gerät, verbinde es über Einstellungen > Netzwerk > Karte am Computer nutzen und kopiere die Datei in den Ordner update.
 No battery messages in games (low battery warnings stay)	Keine Akku-Meldungen in Spielen (Warnungen bei schwachem Akku bleiben)
 No cable. Controllers and headphones connected to this handheld disconnect until you stop.	Ohne Kabel. Mit diesem Gerät verbundene Controller und Kopfhörer werden bis zum Beenden getrennt.
 No description for this game	Keine Beschreibung für dieses Spiel
@@ -1176,6 +1186,7 @@ The second d-pad (vertical games) is on L1, R1, L2 and R2.	Das zweite Steuerkreu
 The system (the biggest part)	Das System (der größte Teil)
 The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.	Die Uhrzeit in anderen Städten, Wecker (sie wecken das Gerät), ein Timer und eine Stoppuhr.
 The update couldn't be used	Das Update konnte nicht verwendet werden
+The update file can't be used: see Settings > Update Ember OS	Update-Datei unbrauchbar: siehe Einstellungen > Update
 The usual order: the built-in first, then the others as they connected	Übliche Reihenfolge: zuerst die eingebaute, dann die anderen nach Verbindung
 Theme	Theme
 Theme at start-up	Design beim Start
@@ -1196,6 +1207,7 @@ This device doesn't have that game: copy the same file to its card first	Dieses 
 This device has no analog sticks	Dieses Gerät hat keine Analogsticks
 This goes to an Ember handheld, not a computer	Das geht auf ein Ember-Handheld, nicht auf einen Computer
 This handheld's USB port can't act as a drive	Der USB-Anschluss dieses Geräts kann nicht als Laufwerk dienen
+This is the last chapter	Das ist das letzte Kapitel
 This manual can't be opened here	Diese Anleitung kann hier nicht geöffnet werden
 This manual's file can't be read	Die Datei dieser Anleitung ist nicht lesbar
 This map can't be shown	Diese Karte kann nicht angezeigt werden
@@ -1204,6 +1216,7 @@ This picture could not be opened	Dieses Bild konnte nicht geöffnet werden
 This song	Dieser Titel
 This station isn't answering. Try another one	Dieser Sender antwortet nicht. Versuch einen anderen
 This theme	Dieses Design
+This video has no chapters	Dieses Video hat keine Kapitel
 Thu	Do
 Tick the games you want on your shelf. New ones go at the end.	Hake die Spiele für dein Regal an. Neue kommen ans Ende.
 Tick the games you want out. Shelves then show only those.	Hake die Spiele an, die du sehen willst. Die Regale zeigen dann nur diese.
@@ -1243,6 +1256,7 @@ Type an address like 192.168.1.20	Adresse wie 192.168.1.20 eingeben
 Type something first	Zuerst etwas eingeben
 Type, then press Enter     Esc  cancel	Tippen, dann Eingabe     Esc  abbrechen
 UP/DOWN  choose     A  next     B  back	HOCH/RUNTER  wählen     A  weiter     B  zurück
+UP/DOWN  choose     A  play from here     B  close	UP/DOWN  wählen     A  ab hier ansehen     B  schließen
 UP/DOWN  choose     A  type     Y  skip     B  back	HOCH/RUNTER  wählen     A  eingeben     Y  überspringen     B  zurück
 UP/DOWN  choose     LEFT/RIGHT  change     B  close	HOCH/RUNTER  wählen     LINKS/RECHTS  ändern     B  schließen
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	HOCH/RUNTER  Termin     A  öffnen     X  neu     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
@@ -1262,6 +1276,7 @@ Unknown	Unbekannt
 Unknown album	Unbekanntes Album
 Unknown artist	Unbekannter Interpret
 Unknown genre	Unbekanntes Genre
+Unpacking and checking it. You can keep using Ember.	Wird entpackt und geprüft. Du kannst Ember weiter benutzen.
 Unpacking boot files	Startdateien werden entpackt
 Unpacking the system (about a minute)	System wird entpackt (etwa eine Minute)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Ohne Netz und unbenutzt geht es nach dieser Zeit in den Ruhezustand. Wecker klingeln trotzdem.
@@ -1339,10 +1354,13 @@ Your game files:	Deine Spieldateien:
 Your games	Deine Spiele
 Your games as shelves of boxes: Favorites, collections, each console.	Deine Spiele als Regale voller Hüllen: Favoriten, Sammlungen, jede Konsole.
 Your games card is on the computer	Deine Spielekarte ist am Computer
+Your games see an Xbox controller. M is the Xbox button. One device at a time: to use another, turn off Bluetooth on this one first.	Deine Spiele sehen einen Xbox-Controller. M ist die Xbox-Taste. Ein Gerät zur Zeit: Schalte für ein anderes zuerst Bluetooth an diesem aus.
 Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.	Deine Spiele sehen einen Xbox-Controller. M ist die Xbox-Taste. Der Bildschirm wird beim Spielen dunkler.
+Your music	Deine Musik
 Your name in netplay	Dein Name im Netplay
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Deine Fotos und ein Bilderrahmen fürs Zuhause. Füge sie auf der Fotos-Seite der Begleit-App hinzu.
 Your picture	Dein Bild
+Your pictures	Deine Bilder
 Your sessions last over an hour on average.	Deine Sitzungen dauern im Schnitt über eine Stunde.
 Your shelf is empty	Dein Regal ist leer
 a wide game	breites Spiel

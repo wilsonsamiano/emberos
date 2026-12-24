@@ -140,7 +140,8 @@ photo of Settings › System › About.
 - [ ] Use as a PC controller, cable: Settings › Controls › Use as a PC controller › Connect with
       a USB-C cable, plugged straight into a computer. Linux and Windows see an Xbox 360
       controller, every button works, the handheld charges, M alone is the Xbox button. M + B
-      held a second stops it, and the USB port takes controllers and the USB drive again.
+      held a second stops it, whichever is pressed first; so do M + B pressed three times in a
+      row and M + START held 3 s, and the USB port takes controllers and the USB drive again.
 - [ ] The same over Bluetooth: the computer lists "Ember RG34XX" and pairs without a code. Steam
       shows an Xbox controller. Stop, start again: it comes back without pairing (note whether by
       itself or only with Connect). The handheld's own Bluetooth controllers and headphones
@@ -195,6 +196,15 @@ photo of Settings › System › About.
 - [ ] Box art download (`ember-scrape`) for a full console; missing art shows a fallback.
 - [ ] Every built-in theme, all 3 styles (Flat, Glass, Gloss), RGUI themes, frame-style themes.
 - [ ] A theme made in the companion app's theme maker appears and applies on the device.
+- [ ] Settings > Network > Use the card on a computer: the drive has music, videos and photos folders,
+      and the screen names them. Copy a song, a movie and a picture in, eject, press B: they show in
+      Music, Videos and Photos.
+- [ ] The same with a second card in: the computer shows two drives, the screen says both cards are
+      there, and after B both are back (games from the second card in the lists).
+- [ ] Update from the drive: copy a newer emberos-<device>-<version>.img.xz into the update folder,
+      eject, press B. A message says it was found; Settings > Update Ember OS shows progress, then
+      "ready to install". Install it: the new version starts and the file is gone from the folder.
+      Also try another handheld's file and a file cut short: a clear message, nothing installed.
 - [ ] Music (Home): folders, A plays from a song, X shuffles, cover and title show, L/R song, LEFT/RIGHT seek, Y repeat; keeps playing while browsing. A game with Music in games Off: music waits and goes on after. On/quieter: music keeps playing under the game sound (speaker, TV); with Bluetooth headphones it waits. In the in-game menu (M): X pause, L/R song.
 - [ ] Music playing and the device left alone: the screen goes off instead of sleep; a button brings it back.
 - [ ] Music library by tags: with a few hundred songs copied in, open Music. Artists and
@@ -322,7 +332,7 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling and Bastion: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling, Bastion and Brightguard: start, play, and
       quit cleanly (START + M and their own quit).
 - [ ] Snake (Ports): the d-pad steers and quick double turns (up then left) both happen; the
       snake can't reverse into itself; eating grows it, adds to the score and it speeds up;
@@ -334,6 +344,9 @@ to the launcher.
       R2). L/R choose a tower, A builds and upgrades, Y changes who it aims at, X twice sells,
       SELECT sends the next wave, START pauses. Quit in the middle of a run: Continue brings back
       the wave, the gold and every tower (kept in /roms/.ember/.config/ember-games/bastion.sav).
+- [ ] Brightguard: smooth in the town, the field and the Tollhouse, and the wait on entering each is short.
+- [ ] Brightguard together: hold a world on one device, join it from another on the same Wi-Fi, fight side by side,
+      then quit the holder. The other takes over within a few seconds and both keep their characters.
 - [ ] Emberling: the backgrounds scroll smoothly with no stutter in all four worlds (play 1-1, 2-1,
       3-1 and 4-1). B or A jumps, holding it jumps higher, Y or X runs, DOWN + jump drops through a
       thin ledge, the snowy levels feel slippery. Stomping a puddle, drip or cloud bounces you; the
@@ -395,6 +408,15 @@ to the launcher.
 - [ ] Cloud saves on Android (APK built with -PrcloneVersion): rclone.conf in Download.
 - [ ] Companion web app: upload a game, a BIOS, a theme, music and a video; download saves;
       change a setting (the launcher picks it up); battery chart; diagnostics.
+- [ ] Companion app > Videos & music, from a phone: a movie over 1 GB goes in on battery with the
+      device left alone for longer than its sleep time (10 minutes). It stays awake until the file is
+      in, sleeps by itself afterwards, and the movie plays in Videos.
+- [ ] Videos, chapters: a video with "<name>.chapters.txt" beside it (tools/video-chapters.py makes
+      one) or with chapters inside. START lists them, A goes there, SELECT goes to the next, also
+      while paused; the marks on the bar fit. A video without any keeps its old buttons.
+- [ ] Companion app > Videos & music with a second SD card in: pick it under Card, send a video and
+      an album. They land in videos/ and music/ on that card and play in Videos and Music. Without a
+      second card there is no Card choice.
 - [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
       from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and
       the password shown: copy a game in and a save out. FileZilla/WinSCP on
@@ -478,3 +500,17 @@ Heroic (GOG, Epic, Amazon) and GOG installers
       (write down whether Ember waits for the game or comes back at once).
 - [ ] A Windows game (Wine/Proton set up in Heroic) and a native Linux GOG game.
 - [ ] A game installed with GOG's own Linux installer (~/GOG Games) appears under GOG and starts.
+
+## Start-up time (handheld)
+
+The launcher starts once the scripts up to S23 are done; network, Bluetooth
+and sharing (S24 on) start beside it (`/usr/libexec/ember-rc`). After a start,
+`/tmp/ember.log` (kept in `ROMS/.ember/logs/diag`) has a `boot:` line with the
+second each script started, `sound-ready`, and `started at`, `first frame at`
+and `menu at` from the launcher. Check after a change to the start-up:
+
+- the start-up chime plays, and the volume is the one saved
+- Wi-Fi, a Bluetooth pad and save sync come back by themselves
+- power off right after the logo: the next start has no "not properly
+  unmounted" from the cards
+- use the card on a computer, then stop: the games are back
