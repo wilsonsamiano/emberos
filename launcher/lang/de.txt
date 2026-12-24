@@ -132,11 +132,13 @@ A  save     B  cancel	A  speichern     B  abbrechen
 A  save     X  delete     B  save	A  speichern     X  löschen     B  speichern
 A  select     B  back	A  auswählen     B  zurück
 A  select     B  close	A  auswählen     B  schließen
+A  select     Y  next     B  back	A  wählen     Y  weiter     B  zurück
 A  set up Wi-Fi     Y  skip     B  back	A  WLAN einrichten     Y  überspringen     B  zurück
 A  show/hide     B  back	A  zeigen/verbergen     B  zurück
 A  start     B  skip	A  los geht's     B  überspringen
 A  start     L/R  tabs     B  back	A  starten     L/R  Tabs     B  zurück
 A  start playing     B  back	A  spielen     B  zurück
+A  start playing     X  get box art     B  back	A  losspielen     X  Cover laden     B  zurück
 A  stop	A  stoppen
 A  stop     X  lap     L/R  tabs     B  back (keeps going)	A  stoppen     X  Runde     L/R  Tabs     B  zurück (läuft weiter)
 A  turn on/off     B  back	A  an/aus     B  zurück
@@ -155,6 +157,7 @@ A family calendar for the house: day, week, month and year, events from the comp
 A is Cross (confirm) and B is Circle, as Western games expect.	A ist Kreuz (bestätigen) und B ist Kreis, wie westliche Spiele es erwarten.
 A is Cross (confirm), B is Circle. The d-pad also works as the analog stick.	A ist Kreuz (bestätigen), B ist Kreis. Das Steuerkreuz dient auch als Analogstick.
 A now confirms and B cancels, in menus and games	A bestätigt jetzt und B bricht ab, in Menüs und Spielen
+A turns it on or off. Saves sync when Ember starts and after each game.	A schaltet es ein oder aus. Spielstände werden beim Start von Ember und nach jedem Spiel abgeglichen.
 About	Info
 About Ember	Über Ember
 About this device	Über dieses Gerät
@@ -177,6 +180,7 @@ Alarm name	Name des Weckers
 Alarms	Wecker
 Alarms wake the device from sleep. They can't ring while it's switched off.	Wecker wecken das Gerät. Ausgeschaltet kann es nicht klingeln.
 All day	Ganztägig
+Already have games? X downloads their box art now.	Schon Spiele drauf? X lädt jetzt ihre Cover.
 Any game: SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: SELECT+START beenden, Home Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Any game: START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+R2 fast-forward, SELECT+L2 rewind, SELECT+X screenshot.	Jedes Spiel: START+M beenden, M Menü, SELECT+R1/L1 speichern/laden, SELECT+R2 vorspulen, SELECT+L2 zurückspulen, SELECT+X Screenshot.
 Ask each time	Jedes Mal fragen
@@ -190,6 +194,7 @@ Auto: R2 / L2 alone where games don't use them (Game Boy, NES, SNES, Mega Drive.
 B  back	B  zurück
 B  back   (a linked calendar: change it where it comes from)	B  zurück   (verknüpfter Kalender: an der Quelle ändern)
 B now confirms and A cancels, in menus and games	B bestätigt jetzt und A bricht ab, in Menüs und Spielen
+Back up your saves to Google Drive, Dropbox, OneDrive and more, and carry on a game on another device where you left off.	Sichere deine Spielstände in Google Drive, Dropbox, OneDrive und mehr, und spiel auf einem anderen Gerät weiter, wo du aufgehört hast.
 Balanced	Ausgewogen
 Balanced: full speed when a game needs it	Ausgewogen: volle Leistung, wenn ein Spiel sie braucht
 Battery	Akku
@@ -216,6 +221,7 @@ Borders	Rahmen
 Box art	Cover
 Box art & players	Cover & Spielerzahl
 Box art updated	Cover aktualisiert
+Box art, descriptions and videos come from ScreenScraper.fr. It works without an account; a free one gets you more downloads a day.	Cover, Beschreibungen und Videos kommen von ScreenScraper.fr. Es geht ohne Konto; ein kostenloses bringt mehr Downloads pro Tag.
 Brightness	Helligkeit
 Brightness, theme, picture size, filters	Helligkeit, Design, Bildgröße, Filter
 Built-in	Eingebaut
@@ -239,6 +245,7 @@ Chime	Glockenspiel
 Choose days	Tage wählen
 Clock	Uhr
 Clock on or off	Uhr an oder aus
+Cloud saves	Cloud-Spielstände
 Colour	Farbe
 Coming up	Demnächst
 Companion app	Begleit-App
@@ -252,6 +259,8 @@ Connect to Wi-Fi first	Zuerst mit WLAN verbinden
 Connect to Wi-Fi for updates, box art,	Verbinde dich mit dem WLAN für Updates, Cover,
 Connected	Verbunden
 Connecting...	Verbinde...
+Continue	Weiter
+Continue without an account	Ohne Konto weiter
 Controller	Controller
 Controller Pak	Controller Pak
 Controllers	Controller
@@ -335,6 +344,7 @@ Full screen	Vollbild
 Full screen on/off	Vollbild an/aus
 Full-charge voltage	Ladeschlussspannung
 Game Boy green	Game-Boy-Grün
+Game info & art	Spielinfos & Bilder
 Game list view	Ansicht der Spieleliste
 Game streaming	Spiele-Streaming
 Games are scaled by whole pixels: sharpest, with a border	Spiele werden in ganzen Pixeln skaliert: am schärfsten, mit Rand
@@ -386,6 +396,7 @@ Install Sunshine (free) on your PC, then pair once. Stop streaming: hold SELECT 
 Install it, or put its AppImage in the emulators folder of your games	Installiere ihn oder lege sein AppImage in den Ordner emulators deiner Spiele
 Installing update...	Update wird installiert...
 It takes a minute. You can change all of this later in Settings.	Dauert nur eine Minute. Alles lässt sich später in den Einstellungen ändern.
+It's now	Es ist jetzt
 Join a game	Spiel beitreten
 Join by address	Per Adresse beitreten
 Joining...	Trete bei...
@@ -405,6 +416,7 @@ LEFT/RIGHT  day     UP/DOWN  hours     X  new     Y  today     L/R  view     STA
 LEFT/RIGHT  photo     START  photo frame from here     B  back	LINKS/RECHTS  Foto     START  Bilderrahmen ab hier     B  zurück
 LEFT/RIGHT  tab     DOWN  back to the clock     B  back	LINKS/RECHTS  Reiter     RUNTER  zurück zur Uhr     B  zurück
 LEFT/RIGHT  view     DOWN  back to the calendar     B  back	LINKS/RECHTS  Ansicht     RUNTER  zurück zum Kalender     B  zurück
+LEFT/RIGHT picks the cloud, A signs in through your browser.	LINKS/RECHTS wählt die Cloud, A meldet dich im Browser an.
 Language	Sprache
 Language, netplay name, about	Sprache, Netplay-Name, Info
 Language, time zone, updates, about	Sprache, Zeitzone, Updates, Info
@@ -412,6 +424,8 @@ Lap	Runde
 Lasts	Dauer
 Later: Settings > Network > Bluetooth	Später: Einstellungen > Netzwerk > Bluetooth
 Later: Settings > Network > Wi-Fi	Später: Einstellungen > Netzwerk > WLAN
+Later: Settings > Saves > Cloud saves	Später: Einstellungen > Spielstände > Cloud-Spielstände
+Later: Settings > System > Time zone	Später: Einstellungen > System > Zeitzone
 Library	Bibliothek
 Light	Leicht
 Light: ignores brief false diagonals	Leicht: ignoriert kurze falsche Diagonalen
@@ -432,6 +446,7 @@ Music	Musik
 Music, fast-forward and screensaver sound	Musik, Vorspulen und Bildschirmschoner-Ton
 Muted	Stumm
 Name	Name
+Needs rclone (rclone.org) installed on this computer.	Braucht rclone (rclone.org) auf diesem Computer.
 Netplay name	Netplay-Name
 Network	Netzwerk
 Network forgotten	Netzwerk vergessen
@@ -616,6 +631,7 @@ Settings > Box art & players finds out each game's genre	Einstellungen > Cover &
 Settings > Box art & players finds out which games are multiplayer	Einstellungen > Cover & Spielerzahl findet Mehrspieler-Spiele
 Settings > Network > Wi-Fi. Then come back here for the code to scan.	Einstellungen > Netzwerk > WLAN. Dann hierher zurück, um den Code zu scannen.
 Settings > Wi-Fi, then come back here.	Einstellungen > WLAN, dann hierher zurück.
+Setup wizard	Einrichtungsassistent
 Share art with other systems	Cover mit anderen Systemen teilen
 Sharing box art with other systems on this card	Cover werden mit anderen Systemen auf der Karte geteilt
 Sharp pixels	Scharfe Pixel
@@ -627,6 +643,8 @@ Showing on the built-in screen	Bild auf dem eingebauten Bildschirm
 Shown	Sichtbar
 Shuffle: off (turn on)	Zufällig: aus (einschalten)
 Shuffle: on (turn off)	Zufällig: an (ausschalten)
+Sign in once with the Ember app on a PC with this card in it, or put rclone.conf on the card.	Melde dich einmal mit der Ember-App auf einem PC mit dieser Karte an, oder leg rclone.conf auf die Karte.
+Sign up at screenscraper.fr. Later: Settings > Library > Game info & art	Registrieren auf screenscraper.fr. Später: Einstellungen > Bibliothek > Spielinfos & Bilder
 Signed in: achievements pop up while you play.	Angemeldet: Erfolge erscheinen beim Spielen.
 Simulation	Simulation
 Sleep	Standby
@@ -665,6 +683,7 @@ That game needs a password	Das Spiel braucht ein Passwort
 That host can't be reached from the internet	Dieser Host ist aus dem Internet nicht erreichbar
 The calendar could not be saved	Der Kalender konnte nicht gespeichert werden
 The clock isn't set: connect to Wi-Fi and the history comes back.	Die Uhr ist nicht gestellt: mit dem WLAN verbinden, dann ist der Verlauf wieder da.
+The clock sets itself once Wi-Fi is on.	Die Uhr stellt sich selbst, sobald WLAN verbunden ist.
 The d-pad also works as the analog stick.	Das Steuerkreuz dient auch als Analogstick.
 The games you played last.	Die zuletzt gespielten Spiele.
 The other device uses a different emulator for this console: it may not connect	Das andere Gerät nutzt einen anderen Emulator für diese Konsole: Verbinden klappt evtl. nicht
@@ -682,6 +701,7 @@ They need the same game file and core. Press SELECT + START to stop.	Sie brauche
 They need the same game file and core. Press START + M to stop.	Sie brauchen dieselbe Spieldatei und denselben Core. Beenden mit START + M.
 They need the same game file. Press SELECT + START to stop.	Sie brauchen dieselbe Spieldatei. SELECT + START zum Beenden.
 They need the same game file. Press START + M to stop.	Sie brauchen dieselbe Spieldatei. Beenden mit START + M.
+This build has no rclone: cloud saves aren't available.	Diese Version hat kein rclone: keine Cloud-Spielstände.
 This copy of Ember has no emulators, and RetroArch isn't installed	Dieses Ember hat keine Emulatoren, und RetroArch ist nicht installiert
 This deletes the game, its saves, box art and video from the card. It can't be undone.	Das löscht das Spiel, seine Spielstände, Cover und Video von der Karte. Das lässt sich nicht rückgängig machen.
 This device doesn't have that game: copy the same file to its card first	Dieses Gerät hat das Spiel nicht: kopiere zuerst dieselbe Datei auf seine Karte
@@ -714,6 +734,7 @@ Type an address like 192.168.1.20	Adresse wie 192.168.1.20 eingeben
 Type something first	Zuerst etwas eingeben
 Type, then press Enter     Esc  cancel	Tippen, dann Eingabe     Esc  abbrechen
 UP/DOWN  choose     A  next     B  back	HOCH/RUNTER  wählen     A  weiter     B  zurück
+UP/DOWN  choose     A  type     Y  skip     B  back	HOCH/RUNTER  wählen     A  eingeben     Y  überspringen     B  zurück
 UP/DOWN  event     A  open     X  new     Y  today     L/R  view     START  display     B  back	HOCH/RUNTER  Termin     A  öffnen     X  neu     Y  heute     L/R  Ansicht     START  Anzeige     B  zurück
 UP/DOWN  event     LEFT/RIGHT  day     A  open     X  new     Y  today     L/R  view     START  display	HOCH/RUNTER  Termin     LINKS/RECHTS  Tag     A  öffnen     X  neu     Y  heute     L/R  Ansicht     START  Anzeige
 UP/DOWN  scroll     A  play     B  back	HOCH/RUNTER  blättern     A  spielen     B  zurück
