@@ -76,6 +76,10 @@ jobs:
         with: { name: update-windows, path: update/, if-no-files-found: error }
 
   macos:
+    # Macs are scarce, and a job that finds none within 15 minutes is cancelled.
+    # A branch of this repository is built on its push already; only a pull
+    # request from a fork needs a Mac of its own.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
