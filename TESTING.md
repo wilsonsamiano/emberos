@@ -332,7 +332,7 @@ to the launcher.
 
 ## 11. Ports
 
-- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling, Bastion and Vesperwold: start, play, and
+- [ ] Apotris, Tic Tac Toe, Felt Solitaire, Snake, Aetherwake, Honey Ace, Emberling, Bastion and Brightguard: start, play, and
       quit cleanly (START + M and their own quit).
 - [ ] Snake (Ports): the d-pad steers and quick double turns (up then left) both happen; the
       snake can't reverse into itself; eating grows it, adds to the score and it speeds up;
@@ -344,8 +344,8 @@ to the launcher.
       R2). L/R choose a tower, A builds and upgrades, Y changes who it aims at, X twice sells,
       SELECT sends the next wave, START pauses. Quit in the middle of a run: Continue brings back
       the wave, the gold and every tower (kept in /roms/.ember/.config/ember-games/bastion.sav).
-- [ ] Vesperwold: smooth in the town, the field and the Tollhouse, and the wait on entering each is short.
-- [ ] Vesperwold together: hold a world on one device, join it from another on the same Wi-Fi, fight side by side,
+- [ ] Brightguard: smooth in the town, the field and the Tollhouse, and the wait on entering each is short.
+- [ ] Brightguard together: hold a world on one device, join it from another on the same Wi-Fi, fight side by side,
       then quit the holder. The other takes over within a few seconds and both keep their characters.
 - [ ] Emberling: the backgrounds scroll smoothly with no stutter in all four worlds (play 1-1, 2-1,
       3-1 and 4-1). B or A jumps, holding it jumps higher, Y or X runs, DOWN + jump drops through a

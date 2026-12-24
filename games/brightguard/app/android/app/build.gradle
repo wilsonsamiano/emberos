@@ -1,0 +1,46 @@
+// Brightguard for Android. SDL's sources come from android/get-sdl.sh at the
+// top of the repository; the game is built by ../../CMakeLists.txt.
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'org.emberos.brightguard'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'org.emberos.vesperwold'          // the game's first name: with another id, characters on a tablet would stay behind
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('GAME_VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('GAME_VERSION') ?: 'dev'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static'; targets 'main' } }
+    }
+    // a fixed key (as for the Ember app), so that a newer APK installs over an older one
+    signingConfigs {
+        ember {
+            def ks = System.getenv('EMBER_KEYSTORE')
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('EMBER_KEY_ALIAS') ?: 'ember'
+                keyPassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('EMBER_KEYSTORE') ? signingConfigs.ember : signingConfigs.debug
+        }
+    }
+    externalNativeBuild { cmake { path '../../CMakeLists.txt'; version '3.22.1' } }
+    sourceSets {
+        main { java.srcDirs += ["${rootDir}/../../../../android/sdl/SDL2/android-project/app/src/main/java"] }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false }
+}

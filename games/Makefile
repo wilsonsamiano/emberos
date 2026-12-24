@@ -7,15 +7,15 @@ CFLAGS  ?= -O2
 WARN     = -std=gnu11 -Wall -Wextra -Wno-format-truncation
 SDLFLAGS = $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 SDLLIBS  = $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image) -lm
-GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion vesperwold
+GAMES    = tictactoe solitaire aetherwake honeyace snake emberling bastion brightguard
 
 all: $(addprefix ember-,$(GAMES))
 
 ember-bastion: bastion/scene.h bastion/draw.h
-ember-vesperwold: $(wildcard vesperwold/*.h)
+ember-brightguard: $(wildcard brightguard/*.h brightguard/faces/*.png brightguard/dolls/*.png brightguard/dolls/*.h)
 
 ember-%: %/main.c common/eg.h
-	$(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
+	$(CC) $(WARN) -Icommon -I$* $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(SDLLIBS)
 
 # the Ports list: one launch script and one cover per game
 TITLE_tictactoe = Tic Tac Toe
@@ -25,7 +25,7 @@ TITLE_honeyace = Honey Ace
 TITLE_emberling = Emberling
 TITLE_snake = Snake
 TITLE_bastion = Bastion
-TITLE_vesperwold = Vesperwold
+TITLE_brightguard = Brightguard
 
 install: all
 	install -d $(DESTDIR)/usr/bin $(DESTDIR)/usr/share/ember/ports/images
@@ -41,7 +41,7 @@ PREFIX ?= /usr/local
 BUILD  ?= .
 install-desktop:
 	install -d $(BUILD) $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/ember/ports/images
-	for g in $(GAMES); do $(CC) $(WARN) -Icommon $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $(BUILD)/ember-$$g $$g/main.c $(SDLLIBS) || exit 1; \
+	for g in $(GAMES); do $(CC) $(WARN) -Icommon -I$$g $(SDLFLAGS) $(CFLAGS) $(LDFLAGS) -o $(BUILD)/ember-$$g $$g/main.c $(SDLLIBS) || exit 1; \
 		install -m755 $(BUILD)/ember-$$g $(DESTDIR)$(PREFIX)/bin/; done
 	for g in aetherwake honeyace; do install -d $(DESTDIR)$(PREFIX)/share/ember/games/$$g; \
 		install -m644 $$g/assets/* $(DESTDIR)$(PREFIX)/share/ember/games/$$g/; done

@@ -1,0 +1,41 @@
+/* The turnaround sheets (dolls/, cut by dolls/cut.py), built into the program */
+#ifndef VW_DOLLS_H
+#define VW_DOLLS_H
+#include "faces.h"
+
+/* job, man, file. A new sheet gets a line here and its three in dolls/all.h */
+#define DOLL_SHEETS(X) \
+    X(J_RED, 1, "hero-red-mage-man") \
+    X(J_RED, 0, "hero-red-mage-woman") \
+    X(J_VANGUARD, 1, "hero-vanguard-man") \
+    X(J_VANGUARD, 0, "hero-vanguard-woman") \
+    X(J_DUELIST, 1, "hero-duelist-man") \
+    X(J_DUELIST, 0, "hero-duelist-woman") \
+    X(J_MENDER, 1, "hero-mender-man") \
+    X(J_MENDER, 0, "hero-mender-woman") \
+    X(J_KINDLER, 1, "hero-kindler-man") \
+    X(J_KINDLER, 0, "hero-kindler-woman") \
+    X(J_STRIDER, 1, "hero-strider-man") \
+    X(J_STRIDER, 0, "hero-strider-woman")
+#define X(job, man, file) FACE(doll_##job##_##man, "dolls/" file ".png") FACE(dlook_##job##_##man, "dolls/" file "-look.png")
+DOLL_SHEETS(X)
+#undef X
+
+static const u32 *doll_png(const unsigned char *a, const unsigned char *b, int w, int h) {
+    SDL_Surface *s = face_png(a, b);
+    u32 *px = s && s->w == w && s->h == h ? malloc(sizeof(u32) * (size_t)w * (size_t)h) : NULL;
+    if (px) for (int y = 0; y < h; y++) memcpy(px + (size_t)y * (size_t)w, (u8 *)s->pixels + y * s->pitch, sizeof(u32) * (size_t)w);
+    SDL_FreeSurface(s);
+    return px;
+}
+static void doll_load(Doll *d, int job, int man, const unsigned char *a, const unsigned char *b, const unsigned char *c, const unsigned char *e) {
+    if (d->px || !(d->px = doll_png(a, b, d->w, d->h))) return;
+    d->look = doll_png(c, e, d->w, d->h);
+    DOLLS[job][man] = d;
+}
+#define DOLL_LOAD(job, man, d) doll_load(&d, job, man, doll_##job##_##man, doll_##job##_##man##_end, dlook_##job##_##man, dlook_##job##_##man##_end)
+/* before the first figure is painted */
+static void dolls_load(void) {
+#include "dolls/all.h"
+}
+#endif

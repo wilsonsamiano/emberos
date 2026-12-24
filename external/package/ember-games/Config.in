@@ -5,5 +5,5 @@ config BR2_PACKAGE_EMBER_GAMES
 	select BR2_PACKAGE_SDL2_IMAGE
 	help
 	  Ember OS's built-in games: Tic Tac Toe, Felt Solitaire, Snake,
-	  Aetherwake, Honey Ace, Emberling, Bastion and Vesperwold. They show under
+	  Aetherwake, Honey Ace, Emberling, Bastion and Brightguard. They show under
 	  Ports.
