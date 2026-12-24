@@ -398,6 +398,9 @@ to the launcher.
 - [ ] Companion app > Videos & music, from a phone: a movie over 1 GB goes in on battery with the
       device left alone for longer than its sleep time (10 minutes). It stays awake until the file is
       in, sleeps by itself afterwards, and the movie plays in Videos.
+- [ ] Companion app > Videos & music with a second SD card in: pick it under Card, send a video and
+      an album. They land in videos/ and music/ on that card and play in Videos and Music. Without a
+      second card there is no Card choice.
 - [ ] Network share (Settings › Network): turn it on; from Windows `\\<address>\Games`,
       from a Mac Finder › Go › Connect to Server `smb://<address>/Games`, user ember and
       the password shown: copy a game in and a save out. FileZilla/WinSCP on

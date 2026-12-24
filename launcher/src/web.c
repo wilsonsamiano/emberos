@@ -63,9 +63,11 @@ static const char *webroot = "/usr/share/ember/web";
 #define UPDATE_DONE "/tmp/ember-update.received"
 #define UPLOAD_BEAT "/tmp/ember-upload"         /* touched while a file comes in: the launcher stays awake */
 
-/* folders that are not systems: only on the main card */
+/* folders that are not systems: on the main card, except the players' own
+   (Ember reads music/ and videos/ at the top of the second card too) */
 static const char *SPECIAL[] = {"bios", "saves", "states", "screenshots", "themes", "music", "videos", "photos", "calendar"};
 #define NSPECIAL 9
+static int on_any_card(const char *dir) { return !strcmp(dir, "music") || !strcmp(dir, "videos"); }
 
 /* ---------- HTTP helpers ---------- */
 static void sendall(int fd, const void *buf, size_t n) {
@@ -300,14 +302,14 @@ static int load_systems(Sys *out, int max) {
 
 /* the folder for (storage, dir): a system under any of its names and letter
    cases, also inside roms/ (Knulli/Batocera cards); or bios/saves/... on the
-   main card. create=1 makes it when missing. */
+   main card, music and videos on any. create=1 makes it when missing. */
 static int resolve_dir(const char *stname, const char *dir, int create, char *out, size_t n) {
     const char *root = storage(stname);
     if (!root || !safe_name(dir)) return -1;
     int special = 0;
     for (int i = 0; i < NSPECIAL; i++) if (!strcmp(dir, SPECIAL[i])) special = 1;
     if (special) {
-        if (strcmp(stname, st[0].name)) return -1;
+        if (strcmp(stname, st[0].name) && !on_any_card(dir)) return -1;
         snprintf(out, n, "%s/%s", root, dir);
         return create && mkdir(out, 0755) != 0 && errno != EEXIST ? -1 : 0;
     }
@@ -510,6 +512,8 @@ static void api_upload(int fd, const char *q, long long clen, const char *pre, s
     qparam(q, "st", sn, sizeof sn);
     qparam(q, "dir", dn, sizeof dn);
     qparam(q, "name", name, sizeof name);
+    /* a second card taken out meanwhile: not into its empty mount point */
+    if (storage(sn) && !mounted(storage(sn), !strcmp(sn, st[0].name))) { reply_text(fd, 404, "that card isn't in the device"); return; }
     if (clen < 0 || strlen(name) >= sizeof name - 1 || resolve_dir(sn, dn, 1, dir, sizeof dir) != 0) { reply_text(fd, 400, "bad request"); return; }
     /* "Artist/Album/01.mp3": its folders are made when needed (a dropped
        folder, a theme's folder) */
