@@ -149,6 +149,35 @@ mount, hour and weather. "Next stop" walks through the whole game in fifteen
 stops. Nobody can join it and nothing of it is written to disk, so your own
 characters and your town stay as they are.
 
+## Updates from inside the game
+
+Brightguard updates itself, apart from Ember OS. When it starts it looks at this
+repository's release `brightguard`; a newer version is downloaded while you play
+and starts the next time. *Look for updates* on the first screen looks again and
+offers *Start the new version* at once, with a line about what is new. Everyone
+playing together needs the same version.
+
+Nothing can be lost on the way:
+
+- The program that came with Ember OS or was installed is never changed. It
+  starts first and hands over to the newest version kept in
+  `/roms/.ember/brightguard` (handhelds), `~/.local/share/brightguard` (Linux),
+  `%LOCALAPPDATA%\Brightguard` or `~/Library/Application Support/Brightguard`.
+- A download counts only when its size and SHA-256 match the published list and
+  it has run on this very device (`--check`). Until then the old one plays on.
+- A new version that fails to start twice is dropped, and not fetched again.
+- Characters are kept elsewhere and are not touched.
+- When Ember OS itself brings a newer game, that one is used.
+
+It needs `curl`, which handhelds, Linux, macOS and Windows 10 and later have.
+Android installs apps itself, so the game doesn't update itself there.
+
+**To release a version**, raise `VW_BUILD` and write the news line in
+`version.h`, and push. When every job of `.github/workflows/brightguard.yml` has
+passed, it publishes the programs, and the list (`brightguard.manifest`) last.
+`update-test.sh` goes through good, broken and crashing updates.
+`BRIGHTGUARD_UPDATE_URL` and `BRIGHTGUARD_UPDATES` point a test elsewhere.
+
 ## Characters on disk
 
 In `saves/brightguard` under the games folder when Ember is on the device (so
@@ -179,6 +208,8 @@ per character. A file name is that character's secret: don't publish one.
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |
 | `tour.h` | "Try everything", the test world: see above |
+| `version.h` | The version number and its line of news: raising it releases it |
+| `update.h` | Updates from inside the game: see above |
 | `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |
 | `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `BRIGHTGUARD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |

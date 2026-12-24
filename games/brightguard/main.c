@@ -1300,6 +1300,7 @@ static void sky_row(void) {
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
 }
 #include "tour.h"
+#include "update.h"
 static void run_menu(void) {
     int w = 360, x = eg.w - w - 12, y = 70, h = 330, c;
     char b[200];
@@ -1647,7 +1648,7 @@ static int fit_screen(void) {
 
 /* ---------- before the world: characters and worlds ---------- */
 enum { SC_TITLE, SC_NEW, SC_NAME, SC_WHERE, SC_ADDR, SC_CODE, SC_ERASE, SC_PLAY };
-static int screen, fetching;
+static int screen, fetching, upd_now;
 static Char draft;
 static int editing;                                    /* changing the looks of the one we have */
 static int menu_open(void) { return screen != SC_PLAY || menu != MN_NONE; }
@@ -1680,16 +1681,25 @@ static void run_title(float t) {
         title_logo(upright ? 90 : 26);
         rows_clear();
         for (int i = 0; i < nchars; i++) { Row *r = row(NULL, "%s", chars[i].name); snprintf(r->r, sizeof r->r, "%s %d", JOBS[chars[i].job].name, chars[i].lvl[chars[i].job]); }
-        row(NULL, "New character"); row(NULL, "Bring a character here"); if (nchars) row(NULL, "Delete a character"); row(NULL, "Try everything"); row(NULL, "Quit");
-        c = choose(eg.w / 2 - 190, 122, 380, clampi(48 + nrows * 28, 100, 292), "Who is playing?");
+        row(NULL, "New character"); row(NULL, "Bring a character here"); if (nchars) row(NULL, "Delete a character"); row(NULL, "Try everything");
+        int up = upd_can() ? nrows : -1, us = SDL_AtomicGet(&upd.state);
+        if (up >= 0) {
+            Row *r = row(us == UP_READY ? upd.news : us == UP_FAILED ? upd.why : NULL, us == UP_READY ? "Start the new version" : "Look for updates");
+            if (us == UP_READY) snprintf(r->r, sizeof r->r, "%d", upd.build);
+            else if (us == UP_GETTING) snprintf(r->r, sizeof r->r, "%d%%", clampi((int)(upd_have() * 100.0 / (upd.size + 1)), 0, 99));
+            else if (us != UP_NONE) snprintf(r->r, sizeof r->r, "%s", us == UP_LOOKING ? "Looking..." : us == UP_SAME ? "Up to date" : "Not now");
+        }
+        row(NULL, "Quit");
+        c = choose(eg.w / 2 - 190, 122, 380, clampi(48 + nrows * 28 + (up >= 0 && rows[up].help ? 62 : 0), 100, 292), "Who is playing?");
         if (c < 0) break;
         L.why[0] = 0;
         if (c < nchars) { me = chars[c]; saved_hash = 0; fetching = 0; go(SC_WHERE); }
         else if (c == nchars) { u32 r1 = (u32)(eg_rand() * 4294967000.0f), r2 = (u32)(eg_rand() * 4294967000.0f); FILE *f = fopen("/dev/urandom", "rb"); if (f) { if (fread(&r1, 4, 1, f) != 1 || fread(&r2, 4, 1, f) != 1) r1 ^= (u32)time(NULL); fclose(f); } r1 ^= (u32)time(NULL); r2 ^= (u32)SDL_GetPerformanceCounter(); char_new(&draft, "Hero", r1, r2); draft.style = eg_rand() < 0.5f ? 3 : 1; editing = 0; go(SC_NEW); }
         else if (c == nchars + 1) { fetching = 1; go(SC_WHERE); }
         else if (nchars && c == nchars + 2) go(SC_ERASE);
-        else if (c == nrows - 2) tour_start();
-        else eg.running = 0;
+        else if (c == nrows - 1) eg.running = 0;
+        else if (c == up) { if (us == UP_READY) upd_now = 1; else upd_start(); }
+        else tour_start();
         break;
     case SC_NEW: {
         rows_clear();
@@ -1851,14 +1861,16 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
     setenv("HOME", SDL_AndroidGetInternalStoragePath(), 1);
 #endif
+    if (argc > 1 && (!strcmp(argv[1], "--check") || !strcmp(argv[1], "--version"))) { printf("Brightguard %d\n", VW_BUILD); return 0; }
 #ifdef _WIN32
     if (!getenv("HOME")) { static char h[600]; snprintf(h, sizeof h, "HOME=%s", getenv("APPDATA") ? getenv("APPDATA") : "."); _putenv(h); }
 #endif
+    upd_hand_over(argv);
 #ifdef VW_FONT
     eg_font_mem = vw_font; eg_font_mem_len = (int)sizeof vw_font;
 #endif
 #if defined(VW_APP) && !defined(__ANDROID__) && !defined(_WIN32)
-    setenv("EG_WINDOWED", "1", 0);                      /* a computer app starts in a window; F11 fills the screen */
+    if (!getenv("BRIGHTGUARD_EMBER")) setenv("EG_WINDOWED", "1", 0);                      /* a computer app starts in a window; F11 fills the screen */
 #elif defined(VW_APP) && defined(_WIN32)
     if (!getenv("EG_WINDOWED")) _putenv("EG_WINDOWED=1");
 #endif
@@ -1880,7 +1892,7 @@ int main(int argc, char **argv) {
     touch_on = 1;
 #endif
 #ifdef VW_APP
-    keys_on = !touch_on && !eg.pads[0];
+    keys_on = !touch_on && !eg.pads[0] && !getenv("BRIGHTGUARD_EMBER");
 #endif
     if (!fit_screen()) { fprintf(stderr, "brightguard: %s\n", SDL_GetError()); return 1; }
     music_start();
@@ -1899,6 +1911,7 @@ int main(int argc, char **argv) {
         if (getenv("BRIGHTGUARD_JOIN")) start_away(getenv("BRIGHTGUARD_JOIN")); else start_own(1);
     }
     if (getenv("BRIGHTGUARD_TOUR") || (argc > 1 && !strcmp(argv[1], "--tour"))) { name_device(); now_s = SDL_GetTicks() / 1000.0; tour_start(); }
+    if (!eg.script || getenv("BRIGHTGUARD_UPDATE_URL")) upd_start();
     float t = 0, bt = 0;
     while (eg_frame()) {
         if (eg.script && !getenv("EG_REALTIME")) now_s += eg.dt; else now_s = SDL_GetTicks() / 1000.0;
@@ -1911,6 +1924,9 @@ int main(int argc, char **argv) {
         client_update(eg.dt);
         tour_tick(eg.dt);
         tv_watch(argv);
+        upd_tick(eg.dt);
+        if (upd_now) { cels_stop(); ahead_stop(); upd_restart(argv); }
+        { static int told; if (!told && playing && screen == SC_PLAY && SDL_AtomicGet(&upd.state) == UP_READY) { told = 1; add_log(LC_SYS, "A new version of Brightguard is ready. It starts the next time you play."); } }
         if (comps && playing && my_ent >= 0 && L.mode == L_OWN) { for (; *comps; comps++) if (*comps >= '0' && *comps < '0' + NJOBS) hire(&W.c[0], *comps - '0'); comps = NULL; }
         cels_tick(); if (tale.on && (!playing || screen != SC_PLAY || mine_dead())) tale_stop();
         if (tale.on && tale.t > 0.3f && tale.out < 1) tale_cam(eg.dt); else if (playing) scene_tick(eg.dt, menu != MN_NONE); else if (bc.on || swirl >= 0) scene_off(); step_puppets(eg.dt); run_later();
@@ -1948,7 +1964,8 @@ int main(int argc, char **argv) {
         eg_present();
     }
     if (playing) leave_world();
-    cels_stop(); ahead_stop();
+    cels_stop(); ahead_stop(); upd_end();
+    upd.fine = 0; upd_tick(9);                          /* closed in good order: this version works */
     eg_quit();
     return 0;
 }

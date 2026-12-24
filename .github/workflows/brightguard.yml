@@ -1,6 +1,10 @@
 # Brightguard (games/brightguard) as an app of its own for Linux, Windows, macOS
 # and Android, on every push and pull request that touches it. Each run keeps
-# the four as artifacts. None is signed with a store or developer identity.
+# the programs as artifacts. None is signed with a store or developer identity.
+#
+# A push that raises VW_BUILD in games/brightguard/version.h is also a release:
+# when every job has passed, the programs go to the release "brightguard", where
+# the game itself looks for updates (games/brightguard/update.h).
 name: Brightguard
 
 on:
@@ -35,8 +39,26 @@ jobs:
       - run: |
           mkdir Brightguard && cp build/brightguard games/brightguard/app/icon.png games/brightguard/README.md Brightguard/ && strip Brightguard/brightguard
           tar -czf brightguard-linux-x86_64.tar.gz Brightguard
+          mkdir update && cp Brightguard/brightguard update/linux-x86_64 && update/linux-x86_64 --check
+      - name: Update itself, and survive bad updates
+        run: games/brightguard/update-test.sh
       - uses: actions/upload-artifact@v4
         with: { name: brightguard-linux, path: brightguard-linux-x86_64.tar.gz, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: update-linux, path: update/, if-no-files-found: error }
+
+  handheld:                   # what Ember's handhelds fetch: uses the SDL2 that is on them
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev fonts-dejavu-core
+      - run: make -C games ember-brightguard
+      - run: |
+          EG_SIZE=720x480 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy EG_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf BRIGHTGUARD_SAVES="$RUNNER_TEMP" EG_SCRIPT="wait:30 a wait:5 shot:title.png" games/ember-brightguard
+          test -s title.png
+          mkdir update && cp games/ember-brightguard update/linux-aarch64 && strip update/linux-aarch64 && update/linux-aarch64 --check
+      - uses: actions/upload-artifact@v4
+        with: { name: update-handheld, path: update/, if-no-files-found: error }
 
   windows:
     runs-on: ubuntu-24.04
@@ -47,6 +69,9 @@ jobs:
       - run: cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/games/brightguard/app/mingw.cmake -S games/brightguard/app -B build && cmake --build build && x86_64-w64-mingw32-strip build/brightguard.exe
       - uses: actions/upload-artifact@v4
         with: { name: brightguard-windows, path: build/brightguard.exe, if-no-files-found: error }
+      - run: mkdir update && cp build/brightguard.exe update/windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: update-windows, path: update/, if-no-files-found: error }
 
   macos:
     runs-on: macos-latest
@@ -70,9 +95,13 @@ jobs:
           # and in a real window: it has to stay up
           SDL_AUDIODRIVER=dummy BRIGHTGUARD_SAVES="$RUNNER_TEMP" "$app/MacOS/brightguard" & pid=$!
           sleep 10; kill -0 $pid; kill $pid
+          # the program by itself, for updates: it needs a signature of its own
+          mkdir update && cp build/brightguard update/macos && codesign --force -s - update/macos && update/macos --check
           hdiutil create -volname Brightguard -srcfolder out -ov -format UDZO brightguard-macos.dmg
       - uses: actions/upload-artifact@v4
         with: { name: brightguard-macos, path: brightguard-macos.dmg, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: update-macos, path: update/, if-no-files-found: error }
 
   android:
     runs-on: ubuntu-latest
@@ -101,3 +130,48 @@ jobs:
           cp games/brightguard/app/android/app/build/outputs/apk/release/app-release.apk brightguard.apk
       - uses: actions/upload-artifact@v4
         with: { name: brightguard-android, path: brightguard.apk, if-no-files-found: error }
+
+  publish:
+    needs: [linux, handheld, windows, macos, android]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:              # one at a time, and never cut off halfway
+      group: brightguard-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: update-*, path: update, merge-multiple: true }
+      - name: Publish, if the number went up
+        run: |
+          build=$(sed -n 's/^#define VW_BUILD \([0-9]*\)$/\1/p' games/brightguard/version.h)
+          news=$(sed -n 's/^#define VW_NEWS "\(.*\)"$/\1/p' games/brightguard/version.h)
+          test -n "$build" && test -n "$news"
+          gh release view brightguard >/dev/null 2>&1 || gh release create brightguard --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Brightguard updates" --notes "The game Brightguard fetches its updates from here by itself. There is nothing here to install by hand."
+          out=0
+          if gh release view brightguard --json assets --jq '.assets[].name' | grep -qx brightguard.manifest; then
+            gh release download brightguard -p brightguard.manifest -D old
+            out=$(sed -n 's/^build \([0-9]*\)$/\1/p' old/brightguard.manifest)
+          fi
+          if [ "$build" -le "$out" ]; then echo "Version $out is out already; raise VW_BUILD to release."; exit 0; fi
+          mkdir new
+          printf 'build %s\nnews %s\n' "$build" "$news" > brightguard.manifest
+          for p in linux-x86_64 linux-aarch64 windows-x86_64.exe macos; do
+            f=brightguard-$build-$p
+            cp "update/$p" "new/$f"
+            echo "file ${p%.exe} $(stat -c %s "new/$f") $(sha256sum "new/$f" | cut -d' ' -f1) $f" >> brightguard.manifest
+          done
+          cat brightguard.manifest
+          gh release upload brightguard new/* --clobber
+          gh release upload brightguard brightguard.manifest --clobber     # last: from here on it is offered
+          # the version before this one stays a while, for downloads under way
+          gh release view brightguard --json assets --jq '.assets[].name' | grep '^brightguard-[0-9]' | while read -r f; do
+            n=${f#brightguard-}; n=${n%%-*}
+            if [ "$n" -lt "$out" ]; then gh release delete-asset brightguard "$f" --yes; fi
+          done
