@@ -1383,7 +1383,7 @@ static void sim_update(double now, float dt) {
             if (W.tick % 20 == 0) c->c.played++;
             if (W.tick % 2 == 0 && c->out.n < 12000) send_snap(c);
             if (W.tick % 5 == 0) send_me(c);
-            if ((c->changed && (c->hurry || W.now - c->blob_at > 0.3)) || W.now - c->blob_at > 15) send_char(c);
+            if ((c->changed && (c->hurry || W.now - c->blob_at > 0.3)) || W.now - c->blob_at > (has_saved(c) ? 15 : 3)) send_char(c);      /* a save a trade waits for is asked for again soon */
         }
         if (W.tick % 8 == 0) groups_tick();
         if (W.tick % 100 == 0 || !W.picks_told) { W.picks_told = 1; send_picks(NULL); }
