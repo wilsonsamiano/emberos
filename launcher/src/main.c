@@ -172,7 +172,7 @@ typedef struct {
 } PTab;
 
 /* home screen tiles */
-enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SETTINGS };
+enum TileKind { T_FAV, T_RECENT, T_SYS, T_MULTI, T_PARTY, T_DISCOVER, T_SEARCH, T_GENRE, T_CLOCK, T_CALENDAR, T_PHOTOS, T_NEARBY, T_MOST, T_COLL, T_SHOTS, T_SETTINGS };
 #define MAX_COLLS 24             /* your own collections (T_COLL tiles, sys = which one) */
 typedef struct { enum TileKind kind; int sys; } Tile;
 
@@ -1228,9 +1228,17 @@ static void home_flags_load(void) {
 }
 
 static int near_seen_count(void);
+static int shots_count(void);
+static int kid_on(void);
+static void kid_start(void);
 static void build_tiles(void) {
     Tile prev = G.ntiles && G.home_sel < G.ntiles ? G.tiles[G.home_sel] : (Tile){T_SYS, -1};
     G.ntiles = 0;
+    if (kid_on()) {                        /* Kid mode: Favorites and your collections, nothing else */
+        G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
+        for (int k = 0; k < ncolls; k++) G.tiles[G.ntiles++] = (Tile){T_COLL, k};
+        goto keep_sel;
+    }
     if (near_seen_count() > 0) G.tiles[G.ntiles++] = (Tile){T_NEARBY, -1};   /* someone on this Wi-Fi is hosting */
     if (G.home_flags[0]) G.tiles[G.ntiles++] = (Tile){T_FAV, -1};
     if (G.home_flags[1]) G.tiles[G.ntiles++] = (Tile){T_RECENT, -1};
@@ -1244,8 +1252,10 @@ static void build_tiles(void) {
     if (G.home_flags[3]) G.tiles[G.ntiles++] = (Tile){T_PARTY, -1};
     if (G.home_flags[8]) G.tiles[G.ntiles++] = (Tile){T_CALENDAR, -1};
     if (G.home_flags[9]) G.tiles[G.ntiles++] = (Tile){T_PHOTOS, -1};
+    if (G.home_flags[9] && shots_count() > 0) G.tiles[G.ntiles++] = (Tile){T_SHOTS, -1};   /* with Photos, once there are some */
     if (G.home_flags[7]) G.tiles[G.ntiles++] = (Tile){T_CLOCK, -1};
     G.tiles[G.ntiles++] = (Tile){T_SETTINGS, -1};
+keep_sel:
     /* stay on the same tile if it is still there */
     for (int i = 0; i < G.ntiles; i++)
         if (G.tiles[i].kind == prev.kind && G.tiles[i].sys == prev.sys) { G.home_sel = i; return; }
@@ -2599,7 +2609,8 @@ static void draw_header(const char *title) {
     int pct = battery_percent(&charging);
     if (pct >= 0) {
         snprintf(buf, sizeof buf, "%d%%", pct);
-        int low = pct <= 15 && !charging;
+        int lw = pref_int("low_battery", 15);
+        int low = pct <= (lw > 0 ? lw : 5) && !charging;
         Col bc = low ? (Col){255, 80, 80, 255} : C_DIM;
         x -= draw_text(G.f_med, buf, x, 9, bc, 2, 0) + 8;
         icon_battery(x - 26, 15, pct, charging, bc, low ? bc : charging ? C_ACCENT : C_DIM);
@@ -3307,6 +3318,12 @@ static void home_tile_info(int i, const char **title, char *sub, size_t n) {
         *title = "Photos";
         snprintf(sub, n, "pictures and photo frame");
         break;
+    case T_SHOTS: {
+        *title = "Screenshots";
+        int c = shots_count();
+        snprintf(sub, n, c == 1 ? tr("1 from your games") : tr("%d from your games"), c);
+        break;
+    }
     case T_CALENDAR: {
         *title = "Calendar";
         time_t now = time(NULL);
@@ -3359,7 +3376,7 @@ static const char *tile_icon_id(const Tile *t) {
     case T_GENRE: return "genres";
     case T_CLOCK: return "clock";
     case T_CALENDAR: return "calendar";
-    case T_PHOTOS: return "photos";
+    case T_PHOTOS: case T_SHOTS: return "photos";
     case T_COLL: return "collection";
     case T_MOST: return "mostplayed";
     default: return "settings";
@@ -5094,6 +5111,10 @@ static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Aut
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
 static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
+/* low battery (ember-hwd does it): warning level, and the save-and-turn-off level */
+static const int LOWBAT_WARN[] = {0, 10, 15, 20, 25};
+static const int LOWBAT_OFF[] = {0, 3, 4, 5, 8};
+#define NLOWBAT 5
 #define NSLEEP_OFF 8
 /* how a list of games looks (views.h) */
 enum { VIEW_LIST, VIEW_GRID, VIEW_CARTS, NVIEWS };
@@ -5570,7 +5591,7 @@ static void draw_bathist(void) {
 enum { SET_WIFI, SET_BT, SET_WEB, SET_BRIGHT, SET_VOL, SET_LANG, SET_CONFIRM, SET_PADS, SET_THEME, SET_GMENU, SET_HOME, SET_PREVIEWS, SET_SAVER, SET_SAVERSOUND, SET_FILTER, SET_FFSOUND, SET_INTSCALE, SET_BORDER, SET_REWIND, SET_DPAD, SET_PERF, SET_TZ,
        SET_CHARGE, SET_PLUGGED, SET_BATHIST, SET_SLEEPOFF,
        SET_BOOTLOGO, SET_MUSIC, SET_RA, SET_NICK, SET_STREAM, SET_SYNC, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RESCAN, SET_UPDATE, SET_SUPPORT, SET_ABOUT, SET_STARTSND, SET_SAVERPICK, SET_REPORT, SET_FULLSCREEN, SET_EMUS, SET_STYLE, SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_GAMEVIEW, SET_CTRLS, SET_FFKEYS, SET_NIGHT, SET_WARMTH, SET_RUMBLE, SET_HIDDEN,
-       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_COUNT };
+       SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_FFSPEED, SET_LOWWARN, SET_LOWOFF, SET_KID, SET_COUNT };
 static int saver_nseen;               /* screensaver: games shown lately (see saver_pick) */
 /* Settings sections: each a list of the SET_ items above */
 static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS[] = {
@@ -5617,10 +5638,10 @@ static const struct { const char *name, *about, *icon; int items[12]; } SET_CATS
      {SET_HOME, SET_GAMEVIEW, SET_HIDDEN, SET_PREVIEWS, SET_SAVER, SET_SAVERPICK, SET_ART, SET_SHAREART, SET_PORTMASTER, SET_RA, SET_RESCAN, -1}},
     {"Sleep", "When the screen goes off, and when it turns off", "sleep",
      {SET_AUTOSLEEP, SET_AUTOSLEEP_AC, SET_SLEEPOFF, -1}},
-    {"Battery & charging", "Performance, charge limit, battery history", "battery",
-     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_BATHIST, -1}},
-    {"System", "Language, time zone, updates, about", "system",
-     {SET_LANG, SET_TZ, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+    {"Battery & charging", "Performance, charge limit, low battery", "battery",
+     {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_LOWWARN, SET_LOWOFF, SET_BATHIST, -1}},
+    {"System", "Language, time zone, kid mode, updates, about", "system",
+     {SET_LANG, SET_TZ, SET_KID, SET_UPDATE, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
 #endif
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
@@ -5732,7 +5753,7 @@ static void draw_settings(void) {
                                     "In-game menu", "Home screen", "Video previews", "Screensaver", "Screensaver sound", "Screen filter", "Fast-forward sound", "Picture size", "Borders", "Rewind", "D-pad filter", "Performance", "Time zone", "Charge limit", "When plugged in", "Battery history", "Turn off after sleeping",
                                     "Boot logo", "Music", "RetroAchievements", "Netplay name", "Game streaming", "Save sync", "Game info & art", "Share art with other systems", "PortMaster (ports)", "Rescan games",
                                     "Update Ember OS", "Support Ember OS", "About", "Start-up sound", "Screensaver picks", "Problem report", "Full screen", "Emulators", "Style", "On battery, sleep after", "Plugged in, sleep after", "Game list view", "Controllers & players", "Fast-forward & rewind", "Night light", "Night light warmth", "Rumble", "Hidden games",
-                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed"};
+                                    "Cloud saves", "Sync saves now", "Back up saves", "Restore last backup", "Fast-forward speed", "Low battery warning", "Save and turn off at", "Kid mode"};
 #ifdef __ANDROID__
     names[SET_EMUS] = "Games folder & emulators";
 #endif
@@ -5845,6 +5866,16 @@ static void draw_settings(void) {
             if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d min >", m);
             break;
         }
+        case SET_LOWWARN: {
+            int m = pref_int("low_battery", 15);
+            if (m <= 0) snprintf(val, sizeof val, "< Off >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
+        case SET_LOWOFF: {
+            int m = pref_int("low_battery_off", 4);
+            if (m <= 0) snprintf(val, sizeof val, "< Never >"); else snprintf(val, sizeof val, "< %d%% >", m);
+            break;
+        }
         case SET_SLEEPOFF: {
             int m = pref_int("sleep_poweroff", 2);
             if (m <= 0) snprintf(val, sizeof val, "< Never >");
@@ -5865,6 +5896,7 @@ static void draw_settings(void) {
         case SET_CLOUD: cloud_value(val, sizeof val); break;
         case SET_UPDATE: { char v[64]; os_version(v, sizeof v); snprintf(val, sizeof val, "%s", v); break; }
         case SET_REPORT: snprintf(val, sizeof val, "%s", G.report_pid > 0 ? "Saving..." : "Save to the card"); break;
+        case SET_KID: snprintf(val, sizeof val, "%s", kid_on() ? "On" : "Off  -  only Favorites, nothing to change"); break;
         case SET_ABOUT: {
             int ch, b = battery_percent(&ch);
             if (b >= 0) snprintf(val, sizeof val, "Battery %d%%", b);
@@ -5886,7 +5918,7 @@ static void draw_settings(void) {
     if (G.set_sel == SET_BRIGHT || G.set_sel == SET_VOL) hint = "LEFT/RIGHT  adjust (hold to go faster)     B  back";
     else if (G.set_sel == SET_THEME || G.set_sel == SET_TZ || G.set_sel == SET_CHARGE || G.set_sel == SET_PLUGGED || G.set_sel == SET_DPAD || G.set_sel == SET_GMENU ||
              G.set_sel == SET_FILTER || G.set_sel == SET_INTSCALE || G.set_sel == SET_BORDER || G.set_sel == SET_REWIND || G.set_sel == SET_FFKEYS || G.set_sel == SET_FFSPEED ||
-             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
+             G.set_sel == SET_PERF || G.set_sel == SET_SLEEPOFF || G.set_sel == SET_LOWWARN || G.set_sel == SET_LOWOFF || G.set_sel == SET_AUTOSLEEP || G.set_sel == SET_AUTOSLEEP_AC || G.set_sel == SET_GAMEVIEW || G.set_sel == SET_BOOTLOGO || G.set_sel == SET_NIGHT || G.set_sel == SET_WARMTH || G.set_sel == SET_LANG || G.set_sel == SET_PREVIEWS || G.set_sel == SET_SAVER || G.set_sel == SET_CONFIRM || G.set_sel == SET_PADS || G.set_sel == SET_SAVERSOUND || G.set_sel == SET_FFSOUND || G.set_sel == SET_STARTSND || G.set_sel == SET_SAVERPICK || G.set_sel == SET_FULLSCREEN || G.set_sel == SET_STYLE || G.set_sel == SET_RUMBLE || G.set_sel == SET_HIDDEN) hint = "LEFT/RIGHT  change     B  back";
     else if (G.set_sel == SET_WEB) hint = "A  open (QR code to scan)     B  back";
     /* box art downloading: the game it is looking up, as it goes */
     char cur_hint[200];
@@ -6820,7 +6852,10 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         fprintf(f, "input_rumble_gain = \"%d\"\ncheat_database_path = \"%s\"\n",
                 rmb ? 100 : 0, rumble_db[0] ? rumble_db : def_db);
     }
-    fprintf(f, "stdin_cmd_enable = \"true\"\n");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
+    fprintf(f, "stdin_cmd_enable = \"true\"\n");
+    /* Kid mode: RetroArch's menu without its settings (written every time,
+       so it is off again once Kid mode is) */
+    fprintf(f, "kiosk_mode_enable = \"%s\"\n", kid_on() ? "true" : "false");          /* volume messages from ember-hwd; on a computer, the controller shortcuts */
     /* on a computer Ember sends the Home button's "menu" itself (desktop.h),
        for every kind of pad alike: the button RetroArch's own pad profiles give
        it (most of them do) is moved out of reach, or the menu would open and
@@ -8225,6 +8260,17 @@ static void settings_change(int d) {
                                          : "Plugged in and left alone, it sleeps after this long. Alarms still ring.");
         break;
     }
+    case SET_LOWWARN: case SET_LOWOFF: {
+        int warn = G.set_sel == SET_LOWWARN;
+        const int *opt = warn ? LOWBAT_WARN : LOWBAT_OFF;
+        const char *key = warn ? "low_battery" : "low_battery_off";
+        int cur = pref_int(key, warn ? 15 : 4), k = 0;
+        for (int i = 0; i < NLOWBAT; i++) if (opt[i] == cur) k = i;
+        pref_set_int(key, opt[(k + NLOWBAT + d) % NLOWBAT]);
+        toast(warn ? "A message in the game and here, and the red light blinks. Again every 5% lower."
+                   : "Counts down 30 seconds, then saves your game and turns off before the battery dies. Plugging in stops it.");
+        break;
+    }
     case SET_SLEEPOFF: {
         int cur = pref_int("sleep_poweroff", 2), k = 1;
         for (int i = 0; i < NSLEEP_OFF; i++) if (SLEEP_OFF_MIN[i] == cur) k = i;
@@ -8277,7 +8323,7 @@ static void settings_select(void) {
     case SET_RA: ra_load(); G.ra_sel = 0; G.screen = SCR_CHEEVOS; break;
     case SET_CTRLS: pads_open(-1, NULL); break;
     case SET_PLUGGED: case SET_DPAD: case SET_GMENU: case SET_FILTER: case SET_INTSCALE: case SET_BORDER:
-    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
+    case SET_REWIND: case SET_HIDDEN: case SET_FFKEYS: case SET_FFSPEED: case SET_PERF: case SET_SLEEPOFF: case SET_LOWWARN: case SET_LOWOFF: case SET_AUTOSLEEP: case SET_AUTOSLEEP_AC: case SET_GAMEVIEW: case SET_BOOTLOGO: case SET_NIGHT: case SET_WARMTH: case SET_LANG: case SET_PREVIEWS: case SET_SAVER: case SET_CONFIRM: case SET_PADS: case SET_SAVERSOUND: case SET_FFSOUND: case SET_STARTSND: case SET_SAVERPICK: case SET_FULLSCREEN: case SET_STYLE: case SET_RUMBLE: settings_change(1); break;
     case SET_HOME: G.homeset_sel = 0; G.screen = SCR_HOMESET; break;
     case SET_BATHIST: G.screen = SCR_BATHIST; break;
     case SET_NICK: { char n[64]; pref_str("ember/netplay_name", n, sizeof n); kb_open("Netplay name", KB_NICK, n); break; }
@@ -8313,6 +8359,7 @@ static void settings_select(void) {
 #endif
     case SET_SUPPORT: G.screen = SCR_SUPPORT; break;
     case SET_REPORT: report_start(); break;
+    case SET_KID: kid_start(); break;
     case SET_ABOUT: G.about_scroll = 0; G.screen = SCR_ABOUT; break;
     }
 }
@@ -9561,6 +9608,59 @@ static void chg_check(void) {
     if (G.chg_until && SDL_GetTicks() >= G.chg_until) chg_choose(0);
 }
 
+/* ---------- low battery: ember-hwd writes /run/ember-lowbat, "warn <percent>
+   <level>" when it is low, "off <percent> <seconds>" while it counts down to
+   saving and turning off; no file = fine or plugged in ---------- */
+static struct { int state, cap, left; } lowbat;   /* state 0 fine, 1 low, 2 turning off */
+static void lowbat_poll(void) {
+#ifndef EMBER_DESKTOP
+    static int toasted = 101;
+    char b[64] = "", w[8] = "";
+    FILE *f = fopen(env_or("EMBER_LOWBAT_FILE", RP("/run/ember-lowbat")), "r");
+    if (f) { if (!fgets(b, sizeof b, f)) b[0] = 0; fclose(f); }
+    int a = 0, c = 0, was = lowbat.state;
+    lowbat.state = 0;
+    if (sscanf(b, "%7s %d %d", w, &a, &c) == 3) {
+        if (!strcmp(w, "warn")) { lowbat.state = 1; lowbat.cap = a; }
+        else if (!strcmp(w, "off")) { lowbat.state = 2; lowbat.cap = a; lowbat.left = c; }
+    }
+    if (lowbat.state == 1 && c < toasted) {
+        char m[96];
+        snprintf(m, sizeof m, tr("Battery low: %d%%. Plug in soon."), a);
+        toast(m);
+        G.toast_until = SDL_GetTicks() + 6000;
+        toasted = c;
+    }
+    if (lowbat.state == 0) toasted = 101;
+    /* counting down: keep the screen awake and lit so it can be seen */
+    if (lowbat.state == 2) G.last_input = SDL_GetTicks();
+    if (was == 2 && lowbat.state == 0) toast("Charging - carrying on");
+#endif
+}
+
+static void draw_lowbat(void) {
+    if (lowbat.state != 2) return;
+    SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(G.ren, 0, 0, 0, 170);
+    SDL_RenderFillRect(G.ren, NULL);
+    glass_over = 1;
+    int w = SCREEN_W - 120, h = 210, x = 60, y = (SCREEN_H - h) / 2;
+    Col red = {200, 48, 48, 255};
+    fill_round(x, y, w, h, 16, red);
+    /* battery outline, nearly empty */
+    int bx = SCREEN_W / 2 - 30, by = y + 22;
+    fill_round(bx, by, 56, 28, 5, (Col){255, 255, 255, 255});
+    fill_round(bx + 3, by + 3, 50, 22, 3, red);
+    fill(bx + 56, by + 8, 5, 12, (Col){255, 255, 255, 255});
+    fill(bx + 6, by + 6, 6, 16, (Col){255, 255, 255, 255});
+    Col white = {255, 255, 255, 255};
+    draw_text(G.f_med, tr("Battery empty"), SCREEN_W / 2, y + 62, white, 1, w - 40);
+    char m[160];
+    snprintf(m, sizeof m, tr("Saving your game and turning off in %d s"), lowbat.left);
+    draw_text(G.f_med, m, SCREEN_W / 2, y + 104, white, 1, w - 40);
+    draw_text(G.f_small, tr("Plug in the charger to keep playing"), SCREEN_W / 2, y + 150, (Col){255, 220, 220, 255}, 1, w - 40);
+}
+
 static void draw_chg(void) {
     if (!G.chg_until) return;
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
@@ -9648,6 +9748,52 @@ static void remote_poll(void) {
     if (have >= sizeof buf - 1) have = 0;
 }
 
+/* ---------- Kid mode (Settings > System): the home screen has only Favorites
+   and your collections, and nothing can be changed or deleted: no Settings,
+   no game menu (X), no favourites to undo (Y), no search, RetroArch's menu
+   without its settings. Leaving it: on the home screen
+   UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A. "ember/kid_mode". ---------- */
+static const enum Action KID_CODE[] = {A_UP, A_UP, A_DOWN, A_DOWN, A_LEFT, A_RIGHT, A_LEFT, A_RIGHT, A_BACK, A_OK};
+#define KID_CODE_N 10
+static int kid_on(void) { return !DESKTOP && pref_int("ember/kid_mode", 0) != 0; }
+
+static void kid_start(void) {
+    if (kid_on()) return;
+    G.coll_dirty = 1;
+    coll_counts();
+    if (G.coll_count[T_FAV] <= 0 && ncolls == 0) { toast("Add games to Favorites first (Y on a game): Kid mode shows only those"); return; }
+    pref_set_int("ember/kid_mode", 1);
+    build_tiles();
+    G.home_sel = 0;
+    G.screen = SCR_HOME;
+    toast("Kid mode on. To leave it, on the home screen press UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT B A");
+    G.toast_until = SDL_GetTicks() + 9000;
+}
+
+/* 1 when the button is not for kids (or finished the code) */
+static int kid_input(enum Action a) {
+    static int pos;
+    if (G.screen == SCR_HOME) {
+        if (a == KID_CODE[pos]) {
+            if (++pos == KID_CODE_N) {
+                pos = 0;
+                pref_set_int("ember/kid_mode", 0);
+                build_tiles();
+                toast("Kid mode off");
+                return 1;
+            }
+            if (a == A_BACK) return 1;     /* the code's B doesn't do anything else */
+        } else pos = a == KID_CODE[0] ? 1 : 0;
+    } else pos = 0;
+    switch (a) {
+    case A_X: case A_Y: case A_SEARCH: case A_CANCEL: case A_OPTS: return 1;
+    default: break;
+    }
+    /* the START menu (resume, sleep, turn off) stays; Settings and the game
+       menu can't be reached, but just in case */
+    return G.screen == SCR_SETTINGS || G.screen == SCR_GMENU;
+}
+
 static void handle(enum Action a) {
     static enum Screen before_power = SCR_HOME;
     if (a == A_NONE) return;
@@ -9655,8 +9801,9 @@ static void handle(enum Action a) {
     G.last_input = SDL_GetTicks();
     if (ring_input(a)) return;
     if (opt_on) { opts_input(a); return; }
-    if (a == A_OPTS) { opts_open(); return; }
+    if (a == A_OPTS && !kid_on()) { opts_open(); return; }
     if (G.screen == SCR_SAVER) { saver_input(a); return; }
+    if (kid_on() && kid_input(a)) return;
     if (G.chg_until) {                       /* charger popup takes the buttons */
         if (a == A_UP || a == A_DOWN) G.chg_sel ^= 1;
         else if (a == A_OK) chg_choose(G.chg_sel);
@@ -9711,6 +9858,7 @@ static void handle(enum Action a) {
             case T_CLOCK: clock_open(); break;
             case T_CALENDAR: calendar_open(); break;
             case T_PHOTOS: photos_open(); break;
+            case T_SHOTS: photos_open_album(1); break;
             case T_COLL:
                 if (t->sys >= 0 && t->sys < ncolls) {
                     snprintf(G.cur_coll, sizeof G.cur_coll, "%s", coll_names[t->sys]);
@@ -9984,7 +10132,7 @@ static void render(void) {
     SDL_RenderClear(G.ren);
     draw_wallpaper();
     enum Screen base = G.screen == SCR_POWER ? SCR_HOME : G.screen == SCR_GMENU ? G.gm_ret : G.screen;
-    if (base == SCR_SAVER) { draw_saver(); draw_toast(); goto shot; }
+    if (base == SCR_SAVER) { draw_saver(); draw_lowbat(); draw_toast(); goto shot; }
     if (base != SCR_GAMES && pv.pid > 0) { preview_stop(); pv.path[0] = 0; }
     if (base == SCR_SWITCH) { draw_switch(); base = SCR_SWITCH; }
     switch (base) {
@@ -10099,6 +10247,7 @@ static void render(void) {
     draw_opts();
     draw_ring();
     draw_chg();
+    draw_lowbat();
     draw_toast();
 shot:
     night_tint();
@@ -10397,7 +10546,7 @@ int main(int argc, char **argv) {
         }
         {
             static Uint32 next_media;
-            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
+            if (SDL_GetTicks() >= next_media) { pref_cache_clear(); media_check(0); settings_check(); themes_check(); chg_check(); lowbat_poll(); hdmi_check(); music_tick(); resume_check(); saver_check(); idle_sleep_check(); shot_check(); update_notice(); players_check(); cloud_tick(); next_media = SDL_GetTicks() + 1000; }
         }
         /* pick up hot-plugged USB pads now and then */
         if (SDL_GetTicks() - last_scan > 5000) { open_pads(); last_scan = SDL_GetTicks(); }
