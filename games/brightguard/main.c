@@ -828,6 +828,8 @@ static void draw_world(float t) {
             SDL_SetTextureAlphaMod(shadow_tex, 255);
             if (p->high > 0) up = lens_on(i, X, Y);
             draw_cel(c, X, Y - up, e->flash > 0 && !p->was, tint, a);
+            float cx, cy; int lamp = bc.on && e->perch ? perch_mid(my_zone, e->x, e->y, &cx, &cy) : -1;
+            if (lamp == NHOUSES + 2 && (e->x - cx) * bc.s - (e->y - cy) * bc.c > 0) { so_open = 2; draw_solid(PR_LIGHT, 0, cx, cy, 0, lc, 0.45f); gsend(); so_open = 0; }      /* behind the lamp room one is seen through its glass */
             if (an == AN_FISH && V[i].flags & EF_FISH) draw_line(i, t, mt, p->vs);
         }
     }

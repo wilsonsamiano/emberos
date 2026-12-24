@@ -230,7 +230,7 @@ static void grow_tree(int kind, int v) {
     if (wl) ring(MA_CURTAIN, 0, 0, 10, 84, 34, 62, 122, 0, 1, 1, PX(236, 240, 232), 2);
 }
 /* what stands in the houses: the boxes of rooms.h. What stands on something is drawn after it */
-static int so_open;                                     /* the tower we stand on ourselves: without its roof, and nothing between us and the land */
+static int so_open;                                     /* the tower we stand on ourselves: without its roof, and nothing between us and the land. 2: only the lamp room, over who stands behind it */
 static void furniture_parts(int kind, int v) {
     static const u8 M[] = {[BM_WOOD] = MA_PLANK, [BM_PLAIN] = MA_PLAIN, [BM_STONE] = MA_BLOCK, [BM_BOOKS] = MA_BOOKS, [BM_JARS] = MA_JARS, [BM_FIRE] = MA_FIRE, [BM_LEAF] = MA_LEAF, [BM_STEEL] = MA_PLAIN, [BM_CLOTH] = MA_PLAIN};
     int n = 0;
@@ -316,6 +316,7 @@ static void solid_parts(int kind, int v) {
         break; }
     case PR_LIGHT: {
         u32 w = PX(248, 242, 232), rd = PX(214, 82, 72);
+        if (so_open == 2) { ring(MA_GLASS, 0, 0, 8, 19, 220, 19, 256, 0, 1, 1, WHITE_, 0); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2); break; }
         ring(MA_ROCK, 0, 0, 10, 60, 0, 48, 14, 0, 0.5f, 0.6f, ST, 0); disc(MA_ROCK, 0, 0, 10, 48, 14, topped(ST), -40);
         for (int j = 0; j < 6; j++) ring(MA_PLAIN, 0, 0, 12, 44 - j * 3, 14 + j * 33, 41 - j * 3, 47 + j * 33, 0, 1, 1, j & 1 ? rd : w, 0);
         door_on(44, 14); window_on(0, 34.5f, 112); window_on(0, 29, 172);
@@ -363,6 +364,7 @@ static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, fl
     land_quads += nsides;
 }
 #else
+static int so_open;
 static void make_solids(void) { }
 static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, float a) { (void)kind; (void)v; (void)x; (void)y; (void)base; (void)lc; (void)a; }
 #endif
