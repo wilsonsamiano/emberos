@@ -67,7 +67,7 @@ else()
     endif()
 endif()
 target_include_directories(main PRIVATE .. ../../common ${CMAKE_CURRENT_BINARY_DIR})
-file(GLOB FACES ${CMAKE_CURRENT_SOURCE_DIR}/../faces/*.png ${CMAKE_CURRENT_SOURCE_DIR}/../dolls/*.png ${CMAKE_CURRENT_SOURCE_DIR}/../dolls/*.h)     # the paintings faces.h takes in
+file(GLOB FACES ${CMAKE_CURRENT_SOURCE_DIR}/../faces/*.png ${CMAKE_CURRENT_SOURCE_DIR}/../dolls/*.png ${CMAKE_CURRENT_SOURCE_DIR}/../dolls/*.h ${CMAKE_CURRENT_SOURCE_DIR}/../folk/*.png ${CMAKE_CURRENT_SOURCE_DIR}/../folk/*.h)     # the paintings faces.h takes in
 set_source_files_properties(../main.c PROPERTIES OBJECT_DEPENDS "${FACES}")
 target_compile_options(main PRIVATE -std=gnu11 -Wall -Wextra -Wno-unknown-warning-option -Wno-format-truncation)
 target_compile_definitions(main PRIVATE _GNU_SOURCE VW_FONT VW_APP)

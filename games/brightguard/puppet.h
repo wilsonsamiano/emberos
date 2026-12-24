@@ -6,6 +6,7 @@
 #define VW_PUPPET_H
 #include "eg.h"
 #include "beast.h"
+#include "stand.h"
 
 enum { CE_NONE, CE_WAIT, CE_PAINT, CE_WET, CE_READY };
 typedef struct { u32 key, want; int state, next, w, h, ax, ay; float go, lift, px1; u32 *px; SDL_Texture *t; } Cel;       /* px1: how much of the world one of its pixels is */
@@ -23,14 +24,16 @@ static u32 cel_tick = 1000;
 
 /* who (16 bits), move (4), picture (5), side (3) */
 #define WHO_STEED(coat) (64u | (u32)(coat))
+#define WHO_STAND(npc) (1024u | (u32)(npc))             /* one of the story's people, see stand.h */
 #define WHO_HOME (7u << 13)                              /* at home, with nothing in their hands */
 static int who_rides(u32 who) { return who >> 13 == 7 ? 0 : (int)(who >> 13); }      /* the coat of its vesperwing, from 1 */
 #define WHO_MOB(kind) (kind)
 static u32 who_look(int skin, int hair, int style, int job) { return 1u << 12 | (u32)(skin % 5) << 9 | (u32)(hair % 6) << 6 | (u32)(style & 7) << 3 | (u32)job; }
 static u32 cel_key(u32 who, int an, int f, int side) { return who << 12 | (u32)an << 8 | (u32)f << 3 | (u32)(side & 7); }
-static int is_steed(u32 who) { return who >= 64 && who < 1u << 12; }
-static const Move *who_move(u32 who, int an) { if (who_rides(who) || is_steed(who)) return &RIDE[ride_go(an)]; if (who >> 12) return an == AN_WALK && (who >> 3 & 7) >= 3 ? &STRIDE : move_of(who & 7, an); return BMOVES[an].len > 0 ? &BMOVES[an] : &BMOVES[an == AN_HIT2 || (an >= AN_ART2 && an <= AN_ART3) ? AN_HIT1 : AN_IDLE]; }
-static int who_an(u32 who, int an) { if (who_rides(who) || is_steed(who)) return an == AN_WALK || an == AN_FLY ? an : AN_IDLE; return who >> 12 || BMOVES[an].len > 0 ? an : an == AN_HIT2 || an == AN_ART2 || an == AN_ART3 ? AN_HIT1 : AN_IDLE; }
+static int is_steed(u32 who) { return who >= 64 && who < 1024; }
+static int is_stand(u32 who) { return who >= 1024 && who < 1u << 12; }
+static const Move *who_move(u32 who, int an) { if (is_stand(who)) return &COMMON[AN_IDLE]; if (who_rides(who) || is_steed(who)) return &RIDE[ride_go(an)]; if (who >> 12) return an == AN_WALK && (who >> 3 & 7) >= 3 ? &STRIDE : move_of(who & 7, an); return BMOVES[an].len > 0 ? &BMOVES[an] : &BMOVES[an == AN_HIT2 || (an >= AN_ART2 && an <= AN_ART3) ? AN_HIT1 : AN_IDLE]; }
+static int who_an(u32 who, int an) { if (is_stand(who)) return AN_IDLE; if (who_rides(who) || is_steed(who)) return an == AN_WALK || an == AN_FLY ? an : AN_IDLE; return who >> 12 || BMOVES[an].len > 0 ? an : an == AN_HIT2 || an == AN_ART2 || an == AN_ART3 ? AN_HIT1 : AN_IDLE; }
 
 /* paints a cel; the caller owns it meanwhile */
 static void cel_paint(Easel *e, u32 key, Cel *o) {
@@ -48,7 +51,8 @@ static void cel_paint(Easel *e, u32 key, Cel *o) {
         hero_pose(k.job, is_man(&k), an, t, &p);
         o->go = (p.go + p.pel[2]) * FIGSCALE; o->lift = p.pel[1] > 2 ? p.pel[1] : 0;
         }
-    } else if (is_steed(who)) steed(e, (int)(who & 63), ride_go(an), t, (float)side);
+    } else if (is_stand(who)) stand_still(e, STANDS[who & 1023], t, (float)side);
+    else if (is_steed(who)) steed(e, (int)(who & 63), ride_go(an), t, (float)side);
     else {
         static const float reach[NMOBS] = {[M_HOPPER] = 9, [M_BEETLE] = 11, [M_BOAR] = 12, [M_WISP] = 11, [M_THORNBACK] = 13, [M_BAT] = 12, [M_BONES] = 8, [M_WARDEN] = 9, [M_RAM] = 13, [M_KITE] = 13, [M_STONE] = 9, [M_KING] = 10, [M_CRAB] = 8, [M_BELL] = 10, [M_FOX] = 14, [M_LAMPLESS] = 9, [M_CREDITOR] = 10};
         Act8 a = act_of(an, t);

@@ -26,7 +26,7 @@ static const char *const STANCE[NJOBS] = {
     "0 pel=0,-1.6,0 yaw=.4 lean=.1 hy=-.35 fr=3,0,-4 fl=-2.6,0,4 hr=5,-7.5,3.5 hl=-2.4,-3.6,6.6 wr=-.52,.78,.35 cape=.08",
     "0 pel=0,-1.8,0 yaw=-.4 lean=.14 hy=.35 fr=2.6,0,4.2 fl=-3,0,-4.4 hr=4.4,-3.4,7.6 wr=-.05,.72,.7 hl=-6.6,-7,1.2 cape=.14",
     "0 pel=0,-2,0 yaw=.95 lean=.06 hy=-.85 fr=3.2,0,-4.4 fl=-2.8,0,4.8 hl=-8,-3.6,6.4 wl=0,1,0 hr=1.6,-6,6 wr=-.6,0,.75 cape=.1",
-    "0 pel=0,-2.8,0 yaw=-.72 lean=.06 hy=.62 fr=3,0,5.8 fl=-2.8,0,-5 hr=8.2,-4.6,5.8 wr=.58,.34,.72 hl=-6.6,-7.6,-1.4 wl=0,1,0 cape=.18",
+    "0 pel=0,-2.6,0 yaw=-.36 lean=.2 hy=.34 hp=-.1 fr=5.2,0,4.2 fl=-5.2,0,-4.6 hr=6.2,-7.2,7.6 wr=.12,.7,.7 hl=-5.4,-6.6,6.2 wl=0,1,0 cape=.18",
 };
 #define BACK " ; "
 static const Move MOVES[NJOBS][NANIMS] = {

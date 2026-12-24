@@ -55,6 +55,23 @@
     X(N_THEA, "thea") \
     X(N_DUNSTAN, "dunstan") \
     X(N_PETRA, "petra") \
+    X(N_NESSA, "nessa") \
+    X(N_IDONY, "idony") \
+    X(N_PERRIN, "perrin") \
+    X(N_SELA, "sela") \
+    X(N_GAR, "gar") \
+    X(N_TOBIN, "tobin") \
+    X(N_FENNA, "fenna") \
+    X(N_BRIONY, "briony") \
+    X(N_ODILE, "odile") \
+    X(N_RUFUS, "rufus") \
+    X(N_OSRIC, "osric") \
+    X(N_TILDA, "tilda") \
+    X(N_WAT, "wat") \
+    X(N_ALDER, "alder") \
+    X(N_COLM, "colm") \
+    X(N_MORWEN, "morwen") \
+    X(N_MERCY, "mercy") \
     X(SP_WARDEN, "toll-warden") \
     X(SP_CREDITOR, "the-creditor") \
     X(SP_EDRIC, "edric")
@@ -95,13 +112,6 @@ static void face_dye(SDL_Surface *s, const SDL_Surface *l, const Look *k) {
             p[x] = out;
         }
     }
-}
-/* does this person have a painting of their own? */
-static int has_face(int who) {
-#define X(who_, file) if (who == who_) return 1;
-    FOLK_FACES(X)
-#undef X
-    return 0;
 }
 /* the painting of one of the world's people, or for who < 0 of a player who looks like this; NULL: none */
 static SDL_Texture *face_of(int who, const Look *k, int *w, int *h) {
