@@ -118,10 +118,9 @@ static void tour_beat(int b) {
     if (!c->c.story_pick) c->c.story_pick = 1;
     beat_spot(B, &x, &y);
     int z = B->zone, mob = -1;
-    if (B->how == BT_NOW) { x = 34 * TILE; y = 32 * TILE; }
+    if (B->how == BT_NOW) { x = TOWN_X * TILE; y = TOWN_Y * TILE; }
     if (B->how == BT_KILL) {
-        float best = 1e9f;
-        for (int k = FIRSTMOB; k < MAXENT; k++) if (W.e[k].sp.n && W.e[k].zone == z && W.e[k].sp.mob == B->what) { place_mob(k); float d = hypotf(W.e[k].x - x, W.e[k].y - y); if (d < best) { best = d; mob = k; } }
+        mob = group_call(B->what, z, x, y);
         if (mob >= 0) { x = W.e[mob].x; y = W.e[mob].y; }
         tour_stand(z, &x, &y, is_boss(B->what) ? 64 : 56);
     } else tour_stand(z, &x, &y, B->how == BT_TALK ? 18 : 0);
@@ -136,8 +135,7 @@ static void tour_beat(int b) {
 
 /* ---------- monsters ---------- */
 static void tour_fight(int kind) {
-    int m = -1;
-    for (int k = FIRSTMOB; k < MAXENT; k++) if (W.e[k].sp.n && W.e[k].sp.mob == kind) { place_mob(k); if (m < 0) m = k; }
+    int m = group_call(kind, -1, 0, 0);
     if (m < 0) return;
     float x = W.e[m].x, y = W.e[m].y;
     tour_stand(W.e[m].zone, &x, &y, is_great(kind) ? 64 : 56);
@@ -150,7 +148,7 @@ static void tour_fight(int kind) {
 /* ---------- one after the other ---------- */
 enum { TS_PLACE, TS_BEAT, TS_FIGHT, TS_FLY };
 static const struct { const char *name, *what; u8 kind, a; float hour; signed char wx; } STOPS[] = {
-    {"Lanternrest", "Walk around the town. START, then Walking view, puts the camera behind you.", TS_PLACE, 0, 0.5f, 0},
+    {"Lanternrest", "Walk around the town. START, then View, switches between top-down and third-person.", TS_PLACE, 0, 0.5f, 0},
     {"The Letter", "Where the story begins.", TS_BEAT, 1, 0.5f, 0},
     {"A first fight", "Press A for the actions. Quick skills: L2 or R2 held, the keys 3 to 0, or a tap.", TS_FIGHT, M_BEETLE, 0.5f, 0},
     {"Old Thornback", "The strongest thing in the fen. Watch what each skill looks like.", TS_FIGHT, M_THORNBACK, 0.74f, 0},

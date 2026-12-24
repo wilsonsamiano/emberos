@@ -13,7 +13,7 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 
-#define VW_PROTO 3
+#define VW_PROTO 4
 #define TILE 16
 #define MAXLVL 15
 #define LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))

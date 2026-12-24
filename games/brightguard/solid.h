@@ -108,12 +108,12 @@ static void make_solids(void) {
 typedef struct { float key; SDL_Vertex v[4]; } Side;
 static Side sides[420];
 static int nsides;
-static struct { float x, y, b, c, s, eh, a; u32 lc; int snow; } so;     /* where it stands, on what height, how it is turned, how high the eye is */
+static struct { float x, y, b, c, s, eh, a, k; u32 lc; int snow; } so;     /* where it stands, on what height, how it is turned, how high the eye is */
 typedef struct { float x, y, h; } S3;
 static int side_cmp(const void *a, const void *b) { float d = ((const Side *)b)->key - ((const Side *)a)->key; return d < 0 ? -1 : d > 0; }
 static u32 glint(u32 c, u32 l) { return PX(cr(c) * cr(l) / 255, cg(c) * cg(l) / 255, cb(c) * cb(l) / 255); }
-static void uv_of(int m, float u, float v, SDL_FPoint *o) { o->x = (m % 8 * MTC + 2 + u * (mat_w[m] - 4)) / MTW; o->y = (m / 8 * MTC + 2 + v * (mat_h[m] - 4)) / MTH; }
-static S3 stood(S3 p) { return (S3){so.x + p.x * so.c - p.y * so.s, so.y + p.x * so.s + p.y * so.c, so.b + p.h}; }
+static void uv_of(int m, float u, float v, SDL_FPoint *o) { u = clampf(u, 0, 1); v = clampf(v, 0, 1); o->x = (m % 8 * MTC + 2 + u * (mat_w[m] - 4)) / MTW; o->y = (m / 8 * MTC + 2 + v * (mat_h[m] - 4)) / MTH; }
+static S3 stood(S3 p) { p.x *= so.k; p.y *= so.k; p.h *= so.k; return (S3){so.x + p.x * so.c - p.y * so.s, so.y + p.x * so.s + p.y * so.c, so.b + p.h}; }
 /* a, b, c, d: upper left, upper right, lower right, lower left, seen from outside. two: 0 hidden from behind, 1 seen from both sides, 2 and darker within */
 static float narrow = 1;                                 /* how much of the picture's width the upper edge takes, for what runs to a point */
 static void quad(int m, S3 a, S3 b, S3 c, S3 d, float u0, float v0, float u1, float v1, u32 col, int two, float first) {
@@ -149,7 +149,7 @@ static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
     float x0, y0, x1, y1, d0, d1; S3 p = stood(a), q = stood(b);
     float k0 = cam_see(p.x, p.y, p.h, &x0, &y0, &d0), k1 = cam_see(q.x, q.y, q.h, &x1, &y1, &d1), dx = x1 - x0, dy = y1 - y0, l = hypotf(dx, dy);
     if (k0 <= 0 || k1 <= 0 || l < 0.01f) return;
-    dx /= l; dy /= l;
+    dx /= l; dy /= l; w0 *= so.k; w1 *= so.k;
     Side *o = &sides[nsides++];
     const float X[4] = {x0 + dy * w0 * k0, x0 - dy * w0 * k0, x1 - dy * w1 * k1, x1 + dy * w1 * k1}, Y[4] = {y0 - dx * w0 * k0, y0 + dx * w0 * k0, y1 + dx * w1 * k1, y1 - dx * w1 * k1};
     SDL_Color c = lit(glint(col, so.lc), 0.86f, so.a);
@@ -158,7 +158,7 @@ static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
 }
 /* turned on a lathe: n sides between two rings; u: how much of the picture a side takes */
 static void ring(int m, float x, float y, int n, float r0, float h0, float r1, float h1, float v0, float v1, float u, u32 col, int two) {
-    if (m != MA_STRIPE && m != MA_BARREL) narrow = clampf(r1 / r0, 0, 1.2f);
+    if (m != MA_STRIPE && m != MA_BARREL) narrow = clampf(r1 / r0, 0, 1);      /* never past the picture's edge: SDL then draws nothing at all of what goes with it */
     for (int i = 0; i < n; i++) {
         float a = 1.5707963f + (i - 0.5f) * 6.2831853f / n, b = a + 6.2831853f / n, ca = cosf(a), sa = sinf(a), cb_ = cosf(b), sb = sinf(b), q = u >= 1 ? 0 : fmodf(i * u, 1.0f - u + 0.001f);
         quad(m, (S3){x + cb_ * r1, y + sb * r1, h1}, (S3){x + ca * r1, y + sa * r1, h1}, (S3){x + ca * r0, y + sa * r0, h0}, (S3){x + cb_ * r0, y + sb * r0, h0}, q, v0, q + u, v1, col, two, 0);
@@ -325,7 +325,7 @@ static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, fl
     float sx, sy, dp, k = cam_see(x, y, base, &sx, &sy, &dp), yaw = solid_turn(kind, x, y);
     if (a < 0.02f || k <= 0) return;
     v &= 3; nsides = 0;
-    so.x = x; so.y = y; so.c = cosf(yaw); so.s = sinf(yaw); so.b = base; so.eh = bc.dist * bc.sp; so.lc = lc; so.a = a; so.snow = snowy(my_zone);
+    so.x = x; so.y = y; so.c = cosf(yaw); so.s = sinf(yaw); so.b = base; so.k = big_too(kind); so.eh = bc.dist * bc.sp; so.lc = lc; so.a = a; so.snow = snowy(my_zone);
     solid_parts(kind, v);
     SDL_Texture *t = mat_tex[so.snow][k * FS > 1.7f ? 0 : k * FS > 0.85f ? 1 : 2];
     if (!t || !nsides) return;

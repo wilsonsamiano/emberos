@@ -3,8 +3,8 @@
  * number are kept in saves: add only at the end. */
 #ifndef VW_SIGHTS_H
 #define VW_SIGHTS_H
-typedef struct { u8 zone, x, y, lvl; const char *name, *line; } Sight;
-static const Sight SIGHTS[] = {
+typedef struct { u8 zone; short x, y; u8 lvl; const char *name, *line; } Sight;
+static Sight SIGHTS[] = {
     {Z_FEN, 50, 98, 3, "The Ferryman's House", "A boat, a kettle, and nobody home. The kettle is still warm."},
     {Z_FEN, 142, 97, 7, "The Woodcutters' Camp", "They take one tree in ten, and plant two."},
     {Z_FEN, 104, 23, 6, "The Leaning Stones", "Each of them leans toward Lanternrest."},
@@ -29,47 +29,44 @@ static void wring(Zone *z, int cx, int cy, int rx, int ry, int n, int kind, int 
 static void no_rock(Zone *z, int x, int y, int r) { for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (x + i > 3 && y + j > 3 && x + i < z->w - 4 && y + j < z->h - 4 && tile_at(z, x + i, y + j) == T_ROCK) wset(z, x + i, y + j, T_GRASS); }
 /* the ground they stand on, and the trails there */
 static void sight_ground(Zone *z, int zone) {
-    for (int i = 0; i < NSIGHTS; i++) if (SIGHTS[i].zone == zone && i != 6) wblob(z, SIGHTS[i].x, SIGHTS[i].y, 10, 8, T_GRASS, 300 + (u32)i);
-    static const u8 clear[][4] = {{Z_FEN, 12, 54, 3}, {Z_FEN, 96, 52, 3}, {Z_FEN, 138, 15, 2}, {Z_DOWN, 74, 83, 3}, {Z_DOWN, 168, 64, 3}, {Z_DOWN, 220, 125, 3}, {Z_DOWN, 172, 155, 3}, {Z_DOWN, 209, 118, 5}, {Z_DOWN, 88, 83, 6}, {Z_DOWN, 44, 62, 7},
-        {Z_SHORE, 83, 46, 3}, {Z_SHORE, 186, 70, 3}, {Z_SHORE, 238, 40, 4}, {Z_SHORE, 96, 45, 6}, {Z_SHORE, 113, 46, 6}, {Z_FELL, 83, 136, 3}, {Z_FELL, 97, 74, 3}, {Z_FELL, 132, 52, 3}, {Z_FELL, 167, 71, 3}, {Z_FELL, 75, 73, 6}, {Z_FELL, 106, 78, 6}, {Z_FELL, 80, 87, 6}, {Z_FELL, 103, 68, 6}};
-    for (int i = 0; i < LEN(clear); i++) if (clear[i][0] == zone) no_rock(z, clear[i][1], clear[i][2], clear[i][3]);
-    static const u8 trodden[][3] = {{Z_FEN, 12, 55}, {Z_FEN, 138, 16}, {Z_DOWN, 74, 84}, {Z_DOWN, 168, 65}, {Z_DOWN, 220, 126}, {Z_DOWN, 220, 131}, {Z_DOWN, 172, 156}, {Z_SHORE, 83, 47}, {Z_SHORE, 186, 71}, {Z_SHORE, 238, 41}, {Z_FELL, 83, 137}, {Z_FELL, 132, 53}, {Z_FELL, 167, 72}, {Z_DOWN, 87, 87}, {Z_SHORE, 88, 49}, {Z_FELL, 82, 91}};
-    for (int i = 0; i < LEN(trodden); i++) if (trodden[i][0] == zone) wblob(z, trodden[i][1], trodden[i][2], 3, 2, T_PATH, 340 + (u32)i);     /* bare ground where people stand: nothing grows in front of them */
-    if (zone == Z_FEN) { wpath(z, 55, 96, 51, 99, 2, T_PATH, 320); wpath(z, 125, 90, 141, 97, 2, T_PATH, 321); wpath(z, 118, 41, 104, 25, 2, T_PATH, 322); }
-    if (zone == Z_DOWN) { wpath(z, 46, 70, 60, 34, 2, T_PATH, 323); wpath(z, 206, 150, 170, 152, 2, T_PATH, 324); wpath(z, 212, 126, 229, 112, 2, T_PATH, 325); }
-    if (zone == Z_SHORE) { wpath(z, 128, 50, 124, 27, 2, T_PATH, 326); wpath(z, 47, 34, 28, 54, 2, T_PATH, 327); }
-    if (zone == Z_FELL) { wpath(z, 52, 62, 36, 38, 2, T_PATH, 328); wpath(z, 137, 55, 160, 69, 2, T_PATH, 329); wpath(z, 88, 128, 140, 134, 2, T_PATH, 330); wblob(z, 27, 31, 6, 4, T_ICE, 331); wblob(z, 26, 31, 2, 1, T_WATER, 332); }
+    for (int i = 0; i < NSIGHTS; i++) if (SIGHTS[i].zone == zone && i != 6) wblob(z, SIGHTS[i].x, SIGHTS[i].y, 27, 22, T_GRASS, 300 + (u32)i);
+    static const u8 clear[][4] = {{Z_FEN, 12, 54, 3}, {Z_FEN, 96, 51, 3}, {Z_FEN, 137, 18, 2}, {Z_DOWN, 74, 83, 3}, {Z_DOWN, 168, 64, 3}, {Z_DOWN, 220, 125, 3}, {Z_DOWN, 172, 155, 3}, {Z_DOWN, 209, 118, 5}, {Z_DOWN, 88, 83, 6}, {Z_DOWN, 44, 62, 14},
+        {Z_SHORE, 83, 46, 3}, {Z_SHORE, 186, 70, 3}, {Z_SHORE, 238, 40, 4}, {Z_SHORE, 96, 45, 14}, {Z_SHORE, 113, 46, 14}, {Z_FELL, 83, 136, 3}, {Z_FELL, 97, 74, 3}, {Z_FELL, 132, 52, 3}, {Z_FELL, 167, 71, 3}, {Z_FELL, 75, 73, 14}, {Z_FELL, 106, 78, 14}, {Z_FELL, 80, 87, 14}, {Z_FELL, 103, 68, 14}};
+    for (int i = 0; i < LEN(clear); i++) if (clear[i][0] == zone) { int x = clear[i][1], y = clear[i][2]; grow_at(zone, &x, &y); no_rock(z, x, y, clear[i][3] + 3); }
+    static const u8 trodden[][3] = {{Z_FEN, 12, 55}, {Z_FEN, 137, 19}, {Z_FEN, 96, 52}, {Z_DOWN, 74, 84}, {Z_DOWN, 168, 65}, {Z_DOWN, 220, 126}, {Z_DOWN, 220, 131}, {Z_DOWN, 172, 156}, {Z_SHORE, 83, 47}, {Z_SHORE, 186, 71}, {Z_SHORE, 238, 41}, {Z_FELL, 83, 137}, {Z_FELL, 132, 53}, {Z_FELL, 167, 72}, {Z_DOWN, 87, 87}, {Z_SHORE, 88, 49}, {Z_FELL, 82, 91}};
+    for (int i = 0; i < LEN(trodden); i++) if (trodden[i][0] == zone) { int x = trodden[i][1], y = trodden[i][2]; grow_at(zone, &x, &y); wblob(z, x, y, 3, 2, T_PATH, 340 + (u32)i); }     /* bare ground where people stand: nothing grows in front of them */
+    if (zone == Z_FELL) { gblob(z, Z_FELL, 27, 31, 6, 4, T_ICE, 331); gblob(z, Z_FELL, 26, 31, 2, 1, T_WATER, 332); }
 }
-static void sput(Zone *z, int kind, int x, int y, int solid) { if (!blocked(z, x, y)) wprop(z, kind, x, y, solid, solid); }
+static void sput(Zone *z, int zone, int kind, int x, int y, int solid) { grow_at(zone, &x, &y); if (kind == PR_CRATE || kind == PR_LAMP) solid = 0; if (!blocked(z, x, y)) wprop(z, kind, x, y, solid, solid); }
 static void sight_props(Zone *z, int zone) {
     if (zone == Z_FEN) {
-        whouse(z, PR_HOUSE, 47, 96); sput(z, PR_LAMP, 53, 98, 1); sput(z, PR_CRATE, 42, 98, 1); sput(z, PR_CRATE, 41, 97, 1); sput(z, PR_WELL, 54, 102, 1); wprop(z, PR_BOAT, 48, 102, 3, 1);
-        wprop(z, PR_TENT, 138, 93, 5, 3); wprop(z, PR_TENT, 146, 94, 5, 3); sput(z, PR_TORCH, 142, 94, 1); sput(z, PR_CRATE, 149, 96, 1); sput(z, PR_CRATE, 135, 95, 1); sput(z, PR_CRATE, 148, 99, 1);
-        wring(z, 104, 20, 5, 4, 8, PR_MENHIR, 1);
+        ghouse(z, Z_FEN, PR_HOUSE, 47, 96); sput(z, Z_FEN, PR_LAMP, 53, 98, 1); sput(z, Z_FEN, PR_CRATE, 42, 98, 1); sput(z, Z_FEN, PR_CRATE, 41, 97, 1); sput(z, Z_FEN, PR_WELL, 54, 102, 1); gprop(z, Z_FEN, PR_BOAT, 48, 102, 3, 1);
+        gprop(z, Z_FEN, PR_TENT, 138, 93, 5, 3); gprop(z, Z_FEN, PR_TENT, 146, 94, 5, 3); sput(z, Z_FEN, PR_TORCH, 142, 94, 1); sput(z, Z_FEN, PR_CRATE, 149, 96, 1); sput(z, Z_FEN, PR_CRATE, 135, 95, 1); sput(z, Z_FEN, PR_CRATE, 148, 99, 1);
+        wring(z, 312, 64, 5, 4, 8, PR_MENHIR, 1);
     }
     if (zone == Z_DOWN) {
-        whouse(z, PR_HOUSE, 62, 27); sput(z, PR_WELL, 68, 29, 1); sput(z, PR_CRATE, 56, 28, 1); sput(z, PR_LAMP, 57, 31, 1);
-        for (int j = 0; j < 3; j++) for (int i = 0; i < 4; i++) sput(z, PR_TREE, 71 + i * 5, 24 + j * 5, 1);
-        for (int i = 0; i < 9; i++) { sput(z, PR_MENHIR, 148 + i * 3, 147, 1); sput(z, PR_MENHIR, 148 + i * 3, 156, 1); }
-        for (int i = 0; i < 13; i++) { sput(z, PR_FENCE, 224 + i, 102, 1); if (i < 4 || i > 7) sput(z, PR_FENCE, 224 + i, 111, 1); }
-        for (int j = 1; j < 9; j++) { sput(z, PR_FENCE, 224, 102 + j, 1); sput(z, PR_FENCE, 236, 102 + j, 1); }
-        sput(z, PR_WELL, 233, 105, 1);
-        wprop(z, PR_WAYSTONE, 172, 155, 1, 1);
+        ghouse(z, Z_DOWN, PR_HOUSE, 62, 27); sput(z, Z_DOWN, PR_WELL, 68, 29, 1); sput(z, Z_DOWN, PR_CRATE, 56, 28, 1); sput(z, Z_DOWN, PR_LAMP, 57, 31, 1);
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 4; i++) sput(z, Z_DOWN, PR_TREE, 71 + i * 5, 24 + j * 5, 1);
+        for (int i = 0; i < 9; i++) { sput(z, Z_DOWN, PR_MENHIR, 148 + i * 3, 147, 1); sput(z, Z_DOWN, PR_MENHIR, 148 + i * 3, 156, 1); }
+        for (int i = 0; i < 13; i++) { sput(z, Z_DOWN, PR_FENCE, 224 + i, 102, 1); if (i < 4 || i > 7) sput(z, Z_DOWN, PR_FENCE, 224 + i, 111, 1); }
+        for (int j = 1; j < 9; j++) { sput(z, Z_DOWN, PR_FENCE, 224, 102 + j, 1); sput(z, Z_DOWN, PR_FENCE, 236, 102 + j, 1); }
+        sput(z, Z_DOWN, PR_WELL, 233, 105, 1);
+        gprop(z, Z_DOWN, PR_WAYSTONE, 172, 155, 1, 1);
     }
     if (zone == Z_SHORE) {
-        wprop(z, PR_BOAT, 21, 60, 3, 1); wprop(z, PR_BOAT, 28, 64, 3, 1); sput(z, PR_CRATE, 25, 59, 1); sput(z, PR_CRATE, 19, 63, 1); sput(z, PR_CRATE, 31, 61, 1); sput(z, PR_PILLAR, 24, 58, 1);
-        for (int i = 0; i < 7; i++) sput(z, PR_DRIFT, 17 + i * 3, 62 + (i * 5) % 4, 0);
-        whouse(z, PR_HOUSE, 229, 33); whouse(z, PR_HOUSE, 241, 34); sput(z, PR_WELL, 235, 34, 1); sput(z, PR_LAMP, 234, 41, 1); sput(z, PR_CRATE, 247, 35, 1);
-        wring(z, 124, 19, 6, 4, 8, PR_MENHIR, 1);
-        wprop(z, PR_WAYSTONE, 238, 40, 1, 1);
+        gprop(z, Z_SHORE, PR_BOAT, 21, 60, 3, 1); gprop(z, Z_SHORE, PR_BOAT, 28, 64, 3, 1); sput(z, Z_SHORE, PR_CRATE, 25, 59, 1); sput(z, Z_SHORE, PR_CRATE, 19, 63, 1); sput(z, Z_SHORE, PR_CRATE, 31, 61, 1); sput(z, Z_SHORE, PR_PILLAR, 24, 58, 1);
+        for (int i = 0; i < 7; i++) sput(z, Z_SHORE, PR_DRIFT, 17 + i * 3, 62 + (i * 5) % 4, 0);
+        ghouse(z, Z_SHORE, PR_HOUSE, 229, 33); ghouse(z, Z_SHORE, PR_HOUSE, 241, 34); sput(z, Z_SHORE, PR_WELL, 235, 34, 1); sput(z, Z_SHORE, PR_LAMP, 234, 41, 1); sput(z, Z_SHORE, PR_CRATE, 247, 35, 1);
+        wring(z, 372, 61, 6, 4, 8, PR_MENHIR, 1);
+        gprop(z, Z_SHORE, PR_WAYSTONE, 238, 40, 1, 1);
     }
     if (zone == Z_FELL) {
-        whouse(z, PR_HOUSE, 38, 30); sput(z, PR_CRATE, 32, 31, 1); sput(z, PR_LAMP, 33, 36, 1);
+        ghouse(z, Z_FELL, PR_HOUSE, 38, 30); sput(z, Z_FELL, PR_CRATE, 32, 31, 1); sput(z, Z_FELL, PR_LAMP, 33, 36, 1);
         static const signed char at[4][2] = {{-4, -3}, {4, -3}, {-4, 2}, {4, 2}};
-        for (int i = 0; i < 4; i++) sput(z, PR_PILLAR, 162 + at[i][0], 68 + at[i][1], 1);
-        sput(z, PR_TORCH, 162, 67, 1); sput(z, PR_CRATE, 166, 66, 1);
-        wprop(z, PR_TENT, 138, 128, 5, 3); wprop(z, PR_TENT, 147, 129, 5, 3); sput(z, PR_TORCH, 142, 129, 1); sput(z, PR_CRATE, 151, 131, 1);
-        wprop(z, PR_WAYSTONE, 167, 71, 1, 1);
+        for (int i = 0; i < 4; i++) sput(z, Z_FELL, PR_PILLAR, 162 + at[i][0], 68 + at[i][1], 1);
+        sput(z, Z_FELL, PR_TORCH, 162, 67, 1); sput(z, Z_FELL, PR_CRATE, 166, 66, 1);
+        gprop(z, Z_FELL, PR_TENT, 138, 128, 5, 3); gprop(z, Z_FELL, PR_TENT, 147, 129, 5, 3); sput(z, Z_FELL, PR_TORCH, 142, 129, 1); sput(z, Z_FELL, PR_CRATE, 151, 131, 1);
+        gprop(z, Z_FELL, PR_WAYSTONE, 167, 71, 1, 1);
     }
 }
 /* what lies within reach of x, y and hasn't been found, or -1 */

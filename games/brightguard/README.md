@@ -107,7 +107,7 @@ air nothing can be fought, picked up or talked to, and nothing can hurt you. It
 lands on the nearest ground you could also have walked to; a character that leaves
 in mid-air is saved where it took off. The host checks all of it (`can_land` in `world.h`).
 
-The lands grew by 1.45 each way in version 105. A save from before says `at`, a newer one `in`; `char_parse` turns the first into the second.
+The lands grew in version 105 and again, to three times the width and height, in 106. A save says `at` from before 105, `in` from 105 and `on` since; `char_parse` moves the older two to the same spot of today's land, or into the town where that isn't solid ground.
 
 Each place is a map of its own. On foot the road leads from one to the next. In the
 air any point along a side that has a neighbour will do: the bird goes through a
@@ -125,7 +125,10 @@ nothing beyond it is an edge.
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
 | Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
 
-Monsters stand about nine tiles apart and keep off the roads (`place_mob` in `sim.h`).
+Every land lies between mountains one can't see past, except the Fell, which lies on top of one: its edges are cliffs that fall into the mist. Roads are wide and nothing
+small stands in the way. Buildings are as large outside as their rooms are to be inside.
+
+Monsters stand in groups along the way, far apart, and keep off the roads (`place_mob` in `sim.h`).
 One friend at most joins a fight you start, and none wander in while you are busy.
 
 Waystones join them. The holder keeps them all running at once.
@@ -222,18 +225,20 @@ per character. A file name is that character's secret: don't publish one.
 | `sights.h` | the twelve hidden places: where they are, the ground and houses there, what finding one pays. Found ones are a bit each in the save (`found`) and named on the map |
 | `sim.h` | the world as its holder runs it |
 | `net.h`, `client.h` | messages, finding worlds, taking over |
-| `homes.h` | houses, from above and, much taller, piece by piece for the walking view: a villager comes up to the lintel of a door, a house has two floors and the inn three. The footprint in `world.h` is as large as the walls |
-| `trees.h` | the grown trees as the map from above shows them: broad ones, pines and willows, four of each |
+| `homes.h` | houses, from above and, piece by piece, in third person, by the same measures (`home_of`): a house is 17 by 11 tiles, a shop 21 by 13, the inn 27 by 15 |
+| `trees.h` | the grown trees: broad ones, pines and willows, four of each |
 | `faces.h`, `faces/` | the painted close-ups, built into the program, and the colours a player picked put on their skin and hair. A new painting goes through `faces/prepare.py`, a player's also through `faces/looks.py`, and gets a line in `faces.h`; whoever has none yet is drawn by `toon.h` |
 | `doll.h`, `dollpaint.h`, `dolls.h`, `dolls/` | small figures made from a painted turnaround sheet (front, half right, side, half away, back) in place of the ones `hero.h` builds. `dolls/cut.py` cuts a sheet into a head, a body, arms and legs, and those follow the same poses, weapons and colours; each piece is a net of points stretched over its bones. A new sheet gets a few points on each border in `dolls/heroes.py` (`dolls/wire.py` follows the ink between them and fills in what arms and hair covered; needs scipy and scikit-image) and a line in `dolls.h` and in `dolls/all.h`; `dolls/sheets.py` then makes the files. All twelve heroes have one; whoever has none is built by `hero.h` |
-| `solid.h` | everything that stands about, as solid things for the walking view and the fights: trees, lamps, wells, stones, tents, mills, boats. Each keeps its place and its front, sides and back while the camera goes round. Flat faces from one sheet of materials, sorted from far to near; leaves are balls at their own spots in the crown |
-| `afar.h` | the same trees, bushes, stones and lamps a long way off, as small pictures taken from the solid ones, so that everything is there as far as the land goes |
-| `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
+| `solid.h` | what stands about as a solid thing, in third person and in the fights: lamps, wells, tents, mills, boats, the Beacon. Each keeps its place and its front, sides and back while the camera goes round. Flat faces from one sheet of materials, sorted from far to near |
+| `afar.h` | trees, bushes, stones and plants in third person: the very paintings of the top-down view, in four sizes on one sheet, so nothing changes its looks as one comes closer |
+| `art.h` | the land, trees, icons and the larger landmarks. |
 | `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the vesperwing |
 | `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |
 | `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
-| `land.h` | the walking view from behind you (Menu > Walking view), and what stands up from the map in it: cliffs, walls and houses. Drawing only. The camera comes closer, slowly, when a house or a cliff is behind you; close to a wall it also looks down more steeply; what still comes between turns to glass or is cut away. Past the edge of the map the ground, and woods, go on (`draw_apron`), and seedlings under a standing tree are drawn as bushes, in this view only. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `land.h` | the third-person view (Menu > View), and what stands up from the map in it: mountains, cliffs, walls and houses. Drawing only; the ground is the top-down one. The camera comes closer, slowly, when a house or a cliff is behind you; close to a wall it also looks down more steeply; what still comes between turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
+| `ground.h` | the ground, painted piece by piece around whoever walks on it, by helping threads. A land costs the same memory however large it is |
+| `rise.h` | how high the mountains around and within each land are |
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
 | `work.h` | fishing and the workbench as they are played, and the fishing log |

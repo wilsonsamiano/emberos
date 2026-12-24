@@ -248,7 +248,7 @@ static void air_life(float t, float night) {
     }
     if (wx_mist > 0.03f) {
         Col m = {(u8)(224 - 110 * night), (u8)(234 - 104 * night), (u8)(238 - 70 * night), 0};
-        for (int y = (int)fmaxf(0, hy - 40); y < VWh; y += 4) { float a = bc.on ? clampf(1 - fabsf(y - hy - 4) / 70, 0, 1) * 0.62f : 0.16f + 0.10f * sinf(y * 0.06f + t * 0.4f); m.a = (u8)(255 * a * wx_mist); eg_rect(0, y, VWw, 4, m); }
+        for (int y = (int)fmaxf(0, hy - 66); y < VWh; y += 4) { float a = bc.on ? clampf(1 - fabsf(y - hy - 4) / 70, 0, 1) * 0.62f : 0.16f + 0.10f * sinf(y * 0.06f + t * 0.4f); m.a = (u8)(255 * a * wx_mist); eg_rect(0, y, VWw, 4, m); }
     }
     if (wx_rain > 0.03f && !snowy(my_zone)) {
         SDL_FRect r[220];

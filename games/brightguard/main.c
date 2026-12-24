@@ -440,23 +440,14 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
 }
 /* something that stands about, as large as the lens has it now */
 static SDL_Texture *prop_at(int kind, int var, float *w, float *h) {
-    int n = tree_no(kind);
     *w = prop_w[kind]; *h = prop_h[kind];
-    if (bc.on) { float g = n >= 0 ? 1.92f : grown(kind); *w *= g; *h *= g; }      /* (trees are painted at about half their height for the map) */
+    float g = grown(kind);
+    *w *= g; *h *= g;
     return smooth(prop_pic(my_zone, kind, var));
 }
 /* what of it hides those behind it: we look in under the leaves */
-static float trunk_w(int kind, float w) { if (my_ent >= 0 && P[my_ent].high > 12 && tree_no(kind) >= 0) return w * 0.45f; return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
+static float trunk_w(int kind, float w) { if (my_ent >= 0 && P[my_ent].high > 12 && tree_no(kind) >= 0) return w * 0.45f; return kind == PR_TREE ? 12 : kind == PR_WILLOW ? 60 : kind == PR_PINE ? 34 : w * 0.5f; }
 /* up among the crowns, one that brushes past the camera would be all there is to see */
-/* Seen from the ground, trees that grow into each other look like a fence of logs. Of those only one stands there,
- * and what is left of the others is undergrowth: just as much in the way, but you see over it. */
-static u8 *under[NZONES];
-static void find_under(int zone) {
-    const Zone *z = &ZN[zone];
-    if (under[zone] || !(under[zone] = calloc(MAXPROPS, 1))) return;
-    for (int i = 0; i < z->npr; i++) if (tree_no(z->pr[i].kind) >= 0) for (int j = 0; j < i && !under[zone][i]; j++)
-        under[zone][i] = !under[zone][j] && tree_no(z->pr[j].kind) >= 0 && hypotf(z->pr[i].x - z->pr[j].x, z->pr[i].y - z->pr[j].y) < 46;
-}
 static float brushes(int kind, float dp) { return my_ent >= 0 && P[my_ent].high > 0 && tree_no(kind) >= 0 ? 1 - clampf(P[my_ent].high / 40, 0, 1) * (1 - clampf((dp - 130) / 90, 0, 1)) : 1; }
 static void shadow(float x, float y, int w) {
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
@@ -489,7 +480,8 @@ static void drawn_at(const Zone *z, const Drawn *d, float *x, float *y) {
     case 13: *x = V[i].x + P[i].hx; *y = V[i].y + P[i].hy; break;
     case 14: *x = STALLS[i][0] * TILE + 8; *y = STALLS[i][1] * TILE + 12; break;
     case 11: *x = flies[i].x; *y = flies[i].y; break;
-    case 8: *x = tops[my_zone][i].x * TILE + tops[my_zone][i].n * 8; *y = tops[my_zone][i].y * TILE + 8; break;
+    case 8: if (rise.top) { int l = 1 << (i >> 24); *x = ((i & 4095) - 64 + l / 2.0f) * TILE; *y = ((i >> 12 & 4095) - 64 + l / 2.0f) * TILE; break; }
+            *x = tops[my_zone][i].x * TILE + tops[my_zone][i].n * 8; *y = tops[my_zone][i].y * TILE + 8; break;
     default: *x = ((i & 4095) - 500) * 72; *y = ((i >> 12) - 500) * 72;
     }
 }
@@ -553,16 +545,16 @@ static void draw_light(const Zone *z, int kind, int i, float t, float night) {
     if (bc.on) ln.k *= grown(p->kind);
     switch (p->kind) {
     case PR_LAMP: glow(p->x, p->y - 32, 46 * fl, PX(255, 190, 100), la); break;
-    case PR_HOUSE: case PR_SHOP: case PR_INN: { int o = p->kind == PR_INN ? 57 : 27; for (int f = 0; f < (bc.on ? 2 : 1); f++) { glow(p->x - o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); } break; }
+    case PR_HOUSE: case PR_SHOP: case PR_INN: { int o = p->kind == PR_INN ? 33 : 30; for (int f = 0; f < (bc.on ? 2 : 1); f++) { glow(p->x - o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); glow(p->x + o, p->y - 33 - f * 55, 34, PX(255, 180, 90), la * 3 / 4); } break; }
     case PR_WAYSTONE: glow(p->x, p->y - 18, 34 * fl, PX(90, 220, 220), la); break;
     case PR_TENT: case PR_MILL: glow(p->x, p->y - 18, 44, PX(255, 180, 90), la * 3 / 4); break;
-    case PR_LIGHT: { float w = 0.5f + 0.5f * sinf(t * 1.1f); glow(p->x - 6, p->y - 156, 60 + 70 * w * w * w, PX(255, 230, 160), la); break; }
+    case PR_LIGHT: { float w = 0.5f + 0.5f * sinf(t * 1.1f); glow(p->x - 6, p->y - 211, 60 + 70 * w * w * w, PX(255, 230, 160), la); break; }
     case PR_MENHIR: glow(p->x, p->y - 22, 26 * fl, PX(90, 220, 190), la * 2 / 3); break;
     case PR_BEACON: {
-        int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks), up = bc.on ? 154 : 138;     /* seen from below, over the wall of the lamp room */
+        int lv = my_zone == Z_FELL ? 3 : beacon_level(realm.sparks), up = bc.on ? 208 : 186;     /* seen from below, over the wall of the lamp room */
         int white = my_zone == Z_TOWN && me.story >= CHAPTER_TWO;       /* (since the last of the old hours) */
-        glow(p->x, p->y - (bc.on ? 158 : 148), (60 + lv * 10) * (1 + 0.06f * sinf(t * 7)), white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
-        if (bc.on && bc.dist * bc.sp > 290) break;       /* from up there its roof hides the flame */
+        glow(p->x, p->y - (bc.on ? 213 : 200), (60 + lv * 10) * (1 + 0.06f * sinf(t * 7)), white ? PX(206, 226, 255) : PX(255, 170, 80), 120 + (int)(night * 100));
+        if (bc.on && bc.dist * bc.sp > 390) break;       /* from up there its roof hides the flame */
         for (int k = 0; k < 3 + lv; k++) { float a = t * 3 + k * 1.7f; int h = 6 + (int)(7 * (0.5f + 0.5f * sinf(a * 2.1f))); lrect(p->x - 9 + (int)(8 + 8 * sinf(a)), p->y - up - h, 4, h, white ? k & 1 ? RGB(255, 255, 255) : RGB(190, 214, 255) : k & 1 ? RGB(255, 236, 160) : RGB(255, 150, 60)); }
         break;
     }
@@ -572,23 +564,63 @@ static void draw_light(const Zone *z, int kind, int i, float t, float night) {
         glow(p->x, p->y - 22, 56 + 3 * sinf(t * 9 + i), PX(255, 160, 80), 100);
     }
 }
+/* the trees on the slopes stand where the slope is */
+static float crown_h(const Crown *q) { float h = rise.top ? rise_px(q->x, q->y) : cliff_h(my_zone); return h > CLIFF ? CLIFF + (h - CLIFF) * (1 - rise_low) : h; }
+/* the slopes that can be seen: in large pieces a long way off, in small ones close by and at the edges */
+static int rise_list(Drawn *dr, int room) {
+    int n = 0;
+    float up = my_ent >= 0 ? clampf(P[my_ent].high / HIGH_BEHIND, 0, 1) : 0, sx, sy, dp;
+    rise_low = 0.62f * up;
+    for (int j = 0; j < rise.bh; j++) for (int i = 0; i < rise.bw; i++) {
+        int f = rise.full[j * rise.bw + i], x = i * 8 - RISE_OUT, y = j * 8 - RISE_OUT;
+        if (!f) continue;
+        float cx = (x + 4) * TILE, cy = (y + 4) * TILE;
+        if (fabsf(cx - my_x) > LAND_ALL || fabsf(cy - my_y) > LAND_ALL) continue;
+        float dx = cx - bc.x, dy = cy - bc.y, d = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
+        if (d < -90 || d > LAND_ALL || fabsf(dx * bc.c + dy * bc.s) > fmaxf(0, d + 90) * (VWw / 2.0f + fabsf(bc.sx)) / bc.f + 130) continue;
+        int l = d > 1900 ? 3 : d > 850 ? 2 : 1;
+        if (f == 1) l = d > 900;
+        for (int q = 1 << l, b = 0; b < 8; b += q) for (int a = 0; a < 8; a += q) {
+            int all = 1, whole = 0;
+            if (f == 1) for (int k = 0; k < q * q; k++) { int o = rock_at(x + a + k % q, y + b + k / q); all &= o; whole |= o; }
+            if (!all && !whole) continue;
+            for (int k = 0; k < (all ? 1 : 4); k++) {   /* at the rim tile by tile */
+                int s = all ? l : 0, X = x + a + (all ? 0 : k & 1), Y = y + b + (all ? 0 : k >> 1);
+                if ((!all && !rock_at(X, Y)) || n >= room) continue;
+                cam_see((X + (1 << s) / 2.0f) * TILE, (Y + (1 << s) / 2.0f) * TILE, 0, &sx, &sy, &dp);
+                if (dp < 24) continue;
+                dr[n++] = (Drawn){-dp - 6, 8, s << 24 | (Y + 64) << 12 | (X + 64)};
+            }
+        }
+    }
+    return n;
+}
+/* what one sees over the edge of a high land, from above: nothing but mist, drifting */
+static void draw_depths(u32 lc, float t) {
+    for (int y = 0; y < VWh; y += 4) { u32 c = mix(PX(112, 146, 190), PX(142, 174, 212), (float)y / VWh); eg_rect(0, y, VWw, 4, RGB((u8)(cr(c) * cr(lc) / 255), (u8)(cg(c) * cg(lc) / 255), (u8)(cb(c) * cb(lc) / 255))); }
+    SDL_Texture *puff = puff_tex();
+    if (puff) for (int i = 0; i < 14; i++) {
+        float x = fmodf(i * 251 + t * (6 + i % 3) - cam_x * 0.45f + 90000, VWw + 420) - 300, y = fmodf(i * 173 - cam_y * 0.45f + 90000, VWh + 260) - 180;
+        SDL_FRect d = {x, y, 300 + i % 3 * 50, 170};
+        SDL_SetTextureColorMod(puff, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(puff, 150);
+        SDL_RenderCopyF(eg.ren, puff, NULL, &d);
+    }
+}
 static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
-    SDL_Texture *g = ground(my_zone);
-    ground_ahead(my_zone); smooth(g);
     cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (int)down_by() * 3 / 4 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * 0.6f) : 0), 0, z->h * TILE - VWh);
     if (shake > 0) { if (bc.on) { bc.sy += eg_randi(5) - 2; bc.x += eg_randi(3) - 1; } else { cam_x += eg_randi(5) - 2; cam_y += eg_randi(3) - 1; } shake -= eg.dt; }
+    if (bc.on) ground_tick(my_zone, my_x, my_y, 190, 190); else ground_tick(my_zone, cam_x + VWw / 2.0f, cam_y + VWh / 2.0f, VWw / 2.0f + 8, VWh / 2.0f + 8);
     lens_at(my_x, my_y);
     if (bc.on) afar_make(snowy(my_zone));
     SDL_SetRenderTarget(eg.ren, world_tex);
     eg_clear(RGB(16, 12, 24));
     SDL_RenderSetScale(eg.ren, FS, FS);                 /* the land in its own large pixels, the living in finer ones */
-    SDL_Rect s = {cam_x, cam_y, VWw, VWh}, d = {0, 0, VWw, VWh};
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); draw_apron(g, lc); draw_ways(z, g, lc); }
-    else if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
+    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); }
+    else { if (snowy(my_zone)) draw_depths(lc, t); ground_flat(cam_x, cam_y, VWw, VWh, lc); }
     if (!bc.on) draw_faces(my_zone, lc);
     ground_life(z, t, night);
     static Drawn dr[MAXPROPS + MAXENT + NNPCS + NSTALLS + 4096];
@@ -598,37 +630,21 @@ static void draw_world(float t) {
         eye_set(); cut_tick(eg.dt);
         int v, bx = (int)(bc.x / TILE), by = (int)(bc.y / TILE), rr = (int)(far_d / TILE);
         for (int ty = by - rr; ty <= by + rr; ty++) for (int tx = bx - rr; tx <= bx + rr; tx++) if (decor_at(z, tx, ty, &v, &x, &y) >= 0 && cam_see(x, y, 0, &sx, &sy, &dp) > 0 && dp > 40 && dp < far_d && sx > -20 && sx < VWw + 20 && sy < 270 && n < LEN(dr)) dr[n++] = (Drawn){dp > 130 ? -(floorf(dp / 24) * 24 + 12) : -dp, 5, ty * z->w + tx};      /* a little way off they go out in rows, which is much lighter */
-        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; if (is_house(p->kind)) { if (house_seen(p, &dp)) dr[n++] = (Drawn){-dp, 0, i}; continue; } float k = cam_see(p->x, p->y, 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < sight(p->kind) && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
+        NEARBY(NR_PROP, my_x, my_y, LAND_ALL, i) { const Prop *p = &z->pr[i]; if (is_house(p->kind)) { if (house_seen(p, &dp)) dr[n++] = (Drawn){-dp, 0, i}; continue; } float k = cam_see(p->x, p->y, 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < sight(p->kind) && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, P[i].high, &sx, &sy, &dp) > 0 && dp < 1500) dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 7, i};
-        for (int i = 0; i < nedges[my_zone] && n < LEN(dr); i++) if (edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
-        for (int i = 0; i < ncrowns[my_zone] && n < LEN(dr); i++) { const Crown *q = &crowns[my_zone][i]; float k = cam_see(q->x, q->y, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < LAND_ALL && sx > -90 * k && sx < VWw + 90 * k && dp > 70 && (q->kind == PR_BUSH || (q->x + q->y * 3) % 7 < 3) && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
-        if (cut > 0.02f) for (int i = 0; i < ntops[my_zone]; i++) for (int o = 0; o < tops[my_zone][i].n; o++) {
+        NEARBY(NR_EDGE, my_x, my_y, ROCK_FAR, i) if (n < LEN(dr) && !edges[my_zone][i].drop && edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
+        NEARBY(NR_CROWN, my_x, my_y, LAND_ALL, i) if (n < LEN(dr)) { const Crown *q = &crowns[my_zone][i]; float ch = crown_h(q), k = cam_see(q->x, q->y, ch, &sx, &sy, &dp); if (k > 0 && ch < 250 && dp < LAND_ALL && sx > -90 * k && sx < VWw + 90 * k && dp > 70 && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
+        if (cut > 0.02f) NEARBY(NR_TOP, my_x, my_y, 400, i) for (int o = 0; o < tops[my_zone][i].n; o++) {
             int tx = tops[my_zone][i].x + o, ty = tops[my_zone][i].y;
             if (cam_see(tx * TILE + 8, ty * TILE + 8, 0, &sx, &sy, &dp) <= 0 || dp < hero_d - 34 || dp > hero_d + 30) continue;
             for (int s = 0; s < 4 && n < LEN(dr); s++) if (cut_face(z, tx, ty, s, &dp) > 0.02f) dr[n++] = (Drawn){-dp, 10, ty << 12 | tx << 2 | s};
         }
-        if (my_ent >= 0 && my_zone != Z_TOLL) {      /* and trees out past the edge of the map, where nobody goes: all of them from the air, else those by the ways out */
-            int up = P[my_ent].high > 0;
-            int cx = (int)floorf(my_x / 72), cy = (int)floorf(my_y / 72), rc = (int)(2000 * reach / 72);
-            for (int gy = cy - rc; gy <= cy + rc; gy++) for (int gx = cx - rc; gx <= cx + rc; gx++) {
-                if (gx >= 0 && gy >= 0 && gx * 72 < z->w * TILE && gy * 72 < z->h * TILE) continue;
-                u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
-                /* right outside the woods stand close, so that nobody looks out on bare ground */
-                int belt = gx >= -2 && gy >= -2 && (gx - 1) * 72 < z->w * TILE && (gy - 1) * 72 < z->h * TILE, some = wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) >= 128 && (h >> 24) % 5 < 3;
-                float px = gx * 72 + h % 64, py = gy * 72 + (h >> 8) % 64;
-                if (!some && !(belt && h % 7 > 0)) continue;
-                if ((my_zone == Z_SHORE && gy * 72 > 44 * TILE) || n >= LEN(dr)) continue;
-                int here = (belt && !near_way(z, px, py)) || by_way_out(z, px, py);         /* seen from the ground too */
-                if (!here && !(up && some)) continue;
-                float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
-                if (k > 0 && dp > 70 && dp < 2000 * reach && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 9, here << 24 | (gy + 500) << 12 | (gx + 500)};
-            }
-        }
-        if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < ROCK_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < VWh + 36 * k) dr[n++] = (Drawn){-dp - 6, 8, i}; }
+        if (rise.top) n += rise_list(dr + n, (int)LEN(dr) - n);
+        else if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < ROCK_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < VWh + 36 * k) dr[n++] = (Drawn){-dp - 6, 8, i}; }
     } else {
-        for (int i = 0; i < z->npr; i++) { const Prop *p = &z->pr[i]; int w = prop_w[p->kind], h = prop_h[p->kind]; if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + VWh) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
+        NEARBY(NR_PROP, cam_x + VWw / 2, cam_y + VWh / 2, VWw / 2 + VWh / 2 + 260, i) { const Prop *p = &z->pr[i]; int w = (int)(prop_w[p->kind] * grown(p->kind)), h = (int)(prop_h[p->kind] * grown(p->kind)); if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + VWh) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
         for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } dr[n++] = (Drawn){V[i].y - (V[i].flags & EF_DEAD ? 8 : 0) + (P[i].high > 12 ? 400 : 0), 1, i}; }
         for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) dr[n++] = (Drawn){NPCS[i].y * TILE + 12.0f, 2, i};
         for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN) dr[n++] = (Drawn){STALLS[i][1] * TILE + 12.0f, 7, i};
@@ -658,7 +674,7 @@ static void draw_world(float t) {
     }
     if (bc.on && !indoors(my_zone)) for (int k = 0; k < n; k++) if (-dr[k].y > SOLID_FAR + 40) {      /* a long way off things go out in rows, each row's cliffs first and then its trees: that is much lighter */
         int w = dr[k].kind;
-        if (w == 0 || w == 3 || w == 4 || w == 8 || w == 9) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 8 ? -2 : w == 3 ? -1 : w == 0 && afar_no(z->pr[dr[k].i].kind) < 0 ? 0 : 1);
+        if (w == 0 || w == 3 || w == 4 || w == 8 || w == 9) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 8 ? -2 : w == 3 ? -1 : w == 0 && afar_no(z->pr[dr[k].i].kind) < 0 ? 0 : 1 + (56 - fmodf(-dr[k].y, 56)) * 0.01f);
     }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
     if (bc.on) sort_houses(z, dr, n);
@@ -672,7 +688,8 @@ static void draw_world(float t) {
     draw_fx(1);
     for (int k = 0; k < n; k++) {
         if (dr[k].kind == 3) { float d = -dr[k].y; if (d > 540) edge_seen(&edges[my_zone][dr[k].i], &d); draw_edge(my_zone, &edges[my_zone][dr[k].i], d, lc, 0); continue; }
-        if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3)}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
+        if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3), 0}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
+        if (dr[k].kind == 8 && rise.top) { int c = dr[k].i, l = 1 << (c >> 24), rx = (c & 4095) - 64, ry = (c >> 12 & 4095) - 64; float d; cam_see((rx + l / 2.0f) * TILE, (ry + l / 2.0f) * TILE, 0, &(float){0}, &(float){0}, &d); draw_rise(rx, ry, l, d, lc); continue; }
         if (dr[k].kind == 8) { draw_top(my_zone, &tops[my_zone][dr[k].i], -dr[k].y, lc); continue; }
         if (dr[k].kind != 0 && dr[k].kind != 4 && dr[k].kind != 5 && dr[k].kind != 9) gsend();
         if (dr[k].kind == 5) {
@@ -692,26 +709,16 @@ static void draw_world(float t) {
         if (dr[k].kind >= 12) { draw_light(z, dr[k].kind, dr[k].i, t, night); continue; }
         if (dr[k].kind == 11) { draw_fly(&flies[dr[k].i], night); continue; }
         if (dr[k].kind == 6) { draw_pick(dr[k].i, t, living); continue; }
-        if (dr[k].kind == 9) {
-            int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12 & 4095) - 500;
-            u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
-            int kd = (h >> 16) % 5 < 2 || snowy(my_zone) ? PR_PINE : (h >> 16) % 5 == 4 ? PR_BUSH : PR_TREE, va = h >> 20 & 3;
-            float dp = -dr[k].y;
-            u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
-            draw_thing(kd, va, gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, pc, clampf((2000 * reach - dp) / 400, 0, 1) * (dr[k].i >> 24 ? clampf((dp - 66) / 40, 0, 1) : clampf(P[my_ent].high / 40, 0, 1)) * brushes(kd, dp), dp);
-            continue;
-        }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             float dp = 14 - dr[k].y;
-            lens_up(q->x, q->y, cliff_h(my_zone) - 4);
-            draw_thing(q->kind, q->var, q->x, q->y, cliff_h(my_zone) - 1, lc, uncut(dp) * brushes(q->kind, dp) * (1 - 0.95f * covers(ln.sx, trunk_w(q->kind, prop_w[q->kind]) * ln.k, dp - 24)), dp);
+            float ch = crown_h(q);
+            lens_up(q->x, q->y, ch - 4);
+            draw_thing(q->kind, q->var, q->x, q->y, ch - 1, lc, uncut(dp) * brushes(q->kind, dp) * (1 - 0.95f * covers(ln.sx, trunk_w(q->kind, prop_w[q->kind]) * ln.k, dp - 24)), dp);
             continue;
         }
         if (dr[k].kind == 0) {
             const Prop *p = &z->pr[dr[k].i];
-            Prop low;
-            if (bc.on && tree_no(p->kind) >= 0 && under[my_zone] && under[my_zone][dr[k].i]) { low = *p; low.kind = PR_BUSH; p = &low; }
             SDL_Texture *tx;
             int sway = 0;
             float w, h;
@@ -719,12 +726,17 @@ static void draw_world(float t) {
             if (p->kind == PR_REED) sway = sinf(t * 1.4f + p->x * 0.1f) > 0.5f;
             int sh = p->kind == PR_TREE || p->kind == PR_PINE || p->kind == PR_WILLOW || p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR;
             if (sh && !bc.on) shadow(p->x, p->y, p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 26 : 36);
-            SDL_Rect q = {p->x - w / 2 + sway - cam_x, p->y - h + 3 - cam_y, w, h};
+            SDL_Rect q = {(int)(p->x - w / 2) + sway - cam_x, (int)(p->y - h) + 3 - cam_y, (int)w, (int)h};
             if (bc.on) {                                /* what stands in the camera's way is left out, what is far off pales */
                 if (is_house(p->kind)) { draw_house(p, -dr[k].y, lc); gsend(); continue; }
-                float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1) * brushes(p->kind, dp), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
-                if (follow) { if (h > 14) a = fminf(a, 1 - (h > 30 ? 0.94f : 0.65f) * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
-                if (follow && P[my_ent].high < 20 && tree_no(p->kind) >= 0) a *= (1 - 0.94f * between(p->x, p->y, 9)) * (1 - 0.94f * clampf(bc.pitch * 3 - 1.4f, 0, 1) * between(p->x, p->y, 60));     /* looking down past a tree, its crown is in the way too */
+                float dp = -dr[k].y, crown = tree_no(p->kind) >= 0, a = clampf((dp - (crown ? 80 : 66)) / (crown ? 80 : 40), 0, 1) * brushes(p->kind, dp), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
+                int tower = p->kind == PR_BEACON || p->kind == PR_LIGHT || p->kind == PR_MILL;
+                if (tower) a = 1 - 0.8f * between(p->x, p->y - 8, 30);      /* solid, unless it stands right between us */
+                else if (follow) { if (h > 14) a = fminf(a, 1 - (h > 30 ? 0.94f : 0.65f) * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
+                if (follow && P[my_ent].high < 20 && crown && dp < hero_d) {      /* its leaves between us and the hero */
+                    float leaves = ly(p->y) - h * (p->kind == PR_TREE ? 0.42f : 0.20f) * ln.k * bc.cp, head = bc.sy - 36 * bc.f / hero_d;
+                    a *= 1 - 0.86f * covers(sx, w * 0.42f * ln.k, dp) * clampf((leaves - head + 8) / 10, 0, 1);
+                }
                 if (dp < SOLID_FAR && (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_BEACON)) { gsend(); SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a * clampf((SOLID_FAR - dp) / 160, 0, 1))); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 30 : 84 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
                 u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, far_off);
                 draw_thing(p->kind, p->var, p->x, p->y, 0, pc, a, dp);
@@ -798,7 +810,7 @@ static void draw_world(float t) {
     }
     float cloud = border_cloud();
     if (cloud > 0.01f) { u32 q = mix(PX(236, 242, 250), PX(cr(lc) * 236 / 255, cg(lc) * 242 / 255, cb(lc) * 250 / 255), 0.8f); eg_rect(0, 0, VWw, VWh, RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), (u8)(250 * cloud))); }
-    if (screen_flash > 0) { SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_ADD); SDL_SetRenderDrawColor(eg.ren, (u8)(cr(flash_col) * screen_flash * 0.5f), (u8)(cg(flash_col) * screen_flash * 0.5f), (u8)(cb(flash_col) * screen_flash * 0.5f), 255); SDL_RenderFillRect(eg.ren, &d); screen_flash -= eg.dt * 2.2f; }
+    if (screen_flash > 0) { SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_ADD); SDL_SetRenderDrawColor(eg.ren, (u8)(cr(flash_col) * screen_flash * 0.5f), (u8)(cg(flash_col) * screen_flash * 0.5f), (u8)(cb(flash_col) * screen_flash * 0.5f), 255); SDL_RenderFillRect(eg.ren, NULL); screen_flash -= eg.dt * 2.2f; }
     SDL_SetRenderDrawBlendMode(eg.ren, SDL_BLENDMODE_BLEND);
     draw_swirl();
     SDL_RenderSetScale(eg.ren, 1, 1);
@@ -1063,7 +1075,7 @@ static void play_input(void) {
         int n = npc_here(), w = waystone_here(), g = pick_here();
         if (!engaged() && n >= 0) talk(n);
         else if (!engaged() && w >= 0 && fight_t <= 0) { open_menu(MN_WARP); snd_ok(); }
-        else if (!engaged() && g >= 0 && (target < 0 || vdist(&V[target]) > 90)) ask(C_PICK, g, 0);
+        else if (!engaged() && g >= 0 && (target < 0 || vdist(&V[target]) > 90)) ask(C_PICK, g & 255, g >> 8);
         else if (target < 0 && greet_here() >= 0) greet(greet_here());
         else if (!engaged() && target < 0 && has_rod() && fight_t <= 0 && water_here()) cast_out();
         else if (!engaged() && target >= FIRSTMOB) { ask(C_ENGAGE, target, 0); snd_ok(); }
@@ -1349,22 +1361,22 @@ static void draw_map(void) {
     if (!mt[my_zone]) {
         u32 *b = malloc(sizeof(u32) * (size_t)(z->w * z->h));
         if (!b) return;
-        for (int i = 0; i < z->w * z->h; i++) { static const u32 c[] = {PX(146, 166, 108), PX(214, 184, 134), PX(96, 142, 172), PX(196, 182, 172), PX(92, 82, 92), PX(150, 138, 156), PX(150, 106, 74), PX(182, 182, 112), PX(126, 122, 88), PX(228, 206, 156), PX(176, 214, 232)}; b[i] = snowy(my_zone) && (z->t[i] == T_GRASS || z->t[i] == T_MEADOW) ? PX(238, 242, 250) : c[z->t[i]]; }
+        for (int i = 0; i < z->w * z->h; i++) { static const u32 c[] = {PX(146, 166, 108), PX(214, 184, 134), PX(96, 142, 172), PX(196, 182, 172), PX(92, 82, 92), PX(150, 138, 156), PX(150, 106, 74), PX(182, 182, 112), PX(126, 122, 88), PX(228, 206, 156), PX(176, 214, 232), PX(112, 146, 190)}; b[i] = snowy(my_zone) && (z->t[i] == T_GRASS || z->t[i] == T_MEADOW) ? PX(238, 242, 250) : c[z->t[i]]; }
         for (int i = 0; i < z->npr; i++) if (z->pr[i].kind <= PR_PINE || z->pr[i].kind == PR_WILLOW) b[z->pr[i].y / TILE * z->w + z->pr[i].x / TILE] = PX(96, 130, 84);
+        for (int i = 0; i < z->npr; i++) if (is_house(z->pr[i].kind)) { const Home *o = home_of(z->pr[i].kind); for (int Y = (z->pr[i].y - o->D) / TILE; Y <= z->pr[i].y / TILE; Y++) for (int X = (z->pr[i].x - o->W) / TILE; X <= (z->pr[i].x + o->W) / TILE; X++) if (X >= 0 && Y >= 0 && X < z->w && Y < z->h) b[Y * z->w + X] = PX(176, 92, 72); }
         mt[my_zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w, z->h);
-        SDL_UpdateTexture(mt[my_zone], NULL, b, z->w * 4); SDL_SetTextureScaleMode(mt[my_zone], SDL_ScaleModeNearest);
+        SDL_UpdateTexture(mt[my_zone], NULL, b, z->w * 4); SDL_SetTextureScaleMode(mt[my_zone], SDL_ScaleModeLinear);
         free(b);
     }
-    int k = clampi(360 / z->h, 1, 8);
-    if (upright) k = 8;
-    if (z->w * k > eg.w - (upright ? 30 : 60)) k = (eg.w - (upright ? 30 : 60)) / z->w;
-    int w = z->w * k, h = z->h * k, x = eg.w / 2 - w / 2, y = upright ? (eg.h - h) / 2 : 56;
+    float k = fminf(upright ? 8 : fminf(360.0f / z->h, 8), (float)(eg.w - (upright ? 30 : 60)) / z->w);      /* pixels to a tile */
+    if (upright) k = fminf(k, (eg.h - 170.0f) / z->h);
+    int w = (int)(z->w * k), h = (int)(z->h * k), x = eg.w / 2 - w / 2, y = upright ? (eg.h - h) / 2 : 56;
     window(x - 10, y - 32, w + 20, h + 66, ZONE_NAMES[my_zone]);
     SDL_Rect d = {x, y, w, h};
     SDL_RenderCopy(eg.ren, mt[my_zone], NULL, &d);
 #define AT(px, py) x + (int)((px) * k / TILE), y + (int)((py) * k / TILE)
-    for (int i = 0; i < z->npr; i++) { int kd = z->pr[i].kind, X = x + z->pr[i].x * k / TILE, Y = y + z->pr[i].y * k / TILE; if (kd == PR_WAYSTONE) { eg_rect(X - 4, Y - 5, 8, 10, RGB(20, 30, 50)); eg_rect(X - 3, Y - 4, 6, 8, RGB(120, 240, 230)); } if (kd == PR_MENHIR && k > 1) eg_rect(X - 1, Y - 2, 2, 4, RGB(110, 100, 124)); if (kd == PR_HOUSE || kd == PR_INN || kd == PR_SHOP || kd == PR_TENT || kd == PR_MILL || kd == PR_LIGHT) { int bw = kd == PR_INN ? 13 : is_house(kd) ? 9 : kd == PR_TENT ? 5 : 4, bh = kd == PR_INN ? 7 : is_house(kd) ? 5 : 3; eg_rect(X - bw * k / 2, Y - (bh - 1) * k, bw * k, bh * k, RGB(170, 92, 74)); } if (kd == PR_BEACON) eg_circle(X, Y - 5, 6, RGB(255, 190, 90)); }
-    for (int i = 0; i < z->nex; i++) { int X = x + z->ex[i].x * k + z->ex[i].w * k / 2, Y = y + z->ex[i].y * k + z->ex[i].h * k / 2; eg_circle(X, Y, 6, RGB(255, 236, 170)); eg_text(eg.f_tiny, ZONE_NAMES[z->ex[i].to], clampi(X, x + 60, x + w - 70), Y + (Y > y + h - 30 ? -22 : 8), RGB(30, 20, 34), 1); }
+    for (int i = 0; i < z->npr; i++) { int kd = z->pr[i].kind, X = x + (int)(z->pr[i].x * k / TILE), Y = y + (int)(z->pr[i].y * k / TILE); if (kd == PR_WAYSTONE) { eg_rect(X - 4, Y - 5, 8, 10, RGB(20, 30, 50)); eg_rect(X - 3, Y - 4, 6, 8, RGB(120, 240, 230)); } if (kd == PR_MENHIR && k > 1) eg_rect(X - 1, Y - 2, 2, 4, RGB(110, 100, 124)); if (kd == PR_HOUSE || kd == PR_INN || kd == PR_SHOP || kd == PR_TENT || kd == PR_MILL || kd == PR_LIGHT) { int bw = kd == PR_INN ? 13 : is_house(kd) ? 9 : kd == PR_TENT ? 5 : 4, bh = kd == PR_INN ? 7 : is_house(kd) ? 5 : 3; eg_rect(X - bw * k / 2, Y - (bh - 1) * k, bw * k, bh * k, RGB(170, 92, 74)); } if (kd == PR_BEACON) eg_circle(X, Y - 5, 6, RGB(255, 190, 90)); }
+    for (int i = 0; i < z->nex; i++) { int X = x + (int)((z->ex[i].x + z->ex[i].w / 2.0f) * k), Y = y + (int)((z->ex[i].y + z->ex[i].h / 2.0f) * k); eg_circle(X, Y, 6, RGB(255, 236, 170)); eg_text(eg.f_tiny, ZONE_NAMES[z->ex[i].to], clampi(X, x + 60, x + w - 70), Y + (Y > y + h - 30 ? -22 : 8), RGB(30, 20, 34), 1); }
     for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone) { eg_circle(x + NPCS[i].x * k + k / 2, y + NPCS[i].y * k + k / 2, 4, RGB(255, 214, 110)); eg_text(eg.f_tiny, NPCS[i].role, x + NPCS[i].x * k, y + NPCS[i].y * k + 5, RGB(30, 20, 34), 1); }
     for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].zone == my_zone) { Col c = i == my_ent ? RGB(255, 80, 60) : V[i].type == E_PLAYER ? RGB(70, 120, 255) : RGB(90, 190, 110); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 6, RGB(255, 255, 255)); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 4, c); }
 #undef AT
@@ -1373,7 +1385,7 @@ static void draw_map(void) {
         if (!(me.found >> i & 1)) continue;
         got++;
         if (SIGHTS[i].zone != my_zone) continue;
-        int X = x + SIGHTS[i].x * k + k / 2, Y = y + SIGHTS[i].y * k + k / 2, hw = eg_text_w(eg.f_tiny, SIGHTS[i].name) / 2;
+        int X = x + (int)((SIGHTS[i].x + 0.5f) * k), Y = y + (int)((SIGHTS[i].y + 0.5f) * k), hw = eg_text_w(eg.f_tiny, SIGHTS[i].name) / 2;
         eg_circle(X, Y, 4, RGB(255, 255, 255)); eg_text(eg.f_tiny, SIGHTS[i].name, clampi(X, x + hw + 4, x + w - hw - 4), Y + 5, RGB(30, 20, 34), 1);
     }
     float gx, gy;
@@ -1484,10 +1496,10 @@ static void run_menu(void) {
     case MN_GREET: case MN_ASKED: case MN_DEALS: case MN_TRADE: case MN_OFFER: case MN_NUMBER: case MN_WARES: case MN_ADDWARE: case MN_WARE: case MN_LOOK: case MN_TAKE: market_menu(menu, x, y, w, h); break;
     case MN_TOUR: case MN_PLACES: case MN_BEATS: case MN_FOES: tour_menu(menu); break;
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Trade and bazaar", MN_DEALS}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"Walking view", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music volume", -1}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Trade and bazaar", MN_DEALS}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"View", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music volume", -1}, {"Save and leave", MN_QUIT}};
         rows_clear();
         int down = mine()->ride, no = !me.ride || indoors(my_zone);
-        for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : (it[i].m == -4 && no) || (it[i].m == -5 && !CAN_TURN)) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, "%s", VOLUME[mu_on]); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -5) snprintf(r->r, sizeof r->r, "%s", TURNS[turn_how]); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Behind you" : "From above"); }
+        for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : (it[i].m == -4 && no) || (it[i].m == -5 && !CAN_TURN)) continue; row_v[nrows] = i; Row *r = row(NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, "%s", VOLUME[mu_on]); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -5) snprintf(r->r, sizeof r->r, "%s", TURNS[turn_how]); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Third-person" : "Top-down"); }
         c = choose(x + 60, 8, w - 60, clampi(40 + nrows * 28, 0, eg.h - 42), "Menu");
         if (c >= 0) c = row_v[c];
         if (c >= 0) { if (it[c].m == -4) { menu = MN_NONE; if (mine()->fly) land_now(1); else ask(C_RIDE, !down, 0); } else if (it[c].m == -1) { mu_on = (mu_on + 1) % NVOLUMES; save_options(); } else if (it[c].m == -2) { scenes = !scenes; save_options(); } else if (it[c].m == -5) { turn_how = (turn_how + 1) % LEN(TURNS); save_options(); set_turn(); } else if (it[c].m == -3) { behind = !behind; save_options(); } else { menu_from = MN_MAIN; open_menu(it[c].m); } } else if (c == -2) menu = MN_NONE;
@@ -1690,7 +1702,7 @@ static void run_menu(void) {
             "Fight: tap a monster, then Fight. You hit by yourself. Act opens your actions, Again repeats the last one, Stop lets go. The eight skills above the buttons are yours to choose: Act, then Change the buttons.",
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. The Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
-            "Rest gives HP and MP back, quickest in Lanternrest. A red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: push the picture sideways to turn it.",
+            "Rest gives HP and MP back, quickest in Lanternrest. A red \"!\" means a monster is after someone. Menu > View switches between top-down and third-person. In third-person, push the picture sideways to turn it.",
             "From level 5 Hollis at the stable has a vesperwing for you: Ride calls it, Down gets you off. From level 12 Innis on the Saltlight Shore can get it to fly again: then Fly takes you up and Land brings you back.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays.",
             "Fishing: buy a rod from Pell, stand by water, press Fish. When it bites tap at once, then hold to reel and let go while it pulls. Cook at the inn, craft at Bram's.",
@@ -1699,7 +1711,7 @@ static void run_menu(void) {
         static const char *const pads_[] = {"Fight: pick a monster with L or R, then A. You hit by yourself. A opens your actions, X repeats the last one, B stops. Hold L2 or R2 and press A, B, X or Y for eight quick skills of your choice.",
             "Focus grows with every hit. At 100 you can use an Art; at 300 it hits hardest.",
             "Links: two party members' Arts link when the second follows within 8 seconds: Cut, then Crush, then Pierce, then Cut. The Link opens for Fire, Frost or Storm, and a spell of that element bursts.",
-            "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > Walking view puts the camera behind you: hold L or R to turn it.",
+            "Rest with Y to get HP and MP back. Lanternrest heals quickest. Red \"!\" means a monster is after someone. Menu > View switches between top-down and third-person. In third-person, hold L or R to turn it.",
             "From level 5 Hollis at the stable has a vesperwing for you, a bird taller than you are. Hold Y outdoors to call it, press Y to get down. Monsters leave riders alone, but a blow puts you back on your feet.",
             "From level 12 Innis on the Saltlight Shore can get it to fly again. Then X takes you up from the saddle, over water, cliffs and trees, and X again brings you down to the nearest ground.",
             "Orla at the inn finds you companions. Captain Ysolde has tasks. Old Tam changes your job. Every job has its own level, and what each has taught you stays: use all of it at once, whatever you wear.",
@@ -2008,7 +2020,7 @@ int main(int argc, char **argv) {
     if (!fit_screen()) { fprintf(stderr, "brightguard: %s\n", SDL_GetError()); return 1; }
     music_start();
     make_art();
-    for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); find_under(i); }
+    for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
     make_life();
     dolls_load();
     cels_start();
@@ -2036,7 +2048,7 @@ int main(int argc, char **argv) {
         tour_tick(eg.dt);
         tv_watch(argv);
         upd_tick(eg.dt);
-        if (upd_now) { cels_stop(); ahead_stop(); upd_restart(argv); }
+        if (upd_now) { cels_stop(); hands_home(); upd_restart(argv); }
         { static int told; if (!told && playing && screen == SC_PLAY && SDL_AtomicGet(&upd.state) == UP_READY) { told = 1; add_log(LC_SYS, "A new version of Brightguard is ready. It starts the next time you play."); } }
         if (comps && playing && my_ent >= 0 && L.mode == L_OWN) { for (; *comps; comps++) if (*comps >= '0' && *comps < '0' + NJOBS) hire(&W.c[0], *comps - '0'); comps = NULL; }
         cels_tick(); if (tale.on && (!playing || screen != SC_PLAY || mine_dead())) tale_stop();
@@ -2078,7 +2090,7 @@ int main(int argc, char **argv) {
         eg_present();
     }
     if (playing) leave_world();
-    cels_stop(); ahead_stop(); upd_end();
+    cels_stop(); hands_home(); upd_end();
     upd.fine = 0; upd_tick(9);                          /* closed in good order: this version works */
     eg_quit();
     return 0;

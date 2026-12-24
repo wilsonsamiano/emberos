@@ -47,7 +47,7 @@ static void char_new(Char *c, const char *name, u32 r1, u32 r2) {
     for (int j = 0; j < NJOBS; j++) { c->lvl[j] = 1; c->weap[j] = START_WEAPON[j]; }
     c->arm = I_CLOTH; c->marks = 40; c->bag[I_DRAUGHT] = 3; c->bag[I_CLOTH] = 1;
     for (int j = 0; j < NJOBS; j++) c->bag[START_WEAPON[j]] = 1;
-    c->zone = Z_TOWN; c->x = 34 * TILE; c->y = 32 * TILE;
+    c->zone = Z_TOWN; c->x = TOWN_X * TILE; c->y = TOWN_Y * TILE;
 }
 /* as text, a "key value value..." line each: easy to look at, and new keys don't break old saves */
 static void char_text(const Char *c, char *o, int max) {
@@ -59,7 +59,7 @@ static void char_text(const Char *c, char *o, int max) {
     P("story %d %d %d\n", c->story, c->story_n, c->story_pick);
     ARR("trade", c->trade, NTRADES); ARR("fish", c->fish, NFISH);
     if (c->ride) P("ride %d %s\nwings %d\n", c->ride, c->steed, c->wings);
-    P("wear %d %d\nmarks %u\nplayed %u\nfound %u\nin %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->found, c->zone, c->x, c->y);
+    P("wear %d %d\nmarks %u\nplayed %u\nfound %u\non %d %d %d\n", c->arm, c->charm, c->marks, c->played, c->found, c->zone, c->x, c->y);
     for (int k = 0; k < NHELD; k++) if (c->held[k].a) {
         const Held *h = &c->held[k];
         P("held %d %d %d %u %u %d %d %d", h->a, h->b, h->peer, h->pay, h->paid, h->sale, h->ngive, h->nget);
@@ -126,10 +126,14 @@ static int char_parse(Char *c, const char *t) {
         else if (!strcmp(ln, "marks")) c->marks = (u32)clampi(v[0], 0, 999999);
         else if (!strcmp(ln, "played")) c->played = (u32)clampi(v[0], 0, 2000000000);
         else if (!strcmp(ln, "found")) c->found = (u32)v[0] & ((1u << NSIGHTS) - 1);
-        else if (!strcmp(ln, "in") || !strcmp(ln, "at")) {
-            c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 4090); c->y = clampi(v[2], 0, 4090);
-            if (ln[0] == 'a' && c->zone != Z_TOWN && c->zone != Z_TOLL) {      /* saved before the lands grew (version 105) */
-                float x = c->x * 1.45f, y = c->y * 1.45f;
+        else if (!strcmp(ln, "on") || !strcmp(ln, "in") || !strcmp(ln, "at")) {
+            c->zone = clampi(v[0], 0, NZONES - 1); c->x = clampi(v[1], 0, 13000); c->y = clampi(v[2], 0, 13000);
+            if (ln[0] != 'o') {                         /* saved before the lands grew: once in version 105 (from "at" to "in"), and again in 106 */
+                float k = ln[0] == 'a' ? 1.45f : 1, x = c->x * k, y = c->y * k;
+                int tx = (int)x / TILE, ty = (int)y / TILE, X = tx, Y = ty;
+                grow_at(c->zone, &X, &Y); x += (X - tx) * TILE; y += (Y - ty) * TILE;
+                if (indoors(c->zone)) { x = ZN[c->zone].pr[0].x; y = 0; for (int k_ = 0; k_ < ZN[Z_TOLL].npr; k_++) if (ZN[Z_TOLL].pr[k_].kind == PR_WAYSTONE) { x = ZN[Z_TOLL].pr[k_].x; y = ZN[Z_TOLL].pr[k_].y + 14; break; } }
+                if (c->zone == Z_TOWN) y = 0;           /* the streets lie elsewhere now */
                 if (find_ground(&ZN[c->zone], &x, &y)) { c->x = (int)x; c->y = (int)y; } else c->x = c->y = 0;      /* (nowhere to stand: the town, below) */
             }
         }
@@ -142,7 +146,7 @@ static int char_parse(Char *c, const char *t) {
     }
     if (ITEMS[c->arm].kind != IK_ARMOUR || !c->bag[c->arm]) { c->arm = I_CLOTH; c->bag[I_CLOTH] = 1; }
     if (c->charm && (ITEMS[c->charm].kind != IK_CHARM || !c->bag[c->charm])) c->charm = 0;
-    if (!can_stand(&ZN[c->zone], (float)c->x, (float)c->y)) { c->zone = Z_TOWN; c->x = 34 * TILE; c->y = 32 * TILE; }
+    if (!can_stand(&ZN[c->zone], (float)c->x, (float)c->y)) { c->zone = Z_TOWN; c->x = TOWN_X * TILE; c->y = TOWN_Y * TILE; }
     return strlen(c->id) == 16 && name_ok(c->name);
 }
 /* Every job levels on its own, and what any of them has taught stays, whichever
@@ -282,7 +286,7 @@ static void get_down(Ent *e) { e->riding = e->aloft = 0; }
 static void stop_cast(Ent *e) { e->cast = -1; e->cast_t = 0; }
 static void disengage(Ent *e) { e->engaged = 0; }
 
-enum { MOB_ROOM = 9 * TILE, ROAD_ROOM = 7, MOB_SEES = 52, BOSS_SEES = 90, FIGHT_ROOM = 220 };      /* how far apart they keep, how many tiles from a road, and from how near they notice you */
+enum { MOB_ROOM = 11 * TILE, ROAD_ROOM = 7, MOB_SEES = 52, BOSS_SEES = 90, FIGHT_ROOM = 220 };      /* how far apart they keep, how many tiles from a road, and from how near they notice you */
 static void place_mob(int i) {
     Ent *e = &W.e[i];
     Spawn sp = e->sp;
@@ -311,6 +315,49 @@ static void place_mob(int i) {
     e->hx = e->tx = e->x; e->hy = e->ty = e->y;
     stats(e); e->hp = e->mhp;
 }
+/* The lands hold far more monsters than there is any use in moving about. A group wakes when a player comes within sight of its
+ * ground, and is gone again when nobody is near. Those there is one of, and those indoors, are always there. */
+enum { WAKES_AT = 900, SLEEPS_AT = 1250 };
+static u8 group_up[NZONES][MAXSPAWNS];
+static int group_size(const Spawn *s) { return (s->n * 3 + 4) / 5; }
+static int always_up(int z, int s) { return indoors(z) || is_great(ZN[z].sp[s].mob); }
+static int group_wake(int z, int s) {                   /* the first of them, or -1: no room */
+    int slot[12], n = 0, need = group_size(&ZN[z].sp[s]);
+    for (int i = MAXENT - 1; i >= FIRSTMOB && n < need; i--) if (!W.e[i].sp.n) slot[n++] = i;
+    if (n < need) return -1;
+    for (int k = 0; k < n; k++) { Ent *e = &W.e[slot[k]]; memset(e, 0, sizeof *e); e->sp = ZN[z].sp[s]; e->zone = (u8)z; e->slot = s; place_mob(slot[k]); }
+    group_up[z][s] = 1;
+    return slot[0];
+}
+static void groups_tick(void) {
+    for (int z = 0; z < NZONES; z++) {
+        int here = 0;
+        for (int k = 0; k < FIRSTMOB; k++) here |= W.e[k].type == E_PLAYER && W.e[k].zone == z;
+        for (int s = 0; s < ZN[z].nsp; s++) {
+            if (always_up(z, s) || (!here && !group_up[z][s])) continue;
+            const Spawn *p = &ZN[z].sp[s];
+            float best = 1e9f;
+            for (int k = 0; k < FIRSTMOB; k++) if (W.e[k].type == E_PLAYER && W.e[k].zone == z) best = fminf(best, hypotf(W.e[k].x - p->x * TILE, W.e[k].y - p->y * TILE));
+            if (!group_up[z][s]) { if (best < WAKES_AT) group_wake(z, s); continue; }
+            if (best < SLEEPS_AT) continue;
+            int busy = 0;
+            for (int i = FIRSTMOB; i < MAXENT; i++) busy |= W.e[i].sp.n && W.e[i].zone == z && W.e[i].slot == s && W.e[i].fought;
+            if (busy) continue;
+            for (int i = FIRSTMOB; i < MAXENT; i++) if (W.e[i].sp.n && W.e[i].zone == z && W.e[i].slot == s) memset(&W.e[i], 0, sizeof W.e[i]);
+            group_up[z][s] = 0;
+        }
+    }
+}
+/* for trying things out: one of this kind, of the group nearest to x, y, or -1 */
+static int group_call(int mob, int zone, float x, float y) {
+    int bz = -1, bs = -1;
+    float best = 1e18f;
+    for (int z = 0; z < NZONES; z++) for (int s = 0; s < ZN[z].nsp; s++) if (ZN[z].sp[s].mob == mob && (zone < 0 || z == zone)) { float d = zone < 0 ? s : hypotf(ZN[z].sp[s].x * TILE - x, ZN[z].sp[s].y * TILE - y); if (d < best) { best = d; bz = z; bs = s; } if (zone < 0) break; }
+    if (bz < 0) return -1;
+    if (!always_up(bz, bs) && !group_up[bz][bs]) return group_wake(bz, bs);
+    for (int i = FIRSTMOB; i < MAXENT; i++) if (W.e[i].sp.n && W.e[i].zone == bz && W.e[i].slot == bs) { place_mob(i); return i; }
+    return -1;
+}
 static void sim_start(const char *name, int open, const Realm *r, float daytime) {
     memset(&W, 0, sizeof W);
     W.lst = W.udp = BADSOCK;
@@ -319,7 +366,8 @@ static void sim_start(const char *name, int open, const Realm *r, float daytime)
     if (r) W.realm = *r;
     snprintf(W.name, sizeof W.name, "%s", name);
     int i = FIRSTMOB;
-    for (int z = 0; z < NZONES; z++) for (int s = 0; s < ZN[z].nsp; s++) for (int k = 0; k < (ZN[z].sp[s].n * 3 + 4) / 5 && i < MAXENT; k++, i++) {
+    memset(group_up, 0, sizeof group_up);
+    for (int z = 0; z < NZONES; z++) for (int s = 0; s < ZN[z].nsp; s++) for (int k = 0; always_up(z, s) && k < group_size(&ZN[z].sp[s]) && i < MAXENT; k++, i++) {
         W.e[i].sp = ZN[z].sp[s]; W.e[i].zone = (u8)z; W.e[i].slot = s;
         place_mob(i);
         if (W.e[i].kind == M_THORNBACK) { W.e[i].type = E_NONE; W.e[i].dead_t = 1e9f; W.placeholder = i; }
@@ -1104,7 +1152,7 @@ static void handle(Conn *c, int type, Rd *r) {
         }
         break; }
     case C_PICK: {
-        int k = r8(r);
+        int k = r8(r); k |= r8(r) << 8;
         if (k >= npicks || e->dead || e->engaged || PICKS[k].zone != e->zone || W.picked[k] > W.now || hypotf(PICKS[k].x - e->x, PICKS[k].y - e->y) > 48) return;
         int it = PICKS[k].item, n = 1 + (frnd() < 0.45f);
         if (!room_for(h, it)) { inform(c, LC_BAD, "You can't carry more of that."); return; }
@@ -1178,7 +1226,7 @@ static void handle(Conn *c, int type, Rd *r) {
             u32 lose = (u32)(xp_need(e->lvl) / 12);
             h->xp[h->job] = h->xp[h->job] > lose ? h->xp[h->job] - lose : 0;
             e->dead = 0; e->hp = e->mhp; e->mp = e->mmp;
-            warp(c, Z_TOWN, 44 * TILE + 8, 27 * TILE);
+            warp(c, Z_TOWN, 103 * TILE + 8, 76 * TILE);
             inform(c, LC_SYS, "You wake beside the waystone in Lanternrest.");
         }
         break;
@@ -1231,7 +1279,7 @@ static void send_snap(Conn *c) {
         if (e->type == E_NONE) continue;
         if (e->type == E_MOB && (e->zone != me->zone || fabsf(e->x - me->x) > 330 || fabsf(e->y - me->y) > 230)) continue;
         w8(&m, i); w8(&m, e->type << 4 | e->zone); w8(&m, e->kind); w8(&m, e->lvl);
-        w16(&m, (int)(e->x * 8)); w16(&m, (int)(e->y * 8));
+        w16(&m, (int)(e->x * 5)); w16(&m, (int)(e->y * 5));      /* (a land may be 13,000 pixels wide) */
         w8(&m, (e->engaged ? EF_ENGAGED : 0) | (e->rest && e->type != E_MOB ? EF_REST : 0) | (e->dead ? EF_DEAD : 0) | (e->cast >= 0 || e->tele_t > 0 ? EF_CAST : 0) | (e->moving ? EF_MOVE : 0) | (e->swing > 0 ? EF_SWING : 0) | (e->fishing ? EF_FISH : 0));
         w8(&m, e->dir); w8(&m, e->type == E_MOB ? (e->fought ? e->target : 255) : e->target < 0 ? 255 : e->target);
         w8(&m, (int)ceilf(e->hp / (e->mhp > 0 ? e->mhp : 1) * 200));
@@ -1308,6 +1356,7 @@ static void sim_update(double now, float dt) {
             if (W.tick % 5 == 0) send_me(c);
             if ((c->changed && (c->hurry || W.now - c->blob_at > 0.3)) || W.now - c->blob_at > 15) send_char(c);
         }
+        if (W.tick % 8 == 0) groups_tick();
         if (W.tick % 100 == 0 || !W.picks_told) { W.picks_told = 1; send_picks(NULL); }
         if (W.tick % 600 == 0) send_realm();
     }

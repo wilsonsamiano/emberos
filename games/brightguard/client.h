@@ -238,7 +238,7 @@ static void on_message(int t, Rd *r) {
         snap_no++;
         for (int k = 0; k < n && !r->bad; k++) {
             int i = r8(r), tz = r8(r), kind = r8(r), lvl = r8(r);
-            float x = r16(r) / 8.0f, y = r16(r) / 8.0f;
+            float x = r16(r) / 5.0f, y = r16(r) / 5.0f;
             if (i >= MAXENT) { r->bad = 1; break; }
             View *e = &V[i], o = *e;
             int fresh = !e->type || e->type != tz >> 4 || e->kind != kind || snap_no - e->seen > 5;

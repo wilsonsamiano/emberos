@@ -1,17 +1,17 @@
-/* The land seen from behind your character: the camera that walks along, and
+/* The third-person view, the land seen from behind your character: the camera that walks along, and
  * what then has to stand up from the map, cliffs and houses. Like the fight
  * it is only a way of looking; nothing here changes where anyone can go. */
 #ifndef VW_LAND_H
 #define VW_LAND_H
 #include "stage.h"
 
-static int behind;                                      /* Menu > Walking view */
+static int behind;                                      /* Menu > View: third-person, or top-down */
 static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera turned by buttons or a stick, by a finger or the mouse, how long ago, and the walk to the side of the picture */
 static float cam_sy = 158;
 static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
 #define LAND_FAR (760 * reach)                          /* small things */
 #define LAND_ALL 2600.0f                                /* whatever stands out: nothing of it may spring up as we come nearer */
-#define ROCK_FAR (indoors(my_zone) ? fmaxf(LAND_FAR, 540) : 900 + 1200 * reach)      /* cliffs hold the land together: thinned out any nearer, it looks hollow */
+#define ROCK_FAR (indoors(my_zone) ? fmaxf(LAND_FAR, 540) : LAND_ALL)      /* cliffs hold the land together: thinned out any nearer, it looks hollow */
 #define FOLLOW_DIST 236.0f
 #define CLOSEST 118.0f                                  /* with a wall behind us; nearer still, it looks down more steeply */
 #define STEEPEST 1.0f
@@ -23,17 +23,52 @@ static void pace_tick(float dt) {
     pace += (dt - pace) * 0.02f; slow_t = pace > 0.0245f ? slow_t + dt : 0;
     if (slow_t > 2 && reach_to > 0.5f) { reach_to -= 0.15f; slow_t = 0; pace = 1 / 60.0f; }
     if (reach > reach_to) reach = fmaxf(reach_to, reach - dt * 0.08f);         /* bit by bit, so that nothing is gone all at once */
-    if ((told -= dt) < 0) { told = 60; fprintf(stderr, "brightguard: %s, %.1f ms a frame, reach %.2f\n", follow ? "behind view" : bc.on ? "a fight" : "from above", pace * 1000, reach); }
+    if ((told -= dt) < 0) { told = 60; fprintf(stderr, "brightguard: %s, %.1f ms a frame, reach %.2f\n", follow ? "third-person" : bc.on ? "a fight" : "top-down", pace * 1000, reach); }
 }
 static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f; }       /* the yaw that looks this way */
+/* What stands in a land, sorted into squares, so that a wide one costs no more to look through than a small one */
+enum { NR_PROP, NR_HOUSE, NR_EDGE, NR_CROWN, NR_TOP, NR_KINDS, NR_SIDE = 256 };
+static struct { int zone, w, h, n, *from, *item, *out; } nearby[NR_KINDS] = {{-1, 0, 0, 0, 0, 0, 0}, {-1, 0, 0, 0, 0, 0, 0}, {-1, 0, 0, 0, 0, 0, 0}, {-1, 0, 0, 0, 0, 0, 0}, {-1, 0, 0, 0, 0, 0, 0}};
+static int near_spot(int kind, int zone, int i, int *x, int *y);     /* where the i-th one is; 0 when it doesn't count */
+static int near_count(int kind, int zone);
+/* all of a kind within r of x, y, and, for the camera that walks along, not behind it; the list is good until the next call for that kind */
+static int near_list(int kind, float x, float y, float r, const int **out) {
+    int zone = my_zone, x_, y_;
+    if (nearby[kind].zone != zone) {
+        const Zone *z = &ZN[zone];
+        int all = near_count(kind, zone), w = z->w * TILE / NR_SIDE + 1, h = z->h * TILE / NR_SIDE + 1;
+        free(nearby[kind].from); free(nearby[kind].item); free(nearby[kind].out);
+        nearby[kind].zone = zone; nearby[kind].w = w; nearby[kind].h = h;
+        int *f = nearby[kind].from = calloc((size_t)(w * h + 2), sizeof(int));
+        nearby[kind].item = malloc(sizeof(int) * (size_t)(all + 1)); nearby[kind].out = malloc(sizeof(int) * (size_t)(all + 1));
+        if (!f || !nearby[kind].item || !nearby[kind].out) { nearby[kind].zone = -1; return 0; }
+#define CELL_(X, Y) (clampi((Y) / NR_SIDE, 0, h - 1) * w + clampi((X) / NR_SIDE, 0, w - 1))
+        for (int i = 0; i < all; i++) if (near_spot(kind, zone, i, &x_, &y_)) f[CELL_(x_, y_) + 2]++;
+        for (int i = 2; i < w * h + 2; i++) f[i] += f[i - 1];
+        for (int i = 0; i < all; i++) if (near_spot(kind, zone, i, &x_, &y_)) nearby[kind].item[f[CELL_(x_, y_) + 1]++] = i;
+#undef CELL_
+    }
+    int n = 0, w = nearby[kind].w, h = nearby[kind].h;
+    for (int j = clampi((int)((y - r) / NR_SIDE), 0, h - 1); j <= clampi((int)((y + r) / NR_SIDE), 0, h - 1); j++) for (int i = clampi((int)((x - r) / NR_SIDE), 0, w - 1); i <= clampi((int)((x + r) / NR_SIDE), 0, w - 1); i++) {
+        int a = nearby[kind].from[j * w + i], b = nearby[kind].from[j * w + i + 1];
+        if (a == b) continue;
+        if (bc.on && kind != NR_HOUSE) {
+            float dx = (i + 0.5f) * NR_SIDE - bc.x, dy = (j + 0.5f) * NR_SIDE - bc.y, d = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp + 190;
+            if (d < 0 || fabsf(dx * bc.c + dy * bc.s) > d * (VWw / 2.0f + fabsf(bc.sx)) / bc.f + 300) continue;
+        }
+        for (int k = a; k < b; k++) nearby[kind].out[n++] = nearby[kind].item[k];
+    }
+    *out = nearby[kind].out;
+    return n;
+}
+#define NEARBY(kind, x, y, r, i) for (const int *l_##i = NULL, *o_##i = NULL; !o_##i; o_##i = (const int *)1) for (int n_##i = near_list(kind, x, y, r, &l_##i), k_##i = 0, i; k_##i < n_##i && (i = l_##i[k_##i], 1); k_##i++)
 /* how far one can step back from here, in this direction, before a house, a cliff or the edge of the map is in the way */
 static float step_back(float x, float y, float dx, float dy, float most) {
     const Zone *z = &ZN[my_zone];
     for (int a = 0; a < 2; a++) { float at_ = a ? y : x, d = a ? dy : dx, end = d > 0 ? (float)((a ? z->h : z->w) * TILE) : 0; if (fabsf(d) > 0.001f) most = fminf(most, fmaxf(0, (end - at_) / d)); }
-    for (int i = 0; !indoors(my_zone) && i < z->npr; i++) {
+    if (!indoors(my_zone)) NEARBY(NR_HOUSE, x, y, 700, i) {
         const Prop *p = &z->pr[i];
-        if (!is_house(p->kind)) continue;
-        const Home *o = home_tall(p->kind);
+        const Home *o = home_of(p->kind);
         float t0 = 0, t1 = most, lo[2] = {p->x - o->W - 10.0f, p->y - o->D - 8.0f}, hi[2] = {p->x + o->W + 10.0f, p->y + 10.0f}, at_[2] = {x, y}, d[2] = {dx, dy};
         for (int a = 0; a < 2; a++) {
             if (fabsf(d[a]) < 0.001f) { if (at_[a] < lo[a] || at_[a] > hi[a]) t1 = -1; continue; }
@@ -97,25 +132,35 @@ static void follow_tick(float dt, int panel) {
 }
 
 /* ---------- cliffs ---------- */
-typedef struct { short x, y; u8 side; } Edge;           /* a side of a rock tile that is open: 0 south, 1 north, 2 west, 3 east */
+typedef struct { short x, y; u8 side, drop; } Edge;     /* a side of a rock tile that is open: 0 south, 1 north, 2 west, 3 east. drop: no rock, but the last tile before the land falls away */
 static Edge *edges[NZONES];
 static int nedges[NZONES];
 typedef struct { short x, y; u8 kind, var; } Crown;     /* trees on top of the cliffs */
 static Crown *crowns[NZONES];
 static int ncrowns[NZONES];
-static float cliff_h(int zone) { return zone == Z_TOLL ? 96 : 70; }
+static float cliff_h(int zone) { return zone == Z_TOLL ? 96 : CLIFF; }
 static void find_edges(int zone) {
     const Zone *z = &ZN[zone];
     if (edges[zone]) return;
-    edges[zone] = malloc(sizeof(Edge) * (size_t)(z->w * z->h * 4)); crowns[zone] = malloc(sizeof(Crown) * (size_t)(z->w * z->h));
-    if (!edges[zone] || !crowns[zone]) return;
     static const signed char N[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
-    for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
-        if (z->t[y * z->w + x] != T_ROCK) continue;
-        int by = 0;
-        for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1]; int out = a < 0 || b < 0 || a >= z->w || b >= z->h; if (out ? zone != Z_TOLL : z->t[b * z->w + a] != T_ROCK) { edges[zone][nedges[zone]++] = (Edge){(short)x, (short)y, (u8)k}; by |= !out; } }       /* (and where the map ends: who comes in looks from out there) */
-        u32 h = whash((u32)x, (u32)y, 77);
-        if (zone != Z_TOLL && (by ? h % 5 == 0 : h % (snowy(zone) ? 3 : 2) == 0)) crowns[zone][ncrowns[zone]++] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), by ? PR_BUSH : (h >> 14) % 5 < 2 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)};
+    for (int pass = 0; pass < 2; pass++) {              /* count, then write down */
+        int ne = 0, nc = 0;
+        for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
+            int t = z->t[y * z->w + x], by = 0;
+            if (t == T_DROP) continue;
+            if (t != T_ROCK) {
+                if (z->past == T_DROP) for (int k = 0; k < 4; k++) if (tile_at(z, x + N[k][0], y + N[k][1]) == T_DROP) { if (pass) edges[zone][ne] = (Edge){(short)x, (short)y, (u8)k, 1}; ne++; }
+                continue;
+            }
+            for (int k = 0; k < 4; k++) { int a = x + N[k][0], b = y + N[k][1], out = a < 0 || b < 0 || a >= z->w || b >= z->h; if (!out && z->t[b * z->w + a] != T_ROCK) { if (pass) edges[zone][ne] = (Edge){(short)x, (short)y, (u8)k, 0}; ne++; by = 1; } }
+            u32 h = whash((u32)x, (u32)y, 77);
+            if (z->t == ZN[Z_FEN].t && y < 40 && abs(x - 426) < 9) continue;      /* nothing hangs over the door of the Tollhouse */
+            if (zone == Z_TOLL) continue;
+            int bush = by ? h % 5 == 0 : 0, tree = !by && tree_spot(x, y, 78) && (int)tree_luck(x, y, 78) < 46;
+            if (bush || tree) { if (pass) crowns[zone][nc] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), bush ? PR_BUSH : (h >> 14) % 5 < 3 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)}; nc++; }
+        }
+        if (!pass) { edges[zone] = malloc(sizeof(Edge) * (size_t)(ne + 1)); crowns[zone] = malloc(sizeof(Crown) * (size_t)(nc + 1)); if (!edges[zone] || !crowns[zone]) { edges[zone] = NULL; return; } }
+        else { nedges[zone] = ne; ncrowns[zone] = nc; }
     }
 }
 enum { WTW = 128, WTH = 100 };
@@ -160,8 +205,12 @@ static void draw_faces(int zone, u32 lc) {
     int H = zone == Z_TOLL ? 24 : 22;
     if (!t) return;
     SDL_SetTextureColorMod(t, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(t, 255);
-    for (int i = 0; i < nedges[zone]; i++) if (edges[zone][i].side == 0 && edges[zone][i].y + 1 < ZN[zone].h) {
+    NEARBY(NR_EDGE, my_x, my_y, VWw + VWh, i) if (edges[zone][i].side == 0 && edges[zone][i].y + 1 < ZN[zone].h) {
         const Edge *e = &edges[zone][i];
+        if (e->drop) {                                  /* the mountain goes on down, into the mist */
+            for (int k = 0; k < 4; k++) { SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - cam_y + k * 12 - 4, TILE, 12}, q = {e->x % 8 * TILE, 8 + k * 12, TILE, 12}; if (d.x > -TILE && d.x < VWw && d.y > -12 && d.y < VWh) { SDL_SetTextureAlphaMod(t, (u8)(230 - k * 62)); SDL_RenderCopy(eg.ren, t, &q, &d); } }
+            SDL_SetTextureAlphaMod(t, 255); continue;
+        }
         SDL_Rect d = {e->x * TILE - cam_x, (e->y + 1) * TILE - H - cam_y, TILE, H}, s = {e->x % 8 * TILE, 0, TILE, H};
         if (d.x > -TILE && d.x < VWw && d.y > -H && d.y < VWh) SDL_RenderCopy(eg.ren, t, &s, &d);
     }
@@ -175,7 +224,12 @@ static SDL_Vertex gvb[6 * 256];
 static int ngvb;
 static SDL_Texture *gvt;
 static int land_quads, land_sends;                      /* how many were drawn, and in how many goes, for measuring */
-static void gsend(void) { if (ngvb) { SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0); land_sends++; } ngvb = 0; }
+static void gsend(void) {
+    static int told;
+    if (ngvb && SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0) && !told++) fprintf(stderr, "brightguard: %s\n", SDL_GetError());
+    if (ngvb) land_sends++;
+    ngvb = 0;
+}
 static SDL_Color lit(u32 c, float f, float a) { return (SDL_Color){(u8)clampf(cr(c) * f, 0, 255), (u8)clampf(cg(c) * f, 0, 255), (u8)clampf(cb(c) * f, 0, 255), (u8)(255 * a)}; }
 /* a, b, c, d around the face; cut into nx by ny so that the picture keeps its perspective: inside one piece it is laid flat,
  * and pieces that are too large slide about when the camera turns */
@@ -248,6 +302,11 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
     float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
+    if (e->drop) {                                      /* down and down, and gone in the mist */
+        a = clampf((LAND_ALL - depth) / 300, 0, 1);
+        for (int i = 3; i >= 0; i--) { float t0 = -i * 62.0f, t1 = t0 - 62, w0 = i & 1 ? 0.38f : 0.14f; u32 c = mix(lc, PX(cr(lc) * 214 / 255, cg(lc) * 228 / 255, cb(lc) * 250 / 255), i / 3.0f); face3(t, (P3){ax, ay, t0, u, w0}, (P3){bx, by, t0, u + 0.125f, w0}, (P3){bx, by, t1, u + 0.125f, w0 + 0.5f}, (P3){ax, ay, t1, u, w0 + 0.5f}, depth < 300 ? 3 : 1, depth < 300 ? 4 : 1, lit(c, SH[e->side], a * (1 - i * 0.24f))); }
+        return;
+    }
     a = 1 - 0.94f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
     if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
     if (a < 0.02f) return;
@@ -256,30 +315,89 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, (int)(20 * near_k), (int)(h * near_k / 3), lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
 }
 
+/* The cliffs that fall away are under the ground, so they are drawn before it: it covers what it hides. */
+static int deeper(const void *a, const void *b) { float d = ((const float *)b)[0] - ((const float *)a)[0]; return d < 0 ? -1 : d > 0; }
+static void draw_drops(u32 lc) {
+    static float q[4096][2];                            /* how far, which */
+    int n = 0;
+    float dp;
+    eye_set();
+    NEARBY(NR_EDGE, my_x, my_y, ROCK_FAR, i) if (n < LEN(q) && edges[my_zone][i].drop && edge_seen(&edges[my_zone][i], &dp)) { q[n][0] = dp; q[n++][1] = (float)i; }
+    qsort(q, (size_t)n, sizeof *q, deeper);
+    for (int k = 0; k < n; k++) draw_edge(my_zone, &edges[my_zone][(int)q[k][1]], q[k][0], lc, 0);
+    gsend();
+}
+
 /* the ground goes on for a while past the edge of the map: a piece of its own grass, laid again and again */
-static void draw_apron(SDL_Texture *g, u32 lc) {
-    static short from[NZONES][2];
+static void draw_apron(u32 lc) {
+    static SDL_Texture *g;
+    static int was = -1;
     const Zone *z = &ZN[my_zone];
     enum { AP = 3 * TILE };
     int W = z->w * TILE, H = z->h * TILE, cx = (int)floorf(bc.x / AP), cy = (int)floorf(bc.y / AP);
-    if (!g || my_zone == Z_TOLL || (bc.x > 420 && bc.y > 420 && bc.x < W - 420 && bc.y < H - 420)) return;
-    if (!from[my_zone][0]) for (int y = 2, ok = 0; y < z->h - 5 && !ok; y++) for (int x = 2; x < z->w - 5 && !ok; x++) {
-        ok = 1;
-        for (int j = -1; j < 4 && ok; j++) for (int i = -1; i < 4 && ok; i++) ok = tile_at(z, x + i, y + j) == T_GRASS && !blocked(z, x + i, y + j);
-        if (ok || !from[my_zone][0]) { from[my_zone][0] = (short)x; from[my_zone][1] = (short)y; }
+    if (indoors(my_zone) || snowy(my_zone) || (bc.x > 520 && bc.y > 520 && bc.x < W - 520 && bc.y < H - 520)) return;
+    if (was != my_zone) {
+        int bx = 2, by = 2, ok = 0;
+        was = my_zone;
+        for (int y = 2; y < z->h - 5 && !ok; y++) for (int x = 2; x < z->w - 5 && !ok; x++) {
+            ok = 1;
+            for (int j = -1; j < 4 && ok; j++) for (int i = -1; i < 4 && ok; i++) ok = tile_at(z, x + i, y + j) == T_GRASS && !blocked(z, x + i, y + j);
+            if (ok) { bx = x; by = y; }
+        }
+        if (g) SDL_DestroyTexture(g);
+        g = ground_cut(my_zone, bx * TILE, by * TILE, AP, AP);
     }
-    for (int gy = cy - 9; gy <= cy + 9; gy++) for (int gx = cx - 9; gx <= cx + 9; gx++) {
+    if (!g) return;
+    for (int gy = cy - 11; gy <= cy + 11; gy++) for (int gx = cx - 11; gx <= cx + 11; gx++) {
         float x0 = gx * AP, y0 = gy * AP, x1 = x0 + AP, y1 = y0 + AP, sx, sy, dp;
         if (x0 >= 0 && y0 >= 0 && x1 <= W && y1 <= H) continue;
         if (x0 >= 0 && x0 < W && y0 >= 0 && y0 < H) { if (x1 > W) x0 = W; else if (y1 > H) y0 = H; }      /* the map ends within this piece */
-        if (my_zone == Z_SHORE && y0 > 44 * TILE) continue;
-        if (cam_see((x0 + x1) / 2, (y0 + y1) / 2, 0, &sx, &sy, &dp) <= -1 || dp > 430 || dp < -AP) continue;
-        float a = clampf((430 - dp) / 220, 0, 1), u0 = (from[my_zone][0] * TILE + 0.5f) / W, u1 = ((from[my_zone][0] + 3) * TILE - 0.5f) / W, v0 = (from[my_zone][1] * TILE + 0.5f) / H, v1 = ((from[my_zone][1] + 3) * TILE - 0.5f) / H;
+        if (my_zone == Z_SHORE && y0 > 150 * TILE) continue;
+        if (cam_see((x0 + x1) / 2, (y0 + y1) / 2, 0, &sx, &sy, &dp) <= -1 || dp > 530 || dp < -AP) continue;
+        float a = clampf((530 - dp) / 160, 0, 1), u0 = 0.01f, u1 = 0.99f, v0 = 0.01f, v1 = 0.99f;
         if (gx & 1) { float q = u0; u0 = u1; u1 = q; }      /* every other piece the other way round, so that they join */
         if (gy & 1) { float q = v0; v0 = v1; v1 = q; }
         face3(g, (P3){x0, y0, 0, u0, v0}, (P3){x1, y0, 0, u1, v0}, (P3){x1, y1, 0, u1, v1}, (P3){x0, y1, 0, u0, v1}, dp < 160 ? 6 : 2, dp < 160 ? 6 : 2, lit(lc, 1, a));
     }
     gsend();
+}
+/* ---------- mountains ---------- */
+/* A square of the slopes, n tiles wide. Its picture is the map's own, so they look the same from above. */
+static float rise_low;                                  /* how much they are pressed down: from the air one looks over them */
+static float rise_show(int x, int y) { float h = rise_at(x, y); return h > CLIFF ? CLIFF + (h - CLIFF) * (1 - rise_low) : h; }
+static SDL_Color rise_lit(int x, int y, u32 lc, float a) {
+    float gx = (rise_at(x + 2, y) - rise_at(x - 2, y)) / (4 * TILE), gy = (rise_at(x, y + 2) - rise_at(x, y - 2)) / (4 * TILE), l = sqrtf(gx * gx + gy * gy + 1);
+    return lit(lc, clampf(0.62f + 0.56f * (-gx * -0.42f - gy * 0.40f + 0.82f) / l, 0.60f, 1.12f), a);
+}
+static void draw_rise(int x, int y, int n, float depth, u32 lc) {
+    static const u8 N[6] = {0, 1, 2, 0, 2, 3};
+    const Zone *z = &ZN[my_zone];
+    float X0 = x * TILE, Y0 = y * TILE, S = n * TILE, h[4] = {rise_show(x, y), rise_show(x + n, y), rise_show(x + n, y + n), rise_show(x, y + n)}, u0, v0, u1, v1, dp[4];
+    float mh = (h[0] + h[1] + h[2] + h[3]) / 4, sx, sy;
+    float a = clampf((LAND_ALL - depth) / 300, 0, 1) * uncut(depth);
+    if (depth < hero_d) { cam_see(X0 + S / 2, Y0 + S / 2, mh, &sx, &sy, NULL); a *= 1 - 0.94f * covers(sx, S * 0.7f * bc.f / fmaxf(depth, 24), depth); }
+    if (a < 0.02f) return;
+    int tx = x, ty = y;                                 /* past the map: the last rows, over and over */
+    if (tx < 0) tx = (tx % 8 + 8) % 8; else if (tx + n > z->w) tx = (z->w / 8 - 1) * 8 + tx % 8;
+    if (ty < 0) ty = (ty % 8 + 8) % 8; else if (ty + n > z->h) ty = (z->h / 8 - 1) * 8 + ty % 8;
+    SDL_Texture *t = ground_part(depth * 0.5f, tx * TILE, ty * TILE, (tx + n) * TILE, (ty + n) * TILE, &u0, &v0, &u1, &v1);
+    if (!t) return;
+    SDL_Vertex p[4];
+    for (int i = 0; i < 4; i++) {
+        int r = i == 1 || i == 2, b = i > 1;
+        if (cam_see(X0 + r * S, Y0 + b * S, h[i], &p[i].position.x, &p[i].position.y, &dp[i]) <= 0) return;
+        p[i].tex_coord = (SDL_FPoint){r ? u1 : u0, b ? v1 : v0}; p[i].color = rise_lit(x + r * n, y + b * n, lc, a);
+    }
+    if (fmaxf(fmaxf(p[0].position.x, p[1].position.x), fmaxf(p[2].position.x, p[3].position.x)) < 0 || fminf(fminf(p[0].position.x, p[1].position.x), fminf(p[2].position.x, p[3].position.x)) > VWw) return;
+#define ROUND_(a, b, c) ((p[b].position.x - p[a].position.x) * (p[c].position.y - p[a].position.y) - (p[b].position.y - p[a].position.y) * (p[c].position.x - p[a].position.x))
+    if (ROUND_(0, 1, 2) < 0 && ROUND_(0, 2, 3) < 0) return;      /* it slopes away from us */
+#undef ROUND_
+    float mx = (p[0].position.x + p[1].position.x + p[2].position.x + p[3].position.x) / 4, my = (p[0].position.y + p[1].position.y + p[2].position.y + p[3].position.y) / 4;
+    for (int i = 0; i < 4; i++) { float ox = p[i].position.x - mx, oy = p[i].position.y - my, o = 0.8f / (hypotf(ox, oy) + 0.1f); p[i].position.x += ox * o; p[i].position.y += oy * o; }      /* a hair larger, so that no light comes through between two */
+    if (gvt != t) { gsend(); smooth(t); gvt = t; }
+    if (ngvb + 6 > LEN(gvb)) gsend();
+    for (int i = 0; i < 6; i++) gvb[ngvb++] = p[N[i]];
+    land_quads++;
 }
 /* the tops of the cliffs, which the trees on them stand on: two tiles in a row where they belong together */
 typedef struct { short x, y, n; } Top;
@@ -290,14 +408,14 @@ static void find_tops(int zone) {
     if (tops[zone] || !(tops[zone] = malloc(sizeof(Top) * (size_t)(z->w * z->h)))) return;
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
         int n = 0;
-        while (n < 2 && x + n < z->w && z->t[y * z->w + x + n] == T_ROCK) n++;
+        while (n < 2 && x + n < z->w && (!n || (x + n) % 8) && z->t[y * z->w + x + n] == T_ROCK) n++;
         if (n) { tops[zone][ntops[zone]++] = (Top){(short)x, (short)y, (short)n}; x += n - 1; }
     }
 }
 static void draw_top(int zone, const Top *o, float depth, u32 lc) {
-    const Zone *z = &ZN[zone];
-    SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
-    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 200, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
+    float u0, v0, u1, v1;
+    SDL_Texture *t = ground_part(depth, o->x * TILE, o->y * TILE, (o->x + o->n) * TILE, (o->y + 1) * TILE, &u0, &v0, &u1, &v1);
+    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 200, 0, 1) * uncut(depth), sx, sy;
     cam_see(x + o->n * 8, y + 8, h, &sx, &sy, NULL);
     a *= 1 - 0.94f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
     if (t && a > 0.02f) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 3 : 1, depth < 140 ? 2 : 1, lit(lc, 1.05f, a));
@@ -311,45 +429,37 @@ static int way_out(const Zone *z, const Exit *q, float *x, float *y, float *dx, 
     else if (q->y == 0) { *y = 0; *dy = -1; } else if (q->y + q->h >= z->h) { *y = (float)(z->h * TILE); *dy = 1; }
     return !indoors(my_zone) && *dx + *dy != 0;
 }
-static void draw_ways(const Zone *z, SDL_Texture *g, u32 lc) {
-    enum { STEP = 4 * TILE, STEPS = 8 };
-    float W = (float)(z->w * TILE), H = (float)(z->h * TILE), x, y, dx, dy;
-    if (g) for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_ALL) {
-        float half = (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 6;
-        for (int k = 0; k < STEPS; k++) {
+static void draw_ways(const Zone *z, u32 lc) {
+    enum { STEP = 4 * TILE, STEPS = WAY_ON / 4, WAYS = 4 };
+    static SDL_Texture *tx[WAYS];
+    static int was = -1;
+    float x, y, dx, dy;
+    if (was != my_zone) { was = my_zone; for (int i = 0; i < WAYS; i++) { if (tx[i]) SDL_DestroyTexture(tx[i]); tx[i] = NULL; } }
+    for (int i = 0; i < z->nex && i < WAYS; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < 1400) {
+        float half = (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 8;
+        int L = (int)(half * 2), px = dx != 0 ? dx < 0 ? 0 : (int)x - STEP : (int)(x - half), py = dx != 0 ? (int)(y - half) : dy < 0 ? 0 : (int)y - STEP;
+        if (!tx[i]) tx[i] = ground_cut(my_zone, px, py, dx != 0 ? STEP : L, dx != 0 ? L : STEP);
+        for (int k = 0; k < (snowy(my_zone) ? 3 : STEPS); k++) {
             P3 p[4];
             for (int j = 0; j < 4; j++) {
-                int far_ = j == 0 || j == 1;
-                float side = j == 0 || j == 3 ? -half : half, out = (float)((k + far_) * STEP) - 10, in = (k + far_) & 1 ? (float)STEP : 12;      /* (the last tiles are ragged with the rock beside them) */
-                p[j] = (P3){x + dx * out + dy * side, y + dy * out + dx * side, 0, (x - dx * in + dy * side) / W, (y - dy * in + dx * side) / H};
+                int far_ = j == 0 || j == 1, rt = j == 1 || j == 2;
+                float out = (float)((k + far_) * STEP), side = (rt ? half : -half) + way_bend(out / TILE) * TILE, in = (k + far_) & 1 ? 0.98f : 0.02f;      /* how far in from the border */
+                float e = dx < 0 || dy < 0 ? in : 1 - in, f = rt ? 1 : 0;
+                p[j] = (P3){x + dx * out + fabsf(dy) * side, y + dy * out + fabsf(dx) * side, 0, dx != 0 ? e : f, dx != 0 ? f : e};
             }
-            face3(g, p[0], p[1], p[2], p[3], 4, 4, lit(lc, 1, k < STEPS - 3 ? 1 : (STEPS - k) * 0.25f));
+            face3(tx[i], p[0], p[1], p[2], p[3], 4, 4, lit(lc, 1, snowy(my_zone) ? 1 - k * 0.33f : 1));
         }
     }
     gsend();
 }
-/* trees out there, seen through the gap: this near to a way out, but not on it */
-static int near_way(const Zone *z, float px, float py) {     /* on the road that leads out there */
-    float x, y, dx, dy;
-    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && fabsf((px - x) * dy + (py - y) * dx) < (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 40 && (px - x) * dx + (py - y) * dy > -40) return 1;
-    return 0;
-}
-static int by_way_out(const Zone *z, float px, float py) {
-    float x, y, dx, dy;
-    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_ALL) {
-        float out = (px - x) * dx + (py - y) * dy, side = fabsf((px - x) * dy + (py - y) * dx);
-        if (out > 40 && out < 520 && side < 260 && (out > 400 || side > (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 26)) return 1;
-    }
-    return 0;
-}
 
 /* ---------- houses: a box under a roof, papered with homes.h ---------- */
 typedef struct { float x0, y0, x1, y1; } Plot;
-static Plot plot_of(const Prop *p) { const Home *o = home_tall(p->kind); return (Plot){p->x - o->W, p->y + 2 - o->D, p->x + o->W, p->y + 2}; }
+static Plot plot_of(const Prop *p) { const Home *o = home_of(p->kind); return (Plot){p->x - o->W, p->y + 2 - o->D, p->x + o->W, p->y + 2}; }
 /* what stands on our side of a wall that we see comes after the house, everything else before it */
 static int before_house(const Plot *q, float x, float y) { return !((eye_y > q->y1 && y >= q->y1) || (eye_y < q->y0 && y <= q->y0) || (eye_x < q->x0 && x <= q->x0) || (eye_x > q->x1 && x >= q->x1)); }
 static int house_seen(const Prop *p, float *depth) {
-    const Home *o = home_tall(p->kind);
+    const Home *o = home_of(p->kind);
     float cx = p->x, cy = p->y + 2 - o->D / 2.0f, dx = cx - bc.x, dy = cy - bc.y, sx, sy, dp, lo = 1e9f, hi = -1e9f;
     int any = 0;
     *depth = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
@@ -368,10 +478,19 @@ static int house_hides(const Plot *q) {
     }
     return t1 > t0;
 }
+static int near_count(int kind, int zone) { return kind == NR_EDGE ? nedges[zone] : kind == NR_CROWN ? ncrowns[zone] : kind == NR_TOP ? ntops[zone] : ZN[zone].npr; }
+static int near_spot(int kind, int zone, int i, int *x, int *y) {
+    if (kind == NR_EDGE) { *x = edges[zone][i].x * TILE; *y = edges[zone][i].y * TILE; return 1; }
+    if (kind == NR_CROWN) { *x = crowns[zone][i].x; *y = crowns[zone][i].y; return 1; }
+    if (kind == NR_TOP) { *x = tops[zone][i].x * TILE; *y = tops[zone][i].y * TILE; return 1; }
+    const Prop *p = &ZN[zone].pr[i];
+    *x = p->x; *y = p->y;
+    return kind == NR_PROP || is_house(p->kind);
+}
 static float house_a[MAXPROPS];                         /* one in the way turns to glass, slowly */
 static void draw_house(const Prop *p, float depth, u32 lc) {
     static int was = -1;
-    const Home *o = home_tall(p->kind);
+    const Home *o = home_of(p->kind);
     Plot q = plot_of(p);
     int id = (int)(p - ZN[my_zone].pr), S = eye_y > q.y1, N = eye_y < q.y0, Wd = eye_x < q.x0, E = eye_x > q.x1;
     float sx, sy, e = EAVES, wall = o->wall, top = wall + o->rise, eave = wall - 3, D = o->D, W2 = o->W * 2, ym = (q.y0 + q.y1) / 2, pw = home_pw(o), ph = home_ph(o), rl = floorf(home_slope(o));

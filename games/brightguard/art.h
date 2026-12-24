@@ -15,7 +15,7 @@ static u32 mix(u32 a, u32 b, float t) { return PX((int)(cr(a) + (cr(b) - cr(a)) 
 static u32 mul(u32 a, float f) { return PX(clampi((int)(cr(a) * f), 0, 255), clampi((int)(cg(a) * f), 0, 255), clampi((int)(cb(a) * f), 0, 255)); }
 static Ramp ramp(u32 c) { return (Ramp){{mix(mul(c, 0.42f), PX(40, 22, 70), 0.3f), mix(mul(c, 0.72f), PX(60, 34, 90), 0.14f), c, mix(c, PX(255, 246, 205), 0.4f)}}; }
 
-#define CMAX 420
+#define CMAX 512
 typedef struct { int w, h; u32 p[CMAX * CMAX]; } Canvas;
 static Canvas cv;
 static void cv_new(int w, int h) { cv.w = w; cv.h = h; memset(cv.p, 0, sizeof(u32) * (size_t)(w * h)); }
@@ -97,13 +97,15 @@ static SDL_Texture *cv_tex(void) {
 /* ---------- things that stand about ---------- */
 static SDL_Texture *prop_tex[NPROPS][4], *prop_snow[NPROPS][4];      /* the same things under snow */
 static int prop_w[NPROPS], prop_h[NPROPS];
-/* Walking among them, everything is as tall as it is in life: trees have pictures of their own, and what is only a sign of
- * itself on the map (a lamp no higher than a head) is drawn this much larger. */
+/* Whatever stands about is as large as it is in life, beside the people, in both views. Some pictures are drawn smaller than that and laid on this much larger. */
+#define TREE_Z 0.74f
 static int tree_no(int kind) { return kind == PR_TREE ? 0 : kind == PR_PINE ? 1 : kind == PR_WILLOW ? 2 : -1; }
+/* towers and gates are as large as the houses beside them: how much of that is added to the solid ones as well */
+static float big_too(int kind) { return kind == PR_BEACON || kind == PR_LIGHT || kind == PR_MILL ? 1.35f : kind == PR_GATE ? 1.9f : 1; }
 static float grown(int kind) {
     switch (kind) {
-    case PR_LAMP: return 1.55f; case PR_BEACON: return 1.6f; case PR_MILL: case PR_LIGHT: return 1.5f; case PR_TENT: return 1.15f; case PR_GATE: return 1.5f; case PR_MENHIR: return 1.7f;
-    case PR_WAYSTONE: return 1.3f; case PR_BUSH: return 1.45f; case PR_REED: return 1.3f; case PR_STONE: return 1.25f; case PR_TORCH: case PR_PILLAR: return 1.3f;
+    case PR_LAMP: return 1.55f; case PR_BEACON: return 1.6f * 1.35f; case PR_MILL: case PR_LIGHT: return 1.5f * 1.35f; case PR_TENT: return 1.15f; case PR_GATE: return 1.5f * 1.9f; case PR_MENHIR: return 1.7f;
+    case PR_WAYSTONE: return 1.3f; case PR_BUSH: return 1.3f; case PR_REED: return 1.3f; case PR_STONE: return 1.25f; case PR_TORCH: case PR_PILLAR: return 1.3f;
     default: return 1;
     }
 }
@@ -126,7 +128,7 @@ static void snow_on(int k, int v) {
 static void make_prop(int k, int v) {
     u32 s = (u32)(k * 31 + v * 7 + 1);
     switch (k) {
-    case PR_TREE: case PR_WILLOW: case PR_PINE: big_tree(k, v, 0.52f); break;
+    case PR_TREE: case PR_WILLOW: case PR_PINE: big_tree(k, v, TREE_Z); break;
     case PR_BUSH: { cv_new(26, 20); Ramp g = ramp(v & 1 ? PX(82, 146, 74) : PX(110, 154, 68)); ell(8, 12, 7, 6, g); ell(17, 12, 7.5f, 6.5f, g); ell(12, 8, 7, 6, g); grain(0, 0, 26, 20, 6, 1.15f, 0.85f, s); if (v > 1) for (int i = 0; i < 6; i++) box(4 + (int)(whash(i, v, 8) % 17), 5 + (int)(whash(i, v, 9) % 9), 2, 2, PX(226, 70, 80)); outline(); break; }
     case PR_STONE: { cv_new(26, 22); Ramp g = ramp(PX(150, 150, 160)); ell(12, 13, 10, 7.5f, g); ell(18, 15, 6, 5, g); if (v & 1) { box(5, 7, 6, 2, PX(104, 150, 84)); box(8, 6, 6, 1, PX(130, 176, 98)); } grain(0, 0, 26, 22, 9, 1.1f, 0.88f, s); outline(); break; }
     case PR_REED: { cv_new(18, 26); for (int i = 0; i < 7; i++) { float x = 3 + i * 2, l = 10 + whash(i, v, 5) % 11; line(9 + (x - 9) * 0.6f, 25, x + (i & 1), 25 - l, 1, i & 1 ? PX(122, 160, 84) : PX(94, 134, 76)); if (i % 3 == 1) box((int)x, (int)(25 - l - 3), 2, 5, PX(132, 84, 54)); } break; }
@@ -208,9 +210,10 @@ static void make_noise(void) {
         } }
 }
 #define NOISE(k, x, y) NZ[k][((y) & 255) * 256 + ((x) & 255)]
-static __thread u8 *shade;                                        /* how dark it is under the trees, one value for 4x4 pixels */
+static u8 *shade;                                        /* of the land we stand in: how dark it is under the trees, one value for 4x4 pixels */
 static void make_shade(const Zone *z) {
     int w = z->w * TILE / 4, h = z->h * TILE / 4;
+    free(shade);
     if (!(shade = calloc((size_t)w, (size_t)h))) return;
     for (int i = 0; i < z->npr; i++) {
         int k = z->pr[i].kind, rx = k == PR_TREE || k == PR_WILLOW ? 9 : k == PR_PINE ? 7 : k == PR_BUSH || k == PR_STONE || k == PR_MENHIR || k == PR_BOAT ? 4 : 0, cx = z->pr[i].x / 4 + 1, cy = z->pr[i].y / 4;
@@ -225,9 +228,16 @@ static int next_to(const Zone *z, int x, int y, int kind) {
     for (int d = 3; d <= 9; d += 3) if (tile_at(z, (x + d) >> 4, y >> 4) == kind || tile_at(z, (x - d) >> 4, y >> 4) == kind || tile_at(z, x >> 4, (y + d) >> 4) == kind || tile_at(z, x >> 4, (y - d) >> 4) == kind) return d;
     return 99;
 }
+#include "rise.h"
 static u32 ground_px(const Zone *z, int zone, int x, int y) {
     int jx = x + (NOISE(0, x, y + 31) - 128) / 26, jy = y + (NOISE(0, x + 97, y) - 128) / 26;
     int t = tile_at(z, jx >> 4, jy >> 4);
+#define SOFT(t_) ((t_) == T_GRASS || (t_) == T_MEADOW || (t_) == T_PATH || (t_) == T_MUD || (t_) == T_SAND)
+    if (SOFT(t) && zone != Z_TOWN) {                    /* out in the land nothing ends in a straight line */
+        int wx = x + (NOISE(0, x / 2 + 11, y / 2 + 70) - 128) / 7, wy = y + (NOISE(0, x / 2 + 150, y / 2 + 5) - 128) / 7, w = tile_at(z, wx >> 4, wy >> 4);
+        if (SOFT(w)) { t = w; jx = wx; jy = wy; }
+    }
+#undef SOFT
     int n0 = NOISE(0, x, y), n1 = NOISE(1, x + 40, y + 9), n2 = NOISE(2, x, y);
     u32 h = whash((u32)x, (u32)y, 5), c;
     int cave = zone == Z_TOLL, snow = snowy(zone);
@@ -245,7 +255,18 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
         int lx = (x + n1 / 16) % 14 - 7, ly = (y + n0 / 16 + ((x + n1 / 16) / 14 & 1) * 7) % 14 - 7, lit = -lx - ly * 2;
         c = lit > 8 ? PX(74, 126, 76) : lit > -4 ? PX(56, 104, 70) : lit > -13 ? PX(42, 82, 64) : PX(32, 62, 58);
         if (snow) c = lit > 8 ? PX(252, 254, 255) : lit > -4 ? PX(214, 228, 244) : lit > -13 ? PX(104, 140, 156) : PX(58, 90, 108);
-        return n2 > 150 ? mul(c, 1.08f) : c; }
+        if (n2 > 150) c = mul(c, 1.08f);
+        if (rise.top && !cave) {                        /* woods on the lower slopes, then bare rock, then snow */
+            int gx = x >> 4, gy = y >> 4;
+            float fx = (x & 15) / 16.0f, fy = (y & 15) / 16.0f, h00 = rise_at(gx, gy), h10 = rise_at(gx + 1, gy), h01 = rise_at(gx, gy + 1), h11 = rise_at(gx + 1, gy + 1);
+            float up = (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy + (n1 - 128) * 0.5f + (n0 - 128) * 0.2f, tilt = clampf(((h10 - h00) + (h11 - h01) + (h01 - h00) + (h11 - h10)) / 90, -1, 1);
+            u32 r = mul(mix(PX(150, 138, 134), PX(122, 116, 124), n0 / 255.0f), 1 + 0.26f * tilt);
+            if ((y + n1 / 6 + n2 / 5) % 13 < 2) r = mul(r, 0.86f);
+            if (up > 215) c = up < 255 ? mix(c, r, (up - 215) / 40) : r;
+            if (up > 430) c = mix(c, tilt > -0.1f ? PX(248, 251, 255) : PX(206, 220, 242), clampf((up - 430) / 26, 0, 1));
+        }
+        return c; }
+    case T_DROP: return PX(206, 220, 240) & 0xFFFFFF;    /* nothing: what lies below shows through */
     case T_WATER: {
         int up = tile_at(z, jx >> 4, (jy - 7) >> 4), shore = 0;
         for (int d = 1; d <= 4 && !shore; d++) if (tile_at(z, (jx + d) >> 4, jy >> 4) != T_WATER || tile_at(z, (jx - d) >> 4, jy >> 4) != T_WATER || tile_at(z, jx >> 4, (jy + d) >> 4) != T_WATER || tile_at(z, jx >> 4, (jy - d) >> 4) != T_WATER) shore = d;
@@ -276,8 +297,9 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
             float u = 0.5f + 0.5f * sinf((y + n1 / 7.0f + n2 / 4.0f + x * 0.35f) * 0.21f);
             c = mix(PX(222, 232, 248), PX(250, 252, 255), clampf(u * 0.7f + (n1 - 90) / 260.0f, 0, 1));
             if (t == T_MEADOW && n2 > 120) c = mix(c, PX(204, 218, 242), 0.45f);
-            int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, x, y, T_PATH);
+            int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, jx, jy, T_PATH);
             if (wet <= 3) c = PX(188, 208, 232); else if (way <= 3) c = PX(206, 214, 232);
+            { int rim = next_to(z, jx, jy, T_DROP); if (rim <= 6) c = rim <= 3 ? PX(168, 186, 214) : PX(255, 255, 255); }      /* the edge, and the snow that hangs over it */
             if (tile_at(z, jx >> 4, (jy - 6) >> 4) == T_ROCK) c = mul(c, 0.84f);
             if (h % 211 == 0) c = PX(255, 255, 255); else if (h % 389 == 1) c = PX(170, 186, 214);
             return c;
@@ -289,7 +311,7 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
             if (he > 196) c = mix(c, (h & 3) == 0 ? PX(206, 140, 186) : PX(158, 110, 146), he > 204 ? 0.62f : 0.32f);
         } else if (zone == Z_SHORE) c = mix(c, PX(172, 188, 130), 0.4f);
         if (wnoise(jx >> 4, jy >> 4, 8, 48) > 150 && t != T_MEADOW) c = mix(c, PX(92, 140, 70), 0.3f);          /* the floor of a wood */
-        int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, x, y, T_PATH);
+        int wet = next_to(z, jx, jy, T_WATER), way = next_to(z, jx, jy, T_PATH);
         if (wet <= 3 + n0 / 60) c = wet <= 3 ? mix(PX(196, 176, 122), PX(214, 196, 142), n1 / 255.0f) : mix(c, PX(150, 160, 92), 0.6f);      /* a sandy bank */
         else if (way <= 3) c = mul(c, 0.88f);
         if (n1 > 160) c = mul(c, 1.05f); else if (n1 < 88) c = mul(c, 0.94f);
@@ -300,102 +322,7 @@ static u32 ground_px(const Zone *z, int zone, int x, int y) {
         return c; }
     }
 }
-static SDL_Texture *ground_tex[NZONES], *ground_far[NZONES];    /* and the same at a quarter of the size, for the distance */
-static void ground_rows(const Zone *z, int zone, int y0, int n, u32 *b) {
-    for (int y = 0; y < n; y++) for (int x = 0; x < z->w * TILE; x++) {
-        u32 c = ground_px(z, zone, x, y0 + y); int d = shade ? shade[((y0 + y) >> 2) * (z->w * TILE / 4) + (x >> 2)] : 0; if (snowy(zone)) d = d * 2 / 3;
-        if (d) c = mix(c, PX(cr(c) * 122 / 255, cg(c) * 140 / 255, cb(c) * 160 / 255), (d + NOISE(0, x * 2, y0 * 2 + y * 2) / 4) / 40 * 40 / 255.0f);
-        b[y * z->w * TILE + x] = c;
-    }
-}
-/* The land next door is painted while you are still here, on a thread of its
-   own, and hung a little at a time: crossing over then takes no waiting. Lands
-   further off are let go again, since a wide one is 40 MB. */
-static struct { SDL_Thread *th; SDL_atomic_t rows, stop; int zone, hung; u32 *b; } ahead = {.zone = -1};
-static int ahead_run(void *u) {
-    (void)u;
-    const Zone *z = &ZN[ahead.zone];
-    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
-    make_shade(z);
-    for (int y = 0; y < z->h * TILE && !SDL_AtomicGet(&ahead.stop); y += 16) { ground_rows(z, ahead.zone, y, 16, ahead.b + (size_t)y * (size_t)(z->w * TILE)); SDL_AtomicSet(&ahead.rows, y + 16); }
-    free(shade); shade = NULL;
-    return 0;
-}
-static int ground_new(int zone) {
-    const Zone *z = &ZN[zone];
-    if (!(ground_tex[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE, z->h * TILE))) return 0;
-    SDL_SetTextureScaleMode(ground_tex[zone], SDL_ScaleModeNearest);
-    if ((ground_far[zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, z->w * TILE / 4, z->h * TILE / 4))) SDL_SetTextureScaleMode(ground_far[zone], SDL_ScaleModeLinear);
-    return 1;
-}
-static void ground_drop(int zone) { if (ground_tex[zone]) SDL_DestroyTexture(ground_tex[zone]); if (ground_far[zone]) SDL_DestroyTexture(ground_far[zone]); ground_tex[zone] = ground_far[zone] = NULL; }
-static void ground_hang(int zone, int y0, const u32 *b) { /* 16 rows */
-    const Zone *z = &ZN[zone];
-    int W = z->w * TILE;
-    SDL_Rect r = {0, y0, W, 16};
-    SDL_UpdateTexture(ground_tex[zone], &r, b, W * 4);
-    if (!ground_far[zone]) return;
-    static u32 o[4096];
-    if (W > 4096) return;
-    for (int y = 0; y < 4; y++) for (int x = 0; x < W / 4; x++) {
-        int R = 0, G = 0, B = 0;
-        for (int k = 0; k < 16; k++) { u32 c = b[(y * 4 + k / 4) * W + x * 4 + k % 4]; R += cr(c); G += cg(c); B += cb(c); }
-        o[y * W / 4 + x] = PX(R / 16, G / 16, B / 16);
-    }
-    r = (SDL_Rect){0, y0 / 4, W / 4, 4}; SDL_UpdateTexture(ground_far[zone], &r, o, W);
-}
-static void ahead_end(void) { if (ahead.th) SDL_WaitThread(ahead.th, NULL); free(ahead.b); ahead.th = NULL; ahead.b = NULL; ahead.zone = -1; }
-static void ahead_stop(void) { SDL_AtomicSet(&ahead.stop, 1); ahead_end(); }
-static int next_door(int a, int b) { if (a == b) return 1; for (int i = 0; i < ZN[a].nex; i++) if (ZN[a].ex[i].to == b) return 1; return 0; }
-/* once a frame, from the land we stand in */
-static void ground_ahead(int here) {
-    if (ahead.zone >= 0) {
-        int W = ZN[ahead.zone].w * TILE, end = ZN[ahead.zone].h * TILE;
-        for (int k = 0; k < 2 && ahead.hung < end && ahead.hung < SDL_AtomicGet(&ahead.rows); k++, ahead.hung += 16) ground_hang(ahead.zone, ahead.hung, ahead.b + (size_t)ahead.hung * (size_t)W);
-        if (ahead.hung >= end) ahead_end();
-        return;
-    }
-    for (int z = 0; z < NZONES; z++) if (!next_door(here, z) && ground_tex[z]) { ground_drop(z); return; }
-    if (eg.script) return;                              /* (tests take each frame as it comes) */
-    for (int z = 0; z < NZONES; z++) if (next_door(here, z) && !ground_tex[z]) {
-        if (!(ahead.b = malloc(sizeof(u32) * (size_t)(ZN[z].w * TILE) * (size_t)(ZN[z].h * TILE)))) return;
-        if (!ground_new(z)) { free(ahead.b); ahead.b = NULL; return; }
-        ahead.zone = z; ahead.hung = 0; SDL_AtomicSet(&ahead.rows, 0); SDL_AtomicSet(&ahead.stop, 0);
-        if (!(ahead.th = SDL_CreateThread(ahead_run, "ground", NULL))) { ahead_end(); ground_drop(z); }
-        return;
-    }
-}
-typedef struct { int zone, y; u32 *b; } Strip;
-static int strip_run(void *u) { Strip *s = u; ground_rows(&ZN[s->zone], s->zone, s->y, 16, s->b); return 0; }
-static SDL_Texture *ground(int zone) {
-    if (ahead.zone == zone) {                           /* sooner than thought: wait for the rest */
-        Uint32 t0 = SDL_GetTicks();
-        while (ahead.hung < ZN[zone].h * TILE) { if (ahead.hung < SDL_AtomicGet(&ahead.rows)) { ground_hang(zone, ahead.hung, ahead.b + (size_t)ahead.hung * (size_t)(ZN[zone].w * TILE)); ahead.hung += 16; } else SDL_Delay(1); }
-        ahead_end();
-        fprintf(stderr, "brightguard: waited %u ms for %s\n", SDL_GetTicks() - t0, ZONE_NAMES[zone]);
-    }
-    if (ground_tex[zone]) return ground_tex[zone];
-    const Zone *z = &ZN[zone];
-    if (ahead.zone >= 0) { int z2 = ahead.zone; ahead_stop(); ground_drop(z2); }      /* somewhere quite different: both would shade with the same paint */
-    enum { HANDS = 4 };                                  /* strips painted side by side: a wide land takes seconds on a small device */
-    int W = z->w * TILE, H = z->h * TILE;
-    u32 *b = malloc(sizeof(u32) * (size_t)(W * 16 * HANDS));
-    if (!b) return NULL;
-    if (!ground_new(zone)) { free(b); return NULL; }
-    Uint32 t0 = SDL_GetTicks();
-    make_shade(z);
-    for (int y = 0; y < H; y += 16 * HANDS) {
-        Strip st[HANDS]; SDL_Thread *th[HANDS] = {0};
-        int n = (H - y) / 16 < HANDS ? (H - y) / 16 : HANDS;
-        for (int i = 0; i < n; i++) { st[i] = (Strip){zone, y + i * 16, b + (size_t)(W * 16 * i)}; if (i) th[i] = SDL_CreateThread(strip_run, "strip", &st[i]); }
-        strip_run(&st[0]);
-        for (int i = 1; i < n; i++) if (th[i]) SDL_WaitThread(th[i], NULL); else strip_run(&st[i]);
-        for (int i = 0; i < n; i++) ground_hang(zone, st[i].y, st[i].b);
-    }
-    free(b); free(shade); shade = NULL;
-    fprintf(stderr, "brightguard: painted %s in %u ms\n", ZONE_NAMES[zone], SDL_GetTicks() - t0);
-    return ground_tex[zone];
-}
+#include "ground.h"
 
 static SDL_Texture *prop_pic(int zone, int kind, int var) { return snowy(zone) ? prop_snow[kind][var & 3] : prop_tex[kind][var & 3]; }
 static SDL_Texture *glow_tex, *shadow_tex, *icon_tex[NITEMS];

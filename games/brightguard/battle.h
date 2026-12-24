@@ -165,14 +165,14 @@ static u32 far_px(int cave, int x, int y) {             /* y counts up from the 
     float far1 = 62 + 23 * sinf(a * 3 + 1) + 13 * sinf(a * 7 + 2) + 8 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
     int tc = x % 11 - 5, th = 9 + (int)(whash((u32)(x / 11), 5, 6) % 9);
     float trees = fmaxf(hill, hill - 4 + th - fabsf((float)tc) * 1.4f - (y & 1));
-    if (cave != 2 && y < hill - 5) { u32 g = cave ? mix(PX(214, 226, 244), PX(248, 251, 255), NOISE(1, x, y * 3) / 255.0f) : mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
-    if (cave == 3 && y < trees) return NOISE(0, x * 2, y * 3) > 128 ? PX(222, 232, 246) : tc < -1 ? PX(122, 156, 172) : PX(74, 108, 128);
-    if (cave != 2 && y < trees) return NOISE(0, x * 2, y * 3) > 150 ? PX(66, 118, 78) : tc < -1 ? PX(74, 128, 82) : PX(48, 92, 72);
-    if (cave != 2 && y < far2) { u32 g = cave ? mix(PX(190, 208, 232), PX(232, 240, 252), clampf(y / far2, 0, 1)) : mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
+    if (cave < 2 && y < hill - 5) { u32 g = mix(PX(104, 156, 82), PX(134, 180, 90), NOISE(1, x, y * 3) / 255.0f); return y < 3 ? mul(g, 1.04f) : g; }
+    if (cave < 2 && y < trees) return NOISE(0, x * 2, y * 3) > 150 ? PX(66, 118, 78) : tc < -1 ? PX(74, 128, 82) : PX(48, 92, 72);
+    if (cave < 2 && y < far2) { u32 g = mix(PX(112, 158, 138), PX(136, 178, 146), clampf(y / far2, 0, 1)); return NOISE(0, x, y * 2) > 160 ? mul(g, 0.93f) : g; }
     if (cave != 2 && y < far1) {                                     /* mountains, lit from the left */
         float nx = 17 * 3 * cosf(a * 3 + 1) + 63 * cosf(a * 7 + 2) + 78 * cosf(a * 13), ridge = nx * 0.01f + (NOISE(0, x + y, y * 2) - 128) / 170.0f;
         u32 g = ridge > 0.15f ? PX(166, 178, 206) : ridge > -0.35f ? PX(136, 150, 188) : PX(112, 126, 170);
         if (y > (cave ? 34 : 66) + (NOISE(0, x * 2, 40) & 7)) g = ridge > 0 ? PX(246, 250, 255) : PX(196, 212, 238);
+        if (cave == 3) return mix(PX(222, 233, 247), g, clampf((y - 6 + (NOISE(1, x, y * 3) - 128) / 9.0f) / 38.0f, 0, 1));      /* they stand in the mist */
         return mix(PX(176, 206, 220), g, clampf(y / 34.0f, 0.25f, 1));
     }
     float up = clampf((y + dith * 2) / 118.0f, 0, 1);
@@ -196,8 +196,53 @@ static SDL_Texture *backdrop(int cave) {
 static float horizon(void) { return bc.sy - bc.f * tanf(bc.pitch); }
 static u32 dimmed(u32 c) { return dim_a > 0.01f ? mix(c, dim_c, 0.72f * dim_a) : c; }
 static float wx_rain, wx_mist, wx_wind;                 /* the weather, how strong each is right now (life.h) */
+/* Under a high land one looks down on clouds: puffs that lie on a plane far below, drifting, and move past as one walks */
+static SDL_Texture *puff_tex(void) {
+    enum { PF = 128 };
+    static SDL_Texture *t;
+    static int tried;
+    if (tried++) return t;
+    u32 *b = malloc(sizeof(u32) * PF * PF);
+    if (b && (t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, PF, PF))) {
+        for (int y = 0; y < PF; y++) for (int x = 0; x < PF; x++) {
+            float u = (x - 63.5f) / 62, v = (y - 63.5f) / 62, d = 1 - u * u - v * v + (NOISE(0, x * 2, y * 3) - 128) / 260.0f + (NOISE(1, x * 3, y * 4) - 128) / 420.0f, e = fminf(1, fminf(fminf(x, PF - 1 - x), fminf(y, PF - 1 - y)) / 10.0f);
+            u32 c = mix(PX(146, 174, 212), PX(255, 255, 255), clampf(0.62f - v * 1.1f + (NOISE(0, x * 2 + 40, y * 3) - 128) / 200.0f, 0, 1));
+            b[y * PF + x] = (c & 0xFFFFFF) | (u32)(255 * clampf(d * 1.7f, 0, 1) * e) << 24;
+        }
+        SDL_UpdateTexture(t, NULL, b, PF * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    }
+    free(b);
+    return t;
+}
+static void cloud_sea(u32 c) {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    enum { FARC = 9 };
+    static const u8 N[6] = {0, 1, 2, 0, 2, 3};
+    float go = sc_t * 5;
+    SDL_Texture *t = puff_tex();
+    if (!t) return;
+    SDL_SetTextureColorMod(t, 255, 255, 255); SDL_SetTextureAlphaMod(t, 255);
+    for (int CELL = 1320; CELL >= 330; CELL /= 4) for (int ring_ = FARC, cx = (int)floorf((bc.x - go) / CELL), cy = (int)floorf(bc.y / CELL); ring_ >= (CELL > 400 ? 2 : 0); ring_--) for (int j = -ring_; j <= ring_; j++) for (int i = -ring_; i <= ring_; i++) {      /* from far to near */
+        if (abs(i) != ring_ && abs(j) != ring_) continue;
+        u32 h = whash((u32)(cx + i + 5000), (u32)(cy + j + 5000), 640);
+        float x = (cx + i) * CELL + (int)(h % (u32)CELL) + go, y = (cy + j) * CELL + (int)((h >> 9) % (u32)CELL), sx, sy, d, k = cam_see(x, y, -330, &sx, &sy, &d), a = clampf((FARC * CELL - d) / (3 * CELL), 0, 1);
+        if (k <= 0 || d < 60 || a <= 0 || h >> 26 < 22) continue;
+        float w = (0.8f + ((h >> 18) & 127) / 256.0f) * CELL * k, e = w * (0.20f + 0.4f * bc.sp);
+        if (sx + w < 0 || sx - w > VWw || sy + e < 0 || sy - e > VWh) continue;
+        SDL_Color q = {(u8)cr(c), (u8)cg(c), (u8)cb(c), (u8)(235 * a)};
+        SDL_Vertex p[4] = {{{sx - w, sy - e}, q, {0.01f, 0.01f}}, {{sx + w, sy - e}, q, {0.99f, 0.01f}}, {{sx + w, sy + e}, q, {0.99f, 0.99f}}, {{sx - w, sy + e}, q, {0.01f, 0.99f}}};
+        if (gvt != t) { gsend(); gvt = t; }
+        if (ngvb + 6 > LEN(gvb)) gsend();
+        for (int m = 0; m < 6; m++) gvb[ngvb++] = p[N[m]];
+    }
+    gsend();
+#else
+    (void)c;
+#endif
+}
+static void draw_drops(u32 lc);
 /* sky or wall, then the map laid out flat, a line of the screen at a time */
-static void draw_far(SDL_Texture *g, u32 lc, float night) {
+static void draw_far(u32 lc, float night) {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
     int cave = my_zone == Z_TOLL;
     const Zone *z = &ZN[my_zone];
@@ -235,11 +280,12 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
     float up = my_ent >= 0 && !snowy(my_zone) ? clampf(P[my_ent].high / 200, 0, 1) : 0;     /* from the air it is woods that go on to the hills */
     if (!cave) for (int y = 0; y0 + y < VWh; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
-        u32 m = snowy(my_zone) ? mix(PX(238, 244, 253), PX(224, 233, 248), clampf(y / 34.0f, 0, 1)) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1));
+        u32 m = snowy(my_zone) ? mix(PX(222, 233, 247), PX(112, 152, 194), sqrtf(clampf(y / 110.0f, 0, 1))) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1));
         if (up > 0) m = mix(m, mix(PX(118, 166, 118), PX(58, 108, 62), clampf(y / 26.0f, 0, 1)), up * 0.85f);
         u32 q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
     }
+    if (snowy(my_zone)) { cloud_sea(c); draw_drops(gc); }
     if (up > 0) for (int y = 5; y < 60 && y0 + y < VWh; y += 3 + y / 12) {      /* their tops, row behind row, turning with the view */
         int w = 5 + y / 3; float o = fmodf(bc.yaw * bc.f + 9000, w * 64.0f);
         for (int i = -1; i * w < VWw + w; i++) {
@@ -251,41 +297,70 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
         u32 m = mix(PX(120, 186, 214), PX(66, 138, 184), clampf(y / 14.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(x, y0 + y, 4, 2, RGBA((u8)cr(q), (u8)cg(q), (u8)cb(q), sea[x]));
     }
-    if (g) {
-        SDL_Vertex v[6 * 64];
-        int n = 0;
-        SDL_Texture *use = g, *low = ground_far[my_zone];
-        SDL_SetTextureColorMod(g, 255, 255, 255);
+    if (soil[0].t) {                                   /* the whole land at a tile to a pixel, then the coarse sheet, then the fine one */
+        static SDL_Vertex v[3][6 * 192];
+        int n[3] = {0};
+        SDL_Texture *tx[3] = {soil[0].t, soil[1].t, ground_low};
+        float bx[3][4];
+        for (int l = 0; l < 3; l++) {
+            float p = l < 2 ? (float)(GPIECE * GSTEP[l]) : 0;
+            const float all[4] = {0.5f, 0.5f, W - 0.5f, H - 0.5f}, own[4] = {l < 2 ? soil[l].x0 * p : 0, l < 2 ? soil[l].y0 * p : 0, l < 2 ? (soil[l].x0 + GSIDE) * p : W, l < 2 ? (soil[l].y0 + GSIDE) * p : H};
+            for (int k = 0; k < 4; k++) bx[l][k] = k < 2 ? fmaxf(all[k], own[k]) : fminf(all[k], own[k]);
+            smooth(tx[l]); if (tx[l]) SDL_SetTextureColorMod(tx[l], 255, 255, 255);
+        }
         for (int y = y0; y < VWh; y++) {
-            SDL_Texture *want = low && bc.dist * bc.sp * bc.f / ((y + 0.5f - hy) * (y + 0.5f - hy) * bc.cp + 0.01f) > 2.6f ? low : g;     /* where a line of the screen covers more than that of the map */
-            if (want != use) { if (n) SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0); n = 0; use = want; }
             float X[2][2], Y[2][2];                     /* top and bottom of the line, left and right */
             for (int j = 0; j < 2; j++) {
                 float q = (bc.sy - fmaxf(y + j, hy + 0.35f)) / bc.f, rz = q * bc.dist / (q * bc.cp - bc.sp), d = bc.dist - rz * bc.cp, rx = d / bc.f, wx = bc.x - rz * bc.s, wy = bc.y + rz * bc.c;
                 for (int i = 0; i < 2; i++) { float r = rx * ((i ? VWw / 2.0f : -VWw / 2.0f) - bc.sx); X[j][i] = wx + r * bc.c; Y[j][i] = wy + r * bc.s; }
             }
-            /* only the part that lies on the map */
-            float u0 = 0, u1 = 1;
-            for (int j = 0; j < 2; j++) for (int a = 0; a < 2; a++) {
-                float p = a ? Y[j][0] : X[j][0], e = (a ? Y[j][1] : X[j][1]) - p, m = a ? H : W;
-                if (fabsf(e) < 0.001f) { if (p < 0 || p > m) u1 = -1; continue; }
-                float s0 = (0.5f - p) / e, s1 = (m - 0.5f - p) / e;
-                if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
-                u0 = fmaxf(u0, s0); u1 = fminf(u1, s1);
+            int fine = bc.dist * bc.sp * bc.f / ((y + 0.5f - hy) * (y + 0.5f - hy) * bc.cp + 0.01f) <= 2.6f;      /* a line of the screen covers no more of the map than that */
+            for (int l = 2; l >= 0; l--) {
+                if (l == 0 && !fine) continue;
+                float u0 = 0, u1 = 1;                   /* only the part that lies on this sheet */
+                int in[2] = {1, 1};
+                for (int k = 0; k < 2; k++) {
+                    for (int j = 0; j < 2; j++) for (int a = 0; a < 2; a++) {
+                        float p = a ? Y[j][0] : X[j][0], e = (a ? Y[j][1] : X[j][1]) - p, lo = bx[k ? l : l ? l - 1 : 0][a], hi = bx[k ? l : l ? l - 1 : 0][a + 2];
+                        if (!k) { if (l && fminf(p, p + e) >= lo && fmaxf(p, p + e) <= hi) continue; in[0] = 0; continue; }
+                        if (fabsf(e) < 0.001f) { if (p < lo || p > hi) u1 = -1; continue; }
+                        float s0 = (lo - p) / e, s1 = (hi - p) / e;
+                        if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
+                        u0 = fmaxf(u0, s0); u1 = fminf(u1, s1);
+                    }
+                }
+                if (u1 <= u0 || (l && in[0] && soil[l - 1].full && (l == 2 || fine))) continue;      /* the finer one covers all of it */
+                /* cut where the sheet is wrapped round */
+                float w = l < 2 ? (float)(GSHEET * GSTEP[l]) : 1e9f, cut_[5] = {u0};
+                int c_ = 1;
+                for (int a = 0; a < 2 && l < 2; a++) {
+                    float p = a ? Y[0][0] : X[0][0], e = (a ? Y[0][1] : X[0][1]) - p, seam = floorf((a ? bx[l][3] : bx[l][2]) / w) * w;
+                    if (fabsf(e) < 0.001f) continue;
+                    float s = (seam - p) / e;
+                    if (s > u0 && s < u1) cut_[c_++] = s;
+                }
+                if (c_ == 3 && cut_[2] < cut_[1]) { float t = cut_[1]; cut_[1] = cut_[2]; cut_[2] = t; }
+                cut_[c_] = u1;
+                for (int k = 0; k < c_; k++) {
+                    SDL_Vertex q[4];
+                    float a0 = cut_[k], a1 = cut_[k + 1], mx = X[0][0] + (X[0][1] - X[0][0]) * (a0 + a1) / 2, my = Y[0][0] + (Y[0][1] - Y[0][0]) * (a0 + a1) / 2, ox = l < 2 ? floorf(mx / w) * w : 0, oy = l < 2 ? floorf(my / w) * w : 0, sw = l < 2 ? w : W, sh = l < 2 ? w : H, half = 0.5f / GSHEET;
+                    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+                        float u = i ? a1 : a0, U = (X[j][0] + (X[j][1] - X[j][0]) * u - ox) / sw, V_ = (Y[j][0] + (Y[j][1] - Y[j][0]) * u - oy) / sh;
+                        q[j * 2 + i] = (SDL_Vertex){{u * VWw, (float)(y + j)}, {(u8)cr(gc), (u8)cg(gc), (u8)cb(gc), 255}, {clampf(U, half, 1 - half), clampf(V_, half, 1 - half)}};
+                    }
+                    SDL_Vertex *o = &v[l][n[l]];
+                    o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[1]; o[4] = q[3]; o[5] = q[2];
+                    if ((n[l] += 6) == LEN(v[l])) { for (int m = 2; m >= l; m--) { if (n[m] && tx[m]) SDL_RenderGeometry(eg.ren, tx[m], v[m], n[m], NULL, 0); n[m] = 0; } }
+                }
             }
-            if (u1 <= u0) continue;
-            SDL_Vertex q[4];
-            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { float u = i ? u1 : u0; q[j * 2 + i] = (SDL_Vertex){{u * VWw, (float)(y + j)}, {(u8)cr(gc), (u8)cg(gc), (u8)cb(gc), 255}, {(X[j][0] + (X[j][1] - X[j][0]) * u) / W, (Y[j][0] + (Y[j][1] - Y[j][0]) * u) / H}}; }
-            v[n++] = q[0]; v[n++] = q[1]; v[n++] = q[2]; v[n++] = q[1]; v[n++] = q[3]; v[n++] = q[2];
-            if (n == LEN(v)) { SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0); n = 0; }
         }
-        if (n) SDL_RenderGeometry(eg.ren, use, v, n, NULL, 0);
+        for (int m = 2; m >= 0; m--) if (n[m] && tx[m]) SDL_RenderGeometry(eg.ren, tx[m], v[m], n[m], NULL, 0);
     }
     /* the air between */
-    u32 hz = dimmed(cave ? PX(22, 18, 34) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
+    u32 hz = dimmed(cave ? PX(22, 18, 34) : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
     for (int y = 0; y < 34; y++) { float a = 1 - y / 34.0f; eg_rect(0, y0 + y, VWw, 1, RGBA((u8)cr(hz), (u8)cg(hz), (u8)cb(hz), (u8)(a * a * (cave ? 220 : 90)))); }
 #else
-    (void)g; (void)lc; (void)night;
+    (void)lc; (void)night;
 #endif
 }
 /* a ring that truly lies on the ground, as large as the map has it */

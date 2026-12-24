@@ -179,8 +179,8 @@ static const Beat STORY[] = {
     {"Somebody's Hour", "Catch wisps across the river", S_HOUR, BT_KILL, M_WISP, 4, 7, Z_FEN, 113, 81, MO_STILL, 0, 80, 400},
     {"Called In to Supper", "Take the light to Wren", S_SUPPER, BT_TALK, N_WREN, 0, 7, Z_TOWN, 0, 0, MO_STILL, 0, 0, 200},
     {"The Coat", "Ask Captain Ysolde whose coat it was", S_GATE, BT_TALK, N_CAPTAIN, 0, 7, Z_TOWN, 0, 0, MO_STILL, 0, 100, 250},
-    {"A Clean Page", "Find the inner waystone in the Tollhouse", S_EDRIC, BT_PLACE, 0, 0, 9, Z_TOLL, 45, 32, MO_DEEP, 0, 150, 600},
-    {"Still Lit", "Stop the Toll Warden, with friends", S_WARDEN, BT_KILL, M_WARDEN, 1, 11, Z_TOLL, 49, 13, MO_DEEP, 0, 300, 1000},
+    {"A Clean Page", "Find the inner waystone in the Tollhouse", S_EDRIC, BT_PLACE, 0, 0, 9, Z_TOLL, 104, 73, MO_DEEP, 0, 150, 600},
+    {"Still Lit", "Stop the Toll Warden, with friends", S_WARDEN, BT_KILL, M_WARDEN, 1, 11, Z_TOLL, 115, 24, MO_DEEP, 0, 300, 1000},
     {"The Second Light", "Return to Wren, by the Beacon", S_LIGHT, BT_TALK, N_WREN, 0, 11, Z_TOWN, 0, 0, MO_BRIGHT, I_LANTERN, 500, 1500},
     {"Nine Winters", "Ask Captain Ysolde about the light", S_BOOK, BT_TALK, N_CAPTAIN, 0, 11, Z_TOWN, 0, 0, MO_STILL, 0, 100, 400},
     {"One Cup Too Many", "Speak with Maud on Harrowdown", S_CUPS, BT_TALK, N_MAUD, 0, 11, Z_DOWN, 0, 0, MO_PLAIN, 0, 150, 500},
@@ -189,7 +189,7 @@ static const Beat STORY[] = {
     {"Gone Out", "Break the ice off the lampless in the woods", S_LAMPS, BT_KILL, M_LAMPLESS, 3, 13, Z_FELL, 49, 102, MO_STILL, 0, 250, 1200},
     {"The Ninth Rider", "Bring Joss the lamp oil", S_JOSS, BT_TALK, N_JOSS, 0, 13, Z_FELL, 0, 0, MO_PLAIN, 0, 200, 500},
     {"Carried", "Ask Aldith why you owe nothing", S_CARRIED, BT_TALK, N_ALDITH, 0, 13, Z_FELL, 0, 0, MO_STILL, 0, 0, 800},
-    {"The Counting Room", "Find the inner waystone in the Tollhouse", S_DOOR, BT_PLACE, 0, 0, 13, Z_TOLL, 45, 32, MO_DEEP, 0, 250, 900},
+    {"The Counting Room", "Find the inner waystone in the Tollhouse", S_DOOR, BT_PLACE, 0, 0, 13, Z_TOLL, 104, 73, MO_DEEP, 0, 250, 900},
     {"The Long Tail on the G", "Speak with Wren, by the Beacon", S_HAND, BT_TALK, N_WREN, 0, 13, Z_TOWN, 0, 0, MO_STILL, 0, 200, 800},
     {"Out Loud", "Tell the lampless who they are", S_NAMES, BT_KILL, M_LAMPLESS, 5, 14, Z_FELL, 128, 84, MO_BRIGHT, 0, 400, 1800},
     {"The Creditor", "Defeat the Creditor, with friends", S_SCALES, BT_KILL, M_CREDITOR, 1, 15, Z_FELL, 142, 29, MO_DEEP, 0, 800, 3000},
@@ -199,5 +199,5 @@ static const Beat STORY[] = {
 #define NBEATS ((int)(sizeof STORY / sizeof *STORY))
 #define STORY_ASKED 11                                   /* the beat with an answer that is kept */
 /* where the next scene is, in pixels */
-static inline void beat_spot(const Beat *b, float *x, float *y) { if (b->how == BT_TALK) { *x = NPCS[b->what].x * TILE + 8; *y = NPCS[b->what].y * TILE + 12; } else { *x = b->x * TILE + 8; *y = b->y * TILE + 13; } }
+static inline void beat_spot(const Beat *b, float *x, float *y) { if (b->how == BT_TALK) { *x = NPCS[b->what].x * TILE + 8; *y = NPCS[b->what].y * TILE + 12; } else { int tx = b->x, ty = b->y; grow_at(b->zone, &tx, &ty); *x = tx * TILE + 8; *y = ty * TILE + 13; } }
 #endif
