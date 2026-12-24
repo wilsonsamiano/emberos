@@ -494,3 +494,17 @@ Heroic (GOG, Epic, Amazon) and GOG installers
       (write down whether Ember waits for the game or comes back at once).
 - [ ] A Windows game (Wine/Proton set up in Heroic) and a native Linux GOG game.
 - [ ] A game installed with GOG's own Linux installer (~/GOG Games) appears under GOG and starts.
+
+## Start-up time (handheld)
+
+The launcher starts once the scripts up to S23 are done; network, Bluetooth
+and sharing (S24 on) start beside it (`/usr/libexec/ember-rc`). After a start,
+`/tmp/ember.log` (kept in `ROMS/.ember/logs/diag`) has a `boot:` line with the
+second each script started, `sound-ready`, and `started at`, `first frame at`
+and `menu at` from the launcher. Check after a change to the start-up:
+
+- the start-up chime plays, and the volume is the one saved
+- Wi-Fi, a Bluetooth pad and save sync come back by themselves
+- power off right after the logo: the next start has no "not properly
+  unmounted" from the cards
+- use the card on a computer, then stop: the games are back

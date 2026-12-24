@@ -10378,11 +10378,42 @@ static SDL_Surface *bootlogo_panel(SDL_Surface *sf) {
     return out;
 }
 
+/* what the picture is made from, as text: the same text, the same picture */
+static void bootlogo_key(int mode, char *key, size_t n) {
+    char f[5][PATH_LEN + 32];
+    snprintf(f[0], sizeof f[0], "%s/%s", G.roms_dir, "bootlogo.png");
+    snprintf(f[1], sizeof f[1], "%s/%s", G.roms_dir, "bootlogo.jpg");
+    snprintf(f[2], sizeof f[2], "%s/%s", G.roms_dir, "bootlogo.jpeg");
+    snprintf(f[3], sizeof f[3], "%s/%s", G.icon_dir, "brand-mark.png");
+    snprintf(f[4], sizeof f[4], "%s/%s", G.icon_dir, "brand-wordmark.png");
+    const Theme *t = &THEMES[theme_sel];
+    const char *files[] = {t->bootpic, t->wall, f[3], f[4], f[0], f[1], f[2]};
+    int len = snprintf(key, n, "1 %d %dx%d %dx%d %d %02x%02x%02x %02x%02x%02x", mode, LCD_W, SCREEN_H, lcd_pw, lcd_ph, lcd_turn,
+                       C_BG.r, C_BG.g, C_BG.b, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b);
+    for (int i = 0; i < (mode == 1 ? 7 : 4) && len > 0 && (size_t)len < n; i++) {
+        struct stat st;
+        int there = files[i][0] && stat(files[i], &st) == 0;
+        len += snprintf(key + len, n - (size_t)len, "|%s %lld %lld", files[i], there ? (long long)st.st_size : -1LL, there ? (long long)st.st_mtime : 0LL);
+    }
+}
+
 static void bootlogo_write(void) {
     if (DESKTOP) return;
     char out[PATH_LEN];
     snprintf(out, sizeof out, "%s/bootlogo.raw", G.data_dir);
     int mode = pref_int("ember/bootlogo", 0) % 3;
+    /* at every start: nothing to do when the one on the card is still right
+       (decoding, scaling and writing 1.4 MB kept the first frame waiting) */
+    static char key[PATH_LEN * 8], had[PATH_LEN * 8];
+    char keyf[PATH_LEN + 8];
+    struct stat ost;
+    snprintf(keyf, sizeof keyf, "%s/bootlogo.key", G.data_dir);
+    bootlogo_key(mode, key, sizeof key);
+    had[0] = 0;
+    FILE *kf = fopen(keyf, "r");
+    if (kf) { had[fread(had, 1, sizeof had - 1, kf)] = 0; fclose(kf); }
+    if (mode != 2 && !strcmp(key, had) && stat(out, &ost) == 0 && ost.st_size > 0) return;
+    unlink(keyf);
     if (mode == 2) { unlink(out); return; }
     SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, LCD_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!sf) return;
@@ -10453,7 +10484,8 @@ static void bootlogo_write(void) {
         SDL_LockSurface(sf);
         for (int y = 0; y < sf->h; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, sf->w, f);
         SDL_UnlockSurface(sf);
-        if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
+        if (fclose(f) != 0) unlink(tmp);
+        else if (rename(tmp, out) == 0 && (f = fopen(keyf, "w"))) { fputs(key, f); fclose(f); }
     }
     SDL_FreeSurface(sf);
 }
@@ -10472,6 +10504,9 @@ static void play_sound(const char *name) {
     /* nothing is left to wait for */
     char *pw[] = {"pw-play", p, NULL}, *pa[] = {"paplay", p, NULL}, *al[] = {"aplay", "-q", p, NULL};
     char **argv = al;
+    /* just started: ember-volume init may still have the sound card open */
+    char *wt[] = {"sh", "-c", "i=0; while [ -e /run/ember-volume.init ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done; exec aplay -q \"$0\"", p, NULL};
+    if (!DESKTOP && file_exists(RP("/run/ember-volume.init"))) argv = wt;
     if (DESKTOP && pf_find_program("pw-play")) argv = pw;
     else if (DESKTOP && pf_find_program("paplay")) argv = pa;
     pf_spawn(argv, PF_QUIET | PF_DETACH);
@@ -12047,6 +12082,13 @@ static void draw_letter(void) {
     draw_text(f, t, SCREEN_W / 2, y + (w - TTF_FontHeight(f)) / 2, C_DARK, 1, w);
 }
 
+static double up_s(void) {            /* seconds since the kernel started */
+    double t = 0;
+    FILE *f = fopen("/proc/uptime", "r");
+    if (f) { if (fscanf(f, "%lf", &t) != 1) t = 0; fclose(f); }
+    return t;
+}
+
 static void render(void) {
     nhot = 0;
     pic_now++;
@@ -12230,6 +12272,13 @@ shot:
         fprintf(stderr, "ember: slow frame %.0f ms (screen %d, view %d, held %d)\n", draw_ms, G.screen, game_view(), G.held);
     }
     ren_present();
+    /* how long the start took, in the log (seconds since the kernel started;
+       ember-rc logs the scripts before it) */
+    static int first = 0;
+    if (!DESKTOP && first < 2 && (first == 0 || G.screen != SCR_INTRO)) {
+        fprintf(stderr, "ember: %s at %.2f s\n", first ? "menu" : "first frame", up_s());
+        first++;
+    }
 }
 
 /* /run/ember-shot holds a file name: the next frame is saved there (then the
@@ -12276,6 +12325,7 @@ static void find_font(void) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     memset(&G, 0, sizeof G);
+    if (!DESKTOP) fprintf(stderr, "ember: started at %.2f s\n", up_s());
 #ifndef EMBER_DESKTOP
     /* the power button while music plays (ember-hwd), first of all: a signal
        with no handler would end the launcher. A flag left by an earlier run

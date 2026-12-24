@@ -24,6 +24,8 @@ for k in ember/games.txt ember/recent.txt ember/collections.txt ember/profiles.t
 	mkdir -p "$(dirname "$D/$k")"
 	cp -a "$OLD/$k" "$D/$k"
 done
+# said outright: ember-hwd puts a missing charge limit back
+echo 100 > "$D/charge_limit"
 echo "$OLD" > "$D/logs/reset-from.txt" 2>/dev/null || true
 sync
 logger -t ember-reset "settings reset; the old ones are in $OLD" 2>/dev/null || true
