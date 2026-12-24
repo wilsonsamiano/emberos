@@ -39,6 +39,7 @@ static void leap(int i, int foe) {
             float a = atan2f(my_y - V[foe].y, my_x - V[foe].x) + ROUND[k % 4], far_off = MOBS[V[foe].kind].radius + (is_boss(V[foe].kind) ? 30.0f : 23.0f);
             ax = V[foe].x + cosf(a) * far_off - my_x; ay = V[foe].y + sinf(a) * far_off - my_y;
         }
+        while (ax * ax + ay * ay > 100 && !can_stand(&ZN[my_zone], my_x + ax, my_y + ay)) { ax *= 0.85f; ay *= 0.85f; }       /* not inside a wall */
         v->ox = my_x + ax - v->nx; v->oy = my_y + ay - v->ny;
     }
     if (foe < 0) { p->hx *= 0.8f; p->hy *= 0.8f; p->hop = 0; return; }
@@ -232,9 +233,19 @@ static void draw_far(SDL_Texture *g, u32 lc, float night) {
     u32 base = dimmed(cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
+    float up = my_ent >= 0 && !snowy(my_zone) ? clampf(P[my_ent].high / 200, 0, 1) : 0;     /* from the air it is woods that go on to the hills */
     if (!cave) for (int y = 0; y0 + y < VWh; y++) {     /* meadows past the edge of the map, out of the same paint as the hills */
-        u32 m = snowy(my_zone) ? mix(PX(238, 244, 253), PX(224, 233, 248), clampf(y / 34.0f, 0, 1)) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
+        u32 m = snowy(my_zone) ? mix(PX(238, 244, 253), PX(224, 233, 248), clampf(y / 34.0f, 0, 1)) : mix(PX(150, 190, 134), PX(108, 154, 78), clampf(y / 34.0f, 0, 1));
+        if (up > 0) m = mix(m, mix(PX(118, 166, 118), PX(58, 108, 62), clampf(y / 26.0f, 0, 1)), up * 0.85f);
+        u32 q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);
         eg_rect(0, y0 + y, VWw, 1, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q)));
+    }
+    if (up > 0) for (int y = 5; y < 60 && y0 + y < VWh; y += 3 + y / 12) {      /* their tops, row behind row, turning with the view */
+        int w = 5 + y / 3; float o = fmodf(bc.yaw * bc.f + 9000, w * 64.0f);
+        for (int i = -1; i * w < VWw + w; i++) {
+            int k = i + (int)(o / w); u32 r = whash((u32)k & 63, (u32)y, 21); float x = i * w - fmodf(o, w) + r % 4;
+            eg_rect((int)x, y0 + y - (int)(r >> 4 & 1), w * 2 / 3, 1 + y / 22, r & 256 ? RGBA(132, 172, 96, (u8)(70 * up)) : RGBA(34, 78, 56, (u8)(90 * up)));
+        }
     }
     if (sea_any) for (int y = 0; y < 110 && y0 + y < VWh; y += 2) for (int x = 0; x < VWw && x < 1024; x += 4) if (sea[x]) {
         u32 m = mix(PX(120, 186, 214), PX(66, 138, 184), clampf(y / 14.0f, 0, 1)), q = PX(cr(m) * cr(c) / 255, cg(m) * cg(c) / 255, cb(m) * cb(c) / 255);

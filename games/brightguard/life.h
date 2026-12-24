@@ -95,7 +95,7 @@ static void decor_sheet(SDL_Texture *t, int k, int v, const P3 *p, SDL_Color c) 
     for (int i = 0; i < 6; i++) gvb[ngvb++] = q[N[i]];
 }
 static void decor_stands(SDL_Texture *t, int k, int v, float x, float y, float s, SDL_Color c) {
-    float w = decor_w[k] / 2.0f, h = decor_h[k], a = (whash((u32)(int)x, (u32)(int)y, 58) & 63) * 0.0982f, ca = cosf(a), sa = sinf(a);
+    float w = decor_w[k] / 2.0f * (k == D_CAP ? 0.6f : 1), h = decor_h[k] * (k == D_CAP ? 0.6f : 1), a = (whash((u32)(int)x, (u32)(int)y, 58) & 63) * 0.0982f, ca = cosf(a), sa = sinf(a);
     if (k == D_CLOVER || k == D_PEBBLE || k == D_LEAVES || k == D_LILY || k == D_RUBBLE) {
         float d = h * 0.8f, X[4] = {-w, w, w, -w}, Y[4] = {-d, -d, d, d};
         P3 p[4];

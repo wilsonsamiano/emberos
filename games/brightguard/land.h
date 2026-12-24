@@ -13,6 +13,8 @@ static float reach = 1, reach_to = 1;                   /* how far things are dr
 #define LAND_ALL 2600.0f                                /* whatever stands out: nothing of it may spring up as we come nearer */
 #define ROCK_FAR (indoors(my_zone) ? fmaxf(LAND_FAR, 540) : 900 + 1200 * reach)      /* cliffs hold the land together: thinned out any nearer, it looks hollow */
 #define FOLLOW_DIST 236.0f
+#define CLOSEST 118.0f                                  /* with a wall behind us; nearer still, it looks down more steeply */
+#define STEEPEST 1.0f
 #define FOLLOW_TILT 0.28f                               /* how far down it looks: low enough that trees and houses stand up against the sky */
 
 /* a device that can't keep up sees less far, and gets by without the shadows of clouds and, in the end, the light on the water */
@@ -28,8 +30,7 @@ static float ahead_yaw(float dx, float dy) { return atan2f(dy, dx) + 1.5707963f;
 static float step_back(float x, float y, float dx, float dy, float most) {
     const Zone *z = &ZN[my_zone];
     for (int a = 0; a < 2; a++) { float at_ = a ? y : x, d = a ? dy : dx, end = d > 0 ? (float)((a ? z->h : z->w) * TILE) : 0; if (fabsf(d) > 0.001f) most = fminf(most, fmaxf(0, (end - at_) / d)); }
-    if (indoors(my_zone)) return most;
-    for (int i = 0; i < z->npr; i++) {
+    for (int i = 0; !indoors(my_zone) && i < z->npr; i++) {
         const Prop *p = &z->pr[i];
         if (!is_house(p->kind)) continue;
         const Home *o = home_tall(p->kind);
@@ -66,22 +67,26 @@ static void follow_tick(float dt, int panel) {
         if (hypotf(f->x - my_x, f->y - my_y) > 10) bc.yaw += wrap_pi(ahead_yaw(f->x - my_x, f->y - my_y) + 0.5f - bc.yaw) * fminf(1, dt * 2);
     } else if (my_moving && turn_at > 0.4f) bc.yaw += walk_vx * 1.15f * dt;      /* it comes round behind whoever walks to the side */
     bc.yaw = wrap_pi(bc.yaw);
-    float e = fminf(1, dt * 3.2f);
+    float e = fminf(1, dt * 4.5f);
     bc.x += (my_x - bc.x) * fminf(1, dt * 9); bc.y += (my_y - bc.y) * fminf(1, dt * 9);
     /* up in the air the eye goes up with us, and looks at the ground ahead */
     float up = my_ent >= 0 ? P[my_ent].high / HIGH_BEHIND : 0, tilt = FOLLOW_TILT + 0.18f * up, eye = FOLLOW_DIST * sinf(FOLLOW_TILT) + (HIGH_BEHIND + 34) * up;
     float want = eye / sinf(tilt);
-    /* a wall behind us: it comes closer rather than look through it. It feels for walls to both sides
-     * as well, so it has begun to move before the wall is there, and never starts or stops with a jerk */
-    static float pull;
+    /* a wall behind us: it comes closer and looks down over our head rather than through the wall. It feels for
+     * walls to both sides as well, so it has begun to move before the wall is there, and never starts or stops with a jerk */
+    static float pull, dip;
     if (up < 0.2f) {
         float sum = 0, all = 0;
-        for (int i = -4; i <= 4; i++) { float a = bc.yaw + i * 0.16f, w = 5 - abs(i); sum += w * fmaxf(130, step_back(my_x, my_y, -sinf(a), cosf(a), want * cosf(tilt)) / cosf(tilt)); all += w; }
-        want = fminf(want, sum / all);
+        for (int i = -4; i <= 4; i++) { float a = bc.yaw + i * 0.16f, w = 5 - abs(i); sum += w * step_back(my_x, my_y, -sinf(a), cosf(a), want * cosf(tilt)); all += w; }
+        float full = want * cosf(tilt), room = fminf(sum / all, step_back(my_x, my_y, -sinf(bc.yaw), cosf(bc.yaw), full)) - 4;
+        if (room < full) {
+            float p = tilt + (0.60f - tilt) * (1 - room / full);
+            want = fmaxf(CLOSEST, room / cosf(p)); tilt = fminf(want > CLOSEST ? p : fmaxf(p, acosf(clampf(room / CLOSEST, 0, 1))), STEEPEST);
+        }
     }
-    if (fabsf(want - bc.dist) > 200) pull = 0;
-    pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; bc.pitch += (tilt - bc.pitch) * e;
-    { float air_ = clampf(up * 5, 0, 1); bc.dist += (want - bc.dist) * air_; bc.pitch += (tilt - bc.pitch) * air_; if (air_ >= 1) pull = 0; }      /* off the ground it keeps to the bird: lagging behind, it would lose sight of it */
+    if (fabsf(want - bc.dist) > 200) pull = dip = 0;
+    pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; dip += ((tilt - bc.pitch) * 9 - dip * 6) * dt; bc.pitch += dip * dt;
+    { float air_ = clampf(up * 5, 0, 1); bc.dist += (want - bc.dist) * air_; bc.pitch += (tilt - bc.pitch) * air_; if (air_ >= 1) pull = dip = 0; }      /* off the ground it keeps to the bird: lagging behind, it would lose sight of it */
     cam_sy += (180 - 16 * up - cam_sy) * e;
     if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(FOLLOW_TILT) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
     bc.sx += ((panel && !upright ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
@@ -126,11 +131,11 @@ static u32 wall_px(int cave, int x, int y) {            /* y counts down from th
         if (n0 > 214) k = mul(k, 0.74f);
         return y > WTH - 8 ? mul(k, 0.7f) : k;
     }
-    int lip = 5 + (int)(whash((u32)x / 2, 3, 16) % 5) + (NOISE(1, x * 2, 9) >> 6), h = 40;       /* only the upper 40 are used */
+    int lip = 5 + (int)(whash((u32)x / 2, 3, 16) % 5) + (NOISE(1, x * 2, 9) >> 6), h = 70;       /* as high as cliff_h; from above only the upper 22 show */
     if (cave && y < lip) return y == lip - 1 ? PX(150, 172, 206) : y < 2 ? PX(255, 255, 255) : PX(232, 240, 252);
     if (y < lip) return y == lip - 1 ? PX(58, 108, 62) : (whash((u32)x, (u32)y, 4) & 7) == 0 ? PX(150, 200, 96) : y < 2 ? PX(136, 186, 88) : PX(100, 156, 74);
     int col = (x + n1 / 20) % 16, face = (int)(whash((u32)((x + n1 / 20) % WTW) / 16, 7, 18) & 3), lay = (y + n1 / 22) % 11;
-    float f = 0.80f + face * 0.06f + (col < 3 ? 0.17f : col > 13 ? -0.24f : 0) + (lay == 0 ? -0.2f : lay == 1 ? 0.1f : 0) + (n0 > 190 ? 0.08f : n0 < 60 ? -0.1f : 0) - 0.18f * y / h;
+    float f = 0.80f + face * 0.06f + (col < 3 ? 0.17f : col > 13 ? -0.24f : 0) + (lay == 0 ? -0.2f : lay == 1 ? 0.1f : 0) + (n0 > 190 ? 0.08f : n0 < 60 ? -0.1f : 0) - 0.18f * (y < 40 ? y : 40) / 40;
     if (y < lip + 3) f -= 0.24f;
     u32 c = mul(cave ? PX(150, 150, 170) : PX(176, 146, 122), f);
     if (cave) return lay == 1 && col < 11 && y > lip + 3 ? PX(226, 236, 250) : y > h - 6 && NOISE(1, x * 2, 40) > 70 + (h - y) * 16 ? PX(236, 242, 252) : c;
@@ -200,7 +205,7 @@ static float air(float d, int cave) { return cave ? clampf(1.22f - d / 420, 0.16
 /* something this wide at sx would cover the hero (in a fight: those who fight) */
 static int in_front(float sx, float half) { return fabsf(sx - VWw / 2.0f - bc.sx) < half + (follow ? 14 : 110); }
 /* the same, with soft edges: how much something at this depth stands in the way, 0 to 1 */
-static float covers(float sx, float half, float depth) { return clampf((half + (follow ? 20 : 116) - fabsf(sx - VWw / 2.0f - bc.sx)) / 12, 0, 1) * clampf((hero_d - 4 - depth) / 14, 0, 1); }
+static float covers(float sx, float half, float depth) { return clampf((half + (follow ? 20 : 116) - fabsf(sx - VWw / 2.0f - bc.sx)) / 12, 0, 1) * clampf((hero_d - depth) / 4, 0, 1); }
 /* A cliff between the eye and the hero is cut away, with its trees: 0 not, 1 quite. Beside us it stays. */
 static float cut;
 static void cut_tick(float dt) {
@@ -208,9 +213,15 @@ static void cut_tick(float dt) {
     static int was = -1;
     float dx = eye_x - my_x, dy = eye_y - my_y, l = hypotf(dx, dy), h = my_ent >= 0 ? P[my_ent].high : 0;
     int hit = 0;
-    if (!indoors(my_zone) && h < 20) for (float d = 10; d < l + 14 && !hit; d += 6) { int tx = (int)floorf((my_x + dx / l * d) / TILE), ty = (int)floorf((my_y + dy / l * d) / TILE); hit = tx >= 0 && ty >= 0 && tx < z->w && ty < z->h && tile_at(z, tx, ty) == T_ROCK; }
+    /* (in a fight the camera sways: whatever it may sway behind is gone from the start) */
+    if (!indoors(my_zone) && h < 20) for (int r = follow ? 0 : -2; r <= (follow ? 0 : 2) && !hit; r++) for (float d = 10, c = cosf(r * 0.16f), s = sinf(r * 0.16f); d < l - 2 && !hit; d += 6) { int tx = (int)floorf((my_x + (dx * c - dy * s) / l * d) / TILE), ty = (int)floorf((my_y + (dx * s + dy * c) / l * d) / TILE); hit = tx >= 0 && ty >= 0 && tx < z->w && ty < z->h && tile_at(z, tx, ty) == T_ROCK; }
     if (was != my_zone) { was = my_zone; cut = (float)hit; }
     cut += clampf(hit - cut, -dt * 4, dt * 4);
+}
+/* how much something round, this wide, stands on the line from the hero to the eye: 0 to 1 */
+static float between(float x, float y, float r) {
+    float dx = eye_x - my_x, dy = eye_y - my_y, u = clampf(((x - my_x) * dx + (y - my_y) * dy) / (dx * dx + dy * dy + 1), 0, 1);
+    return clampf((r + 8 - hypotf(x - my_x - dx * u, y - my_y - dy * u)) / 8, 0, 1);
 }
 static float uncut(float depth) { return 1 - cut * clampf((hero_d - 6 - depth) / 24, 0, 1); }
 /* Where a cliff is cut it is not hollow: between a tile that stands and the one before it that is gone there is rock.
@@ -237,13 +248,39 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
     float x = e->x * TILE, y = e->y * TILE, h = cliff_h(zone), a = 1, sx, sy, u = (e->side < 2 ? e->x % 8 : e->y % 8) / 8.0f, v1 = h / WTH;
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
-    a = 1 - 0.78f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
+    a = 1 - 0.94f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
     if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
     if (a < 0.02f) return;
+    float near_k = depth < 200 ? bc.f / fmaxf(depth - 10, 20) / 14 : 0;       /* close to, in small pieces, or the stones bend */
     float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
-    face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, depth < 120 ? 3 : 1, 1, lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
+    face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, (int)(20 * near_k), (int)(h * near_k / 3), lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
 }
 
+/* the ground goes on for a while past the edge of the map: a piece of its own grass, laid again and again */
+static void draw_apron(SDL_Texture *g, u32 lc) {
+    static short from[NZONES][2];
+    const Zone *z = &ZN[my_zone];
+    enum { AP = 3 * TILE };
+    int W = z->w * TILE, H = z->h * TILE, cx = (int)floorf(bc.x / AP), cy = (int)floorf(bc.y / AP);
+    if (!g || my_zone == Z_TOLL || (bc.x > 420 && bc.y > 420 && bc.x < W - 420 && bc.y < H - 420)) return;
+    if (!from[my_zone][0]) for (int y = 2, ok = 0; y < z->h - 5 && !ok; y++) for (int x = 2; x < z->w - 5 && !ok; x++) {
+        ok = 1;
+        for (int j = -1; j < 4 && ok; j++) for (int i = -1; i < 4 && ok; i++) ok = tile_at(z, x + i, y + j) == T_GRASS && !blocked(z, x + i, y + j);
+        if (ok || !from[my_zone][0]) { from[my_zone][0] = (short)x; from[my_zone][1] = (short)y; }
+    }
+    for (int gy = cy - 9; gy <= cy + 9; gy++) for (int gx = cx - 9; gx <= cx + 9; gx++) {
+        float x0 = gx * AP, y0 = gy * AP, x1 = x0 + AP, y1 = y0 + AP, sx, sy, dp;
+        if (x0 >= 0 && y0 >= 0 && x1 <= W && y1 <= H) continue;
+        if (x0 >= 0 && x0 < W && y0 >= 0 && y0 < H) { if (x1 > W) x0 = W; else if (y1 > H) y0 = H; }      /* the map ends within this piece */
+        if (my_zone == Z_SHORE && y0 > 30 * TILE) continue;
+        if (cam_see((x0 + x1) / 2, (y0 + y1) / 2, 0, &sx, &sy, &dp) <= -1 || dp > 430 || dp < -AP) continue;
+        float a = clampf((430 - dp) / 220, 0, 1), u0 = (from[my_zone][0] * TILE + 0.5f) / W, u1 = ((from[my_zone][0] + 3) * TILE - 0.5f) / W, v0 = (from[my_zone][1] * TILE + 0.5f) / H, v1 = ((from[my_zone][1] + 3) * TILE - 0.5f) / H;
+        if (gx & 1) { float q = u0; u0 = u1; u1 = q; }      /* every other piece the other way round, so that they join */
+        if (gy & 1) { float q = v0; v0 = v1; v1 = q; }
+        face3(g, (P3){x0, y0, 0, u0, v0}, (P3){x1, y0, 0, u1, v0}, (P3){x1, y1, 0, u1, v1}, (P3){x0, y1, 0, u0, v1}, dp < 160 ? 6 : 2, dp < 160 ? 6 : 2, lit(lc, 1, a));
+    }
+    gsend();
+}
 /* the tops of the cliffs, which the trees on them stand on: two tiles in a row where they belong together */
 typedef struct { short x, y, n; } Top;
 static Top *tops[NZONES];
@@ -262,7 +299,7 @@ static void draw_top(int zone, const Top *o, float depth, u32 lc) {
     SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
     float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 200, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
     cam_see(x + o->n * 8, y + 8, h, &sx, &sy, NULL);
-    a *= 1 - 0.78f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
+    a *= 1 - 0.94f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
     if (t && a > 0.02f) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 3 : 1, depth < 140 ? 2 : 1, lit(lc, 1.05f, a));
 }
 
@@ -292,6 +329,11 @@ static void draw_ways(const Zone *z, SDL_Texture *g, u32 lc) {
     gsend();
 }
 /* trees out there, seen through the gap: this near to a way out, but not on it */
+static int near_way(const Zone *z, float px, float py) {     /* on the road that leads out there */
+    float x, y, dx, dy;
+    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && fabsf((px - x) * dy + (py - y) * dx) < (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 40 && (px - x) * dx + (py - y) * dy > -40) return 1;
+    return 0;
+}
 static int by_way_out(const Zone *z, float px, float py) {
     float x, y, dx, dy;
     for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_ALL) {

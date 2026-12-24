@@ -445,6 +445,15 @@ static SDL_Texture *prop_at(int kind, int var, float *w, float *h) {
 /* what of it hides those behind it: we look in under the leaves */
 static float trunk_w(int kind, float w) { if (my_ent >= 0 && P[my_ent].high > 12 && tree_no(kind) >= 0) return w * 0.45f; return kind == PR_TREE ? 13 : kind == PR_WILLOW ? 80 : kind == PR_PINE ? 46 : w * 0.5f; }
 /* up among the crowns, one that brushes past the camera would be all there is to see */
+/* Seen from the ground, trees that grow into each other look like a fence of logs. Of those only one stands there,
+ * and what is left of the others is undergrowth: just as much in the way, but you see over it. */
+static u8 *under[NZONES];
+static void find_under(int zone) {
+    const Zone *z = &ZN[zone];
+    if (under[zone] || !(under[zone] = calloc(MAXPROPS, 1))) return;
+    for (int i = 0; i < z->npr; i++) if (tree_no(z->pr[i].kind) >= 0) for (int j = 0; j < i && !under[zone][i]; j++)
+        under[zone][i] = !under[zone][j] && tree_no(z->pr[j].kind) >= 0 && hypotf(z->pr[i].x - z->pr[j].x, z->pr[i].y - z->pr[j].y) < 46;
+}
 static float brushes(int kind, float dp) { return my_ent >= 0 && P[my_ent].high > 0 && tree_no(kind) >= 0 ? 1 - clampf(P[my_ent].high / 40, 0, 1) * (1 - clampf((dp - 130) / 90, 0, 1)) : 1; }
 static void shadow(float x, float y, int w) {
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
@@ -575,7 +584,7 @@ static void draw_world(float t) {
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), my_zone == Z_TOLL ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); draw_ways(z, g, lc); }
+    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(g, lc, night); lc = dimmed(lc); draw_apron(g, lc); draw_ways(z, g, lc); }
     else if (g) { SDL_SetTextureColorMod(g, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_RenderCopy(eg.ren, g, &s, &d); }
     if (!bc.on) draw_faces(my_zone, lc);
     ground_life(z, t, night);
@@ -603,10 +612,15 @@ static void draw_world(float t) {
             for (int gy = cy - rc; gy <= cy + rc; gy++) for (int gx = cx - rc; gx <= cx + rc; gx++) {
                 if (gx >= 0 && gy >= 0 && gx * 72 < z->w * TILE && gy * 72 < z->h * TILE) continue;
                 u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
-                if (wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) < 128 || (h >> 24) % 5 > 2 || (my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
-                if (!up && !by_way_out(z, gx * 72 + h % 64, gy * 72 + (h >> 8) % 64)) continue;
+                /* right outside the woods stand close, so that nobody looks out on bare ground */
+                int belt = gx >= -2 && gy >= -2 && (gx - 1) * 72 < z->w * TILE && (gy - 1) * 72 < z->h * TILE, some = wnoise(gx + 500, gy + 500, 4, 92) + (int)(h % 60) >= 128 && (h >> 24) % 5 < 3;
+                float px = gx * 72 + h % 64, py = gy * 72 + (h >> 8) % 64;
+                if (!some && !(belt && h % 7 > 0)) continue;
+                if ((my_zone == Z_SHORE && gy * 72 > 30 * TILE) || n >= LEN(dr)) continue;
+                int here = (belt && !near_way(z, px, py)) || by_way_out(z, px, py);         /* seen from the ground too */
+                if (!here && !(up && some)) continue;
                 float k = cam_see(gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, &sx, &sy, &dp);
-                if (k > 0 && dp > 70 && dp < 2000 * reach && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 9, (gy + 500) << 12 | (gx + 500)};
+                if (k > 0 && dp > 70 && dp < 2000 * reach && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 9, here << 24 | (gy + 500) << 12 | (gx + 500)};
             }
         }
         if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && my_zone != Z_TOLL) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < ROCK_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < VWh + 36 * k) dr[n++] = (Drawn){-dp - 6, 8, i}; }
@@ -676,23 +690,25 @@ static void draw_world(float t) {
         if (dr[k].kind == 11) { draw_fly(&flies[dr[k].i], night); continue; }
         if (dr[k].kind == 6) { draw_pick(dr[k].i, t, living); continue; }
         if (dr[k].kind == 9) {
-            int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12) - 500;
+            int gx = (dr[k].i & 4095) - 500, gy = (dr[k].i >> 12 & 4095) - 500;
             u32 h = whash((u32)(gx + 500), (u32)(gy + 500), 91);
             int kd = (h >> 16) % 5 < 2 || snowy(my_zone) ? PR_PINE : (h >> 16) % 5 == 4 ? PR_BUSH : PR_TREE, va = h >> 20 & 3;
             float dp = -dr[k].y;
             u32 pc = mix(lc, PX(cr(lc) * 190 / 255, cg(lc) * 220 / 255, cb(lc) * 215 / 255), clampf(dp / 900, 0, 1));
-            draw_thing(kd, va, gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, pc, clampf((2000 * reach - dp) / 400, 0, 1) * clampf(P[my_ent].high / 40, 0, 1) * brushes(kd, dp), dp);
+            draw_thing(kd, va, gx * 72 + h % 64, gy * 72 + (h >> 8) % 64, 0, pc, clampf((2000 * reach - dp) / 400, 0, 1) * (dr[k].i >> 24 ? clampf((dp - 66) / 40, 0, 1) : clampf(P[my_ent].high / 40, 0, 1)) * brushes(kd, dp), dp);
             continue;
         }
         if (dr[k].kind == 4) {
             const Crown *q = &crowns[my_zone][dr[k].i];
             float dp = 14 - dr[k].y;
             lens_up(q->x, q->y, cliff_h(my_zone) - 4);
-            draw_thing(q->kind, q->var, q->x, q->y, cliff_h(my_zone) - 1, lc, uncut(dp) * brushes(q->kind, dp) * (1 - 0.9f * covers(ln.sx, trunk_w(q->kind, prop_w[q->kind]) * ln.k, dp - 24)), dp);
+            draw_thing(q->kind, q->var, q->x, q->y, cliff_h(my_zone) - 1, lc, uncut(dp) * brushes(q->kind, dp) * (1 - 0.95f * covers(ln.sx, trunk_w(q->kind, prop_w[q->kind]) * ln.k, dp - 24)), dp);
             continue;
         }
         if (dr[k].kind == 0) {
             const Prop *p = &z->pr[dr[k].i];
+            Prop low;
+            if (bc.on && tree_no(p->kind) >= 0 && under[my_zone] && under[my_zone][dr[k].i]) { low = *p; low.kind = PR_BUSH; p = &low; }
             SDL_Texture *tx;
             int sway = 0;
             float w, h;
@@ -704,7 +720,8 @@ static void draw_world(float t) {
             if (bc.on) {                                /* what stands in the camera's way is left out, what is far off pales */
                 if (is_house(p->kind)) { draw_house(p, -dr[k].y, lc); gsend(); continue; }
                 float dp = -dr[k].y, a = clampf((dp - 66) / 40, 0, 1) * brushes(p->kind, dp), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
-                if (follow) { if (h > 30) a = fminf(a, 1 - 0.8f * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
+                if (follow) { if (h > 14) a = fminf(a, 1 - (h > 30 ? 0.94f : 0.65f) * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
+                if (follow && P[my_ent].high < 20 && tree_no(p->kind) >= 0) a *= (1 - 0.94f * between(p->x, p->y, 9)) * (1 - 0.94f * clampf(bc.pitch * 3 - 1.4f, 0, 1) * between(p->x, p->y, 60));     /* looking down past a tree, its crown is in the way too */
                 if (dp < SOLID_FAR && (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_BEACON)) { gsend(); SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a * clampf((SOLID_FAR - dp) / 160, 0, 1))); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 30 : 84 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
                 u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, far_off);
                 draw_thing(p->kind, p->var, p->x, p->y, 0, pc, a, dp);
@@ -1978,7 +1995,7 @@ int main(int argc, char **argv) {
     if (!fit_screen()) { fprintf(stderr, "brightguard: %s\n", SDL_GetError()); return 1; }
     music_start();
     make_art();
-    for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
+    for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); find_under(i); }
     make_life();
     dolls_load();
     cels_start();
