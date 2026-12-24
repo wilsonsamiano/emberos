@@ -1,0 +1,169 @@
+From: EmberOS <emberos@localhost>
+Subject: mmc: sunxi: give up on a request the controller never answers
+
+When the controller reports neither completion nor an error, nothing ends the
+request: this driver has no timer, and the MMC block layer only restarts its
+own for hosts without a command queue. Everything that needs the card then
+waits forever, and with the system on the card that is the whole device (it
+still answers ping).
+
+After 10 s, plus 1 s for each 256 KB, log the controller's state, reset it and
+fail the request with -ETIMEDOUT. The MMC core retries it, resets the card if
+needed, and in the end returns an I/O error.
+---
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -35,6 +35,7 @@
+ #include <linux/scatterlist.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
++#include <linux/workqueue.h>
+ 
+ /* register offset definitions */
+ #define SDXC_REG_GCTRL	(0x00) /* SMC Global Control Register */
+@@ -295,6 +296,11 @@
+ 	struct mmc_request *manual_stop_mrq;
+ 	int		ferror;
+ 
++	/* a request the controller never answers */
++	struct workqueue_struct *timeout_wq;
++	struct delayed_work timeout_work;
++	unsigned long	deadline;	/* of mrq, in jiffies */
++
+ 	/* vqmmc */
+ 	bool		vqmmc_enabled;
+ 
+@@ -560,6 +566,7 @@
+ 	host->mrq = NULL;
+ 	host->int_sum = 0;
+ 	host->wait_dma = false;
++	cancel_delayed_work(&host->timeout_work);
+ 
+ 	return host->manual_stop_mrq ? IRQ_WAKE_THREAD : IRQ_HANDLED;
+ }
+@@ -970,6 +977,92 @@
+ 	return -EINVAL;
+ }
+ 
++/*
++ * How long a request may take. The controller's own timeout ends one whose
++ * card doesn't answer within a fraction of a second, so this only has to be
++ * longer than any request that is still moving: 10 s, plus the time a very
++ * slow card (256 KB/s) needs for the data.
++ */
++static unsigned long sunxi_mmc_time_allowed(struct mmc_data *data)
++{
++	unsigned int secs = 10;
++
++	if (data)
++		secs += DIV_ROUND_UP(data->blksz * data->blocks, SZ_256K);
++
++	return secs * HZ;
++}
++
++/*
++ * The controller has gone quiet: no completion and no error. Nothing above
++ * this driver gives up on a request, so without this whoever waits for it (and
++ * for the card) waits forever. Start the controller afresh, as after a runtime
++ * suspend, and fail the request; the MMC core then retries it and resets the
++ * card if needed.
++ */
++static void sunxi_mmc_timeout(struct work_struct *work)
++{
++	struct sunxi_mmc_host *host = container_of(to_delayed_work(work),
++						   struct sunxi_mmc_host,
++						   timeout_work);
++	struct mmc_host *mmc = host->mmc;
++	struct mmc_request *mrq;
++	struct mmc_data *data;
++	unsigned long flags;
++	int ret;
++
++	/* Waits for both halves of the handler, so it can't end the request too */
++	disable_irq(host->irq);
++
++	spin_lock_irqsave(&host->lock, flags);
++	mrq = host->mrq;
++	/* Answered at the last moment, and perhaps the next one is running */
++	if (!mrq || time_before(jiffies, host->deadline)) {
++		spin_unlock_irqrestore(&host->lock, flags);
++		enable_irq(host->irq);
++		return;
++	}
++	spin_unlock_irqrestore(&host->lock, flags);
++
++	data = mrq->data;
++	dev_err(mmc_dev(mmc),
++		"no answer to cmd %d (arg %08x, %u bytes), resetting: seen %08x raw %08x mask %08x status %08x idma %08x cmd %08x clk %08x\n",
++		mrq->cmd->opcode, mrq->cmd->arg,
++		data ? data->blksz * data->blocks : 0, host->int_sum,
++		mmc_readl(host, REG_RINTR), mmc_readl(host, REG_IMASK),
++		mmc_readl(host, REG_STAS), mmc_readl(host, REG_IDST),
++		mmc_readl(host, REG_CMDR), mmc_readl(host, REG_CLKCR));
++
++	/* Stops the DMA too, so the buffers can be given back after it */
++	sunxi_mmc_reset_host(host);
++	if (!IS_ERR(host->reset))
++		reset_control_reset(host->reset);
++	ret = sunxi_mmc_init_host(host);
++	sunxi_mmc_set_bus_width(host, mmc->ios.bus_width);
++	sunxi_mmc_set_clk(host, &mmc->ios);
++	if (ret)
++		host->ferror = ret;
++
++	mrq->cmd->error = -ETIMEDOUT;
++	if (data) {
++		data->error = -ETIMEDOUT;
++		dma_unmap_sg(mmc_dev(mmc), data->sg, data->sg_len,
++			     mmc_get_dma_dir(data));
++	}
++	if (mrq->stop)
++		mrq->stop->error = -ETIMEDOUT;
++
++	spin_lock_irqsave(&host->lock, flags);
++	host->mrq = NULL;
++	host->int_sum = 0;
++	host->wait_dma = false;
++	spin_unlock_irqrestore(&host->lock, flags);
++
++	enable_irq(host->irq);
++
++	mmc_request_done(mmc, mrq);
++}
++
+ static void sunxi_mmc_enable_sdio_irq(struct mmc_host *mmc, int enable)
+ {
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+@@ -1094,6 +1187,9 @@
+ 
+ 	host->mrq = mrq;
+ 	host->wait_dma = wait_dma;
++	host->deadline = jiffies + sunxi_mmc_time_allowed(data);
++	mod_delayed_work(host->timeout_wq, &host->timeout_work,
++			 host->deadline - jiffies);
+ 	mmc_writel(host, REG_IMASK, host->sdio_imask | imask);
+ 	mmc_writel(host, REG_CARG, cmd->arg);
+ 	mmc_writel(host, REG_CMDR, cmd_val);
+@@ -1387,6 +1483,14 @@
+ 	host->dev = &pdev->dev;
+ 	host->mmc = mmc;
+ 	spin_lock_init(&host->lock);
++	INIT_DELAYED_WORK(&host->timeout_work, sunxi_mmc_timeout);
++
++	/* Memory may only become free once the request it is for has ended */
++	host->timeout_wq = devm_alloc_workqueue(&pdev->dev, "sunxi-mmc-%s",
++						WQ_MEM_RECLAIM | WQ_UNBOUND, 1,
++						dev_name(&pdev->dev));
++	if (!host->timeout_wq)
++		return -ENOMEM;
+ 
+ 	ret = sunxi_mmc_resource_request(host, pdev);
+ 	if (ret)
+@@ -1495,6 +1599,7 @@
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+ 
+ 	mmc_remove_host(mmc);
++	cancel_delayed_work_sync(&host->timeout_work);
+ 	pm_runtime_disable(&pdev->dev);
+ 	if (!pm_runtime_status_suspended(&pdev->dev)) {
+ 		disable_irq(host->irq);
