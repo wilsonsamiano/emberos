@@ -334,6 +334,7 @@ Battery saver: CPU capped at 1 GHz	Ahorro: CPU limitada a 1 GHz
 Beat'em Up	Beat'em up
 Beeps	Pitidos
 Below 50%: charging to your limit first, then running from the charger	Por debajo del 50%: carga hasta tu límite y luego usa el cargador
+Besides games, it has folders for your own files:	Además de juegos, tiene carpetas para tus archivos:
 Best: %d days  ·  %d done in all	Mejor: %d días  ·  %d hechos en total
 Best: 1 day  ·  %d done in all	Mejor: 1 día  ·  %d hechos en total
 Bezel	Marco decorativo
@@ -354,6 +355,7 @@ Board game	Juego de mesa
 Boot files	Archivos de arranque
 Boot logo	Logo de arranque
 Borders	Bordes
+Both cards are on the computer	Las dos tarjetas están en el ordenador
 Box art	Carátulas
 Box art & players	Carátulas y jugadores
 Box art updated	Carátulas actualizadas
@@ -502,6 +504,7 @@ Edit this event	Editar este evento
 Educational	Educativo
 Ember OS is free. If you enjoy it, you can buy me a coffee.	Ember OS es gratis. Si te gusta, puedes invitarme a un café.
 Ember OS is up to date	Ember OS está al día
+Ember OS update (.img.xz file)	Actualización (archivo .img.xz)
 Ember doesn't know this console's emulator	Ember no conoce el emulador de esta consola
 Ember pauses while the computer has the card: games, saves and settings live on it. Wi-Fi sharing and syncing pause too.	Ember se pausa mientras el ordenador tiene la tarjeta: los juegos, partidas y ajustes están en ella. Compartir por Wi-Fi y sincronizar también se pausan.
 Emulator exited with an error	El emulador se cerró con un error
@@ -551,6 +554,8 @@ First-time tips	Consejos de inicio
 Flat	Plano
 Folders	Carpetas
 Font	Fuente
+Found an update on the card	Actualización encontrada en la tarjeta
+Found an update on the card. Getting it ready...	Actualización encontrada en la tarjeta. Preparándola...
 Free account at retroachievements.org. Needs Wi-Fi.	Cuenta gratuita en retroachievements.org. Necesita Wi-Fi.
 Fri	Vie
 Friendly	Amigable
@@ -595,7 +600,7 @@ Hidden: A shows it again	Oculto: A lo vuelve a mostrar
 Hide	Ocultar
 Highest rated	Mejor valorados
 Hold L2 in a game to rewind, R2 to fast-forward (8/16-bit consoles)	Mantén L2 en un juego para rebobinar y R2 para avanzar rápido (consolas de 8/16 bits)
-Hold M + B for a second to stop	Mantén M + B un segundo para parar
+Hold M + B to stop, or M + START for 3 seconds	Mantén M + B para parar, o M + START 3 segundos
 Hold R2 / L2	Mantén R2 / L2
 Hold R2 to fast-forward, L2 to rewind. SELECT+START quit, Home menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. SELECT+START salir, Home menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
 Hold R2 to fast-forward, L2 to rewind. START+M quit, M menu, SELECT+R1/L1 save/load, SELECT+X screenshot.	Mantén R2 para avanzar rápido y L2 para rebobinar. START+M salir, M menú, SELECT+R1/L1 guardar/cargar, SELECT+X captura.
@@ -735,6 +740,7 @@ Most played	Más escuchadas
 Most players	Más jugadores
 Mouse	Ratón
 Move it with the d-pad, A puts it down here	Muévelo con la cruceta, A lo deja aquí
+Movies and videos	Películas y vídeos
 Moving: %s	Moviendo: %s
 Music	Música
 Music keeps playing while you browse, and in games if you like.	La música sigue mientras navegas, y en juegos si quieres.
@@ -766,6 +772,7 @@ Night light on: warmer colours here and in games (not in ports)	Luz nocturna act
 Night light warmth	Calidez de la luz nocturna
 Night owl	Ave nocturna
 No	No
+No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder.	¿Sin Wi-Fi? Descarga en un ordenador el archivo .img.xz de tu consola, conéctala con Ajustes > Red > Usar la tarjeta en un ordenador y copia el archivo en la carpeta update.
 No battery messages in games (low battery warnings stay)	Sin mensajes de batería en los juegos (los avisos de batería baja siguen)
 No cable. Controllers and headphones connected to this handheld disconnect until you stop.	Sin cable. Los mandos y auriculares conectados a esta consola se desconectan hasta que pares.
 No description for this game	Este juego no tiene descripción
@@ -1176,6 +1183,7 @@ The second d-pad (vertical games) is on L1, R1, L2 and R2.	La segunda cruceta (j
 The system (the biggest part)	El sistema (la parte más grande)
 The time in other cities, alarms (they wake the device from sleep), a timer and a stopwatch.	La hora en otras ciudades, alarmas (despiertan el dispositivo), un temporizador y un cronómetro.
 The update couldn't be used	No se pudo usar la actualización
+The update file can't be used: see Settings > Update Ember OS	El archivo de actualización no sirve: mira Ajustes > Actualizar
 The usual order: the built-in first, then the others as they connected	Orden habitual: primero el integrado, luego los demás según se conectaron
 Theme	Tema
 Theme at start-up	Tema al iniciar
@@ -1262,6 +1270,7 @@ Unknown	Desconocido
 Unknown album	Álbum desconocido
 Unknown artist	Artista desconocido
 Unknown genre	Género desconocido
+Unpacking and checking it. You can keep using Ember.	Descomprimiendo y comprobando. Puedes seguir usando Ember.
 Unpacking boot files	Descomprimiendo archivos de arranque
 Unpacking the system (about a minute)	Descomprimiendo el sistema (un minuto aprox.)
 Unplugged and left alone, it sleeps after this long. Alarms still ring.	Desenchufado y sin usar, se suspende tras este tiempo. Las alarmas siguen sonando.
@@ -1340,9 +1349,11 @@ Your games	Tus juegos
 Your games as shelves of boxes: Favorites, collections, each console.	Tus juegos en estantes de cajas: Favoritos, colecciones, cada consola.
 Your games card is on the computer	Tu tarjeta de juegos está en el ordenador
 Your games see an Xbox controller. M is the Xbox button. The screen goes dim while you play.	Tus juegos ven un mando de Xbox. M es el botón Xbox. La pantalla se atenúa mientras juegas.
+Your music	Tu música
 Your name in netplay	Tu nombre en línea
 Your photos, and a photo frame for the house. Add them from the companion app's Photos page.	Tus fotos y un marco de fotos para casa. Añádelas desde la página Fotos de la app complementaria.
 Your picture	Tu imagen
+Your pictures	Tus fotos
 Your sessions last over an hour on average.	Tus sesiones duran más de una hora de media.
 Your shelf is empty	Tu estante está vacío
 a wide game	juego horizontal

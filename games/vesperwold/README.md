@@ -1,0 +1,80 @@
+# Vesperwold
+
+A small 2D online role-playing world for up to six, with no server. Five jobs
+that each level on their own, a support job, parties, links and bursts, three
+places to explore and a beacon that every fight in the world helps to light.
+It runs on Ember handhelds, Linux, Windows, macOS and Android, and everything
+in it, the pictures and the music included, is made by the code in this folder.
+
+## How it works without a server
+
+One of the players' own devices holds the world.
+
+- **Alone:** the same world runs inside the game. No network is used.
+- **Together:** one player picks *Play, and let others join*. The others, on the
+  same network, see that world in their list. Computers, tablets and handhelds
+  can all hold it, and all mix. `ember-vesperwold --serve` (or `vesperwold
+  --serve`) holds it without a window, for a computer that is always on.
+- **Characters** belong to the player, not to the world. They are saved on the
+  player's own device, so the same character plays alone, in a friend's world
+  and in their own. *Move to another device* copies one with a four-digit code.
+- **When the holder leaves,** the player who has been there longest takes over
+  and the others join them, within a few seconds. If nobody is left to join,
+  the game goes on alone.
+- **Different versions** can't mix: the game compares its maps and rules when it
+  joins, and says which device needs the update.
+
+The holder's device decides what happens, so play with people you trust.
+Playing over the internet needs the two devices on one private network (a VPN),
+and then the address typed in by hand.
+
+## Network
+
+Worlds are found on UDP 55440 and played on TCP 55441 (up to 55444 when that is
+taken). A firewall on the *holder's* computer has to let them in. With ufw:
+
+    sudo ufw allow 55440:55444/udp && sudo ufw allow 55441:55444/tcp
+
+Joining needs nothing.
+
+## Controls
+
+| | Handheld or controller | Keyboard | Touch |
+|---|---|---|---|
+| Walk | D-pad or stick | Arrows | Drag at the lower left |
+| Choose a target | L / R | Q / W | Aim, or tap it |
+| Talk, fight, use an action | A | Enter | A |
+| Last action again | X | C | X |
+| Rest | Y | V | Rest |
+| Stop, back | B | Esc | B |
+| Menu | START | P | Menu |
+| Chat | SELECT | Tab | Chat |
+| Map, bag | R2, L2 | from the menu | from the menu |
+
+F11 switches full screen. Chat has ready-made phrases and an on-screen keyboard;
+a real keyboard types straight in.
+
+## Characters on disk
+
+In `saves/vesperwold` under the games folder when Ember is on the device (so
+save sync and backups carry them), else `~/.config/vesperwold`. One text file
+per character. A file name is that character's secret: don't publish one.
+
+## Files
+
+| | |
+|---|---|
+| `data.h` | jobs, actions, monsters, items, tasks |
+| `world.h` | the maps |
+| `sim.h` | the world as its holder runs it |
+| `net.h`, `client.h` | messages, finding worlds, taking over |
+| `art.h` | the land, houses, trees and icons |
+| `figure.h`, `hero.h`, `beast.h` | the painter, and every pose of the five jobs and eight monsters |
+| `puppet.h`, `stage.h` | paints poses when they are needed, off the drawing thread; blows, trails, spells and sparks |
+| `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
+| `music.h` | the score, written as notes and chords, and which piece plays when |
+| `main.c` | screens and controls |
+| `app/` | the stand-alone apps; built by `.github/workflows/vesperwold.yml` |
+
+A change to `data.h`, `world.h` or a message makes older copies refuse to join.
+`make -C games ember-vesperwold` builds it for Ember.

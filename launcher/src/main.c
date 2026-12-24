@@ -4533,10 +4533,15 @@ static void settings_check(void) {
 static void update_notice(void) {
     static char last[96];
     char line[96] = "";
+    int card = file_exists(RP("/tmp/ember-update.card"));       /* a file copied onto the card */
     FILE *f = fopen(RP("/tmp/ember-update.status"), "r");
     if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
     line[strcspn(line, "\n")] = 0;
     if (!strcmp(line, last)) return;
+    const char *say = NULL;
+    if (!strncmp(line, "card", 4) && strncmp(last, "card", 4)) say = "Found an update on the card. Getting it ready...";
+    if (!strncmp(line, "error", 5) && card) say = "The update file can't be used: see Settings > Update Ember OS";
+    if (say && G.screen != SCR_UPDATE) { toast(say); G.toast_until = SDL_GetTicks() + 6000; }
     snprintf(last, sizeof last, "%s", line);
     if (!strncmp(line, "ready", 5) && G.screen != SCR_UPDATE) {
         toast("Update ready: Settings > Update Ember OS");
@@ -5433,11 +5438,12 @@ static void update_open(void) {
     char st[32] = "";
     FILE *sf = fopen(RP("/tmp/ember-update.status"), "r");
     if (sf) { if (!fgets(st, sizeof st, sf)) st[0] = 0; fclose(sf); }
-    if (strncmp(st, "ready", 5)) unlink(RP("/tmp/ember-update.status"));
+    int keep = !strncmp(st, "ready", 5) || file_exists(RP("/tmp/ember-update.card"));
+    if (!keep) unlink(RP("/tmp/ember-update.status"));
     G.upd_state[0] = 0;
     G.upd_poll_at = 0;
     G.screen = SCR_UPDATE;
-    upd_autochecked = !strncmp(st, "ready", 5);   /* update_poll looks online once */
+    upd_autochecked = keep;   /* update_poll looks online once */
 }
 
 static void update_close(void) {
@@ -5531,6 +5537,9 @@ static void draw_update(void) {
         if (!update_online_ok()) {
             draw_text(G.f_med, "Connect to Wi-Fi first", 30, y, C_ACCENT2, 0, 0);
             draw_text(G.f_small, "Settings > Wi-Fi, then come back here.", 30, y + 36, C_DIM, 0, 0);
+            wrap_center = 0;
+            draw_wrapped(G.f_small, tr("No Wi-Fi? Download the .img.xz file for your handheld on a computer, connect the handheld with Settings > Network > Use the card on a computer, and copy the file into the update folder."),
+                         30, y + 90, SCREEN_W - 60, 26, 0, 5, C_DIM);
         } else if (G.update_pid > 0 && !uo.read) {
             draw_text(G.f_med, "Checking for updates...", 30, y, C_ACCENT2, 0, 0);
             upd_bar(y + 50, -1);
@@ -5587,6 +5596,10 @@ static void draw_update(void) {
         draw_text(G.f_med, "Building the new system from yours...", 30, y, C_ACCENT2, 0, SCREEN_W - 60);
         draw_text(G.f_small, "Small update: this takes a minute or two.", 30, y + 40, C_DIM, 0, 0);
         upd_bar(y + 80, atoi(st + 5));
+    } else if (!strncmp(st, "card", 4)) {
+        draw_text(G.f_med, "Found an update on the card", 30, y, C_ACCENT2, 0, SCREEN_W - 60);
+        draw_text(G.f_small, "Unpacking and checking it. You can keep using Ember.", 30, y + 40, C_DIM, 0, SCREEN_W - 60);
+        upd_bar(y + 80, atoi(st + 4));
     } else if (!strcmp(st, "received") || !strncmp(st, "unpack", 6) || !strcmp(st, "check")) {
         draw_text(G.f_med, "Update received - checking it...", 30, y, C_ACCENT2, 0, 0);
         const char *what = !strcmp(st, "unpack 1") ? "Unpacking boot files" : !strcmp(st, "unpack 2") ? "Unpacking the system (about a minute)" :
@@ -5603,8 +5616,9 @@ static void draw_update(void) {
         foot = "A  install     B  back";
     } else if (!strncmp(st, "error", 5)) {
         draw_text(G.f_med, "The update couldn't be used", 30, y, (Col){255, 110, 110, 255}, 0, 0);
-        draw_text(G.f_small, st + 6, 30, y + 40, C_DIM, 0, SCREEN_W - 60);
-        draw_text(G.f_small, "Press Y to check again, or send it from your PC with make push.", 30, y + 66, C_DIM, 0, SCREEN_W - 60);
+        wrap_center = 0;
+        draw_wrapped(G.f_small, st + 6, 30, y + 40, SCREEN_W - 60, 26, 0, 2, C_DIM);
+        draw_text(G.f_small, "Press Y to check again, or send it from your PC with make push.", 30, y + 98, C_DIM, 0, SCREEN_W - 60);
         foot = "Y  check again     B  back";
     }
     draw_footer(foot);
@@ -10364,11 +10378,42 @@ static SDL_Surface *bootlogo_panel(SDL_Surface *sf) {
     return out;
 }
 
+/* what the picture is made from, as text: the same text, the same picture */
+static void bootlogo_key(int mode, char *key, size_t n) {
+    char f[5][PATH_LEN + 32];
+    snprintf(f[0], sizeof f[0], "%s/%s", G.roms_dir, "bootlogo.png");
+    snprintf(f[1], sizeof f[1], "%s/%s", G.roms_dir, "bootlogo.jpg");
+    snprintf(f[2], sizeof f[2], "%s/%s", G.roms_dir, "bootlogo.jpeg");
+    snprintf(f[3], sizeof f[3], "%s/%s", G.icon_dir, "brand-mark.png");
+    snprintf(f[4], sizeof f[4], "%s/%s", G.icon_dir, "brand-wordmark.png");
+    const Theme *t = &THEMES[theme_sel];
+    const char *files[] = {t->bootpic, t->wall, f[3], f[4], f[0], f[1], f[2]};
+    int len = snprintf(key, n, "1 %d %dx%d %dx%d %d %02x%02x%02x %02x%02x%02x", mode, LCD_W, SCREEN_H, lcd_pw, lcd_ph, lcd_turn,
+                       C_BG.r, C_BG.g, C_BG.b, C_ACCENT.r, C_ACCENT.g, C_ACCENT.b);
+    for (int i = 0; i < (mode == 1 ? 7 : 4) && len > 0 && (size_t)len < n; i++) {
+        struct stat st;
+        int there = files[i][0] && stat(files[i], &st) == 0;
+        len += snprintf(key + len, n - (size_t)len, "|%s %lld %lld", files[i], there ? (long long)st.st_size : -1LL, there ? (long long)st.st_mtime : 0LL);
+    }
+}
+
 static void bootlogo_write(void) {
     if (DESKTOP) return;
     char out[PATH_LEN];
     snprintf(out, sizeof out, "%s/bootlogo.raw", G.data_dir);
     int mode = pref_int("ember/bootlogo", 0) % 3;
+    /* at every start: nothing to do when the one on the card is still right
+       (decoding, scaling and writing 1.4 MB kept the first frame waiting) */
+    static char key[PATH_LEN * 8], had[PATH_LEN * 8];
+    char keyf[PATH_LEN + 8];
+    struct stat ost;
+    snprintf(keyf, sizeof keyf, "%s/bootlogo.key", G.data_dir);
+    bootlogo_key(mode, key, sizeof key);
+    had[0] = 0;
+    FILE *kf = fopen(keyf, "r");
+    if (kf) { had[fread(had, 1, sizeof had - 1, kf)] = 0; fclose(kf); }
+    if (mode != 2 && !strcmp(key, had) && stat(out, &ost) == 0 && ost.st_size > 0) return;
+    unlink(keyf);
     if (mode == 2) { unlink(out); return; }
     SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, LCD_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!sf) return;
@@ -10439,7 +10484,8 @@ static void bootlogo_write(void) {
         SDL_LockSurface(sf);
         for (int y = 0; y < sf->h; y++) fwrite((Uint8 *)sf->pixels + y * sf->pitch, 4, sf->w, f);
         SDL_UnlockSurface(sf);
-        if (fclose(f) == 0) rename(tmp, out); else unlink(tmp);
+        if (fclose(f) != 0) unlink(tmp);
+        else if (rename(tmp, out) == 0 && (f = fopen(keyf, "w"))) { fputs(key, f); fclose(f); }
     }
     SDL_FreeSurface(sf);
 }
@@ -10458,6 +10504,9 @@ static void play_sound(const char *name) {
     /* nothing is left to wait for */
     char *pw[] = {"pw-play", p, NULL}, *pa[] = {"paplay", p, NULL}, *al[] = {"aplay", "-q", p, NULL};
     char **argv = al;
+    /* just started: ember-volume init may still have the sound card open */
+    char *wt[] = {"sh", "-c", "i=0; while [ -e /run/ember-volume.init ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done; exec aplay -q \"$0\"", p, NULL};
+    if (!DESKTOP && file_exists(RP("/run/ember-volume.init"))) argv = wt;
     if (DESKTOP && pf_find_program("pw-play")) argv = pw;
     else if (DESKTOP && pf_find_program("paplay")) argv = pa;
     pf_spawn(argv, PF_QUIET | PF_DETACH);
@@ -10838,7 +10887,8 @@ static struct {
     char path[PATH_LEN];        /* game the preview belongs to */
     Uint32 since;               /* when that game was selected */
     pf_pid pid;
-    int fd, w, h, eof;
+    int fd, w, h, eof;          /* w: with the padding (pv_pad_w) */
+    int show;                   /* how much of w is picture */
     unsigned char *buf;
     size_t have, bufsz;
     SDL_Texture *tex;
@@ -10856,7 +10906,14 @@ static void preview_stop(void) {
     pv.pid = 0; pv.fd = -1; pv.have = 0; pv.frames = 0; pv.eof = 0;
 }
 
-/* plays video scaled into w x h; loop = start again at the end */
+/* Frames are padded on the right to a multiple of 128, so that a row of the
+   brightness plane and one of the half-width colour planes both fill whole
+   64-byte cache lines. Mesa's panfrost before 26.2 turns a texture that is
+   replaced all the time from tiles into lines within the same memory, and the
+   lines of other widths (720: the full screen) need more than there is: green
+   and torn pictures, GPU faults, and the launcher crashed. */
+static int pv_pad_w(int w) { return (w + 127) & ~127; }
+
 /* plays video scaled into w x h (both even) as YUV 4:2:0, which the GPU
    converts for free: frames stay small and decoding keeps up in real time.
    sound = also play its sound (screensaver). loop = start again at the end. */
@@ -10869,9 +10926,10 @@ static int music_playing(void);
 /* at >= 0: the video player (media.h), from 'at' seconds in, decoding on all 4 cores */
 static void preview_start_full(const char *video, int w, int h, int loop, int sound, double at) {
     char vf[200], ss[32];
+    int pw = pv_pad_w(w);
     snprintf(ss, sizeof ss, "%.2f", at > 0 ? at : 0);
     snprintf(vf, sizeof vf, "scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
-             "pad=%d:%d:(ow-iw)/2:(oh-ih)/2", w, h, w, h);
+             "pad=%d:%d:(%d-iw)/2:(oh-ih)/2", w, h, pw, h, w);
     char *argv[40];
     int a = 0;
     const char *head[] = {"ffmpeg", "-nostdin", "-loglevel", "quiet", "-threads", at >= 0 ? "4" : "2", "-re",
@@ -10891,9 +10949,9 @@ static void preview_start_full(const char *video, int w, int h, int loop, int so
        outlive the launcher. */
     int fd;
     pf_pid pid = pf_spawn_reader(argv, PF_QUIET | PF_NO_INPUT | PF_WITH_PARENT, &fd,
-                                 (size_t)w * h * 3 / 2 * 2, 1);
+                                 (size_t)pw * h * 3 / 2 * 2, 1);
     if (pid < 0) return;
-    pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = w; pv.h = h;
+    pv.pid = pid; pv.fd = fd; pv.have = 0; pv.frames = 0; pv.eof = 0; pv.w = pw; pv.show = w; pv.h = h;
 }
 
 static void preview_start_sized(const char *video, int w, int h, int loop, int sound) { preview_start_full(video, w, h, loop, sound, -1); }
@@ -10923,6 +10981,12 @@ static SDL_Texture *preview_pump(void) {
         }
     }
     return pv.frames ? pv.tex : NULL;
+}
+
+/* the newest frame (from preview_pump), without its padding */
+static void preview_draw(SDL_Texture *t, const SDL_Rect *to) {
+    SDL_Rect from = {0, 0, pv.show, pv.h};
+    SDL_RenderCopy(G.ren, t, &from, to);
 }
 
 /* the preview texture for this game, or NULL (box art is shown instead):
@@ -11118,7 +11182,7 @@ static void draw_saver(void) {
             SDL_SetTextureBlendMode(v, SDL_BLENDMODE_BLEND);
             SDL_SetTextureAlphaMod(v, (Uint8)fade);
             SDL_Rect vr = {(SCREEN_W - 640) / 2, 0, 640, 480};
-            SDL_RenderCopy(G.ren, v, NULL, &vr);
+            preview_draw(v, &vr);
             SDL_SetTextureAlphaMod(v, 255);
         } else if (sv_prev) saver_draw_pic(sv_prev, 1.0, 255);
         /* a video that won't play: on to another game's video */
@@ -12033,6 +12097,13 @@ static void draw_letter(void) {
     draw_text(f, t, SCREEN_W / 2, y + (w - TTF_FontHeight(f)) / 2, C_DARK, 1, w);
 }
 
+static double up_s(void) {            /* seconds since the kernel started */
+    double t = 0;
+    FILE *f = fopen("/proc/uptime", "r");
+    if (f) { if (fscanf(f, "%lf", &t) != 1) t = 0; fclose(f); }
+    return t;
+}
+
 static void render(void) {
     nhot = 0;
     pic_now++;
@@ -12073,7 +12144,7 @@ static void render(void) {
             if (vid) {
                 /* video on top, box art (smaller) underneath */
                 SDL_Rect r = {px + 10, 66, PV_W, PV_H};
-                SDL_RenderCopy(G.ren, vid, NULL, &r);
+                preview_draw(vid, &r);
                 if (art) draw_art(art, px + 10, 66 + PV_H + 8, 252, 360 - PV_H - 8);
             } else draw_art(art, px + 10, 66, 252, 360);
         }
@@ -12216,6 +12287,13 @@ shot:
         fprintf(stderr, "ember: slow frame %.0f ms (screen %d, view %d, held %d)\n", draw_ms, G.screen, game_view(), G.held);
     }
     ren_present();
+    /* how long the start took, in the log (seconds since the kernel started;
+       ember-rc logs the scripts before it) */
+    static int first = 0;
+    if (!DESKTOP && first < 2 && (first == 0 || G.screen != SCR_INTRO)) {
+        fprintf(stderr, "ember: %s at %.2f s\n", first ? "menu" : "first frame", up_s());
+        first++;
+    }
 }
 
 /* /run/ember-shot holds a file name: the next frame is saved there (then the
@@ -12262,6 +12340,7 @@ static void find_font(void) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     memset(&G, 0, sizeof G);
+    if (!DESKTOP) fprintf(stderr, "ember: started at %.2f s\n", up_s());
 #ifndef EMBER_DESKTOP
     /* the power button while music plays (ember-hwd), first of all: a signal
        with no handler would end the launcher. A flag left by an earlier run

@@ -1,0 +1,47 @@
+#!/bin/sh
+# ember-rc early | late | stop - the start-up scripts in /etc/init.d, in two
+# parts (called by /etc/inittab):
+#   early  what the launcher needs: the cards, the buttons, sound, ember-hwd
+#          (up to S23*). The launcher starts when these are done.
+#   late   the rest (S24* on: network, Bluetooth, sharing, SSH...), one after
+#          the other beside the launcher: it doesn't need them, and waiting for
+#          them kept the logo on the screen for 1.5 s longer.
+#   stop   shutting down: rcK, once the late part is through (a script must
+#          not be stopped before it has started)
+# When each script started (seconds since the kernel did) goes to
+# /run/ember-boot.log, then as one line into the launcher's log, which
+# ember-logd keeps on the card.
+LOG=${EMBER_RC_LOG:-/run/ember-boot.log}
+OUT=${EMBER_RC_OUT:-/tmp/ember.log}
+DIR=${EMBER_RC_DIR:-/etc/init.d}
+BUSY=${EMBER_RC_BUSY:-/run/ember-rc.late}
+
+mark() { read -r t _ < /proc/uptime; echo "$1 $t" >> "$LOG"; }
+run() {   # early | late
+	for s in "$DIR"/S[0-9][0-9]*; do
+		[ -f "$s" ] || continue
+		n=${s##*/}
+		case "$n" in S[01]*|S2[0-3]*) part=early ;; *) part=late ;; esac
+		[ $part = "$1" ] || continue
+		mark "$n"
+		case "$n" in   # as Buildroot's rcS does it
+		*.sh) ( trap - INT QUIT TSTP; set start; . "$s" ) ;;
+		*) "$s" start ;;
+		esac
+	done
+	mark "$1-done"
+}
+
+case "$1" in
+early) run early ;;
+late)
+	: > "$BUSY"
+	run late
+	rm -f "$BUSY"
+	echo "boot: $(tr '\n' ',' < "$LOG")" >> "$OUT" ;;
+stop)
+	i=0
+	while [ -e "$BUSY" ] && [ $i -lt 80 ]; do sleep 0.1; i=$((i + 1)); done
+	exec "$DIR/rcK" ;;
+*) echo "usage: ember-rc early|late|stop" >&2; exit 2 ;;
+esac

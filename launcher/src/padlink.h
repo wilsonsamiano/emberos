@@ -58,6 +58,7 @@ static void pl_refresh(void) {
     pl.on = pid > 0 && kill(pid, 0) == 0;
     if (pl.on) pl.grace = 0;
     else if (pl.grace && t < pl.grace) pl.on = 1;         /* on its way */
+    if (pl.on && !pl.grace && !strcmp(state, "stopping")) pl.on = 0;     /* only putting Bluetooth back */
     int con = pl.on && !strcmp(state, "connected");
     if (con && !pl.connected) pl.since = t;
     pl.connected = con;
@@ -126,7 +127,7 @@ static void draw_padlink(void) {
         else more = "Use a USB-C cable that carries data, straight into the computer. The handheld charges while you play.";
         draw_wrapped(G.f_small, tr(more), 30, 212, w, 26, 0, 4, C_DIM);
         wrap_center = 0;
-        draw_footer("Hold M + B for a second to stop");
+        draw_footer("Hold M + B to stop, or M + START for 3 seconds");
         SDL_Delay(40);                                     /* nothing moves here: save the battery */
         return;
     }

@@ -49,6 +49,8 @@
 #include <unistd.h>
 
 #define EXIT_HOLD 1.0                  /* M + B held this long: the end */
+#define EXIT_PRESSES 3                 /* or pressed this many times, */
+#define EXIT_AGAIN 1.5                 /* each within this long of the one before */
 
 static int by_place, dpad_stick;
 static const char *status_file = "/run/ember-gamepad";
@@ -90,6 +92,8 @@ static int axis[4];                    /* ABS_X, Y, RX, RY as -32767..32767, dow
 static const int AXES[4] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
 static struct { int min, max; } range[4];
 static double chord_since;             /* M + B went down */
+static int chord_presses;              /* M + B pressed again and again ends it too */
+static double chord_last;
 static int chorded;                    /* and the computer sees neither until both are up again */
 
 static int find_pad(void) {
@@ -183,7 +187,14 @@ static int input_read(void (*sync)(void)) {
             struct input_absinfo ai;
             for (int a = 0; a < 4; a++) if (ioctl(in_fd, EVIOCGABS(AXES[a]), &ai) == 0) axis[a] = scale(a, ai.value);
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            if (key[BTN_MODE] && key[BTN_SOUTH]) { chorded = 1; if (!chord_since) chord_since = now(); }
+            if (key[BTN_MODE] && key[BTN_SOUTH]) {
+                chorded = 1;
+                if (!chord_since) {
+                    chord_since = now();
+                    chord_presses = chord_since - chord_last < EXIT_AGAIN ? chord_presses + 1 : 1;
+                    chord_last = chord_since;
+                }
+            }
             else { chord_since = 0; if (!key[BTN_MODE] && !key[BTN_SOUTH]) chorded = 0; }
             sync();
         }
@@ -191,7 +202,7 @@ static int input_read(void (*sync)(void)) {
     return n < 0 && errno != EAGAIN && errno != EINTR ? -1 : 0;
 }
 
-static int chord_done(void) { return chord_since && now() - chord_since >= EXIT_HOLD; }
+static int chord_done(void) { return chord_presses >= EXIT_PRESSES || (chord_since && now() - chord_since >= EXIT_HOLD); }
 
 /* ---------- rumble: on a thread of its own, since uploading an effect waits
    for ember-padd's answer and the buttons shouldn't ---------- */
