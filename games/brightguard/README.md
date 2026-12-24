@@ -97,6 +97,13 @@ Bran sell a few things, and 25 people have something to say that changes with
 the story. Most have an errand: bring something, chase something off, or carry
 something to someone in another land. Errands stand under Menu > Tasks.
 
+Every house has an upstairs, the inn two. The Beacon, the windmill, the
+lighthouse and the Fell Beacon are open too: stairs lead up to a loft, and a
+ladder from there to the gallery at the lamp, where the real land lies below in
+both views. X, or the hatch, leads down again. Nobody is saved up there: whoever
+stops playing on a gallery comes back at the foot of its ladder. Test worlds
+have these places under Jump to.
+
 ## Riding
 
 From level 5, Hollis's stable in Lanternrest trades a vesperwing, a
@@ -229,7 +236,8 @@ per character. A file name is that character's secret: don't publish one.
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
-| `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views |
+| `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views. Also the upstairs floors, the stairs, and the towers with their galleries |
+| `towers.h` | the round rooms inside the towers, in third person |
 | `folk.h` | the people at home: what they say as the story goes on, and their errands |
 | `sights.h` | the twelve hidden places: where they are, the ground and houses there, what finding one pays. Found ones are a bit each in the save (`found`) and named on the map |
 | `sim.h` | the world as its holder runs it |

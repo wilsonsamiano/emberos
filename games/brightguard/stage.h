@@ -231,6 +231,8 @@ typedef struct {
 static Puppet P[MAXENT];
 static View *mine(void);
 enum { HIGH_ABOVE = 58, HIGH_BEHIND = 350 };        /* how high one flies: seen from behind, over the tallest pine on the highest cliff, and over the beacon */
+/* on the gallery of a tower: how high it is drawn there. From above one sees a tower from the front, and its gallery as a flat round */
+static float perch_high(const View *v, float x, float y) { float cx, cy; if (bc.on) return PERCH_HIGH; return perch_mid(v->zone, x, y, &cx, &cy) < 0 ? 238 : 238 + (y - cy) * 0.72f; }
 static int landing;                                     /* our own is on its way down */
 static float hero_d;                                    /* how far we are from the camera */
 /* the lens on one of the living, up in the air or not; returns how much further up it has to be drawn from above */
@@ -259,7 +261,9 @@ static void step_puppets(float dt) {
         if (p->type == v->type && p->type != E_MOB && p->look != (int)who && ((u32)p->look ^ who) < 1u << 16 && !(((u32)p->look ^ who) & 0x1fff)) { p->look = (int)who; p->an = -1; p->warm = 0; }      /* in and out of the saddle */
         if (p->type != v->type || p->look != (int)who) { memset(p, 0, sizeof *p); p->type = v->type; p->look = (int)who; p->an = -1; p->px = v->x; p->py = v->y; p->phase = eg_rand() * 3; p->land = p->fx_time = p->cast_time = -9; static const int s4[4] = {0, 4, 6, 2}; p->side = v->type == E_MOB ? (int)(eg_rand() * 8) & 7 : s4[v->dir & 3]; p->fade = 0; if (v->flags & EF_DEAD) { p->an = AN_FALL; p->t = 9; p->was = 1; } if (v->fly) p->high = bc.on ? HIGH_BEHIND : HIGH_ABOVE; }      /* (who is up already when we first see them stays up) */
         p->fade = fminf(1, p->fade + dt * 5);
-        if (v->fly || p->high > 0) {                    /* up it goes in one long bound, and comes down a little faster */
+        if (v->perch) p->high = perch_high(v, i == my_ent ? my_x : v->x, i == my_ent ? my_y : v->y);
+        else if (indoors(my_zone)) p->high = 0;
+        else if (v->fly || p->high > 0) {                    /* up it goes in one long bound, and comes down a little faster */
             float to = v->fly && !(i == my_ent && landing) ? bc.on ? HIGH_BEHIND : HIGH_ABOVE : 0;
             p->high += clampf((to - p->high) * (to > 0 ? 1.7f : 3.4f), -420, 260) * dt;
             if (to <= 0 && p->high < 1.5f) p->high = 0;
@@ -324,7 +328,7 @@ static int puppet_move(int i, float *t) {
     const View *v = &V[i];
     const Puppet *p = &P[i];
     int mv = i == my_ent ? my_moving : (v->flags & EF_MOVE) != 0;
-    if (v->fly || p->high > 4) { *t = p->phase; return v->ride ? AN_FLY : AN_IDLE; }
+    if (!v->perch && (v->fly || p->high > 4)) { *t = p->phase; return v->ride ? AN_FLY : AN_IDLE; }
     if (p->an >= 0) { *t = p->t; return p->an; }
     *t = p->phase;
     if (v->flags & EF_CAST) return AN_CAST;

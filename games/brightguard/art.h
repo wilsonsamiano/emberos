@@ -149,6 +149,10 @@ static void furniture_sprite(int k, int v) {
         const Bit *b = &BITS[i];
         int x0 = (int)floorf(W / 2 + b->x - b->w), w = (int)ceilf(b->w * 2), base = H - 3 + (int)roundf(b->y + b->d), y1 = base - (int)(b->h0 * UP / 100), y0 = base - (int)(b->h1 * UP / 100), d = (int)roundf(b->d * 2);
         if (b->mat == BM_FIRE) { for (int y = y0; y < y1; y++) { float u = 1 - (float)(y - y0) / (float)(y1 - y0); for (int x = 0; x < w; x++) { float q = fabsf(x + 0.5f - w / 2.0f) / (w / 2.0f), lick = w > 8 ? 0.72f + 0.28f * sinf(x * 1.3f) : 1; if (u < lick * (1 - q * q)) pset(x0 + x, y, u > 0.6f * lick ? PX(255, 120, 50) : q < 0.45f && u < 0.4f ? PX(255, 246, 200) : PX(255, 196, 84)); } } continue; }
+        if (b->mat == BM_ROUND) {
+            for (int x = 0; x < w; x++) { float u = (x + 0.5f - b->w) / b->w; int q = (int)(sqrtf(fmaxf(0, 1 - u * u)) * b->d); for (int y = -q; y < q + y1 - y0; y++) pset(x0 + x, y0 - d / 2 + y, mul(b->col, y >= q ? 0.8f - 0.12f * u : hypotf(u, y / b->d) > 0.86f ? 1 : hypotf(u, y / b->d) > 0.7f ? 0.86f : 1.12f)); }
+            continue;
+        }
         if (b->mat == BM_LEAF) { Ramp g = ramp(v & 1 ? PX(82, 146, 74) : PX(110, 154, 68)); for (int q = 0; q < 6; q++) ell(W / 2 + cosf(q * 1.05f) * 5, y1 - 8 + sinf(q * 1.05f) * 5, 5, 4.6f, g); ell(W / 2, y1 - 10, 5.5f, 5, g); if (v > 1) for (int q = 0; q < 5; q++) box(W / 2 - 7 + q * 3, y1 - 13 + (q * 5) % 9, 2, 2, v == 2 ? PX(244, 146, 168) : PX(255, 232, 140)); continue; }
         for (int y = y0 - d; y < y0; y++) for (int x = 0; x < w; x++) pset(x0 + x, y, mul(bit_px(b->mat == BM_BOOKS || b->mat == BM_JARS ? BM_WOOD : b->mat, x, y - y0 + d, w, d, b->col), y == y0 - 1 ? 1.24f : 1.12f));
         for (int y = y0; y < y1; y++) for (int x = 0; x < w; x++) pset(x0 + x, y, mul(bit_px(b->mat, x, y - y0, w, y1 - y0, b->col), b->mat == BM_BOOKS || b->mat == BM_JARS ? 0.96f : x == w - 1 ? 0.7f : 0.84f));
@@ -156,7 +160,7 @@ static void furniture_sprite(int k, int v) {
     outline();
 }
 /* how far back from its foot the middle of a thing is */
-static float mid_of(int kind) { return kind == PR_TABLE ? 13 : kind == PR_BED ? 22 : kind == PR_STAIRS ? 24 : kind == PR_HEARTH ? 12 : is_furniture(kind) ? 7 : 0; }
+static float mid_of(int kind) { return tower_kind(kind) ? TOWER_R : kind == PR_TABLE ? 13 : kind == PR_BED ? 22 : kind == PR_STAIRS || kind == PR_STAIRWELL ? 24 : kind == PR_HEARTH ? 12 : is_furniture(kind) ? 7 : 0; }
 static void make_prop(int k, int v) {
     if (is_furniture(k)) { furniture_sprite(k, v); return; }
     u32 s = (u32)(k * 31 + v * 7 + 1);
@@ -269,6 +273,17 @@ static u32 room_px(const Zone *z, int x, int y) {
     int t = tile_at(z, x >> 4, y >> 4), k = room_at(x >> 4, y >> 4), n1 = NOISE(1, x + 40, y + 9);
     if (k < 0) return PX(14, 10, 16);
     const Room *r = &ROOMS[k];
+    if (is_round(k)) {                                  /* flags in rings round the middle, and the top of the near wall (the far one: towers.h) */
+        float dx = x - (r->x + r->w * 0.5f) * TILE, dy = y - (r->y + r->h * 0.5f) * TILE, d = hypotf(dx, dy);
+        if (d > 72) return d > 79 || dy < 0 ? PX(14, 10, 16) : d < 74 ? PX(92, 82, 84) : mul(PX(150, 142, 146), 0.94f + (n1 & 31) * 0.004f);
+        if (r->down < 0 && dy > 52 && fabsf(dx) < 21) return mix(PX(150, 116, 74), PX(255, 238, 196), clampf((d - 56) / 16, 0, 1));      /* the light at the door */
+        int row = (int)(d / 12), n = row * 6 + 1;
+        float g = (atan2f(dy, dx) / 6.2831853f + 0.5f) * n + row * 0.37f, fr = g - floorf(g);
+        u32 c = mul(r->down >= 0 ? BOARDS[k & 3] : PX(156, 148, 150), 0.90f + (whash((u32)((int)g % n), (u32)row, 8) & 31) * 0.006f);
+        if (t == T_RUG && hypotf(dx, dy) < 26) c = d > 23 ? PX(230, 206, 160) : mul(RUGS[k % 5], d > 18 ? 1 : 1.14f);
+        else if (fmodf(d, 12) < 1 || fr * d * 6.2831853f / n < 1) c = mul(c, 0.74f);
+        return d > 64 ? mul(c, 1 - (d - 64) * 0.03f) : c;
+    }
     if (t == T_ROCK) {
         static const signed char D[8][2] = {{6, 0}, {-6, 0}, {0, 6}, {0, -6}, {5, 5}, {-5, 5}, {5, -5}, {-5, -5}};
 #define IN_(X, Y) (tile_at(z, (X) >> 4, (Y) >> 4) != T_ROCK || (tile_at(z, (X) >> 4, ((Y) + WALL_UP) >> 4) != T_ROCK && (Y) < r->y * TILE))

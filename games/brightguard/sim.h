@@ -186,7 +186,7 @@ typedef struct {
     float link_t, burst_t, tele_t;
     Spawn sp;
     int slot;
-    u8 aloft;                               /* and it runs on the air */
+    u8 aloft;                               /* and it runs on the air; 2: on foot, up at the lamp of a tower */
     u8 riding;                              /* the coat of what it rides, from 1 */
     u8 fishing, meal;                       /* meal: what it ate last, for meal_t more seconds */
     float meal_t;
@@ -198,7 +198,8 @@ typedef struct {
     char ip[24];
     Buf in, out;
     Char c;
-    double heard, joined, blob_at, me_at, moved_at;
+    double heard, joined, blob_at, me_at, moved_at, stairs_at;
+    u8 on_stairs;                           /* just come by the stairs: first they step off them */
     int chain;
     float chain_t;
     int code;
@@ -716,7 +717,7 @@ static void walk_to(Ent *e, float x, float y, float sp) {
     if (l < 1) { e->moving = 0; return; }
     float ox = e->x, oy = e->y, s = sp * TICK;
     if (s > l) s = l;
-    (e->aloft ? air_move : slide_move)(&ZN[e->zone], &e->x, &e->y, dx / l * s, dy / l * s);
+    if (e->aloft == 2) perch_move(e->zone, &e->x, &e->y, dx / l * s, dy / l * s); else (e->aloft ? air_move : slide_move)(&ZN[e->zone], &e->x, &e->y, dx / l * s, dy / l * s);
     e->moving = hypotf(e->x - ox, e->y - oy) > 0.2f;
     e->stuck = e->moving ? 0 : e->stuck + TICK;
     face(e, dx, dy);
@@ -743,7 +744,8 @@ static void comp_tick(int i) {
         float wide = e->riding ? 2.1f : 1, tx = o->x + ox[k % 5] * wide, ty = o->y + oy[k % 5] * wide;
         if (!e->aloft && !can_stand(&ZN[e->zone], tx, ty)) { tx = o->x; ty = o->y; }
         float l = hypotf(tx - e->x, ty - e->y);
-        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, e->aloft ? l > 50 ? FLY_SPEED * 1.25f : FLY_SPEED : e->riding ? l > 50 ? RIDE_SPEED * 1.3f : RIDE_SPEED : l > 40 ? 105 : 80); else e->moving = 0;
+        if (e->aloft == 2) { float cx, cy, a = 0.5f + (k % 5) * 0.45f; if (perch_mid(e->zone, o->x, o->y, &cx, &cy) >= 0) { float g = atan2f(o->y - cy, o->x - cx) + (k & 1 ? -a : a); tx = cx + cosf(g) * 45; ty = cy + sinf(g) * 45; l = hypotf(tx - e->x, ty - e->y); } }
+        if (l > 14 || (l > 5 && e->moving)) walk_to(e, tx, ty, e->aloft == 2 ? 80 : e->aloft ? l > 50 ? FLY_SPEED * 1.25f : FLY_SPEED : e->riding ? l > 50 ? RIDE_SPEED * 1.3f : RIDE_SPEED : l > 40 ? 105 : 80); else e->moving = 0;
     }
 }
 /* ---------- monsters ---------- */
@@ -885,14 +887,26 @@ static void ent_tick(int i) {
 
 /* ---------- players coming, asking and going ---------- */
 static void send_char(Conn *c) { char t[CHARTXT]; Ent *e = &W.e[c->ent]; if (c->ready && !e->aloft) { c->c.zone = e->zone; c->c.x = (int)e->x; c->c.y = (int)e->y; } char_text(&c->c, t, sizeof t); Msg m; m_begin(&m, S_CHAR); wstr(&m, t); w32(&m, ++c->sent_no); w8(&m, c->need > c->saved_no); m_send(&m, &c->out); c->changed = c->hurry = 0; c->blob_at = W.now; }
-static void warp(Conn *c, int zone, float x, float y) {
+static void warp_to(Conn *c, int zone, float x, float y, int perch) {
     Ent *e = &W.e[c->ent];
-    if (indoors(zone)) get_down(e);
-    c->c.zone = zone; c->c.x = (int)x; c->c.y = (int)y;
+    if (indoors(zone) || perch || e->aloft == 2) get_down(e);
+    if (perch) e->aloft = 2;
+    if (!perch) { c->c.zone = zone; c->c.x = (int)x; c->c.y = (int)y; }      /* (up there nobody is saved: they come back to the foot of the ladder) */
     e->zone = (u8)zone; e->x = x; e->y = y; e->engaged = 0; stop_cast(e); e->rest = 0;
     for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[c->ent] = 0;
-    Msg m; m_begin(&m, S_WARP); w8(&m, zone); w16(&m, (int)x); w16(&m, (int)y); m_send(&m, &c->out);
+    Msg m; m_begin(&m, S_WARP); w8(&m, zone); w16(&m, (int)x); w16(&m, (int)y); w8(&m, perch); m_send(&m, &c->out);
     c->changed = 1;
+}
+static void warp(Conn *c, int zone, float x, float y) { warp_to(c, zone, x, y, 0); }
+/* down from the lamp, to the foot of the ladder */
+static void perch_down(Conn *c) {
+    Ent *e = &W.e[c->ent];
+    float cx, cy;
+    int k = perch_mid(e->zone, e->x, e->y, &cx, &cy);
+    if (k < 0) k = NHOUSES;
+    const Room *r = &ROOMS[ROOMS[k].up];
+    c->on_stairs = 1; c->stairs_at = W.now;
+    warp(c, Z_ROOMS, r->ux * TILE + 8, (r->uy + 1) * TILE + 10);
 }
 static void drop_comps(int owner) { for (int i = 0; i < FIRSTMOB; i++) if (W.e[i].type == E_COMP && (owner < 0 || W.e[i].owner == owner)) { W.e[i].type = E_NONE; for (int m = FIRSTMOB; m < MAXENT; m++) W.e[m].threat[i] = 0; } }
 static void apply_char(Conn *c) {
@@ -1040,16 +1054,23 @@ static void handle(Conn *c, int type, Rd *r) {
         int d = r8(r), mv = r8(r);
         if (r->bad || e->dead || zone != e->zone) return;
         if (mv && c->fish_st) fish_end(c);
+        if (e->aloft == 2 && !perch_ok(zone, x, y)) { warp_to(c, zone, e->x, e->y, 1); return; }
         float l = hypotf(x - e->x, y - e->y), can = 30 + (e->aloft ? 130 * FLY_SPEED / 78 : e->riding ? 130 * RIDE_SPEED / 78 : 130) * (float)(W.now - c->moved_at);
-        if (l > can || (e->aloft ? x < 6 || y < 6 || x > ZN[zone].w * TILE - 2 || y > ZN[zone].h * TILE - 2 : !can_stand(&ZN[e->zone], x, y))) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
+        if (e->aloft == 2 ? 0 : l > can || (e->aloft ? x < 6 || y < 6 || x > ZN[zone].w * TILE - 2 || y > ZN[zone].h * TILE - 2 : !can_stand(&ZN[e->zone], x, y))) { if (l > 8) warp(c, e->zone, e->x, e->y); return; }
         c->moved_at = W.now;
         if (mv) { e->rest = 0; if (l > 3 && e->cast >= 0) { stop_cast(e); inform(c, LC_BAD, "You moved, and lost the spell."); } }
         e->x = x; e->y = y; e->moving = (u8)(mv != 0);
         if (mv || !e->engaged) e->dir = (u8)(d & 3);
         const Zone *z = &ZN[e->zone];
+        if (e->aloft == 2) { if (W.now - c->stairs_at > 0.5 && perch_hatch(zone, x, y) >= 0) perch_down(c); return; }
         if (e->aloft) { int to; float X, Y; if (fly_across(e->zone, x, y, &to, &X, &Y)) { warp(c, to, X, Y); return; } }
         for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
-        if (!e->aloft) { int to; float X, Y; if (door_way(e->zone, (int)x / TILE, (int)y / TILE, &to, &X, &Y)) warp(c, to, X, Y); }
+        if (!e->aloft) {
+            int to; float X, Y;
+            int way = door_way(e->zone, (int)x / TILE, (int)y / TILE, &to, &X, &Y);
+            if (!way) { if (!mv || W.now - c->stairs_at > 0.8) c->on_stairs = 0; }
+            else if (way == 1 || !c->on_stairs) { if (way > 1) { c->on_stairs = 1; c->stairs_at = W.now; fish_end(c); } warp_to(c, to, X, Y, way == 3); }
+        }
         break; }
     case C_ENGAGE: {
         int t = r8(r);
@@ -1207,6 +1228,7 @@ static void handle(Conn *c, int type, Rd *r) {
     case C_RIDE: {                                       /* into the saddle (1) or out of it (0), up into the air (2) and back to the ground (3) */
         int up = r8(r);
         if (r->bad || e->dead) return;
+        if (e->aloft == 2) { if (up == 0 || up == 3) perch_down(c); return; }
         if (e->aloft) {
             if ((up != 0 && up != 3) || !can_land(&ZN[e->zone], e->x, e->y)) return;
             e->aloft = 0; event(e->zone, EV_MOUNT, c->ent, c->ent, 0, 0);
@@ -1316,7 +1338,7 @@ static void send_snap(Conn *c) {
         for (int k = 0; k < NBUFFS; k++) if (e->buff[k] > 0) b |= 1 << k;
         w16(&m, b);
         w8(&m, e->burst_t > 0 ? e->burst << 4 : e->link_t > 0 ? e->link_prop : 0);
-        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); { const Conn *q = e->type == E_PLAYER ? conn_of(i) : NULL; w8(&m, e->riding | e->aloft << 3 | (q && has_shop(&q->c)) << 4); } wstr(&m, e->name); }
+        if (e->type != E_MOB) { w16(&m, (int)ceilf(e->hp)); w16(&m, (int)e->mhp); w16(&m, (int)e->mp); w16(&m, (int)e->mmp); w16(&m, (int)e->focus); w8(&m, e->skin); w8(&m, e->hair); w8(&m, e->style); { const Conn *q = e->type == E_PLAYER ? conn_of(i) : NULL; w8(&m, e->riding | (e->aloft != 0) << 3 | (q && has_shop(&q->c)) << 4 | (e->aloft == 2) << 5); } wstr(&m, e->name); }
         n++;
     }
     m.d[at] = (u8)n;

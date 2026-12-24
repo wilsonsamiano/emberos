@@ -194,6 +194,7 @@ static void crossed(int m, float w, float h) {
     for (int i = 0; i < 2; i++) { float x = (i ? 0.7071f : 0.7071f) * w / 2, y = (i ? 0.7071f : -0.7071f) * w / 2; quad(m, (S3){-x, -y, h}, (S3){x, y, h}, (S3){x, y, 0}, (S3){-x, -y, 0}, 0, 0, 1, 1, 0xFFFFFFFFu, 1, 0); }
 }
 static void door_on(float y, float h) { quad(MA_DOOR, (S3){-16, y, h + 60}, (S3){16, y, h + 60}, (S3){16, y, h - 3}, (S3){-16, y, h - 3}, 0, 0, 1, 1, WHITE_, 0, 14); }
+static void hatch_on(float h) { quad(MA_PLANK, (S3){-9, -42, h + 0.6f}, (S3){9, -42, h + 0.6f}, (S3){9, -26, h + 0.6f}, (S3){-9, -26, h + 0.6f}, 0, 0, 1, 1, PX(112, 78, 54), 1, 4); }
 static void window_on(float x, float y, float h) { quad(MA_WINDOW, (S3){x - 13, y, h + 28}, (S3){x + 13, y, h + 28}, (S3){x + 13, y, h}, (S3){x - 13, y, h}, 0, 0, 1, 1, WHITE_, 0, 14); }
 
 static void grow_tree(int kind, int v) {
@@ -229,6 +230,7 @@ static void grow_tree(int kind, int v) {
     if (wl) ring(MA_CURTAIN, 0, 0, 10, 84, 34, 62, 122, 0, 1, 1, PX(236, 240, 232), 2);
 }
 /* what stands in the houses: the boxes of rooms.h. What stands on something is drawn after it */
+static int so_open;                                     /* the tower we stand on ourselves: without its roof, and nothing between us and the land */
 static void furniture_parts(int kind, int v) {
     static const u8 M[] = {[BM_WOOD] = MA_PLANK, [BM_PLAIN] = MA_PLAIN, [BM_STONE] = MA_BLOCK, [BM_BOOKS] = MA_BOOKS, [BM_JARS] = MA_JARS, [BM_FIRE] = MA_FIRE, [BM_LEAF] = MA_LEAF, [BM_STEEL] = MA_PLAIN, [BM_CLOTH] = MA_PLAIN};
     int n = 0;
@@ -237,6 +239,7 @@ static void furniture_parts(int kind, int v) {
         int from = nsides;
         if (b->mat == BM_LEAF) { for (int q = 0; q < 6; q++) leafball((v > 1 ? MA_BERRY : MA_BUSH) + (v & 1), cosf(q * 1.05f) * 5, b->y + sinf(q * 1.05f) * 5, 17 + (q & 1) * 5, 7, 0.9f, q & 1); leafball(MA_BUSH, 0, b->y, 25, 7, 1, 0); }
         else if (b->mat == BM_FIRE) { u32 lc = so.lc; so.lc = WHITE_; for (int q = 0; q < (b->w < 4 ? 2 : 1); q++) { float X = q ? 0 : b->w, Y = q ? b->w : 0; quad(MA_FIRE, (S3){b->x - X, b->y - Y, b->h1}, (S3){b->x + X, b->y + Y, b->h1}, (S3){b->x + X, b->y + Y, b->h0}, (S3){b->x - X, b->y - Y, b->h0}, 0, 0, 1, 1, WHITE_, 1, 0); } so.lc = lc; }
+        else if (b->mat == BM_ROUND) { ring(MA_PLAIN, b->x, b->y, 12, b->w, b->h0, b->w, b->h1, 0, 1, 1, mul(b->col, 0.86f), 0); disc(MA_PLAIN, b->x, b->y, 12, b->w, b->h1, b->col, 0); }
         else block(M[b->mat], b->x, b->y, b->w, b->d, b->h0, b->w, b->d, b->h1, b->mat == BM_STONE ? clampf((b->h1 - b->h0) / 60, 0.2f, 1) : 1, b->col);
         for (int q = from; q < nsides; q++) sides[q].key -= b->h0 * 0.8f + n * 0.3f + (kind == PR_SHELF && n ? 30 : 0);
         n++;
@@ -302,9 +305,9 @@ static void solid_parts(int kind, int v) {
         for (int j = 0; j < 5; j++) ring(MA_BLOCK, 0, 0, 12, R0 + (R1 - R0) * j / 5, H * j / 5 + (b && !j ? 9 : 0), R0 + (R1 - R0) * (j + 1) / 5, H * (j + 1) / 5, 0, 1, 0.5f, c, 0);
         door_on(R0 * 0.966f + 0.8f, b ? 9 : 0); window_on(0, R0 * 0.966f + (R1 - R0) * 0.5f + 1, H * 0.46f); window_on(0, R0 * 0.966f + (R1 - R0) * 0.8f + 1, H * 0.74f);
         if (b) {
-            ring(MA_BLOCK, 0, 0, 12, 30, 206, 42, 214, 0, 0.25f, 0.5f, c, 0); ring(MA_BLOCK, 0, 0, 12, 42, 214, 42, 220, 0, 0.2f, 0.5f, c, 0); disc(MA_ROCK, 0, 0, 12, 42, 220, c, 0); ring(MA_BARS, 0, 0, 12, 40, 220, 40, 232, 0, 0.4f, 0.75f, GO, 1);
-            ring(MA_PLAIN, 0, 0, 8, 12, 220, 18, 227, 0, 1, 1, GO, 2); for (int i = 0; i < 4; i++) { float a = 0.7854f + i * 1.5708f; block(MA_PLAIN, cosf(a) * 33, sinf(a) * 33, 2.4f, 2.4f, 220, 2.4f, 2.4f, 264, 1, GO); }
-            ring(MA_SHINGLE, 0, 0, 8, 48, 262, 1, 304, 0, 1, 0.5f, PX(196, 96, 84), 2);
+            ring(MA_BLOCK, 0, 0, 12, 30, 196, 49, 214, 0, 0.5f, 0.5f, c, 0); ring(MA_BLOCK, 0, 0, 12, 49, 214, 49, 220, 0, 0.2f, 0.5f, c, 0); disc(MA_ROCK, 0, 0, 12, 49, 220, c, -30); ring(MA_BARS, 0, 0, 12, 47, 220, 47, 232, 0, 0.4f, 0.75f, GO, 1);
+            ring(MA_PLAIN, 0, 0, 8, 12, 220, 18, 230, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 8, 17.4f, 229, PX(120, 60, 40), 4); for (int i = 0; i < 4; i++) { float a = 0.7854f + i * 1.5708f; block(MA_PLAIN, cosf(a) * 46, sinf(a) * 46, 2.4f, 2.4f, 220, 2.4f, 2.4f, so_open ? 233 : 264, 1, GO); }
+            if (so_open) hatch_on(220); else ring(MA_SHINGLE, 0, 0, 8, 55, 262, 1, 304, 0, 1, 0.5f, PX(196, 96, 84), 2);
         } else {
             ring(MA_SHINGLE, 0, 0, 12, 40, 176, 1, 228, 0, 1, 0.5f, PX(196, 92, 78), 2);
             bough(MA_BARK, (S3){0, 28, 186}, (S3){0, 48, 186}, 4, 4, WD);
@@ -316,7 +319,7 @@ static void solid_parts(int kind, int v) {
         ring(MA_ROCK, 0, 0, 10, 60, 0, 48, 14, 0, 0.5f, 0.6f, ST, 0); disc(MA_ROCK, 0, 0, 10, 48, 14, topped(ST), -40);
         for (int j = 0; j < 6; j++) ring(MA_PLAIN, 0, 0, 12, 44 - j * 3, 14 + j * 33, 41 - j * 3, 47 + j * 33, 0, 1, 1, j & 1 ? rd : w, 0);
         door_on(44, 14); window_on(0, 34.5f, 112); window_on(0, 29, 172);
-        ring(MA_PLAIN, 0, 0, 12, 27, 210, 36, 216, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 12, 36, 217, GO, 0); ring(MA_BARS, 0, 0, 12, 35, 217, 35, 228, 0, 0.4f, 0.75f, GO, 1); ring(MA_GLASS, 0, 0, 8, 23, 217, 23, 256, 0, 1, 1, WHITE_, 0); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2);
+        ring(MA_PLAIN, 0, 0, 12, 27, 200, 48, 216, 0, 1, 1, GO, 0); ring(MA_PLAIN, 0, 0, 12, 48, 216, 48, 220, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 12, 48, 220, mul(GO, 0.8f), -30); ring(MA_BARS, 0, 0, 12, 46, 220, 46, 232, 0, 0.4f, 0.75f, GO, 1); ring(MA_GLASS, 0, 0, 8, 19, 220, 19, 256, 0, 1, 1, WHITE_, 0); if (so_open) hatch_on(220); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2);
         block(MA_PLAIN, 66, 0, 23, 20, 0, 23, 20, 50, 1, w); gable(66, 0, 28, 26, 48, 80, rd, w); window_on(66, 20.8f, 14); break; }
     case PR_BOAT: {
         static const float X[6] = {-27, -18, -6, 8, 19, 28}, W[6] = {5, 9, 11, 10.5f, 7, 0.6f}, T_[6] = {14, 12.5f, 12, 12, 13.5f, 17}; u32 c = BOAT[v], in = PX(150, 104, 66);

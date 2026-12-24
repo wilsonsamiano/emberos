@@ -256,6 +256,7 @@ static int my_room(void) { return my_zone == Z_ROOMS ? room_at((int)my_x / TILE,
 /* seen from above only the faces to the south show */
 static void draw_faces(int zone, u32 lc) {
     int room = my_room(), H = room >= 0 ? WALL_UP : zone == Z_TOLL ? 24 : 22;
+    if (is_round(room)) return;                         /* towers.h */
     SDL_Texture *t = room >= 0 ? room_wall(room, 1, 0) : wall_of(zone);
     if (!t) return;
     SDL_SetTextureColorMod(t, (u8)cr(lc), (u8)cg(lc), (u8)cb(lc)); SDL_SetTextureAlphaMod(t, 255);
@@ -455,7 +456,7 @@ static void draw_vault(u32 lc) {
 static void draw_ceiling(u32 lc) {
     static SDL_Texture *t;
     int k = my_room();
-    if (k < 0 || bc.dist * bc.sp > ROOM_HIGH - 4) return;
+    if (k < 0 || is_round(k) || bc.dist * bc.sp > ROOM_HIGH - 4) return;
     if (!t) {
         static u32 b[64 * 64];
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) b[y * 64 + x] = x < 12 ? mul(PX(112, 72, 50), x == 0 ? 1.25f : x > 9 ? 0.6f : 0.95f) : mul(PX(146, 104, 72), (y % 11 == 0 ? 0.62f : 0.88f + (whash((u32)y / 11, 4, 6) & 15) * 0.012f) * (x < 18 ? 0.72f : 1));
@@ -469,7 +470,7 @@ static void draw_ceiling(u32 lc) {
         face3(t, (P3){X, Y, ROOM_HIGH, 0, 0}, (P3){X1, Y, ROOM_HIGH, u, 0}, (P3){X1, Y1, ROOM_HIGH, u, v}, (P3){X, Y1, ROOM_HIGH, 0, v}, w * 2, h * 2, lit(lc, 0.72f, 1));
     }
     float X = (r->x + r->w / 2 - 1) * TILE, Y = (r->y + r->h) * TILE;
-    if (eye_y < Y - 24) face3(t, (P3){X, Y, ROOM_HIGH, 0, 0}, (P3){X + 48, Y, ROOM_HIGH, 0.75f, 0}, (P3){X + 48, Y + 32, ROOM_HIGH, 0.75f, 0.5f}, (P3){X, Y + 32, ROOM_HIGH, 0, 0.5f}, 4, 4, lit(lc, 0.6f, 1));
+    if (r->down < 0 && eye_y < Y - 24) face3(t, (P3){X, Y, ROOM_HIGH, 0, 0}, (P3){X + 48, Y, ROOM_HIGH, 0.75f, 0}, (P3){X + 48, Y + 32, ROOM_HIGH, 0.75f, 0.5f}, (P3){X, Y + 32, ROOM_HIGH, 0, 0.5f}, 4, 4, lit(lc, 0.6f, 1));
     gsend();
 }
 

@@ -73,7 +73,7 @@ static void tour_go(int z, float x, float y) {
 static void tour_fit(int l) { if (tour.fit) tour_level(l); }
 
 /* ---------- places ---------- */
-typedef struct { const char *name; u8 zone, how, k, lvl; } Place;     /* how: 0 a waystone, 1 a person, 2 water to fish in, 3 one of SIGHTS */
+typedef struct { const char *name; u8 zone, how, k, lvl; } Place;     /* how: 0 a waystone, 1 a person, 2 water to fish in, 3 one of SIGHTS, 4 one of ROOMS, just inside, 5 up at the lamp of that tower */
 static const Place PLACES[] = {
     {"Lanternrest, by the waystone", Z_TOWN, 0, 0, 1}, {"Captain Ysolde, who has work", Z_TOWN, 1, N_CAPTAIN, 1}, {"Bram's smithy and workbench", Z_ROOMS, 1, N_SMITH, 5},
     {"Pell's store: rods, food, bottles", Z_ROOMS, 1, N_PEDLAR, 5}, {"The inn: friends for hire", Z_ROOMS, 1, N_INN, 5}, {"The stable: vesperwings", Z_TOWN, 1, N_STABLE, 8},
@@ -86,6 +86,7 @@ static const Place PLACES[] = {
     {"Hidden: the wreck", Z_SHORE, 3, 6, 12}, {"Hidden: Pinewatch", Z_SHORE, 3, 7, 12}, {"Hidden: the hearth in the snow", Z_FELL, 3, 10, 14},
     {"At home: Tarrant's Bakery", Z_ROOMS, 1, N_NELL, 1}, {"At home: the healer", Z_ROOMS, 1, N_SELA, 1}, {"At home: Old Tam", Z_ROOMS, 1, N_TAM, 5}, {"At home: the ferryman", Z_ROOMS, 1, N_OSRIC, 4}, {"At home: Orchard Farm", Z_ROOMS, 1, N_TILDA, 9},
     {"At home: Pinewatch", Z_ROOMS, 1, N_THEA, 12}, {"At home: the harbour house", Z_ROOMS, 1, N_BRAN, 12}, {"At home: Hob's Kitchen", Z_ROOMS, 1, N_HOB, 14}, {"At home: Joss's Store", Z_ROOMS, 1, N_JOSS, 14},
+    {"Inside the Beacon", Z_ROOMS, 4, NHOUSES, 1}, {"Up at the lamp of the Beacon", Z_TOWN, 5, NHOUSES, 1}, {"Inside the windmill", Z_ROOMS, 4, NHOUSES + 1, 11}, {"Up at the lamp of the lighthouse", Z_SHORE, 5, NHOUSES + 2, 13}, {"The inn, upstairs", Z_ROOMS, 4, ROOM_UP + 8, 5},
 };
 static void tour_place(int p) {
     const Place *P_ = &PLACES[p];
@@ -93,6 +94,8 @@ static void tour_place(int p) {
     float x = 0, y = 0;
     int face_ = -1;
     if (P_->how == 1) { x = NPCS[P_->k].x * TILE + 8; y = NPCS[P_->k].y * TILE + 12; tour_stand(P_->zone, &x, &y, 18); face_ = 1; }
+    else if (P_->how == 4) { x = (ROOMS[P_->k].x + ROOMS[P_->k].w / 2) * TILE + 8; y = (ROOMS[P_->k].y + ROOMS[P_->k].h - 3) * TILE + 8; }
+    else if (P_->how == 5) { int to; const Room *r = &ROOMS[ROOMS[P_->k].up]; door_way(Z_ROOMS, r->ux, r->uy, &to, &x, &y); }
     else if (P_->how == 3) { x = SIGHTS[P_->k].x * TILE + 8; y = SIGHTS[P_->k].y * TILE + 8; tour_stand(P_->zone, &x, &y, 14); }
     else {
         for (int i = 0, k = P_->k; i < z->npr; i++) if (z->pr[i].kind == PR_WAYSTONE && k-- == 0) { x = z->pr[i].x; y = z->pr[i].y; tour_stand(P_->zone, &x, &y, 14); break; }
@@ -107,6 +110,7 @@ static void tour_place(int p) {
     }
     tour_fit(P_->lvl);
     tour_go(P_->zone, x, y);
+    if (P_->how == 5) warp_to(tour_c(), P_->zone, x, y, 1);
     tour.face = face_;
 }
 

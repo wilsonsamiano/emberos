@@ -5,6 +5,7 @@
 #ifndef VW_AFAR_H
 #define VW_AFAR_H
 #include "solid.h"
+#include "towers.h"
 
 #define SOLID_FAR 560                                   /* from here on things go out in rows */
 static float sight(int kind) {                          /* how far off this can be seen */

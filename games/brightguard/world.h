@@ -8,7 +8,7 @@ enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, NZONES };
 static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors"};
 enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE, T_DROP, T_FLOOR, T_RUG };      /* T_DROP: past the edge of a high land, nothing but air; T_FLOOR: boards, in the houses */
 enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT,
-       PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
+       PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, PR_MILLSTONE, PR_SACK, PR_GEAR, PR_STAIRWELL, PR_LADDER, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
 typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles; tx, ty: where you come out */
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
@@ -402,7 +402,7 @@ static void make_worlds(void) {
     make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]);
     static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}};
     for (int i = 0; i < Z_ROOMS; i++) { int x = from[i][0], y = from[i][1]; grow_at(i, &x, &y); find_reach(&ZN[i], x, y); on_ground(&ZN[i]); more_mobs(&ZN[i], i); }
-    for (int k = 0; k < NROOMS; k++) find_reach(&ZN[Z_ROOMS], ROOMS[k].x + ROOMS[k].w / 2, ROOMS[k].y + ROOMS[k].h - 2);
+    for (int k = 0; k < NROOMS; k++) find_reach(&ZN[Z_ROOMS], ROOMS[k].x + ROOMS[k].w / 2, ROOMS[k].y + ROOMS[k].h - 3);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];
