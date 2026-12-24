@@ -3573,12 +3573,45 @@ static void reap_background(void) {
 }
 
 /* ---------- Wi-Fi ---------- */
-static void wifi_refresh(int with_list) {
-    if (DESKTOP) return;
-    char buf[4096];
-    char *argv_status[] = {G.wifi_cmd, "status", NULL};
+/* ---------- status commands without stopping the screen ----------
+   ember-wifi status (wpa_cli) and ember-bt status (bluetoothctl) take from a
+   few hundredths of a second to over a second on the H700, more while the
+   radios are still starting at boot. Run in the foreground they froze the
+   start-up animation and made Settings stutter every few seconds, so the
+   ones that only refresh a status line run alongside the launcher. */
+typedef struct { pf_pid pid; int fd; size_t len; char buf[4096]; } AsyncCap;
+static AsyncCap wifi_cap = {-1, -1, 0, ""}, bt_cap = {-1, -1, 0, ""};
+
+/* 1 when it started (or was already running) */
+static int acap_start(AsyncCap *a, char *const argv[]) {
+    if (a->pid > 0) return 1;
+    a->len = 0;
+    a->buf[0] = 0;
+    a->pid = pf_spawn_reader(argv, PF_QUIET | PF_NO_INPUT, &a->fd, 0, 1);
+    return a->pid > 0;
+}
+/* 1 once it ended: its output in a->buf, its exit code in *code */
+static int acap_poll(AsyncCap *a, int *code) {
+    if (a->pid <= 0) return 0;
+    char tmp[512];
+    long r;
+    while (a->fd >= 0 && (r = pf_read(a->fd, tmp, sizeof tmp)) > 0) {
+        size_t c = (size_t)r < sizeof a->buf - 1 - a->len ? (size_t)r : sizeof a->buf - 1 - a->len;
+        memcpy(a->buf + a->len, tmp, c);
+        a->len += c;
+        a->buf[a->len] = 0;
+    }
+    if (a->fd >= 0 && r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return 0;   /* more to come */
+    pf_close(a->fd);
+    a->fd = -1;
+    *code = pf_wait(a->pid);
+    a->pid = -1;
+    return 1;
+}
+
+static void wifi_status_parse(char *buf, int ok) {
     G.wstate[0] = G.wssid[0] = G.wip[0] = 0;
-    if (cmd_capture(argv_status, buf, sizeof buf) != 0) { snprintf(G.wstate, sizeof G.wstate, "UNAVAILABLE"); return; }
+    if (!ok) { snprintf(G.wstate, sizeof G.wstate, "UNAVAILABLE"); return; }
     char *save = NULL;
     for (char *l = strtok_r(buf, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
         if (!strncmp(l, "state=", 6)) snprintf(G.wstate, sizeof G.wstate, "%s", l + 6);
@@ -3586,14 +3619,32 @@ static void wifi_refresh(int with_list) {
         else if (!strncmp(l, "ip=", 3)) snprintf(G.wip, sizeof G.wip, "%s", l + 3);
     }
     if (G.bg_pid <= 0) G.wifi_on = strcmp(G.wstate, "OFF") != 0;
-    if (!with_list) return;
+}
+/* the status line only, alongside (see AsyncCap); wifi_status_tick takes the answer */
+static void wifi_status_async(void) {
+    if (DESKTOP) return;
+    char *argv[] = {G.wifi_cmd, "status", NULL};
+    if (!acap_start(&wifi_cap, argv)) wifi_status_parse(NULL, 0);
+}
+static void wifi_status_tick(void) {
+    int code;
+    if (acap_poll(&wifi_cap, &code)) wifi_status_parse(wifi_cap.buf, code == 0);
+}
+
+static void wifi_refresh(int with_list) {
+    if (DESKTOP) return;
+    char buf[4096];
+    char *argv_status[] = {G.wifi_cmd, "status", NULL};
+    int ok = cmd_capture(argv_status, buf, sizeof buf) == 0;
+    wifi_status_parse(buf, ok);
+    if (!ok || !with_list) return;
 
     char *argv_list[] = {G.wifi_cmd, "list", NULL};
     char cur[64];
     snprintf(cur, sizeof cur, "%s", G.wifi_sel > 0 && G.wifi_sel <= G.nnets ? G.nets[G.wifi_sel - 1].ssid : "");
     G.nnets = 0;
     if (cmd_capture(argv_list, buf, sizeof buf) != 0) return;
-    save = NULL;
+    char *save = NULL;
     for (char *l = strtok_r(buf, "\n", &save); l && G.nnets < 32; l = strtok_r(NULL, "\n", &save)) {
         int sig, sec, sav, off = 0;
         if (sscanf(l, "%d|%d|%d|%n", &sig, &sec, &sav, &off) < 3 || off <= 0 || !l[off]) continue;
@@ -3615,7 +3666,8 @@ static void wifi_poll(void) {
     if (G.screen != SCR_WIFI && G.screen != SCR_SETTINGS && G.screen != SCR_WEBQR) return;
     if (now < G.wifi_poll_at) return;
     G.wifi_poll_at = now + (G.screen == SCR_WIFI ? 2000 : 4000);
-    wifi_refresh(G.screen == SCR_WIFI);
+    if (G.screen == SCR_WIFI) wifi_refresh(1);
+    else wifi_status_async();             /* Settings' status line: without a stutter */
     if (G.screen == SCR_WIFI && G.wifi_on && now >= G.wifi_scan_at) {
         char *argv[] = {G.wifi_cmd, "scan", NULL};
         cmd_capture(argv, NULL, 0);
@@ -3856,17 +3908,33 @@ static void media_check(int force) {
 }
 
 /* ---------- Bluetooth ---------- */
-static void bt_refresh(int with_list) {
-    if (DESKTOP) return;
-    char buf[4096];
-    char *argv_s[] = {G.bt_cmd, "status", NULL};
-    G.bt_avail = cmd_capture(argv_s, buf, sizeof buf) == 0;
+static void bt_status_parse(const char *buf, int ok) {
     int on = 0;
+    G.bt_avail = ok;
     G.bt_scanning = 0;
     if (strstr(buf, "state=UNAVAILABLE")) G.bt_avail = 0;
     if (strstr(buf, "state=ON")) on = 1;
     if (strstr(buf, "scanning=1")) G.bt_scanning = 1;
     if (G.bt_pid <= 0) G.bt_on = on;
+}
+/* the status alone, alongside (see AsyncCap) */
+static void bt_status_async(void) {
+    if (DESKTOP) return;
+    char *argv[] = {G.bt_cmd, "status", NULL};
+    if (!acap_start(&bt_cap, argv)) bt_status_parse("", 0);
+}
+static void bt_status_tick(void) {
+    int code;
+    if (acap_poll(&bt_cap, &code)) bt_status_parse(bt_cap.buf, code == 0);
+}
+
+static void bt_refresh(int with_list) {
+    if (DESKTOP) return;
+    char buf[4096];
+    char *argv_s[] = {G.bt_cmd, "status", NULL};
+    buf[0] = 0;
+    int ok = cmd_capture(argv_s, buf, sizeof buf) == 0;
+    bt_status_parse(buf, ok);
     if (!with_list) return;
     char cur[18];
     snprintf(cur, sizeof cur, "%s", G.bt_sel > 0 && G.bt_sel <= G.nbts ? G.bts[G.bt_sel - 1].mac : "");
@@ -5091,6 +5159,24 @@ static int night_preset(const char *base, char *out, size_t n) {
     return 1;
 }
 static const char *PERF_NAMES[4] = {"Balanced", "Battery saver", "Maximum", "Auto"};
+/* Auto's choice for a console on the H700 (perf_mode 3, no choice for the
+   game): the cores that need every bit of the chip get Maximum even on
+   battery, consoles an H700 plays at a fraction of its speed get Battery saver
+   on battery (Balanced when plugged in: ember-hwd's mode 4), the rest Auto's
+   usual Maximum plugged in, Balanced on battery (-1). */
+static int perf_auto_for(const System *s) {
+    static const char *HEAVY[] = {"mupen64plus_next", "parallel_n64", "desmume2015", "desmume", "melonds", "melondsds", "ppsspp", "flycast", NULL};
+    static const char *LIGHT = " gb gbc nes sms gg sg1000 atari2600 atari7800 lynx ngp ngpc wswan wswanc msx pcengine ";
+    for (int i = 0; HEAVY[i]; i++) if (!strcmp(s->core, HEAVY[i])) return 2;
+    /* (light by console: Genesis Plus GX plays the Master System and the Mega CD) */
+    char id[48];
+    snprintf(id, sizeof id, " %s ", s->id);
+    return strstr(LIGHT, id) ? 4 : -1;
+}
+static const char *perf_auto_name(const System *s) {
+    int a = perf_auto_for(s);
+    return a == 2 ? "Auto: Maximum" : a == 4 ? "Auto: Battery saver" : "Auto";
+}
 static const int SAVER_MIN[] = {0, 2, 5, 10, 15};
 #define NSAVER 5
 static const int SLEEP_OFF_MIN[] = {0, 2, 5, 15, 30, 60, 120, 240};
@@ -6252,6 +6338,45 @@ static void opt_file_set(const char *file, const char *key, const char *val, int
     free(buf);
 }
 
+/* key = val only where the file doesn't have the key yet: a starting value
+   the user's own choice (RetroArch's Core Options, saved there) replaces */
+static void opt_file_default(const char *file, const char *key, const char *val) {
+    FILE *f = fopen(file, "r");
+    if (f) {
+        char line[1024];
+        size_t kl = strlen(key);
+        int has = 0;
+        while (!has && fgets(line, sizeof line, f)) has = !strncmp(line, key, kl) && (line[kl] == ' ' || line[kl] == '=');
+        fclose(f);
+        if (has) return;
+    }
+    opt_file_set(file, key, val, 1);
+}
+
+/* The heavier cores' settings that matter most on an H700 (4 Cortex-A53 cores,
+   Mali-G31), as starting values only. Option names and values checked against
+   the core versions Ember builds (external/package): Mupen64Plus-Next 8623e49,
+   Flycast v2.7, DeSmuME 2015 422b688. */
+static void h700_core_defaults(const char *core) {
+    char opt[PATH_LEN + 64];
+    if (DESKTOP) return;
+    if (!strcmp(core, "mupen64plus_next")) {
+        snprintf(opt, sizeof opt, "%s/Mupen64Plus-Next/Mupen64Plus-Next.opt", G.ra_config_dir);
+        opt_file_default(opt, "mupen64plus-43screensize", "320x240");   /* the screen's own size: a quarter of the GPU work of 640x480 */
+        opt_file_default(opt, "mupen64plus-FrameDuping", "True");       /* smoother when a game dips below full speed */
+    } else if (!strcmp(core, "flycast")) {
+        snprintf(opt, sizeof opt, "%s/Flycast/Flycast.opt", G.ra_config_dir);
+        opt_file_default(opt, "reicast_enable_dsp", "disabled");        /* Flycast's own low-end default */
+        opt_file_default(opt, "reicast_auto_skip_frame", "some");       /* ditto */
+        opt_file_default(opt, "reicast_anisotropic_filtering", "off");  /* 4x costs GPU time the 640x480 screen can't show */
+    } else if (!strcmp(core, "desmume2015")) {
+        snprintf(opt, sizeof opt, "%s/DeSmuME 2015/DeSmuME 2015.opt", G.ra_config_dir);
+        opt_file_default(opt, "desmume_num_cores", "4");                /* the 3D renderer on all four cores (default 1) */
+        opt_file_default(opt, "desmume_frameskip", "1");
+        opt_file_default(opt, "desmume_gfx_edgemark", "disabled");
+    }
+}
+
 static unsigned col_argb(Col c) { return 0xFF000000u | (unsigned)c.r << 16 | (unsigned)c.g << 8 | c.b; }
 
 /* RetroArch's messages while playing: only the ones worth reading, all in one
@@ -6743,6 +6868,7 @@ static void write_launch_cfg(int sys, const char *rom, const Net *net, const cha
         }
         opt_file_set(opt, "pcsx_rearmed_vibration", rmb ? "enabled" : "disabled", 1);
     }
+    h700_core_defaults(G.systems[sys].core);
     /* widescreen on a widescreen TV, and native rumble paks/cartridges per core */
     {
         int tw = 0, th = 0;
@@ -6965,7 +7091,8 @@ static void launch_net_run(int sys_idx, const char *rom, const Net *net) {
     /* performance mode for this game (ember-hwd) */
     const char *perf_run = env_or("EMBER_PERF_RUN", RP("/run/ember-perf"));
     int pm = gopt_int(rom, "perf", -1);
-    if (pm >= 0 && pm <= 2) write_int_file(perf_run, pm); else unlink(perf_run);
+    if ((pm < 0 || pm > 2) && !DESKTOP && pref_int("perf_mode", 3) == 3) pm = perf_auto_for(s);
+    if ((pm >= 0 && pm <= 2) || pm == 4) write_int_file(perf_run, pm); else unlink(perf_run);
     /* DS: hold L2 for the stylus (ember-padd) */
     const char *touch_run = env_or("EMBER_TOUCH_RUN", RP("/run/ember-touch"));
     if (!strcmp(s->core, "desmume2015")) write_int_file(touch_run, 1); else unlink(touch_run);
@@ -7287,7 +7414,8 @@ static void gm_value(int item, char *out, size_t n) {
     }
     case GM_PERF: {
         int m = gopt_int(G.gm_path, "perf", -1);
-        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", PERF_NAMES[pref_int("perf_mode", 3) % 4]);
+        int pd = pref_int("perf_mode", 3) % 4;
+        if (m < 0 || m > 2) snprintf(out, n, "< Default: %s >", pd == 3 && !DESKTOP && G.gm_sys >= 0 ? perf_auto_name(&G.systems[G.gm_sys]) : PERF_NAMES[pd]);
         else snprintf(out, n, "< %s >", PERF_NAMES[m]);
         break;
     }
@@ -10264,8 +10392,8 @@ int main(int argc, char **argv) {
     players_refresh(0);
     tz_load();
     ra_load();
-    wifi_refresh(0);
-    bt_refresh(0);
+    wifi_status_async();                   /* answers arrive while the start-up animation plays */
+    bt_status_async();
     theme_load_saved();
     confirm_b = pref_int("ember/confirm_b", 0) == 1;
     {
@@ -10382,7 +10510,9 @@ int main(int argc, char **argv) {
         players_reap();
         lobby_reap();
         wifi_poll();
+        wifi_status_tick();
         bt_poll();
+        bt_status_tick();
         update_poll();
         osd_poll();
         {

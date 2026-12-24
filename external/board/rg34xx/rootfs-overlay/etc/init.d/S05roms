@@ -17,10 +17,10 @@ start)
 	[ -b "$PART" ] || first_boot
 	mkdir -p /roms
 	mount -t exfat -o noatime,iocharset=utf8 "$PART" /roms || exit 1
-	for d in $(grep -v '^#' /etc/ember/systems.cfg | cut -d'|' -f1 | awk 'NF {print $1}'); do
-		mkdir -p "/roms/$d"
-	done
-	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch
+	# a folder for each console: one mkdir for all of them (a program start
+	# for each folder was a noticeable part of the boot on this chip)
+	mkdir -p /roms/bios /roms/saves /roms/states /roms/screenshots /roms/.ember/retroarch \
+		$(awk -F'|' '!/^#/ && NF > 1 { split($1, a, " "); if (a[1] != "") print "/roms/" a[1] }' /etc/ember/systems.cfg)
 	RA=/roms/.ember/retroarch/retroarch.cfg
 	# one-time: move to the Knulli-style save layout (only paths/sorting keys)
 	if [ -f $RA ] && [ ! -f /roms/.ember/.cfg-saves-v2 ]; then
@@ -38,9 +38,11 @@ start)
 	fi
 	if [ -f $RA ]; then
 		# add settings that newer EmberOS versions introduced, keep the user's values
-		grep -E '^[a-z_0-9]+ = ' /etc/ember/retroarch.cfg | while read -r k rest; do
-			grep -q "^$k = " $RA || echo "$k $rest" >> $RA
-		done
+		# (one pass over both files, not a grep for each setting)
+		awk 'NR == FNR { if (match($0, /^[a-z_0-9]+ = /)) have[substr($0, 1, RLENGTH)] = 1; next }
+		     match($0, /^[a-z_0-9]+ = /) && !(substr($0, 1, RLENGTH) in have)' $RA /etc/ember/retroarch.cfg > $RA.new
+		[ -s $RA.new ] && cat $RA.new >> $RA
+		rm -f $RA.new
 	else
 		cp /etc/ember/retroarch.cfg $RA
 	fi
