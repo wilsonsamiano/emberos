@@ -61,7 +61,7 @@ static float roll_off(float hz, float at, float order) { return 1 / sqrtf(1 + po
 static float overtone(int bank, int h, float hz) {
     float n = (float)h;
     switch (bank) {
-    case B_VIOLINS: return powf(n, -0.85f) * (0.55f + 0.5f * bump(hz, 480, 150) + 0.45f * bump(hz, 1100, 300) + 0.55f * bump(hz, 2700, 800)) * roll_off(hz, 7000, 1.6f);
+    case B_VIOLINS: return powf(n, -0.85f) * (0.55f + 0.5f * bump(hz, 480, 150) + 0.40f * bump(hz, 1100, 300) + 0.18f * bump(hz, 2700, 800)) * roll_off(hz, 4200, 1.6f);
     case B_LOWS: return powf(n, -0.9f) * (0.45f + 0.3f * bump(hz, 110, 50) + 0.6f * bump(hz, 230, 90) + 0.8f * bump(hz, 600, 250) + 0.3f * bump(hz, 1500, 500)) * roll_off(hz, 3800, 1.5f);
     case B_HORNS: return powf(n, -0.35f) * (0.35f + bump(hz, 380, 210)) * roll_off(hz, 1200, 1.6f);
     case B_TRUMPETS: return powf(n, -0.30f) * (0.4f + 0.9f * bump(hz, 1250, 500)) * roll_off(hz, 3400, 1.6f);
@@ -126,20 +126,20 @@ typedef struct { u8 type, wave, n; float detune, a, d, s, r, cut, cutenv, cutdec
 enum { IN_HARP, IN_LUTE, IN_PIZZ, IN_BASS, IN_STRINGS, IN_VIOLIN, IN_CELLO, IN_TREM, IN_LOWS, IN_BRASS, IN_HORN, IN_BONES, IN_FLUTE, IN_OCARINA, IN_OBOE, IN_CHOIR, IN_MEN, IN_ORGAN, IN_CELESTA, IN_BELL, IN_TOLL, IN_ANVIL, IN_DRONE, IN_STAB,
        IN_KICK, IN_SNARE, IN_TAIKO, IN_CRASH, IN_FRAME, IN_TIMP, IN_TRIANGLE, IN_RIM, IN_GRAN, IN_SWELL, IN_GONG, NINST };
 static const Inst INST[NINST] = {
-    [IN_HARP]    = {IT_PLUCK, 0, 1, 0, 0, 2.2f, 0, 0.25f, 0.42f, 0, 0, 0, 0.35f, 0.62f, 0},
+    [IN_HARP]    = {IT_PLUCK, 0, 1, 0, 0, 2.2f, 0, 0.25f, 0.20f, 0, 0, 0, 0.35f, 0.62f, 0},
     [IN_LUTE]    = {IT_PLUCK, 0, 1, 0, 0, 1.3f, 0, 0.10f, 0.72f, 0, 0, 0, 0.16f, 0.62f, 0},
     [IN_PIZZ]    = {IT_PLUCK, 0, 1, 0, 0, 0.45f, 0, 0.12f, 0.35f, 0, 0, 0, 0.30f, 0.8f, 0},
     [IN_BASS]    = {IT_SECT, B_LOWS, 0, 0, 0.03f, 0.5f, 0.85f, 0.14f, 1.6f, 1.6f, 0.10f, 0, 0.16f, 0.60f, 0.05f},
     [IN_STRINGS] = {IT_SECT, B_VIOLINS, 0, 0, 0.16f, 1, 0.92f, 0.40f, 3.6f, 0.8f, 0.5f, 0.35f, 0.40f, 0.50f, 0},
-    [IN_VIOLIN]  = {IT_SECT, B_VIOLINS, 0, 0, 0.055f, 0.5f, 0.88f, 0.17f, 6.0f, 3, 0.2f, 0.25f, 0.38f, 1.10f, 0.03f},
+    [IN_VIOLIN]  = {IT_SECT, B_VIOLINS, 0, 0, 0.055f, 0.5f, 0.88f, 0.17f, 4.2f, 2, 0.2f, 0.25f, 0.38f, 1.10f, 0.03f},
     [IN_CELLO]   = {IT_SECT, B_LOWS, 0, 0, 0.06f, 0.6f, 0.90f, 0.20f, 3.4f, 1.5f, 0.3f, 0.25f, 0.32f, 0.85f, 0.03f},
-    [IN_TREM]    = {IT_SECT, B_VIOLINS, 0, 0, 0.006f, 0.13f, 0.30f, 0.06f, 4.2f, 4, 0.06f, 0, 0.26f, 0.80f, 0.16f},
+    [IN_TREM]    = {IT_SECT, B_VIOLINS, 0, 0, 0.006f, 0.13f, 0.30f, 0.06f, 2.8f, 2.6f, 0.06f, 0, 0.26f, 0.72f, 0.12f},
     [IN_LOWS]    = {IT_SECT, B_LOWS, 0, 0, 0.006f, 0.16f, 0.35f, 0.07f, 2.4f, 3.5f, 0.07f, 0, 0.24f, 0.85f, 0.18f},
     [IN_BRASS]   = {IT_SECT, B_TRUMPETS, 0, 0, 0.022f, 0.25f, 0.82f, 0.13f, 3.2f, 4.5f, 0.12f, 0.35f, 0.34f, 0.84f, 0.02f},
     [IN_HORN]    = {IT_SECT, B_HORNS, 0, 0, 0.040f, 0.4f, 0.90f, 0.22f, 1.5f, 1.6f, 0.20f, 0.40f, 0.48f, 1.10f, 0},
     [IN_BONES]   = {IT_SECT, B_BONES, 0, 0, 0.028f, 0.4f, 0.88f, 0.15f, 2.0f, 3, 0.15f, 0.40f, 0.36f, 0.72f, 0.02f},
-    [IN_FLUTE]   = {IT_WAVE, W_FLUTE, 1, 0, 0.045f, 0.3f, 0.88f, 0.12f, 9, 0, 0, 15, 0.38f, 0.35f, 0.05f},
-    [IN_OCARINA] = {IT_WAVE, W_FLUTE, 1, 0, 0.03f, 0.3f, 0.9f, 0.1f, 4, 0, 0, 10, 0.45f, 0.34f, 0.03f},
+    [IN_FLUTE]   = {IT_WAVE, W_FLUTE, 1, 0, 0.045f, 0.3f, 0.88f, 0.12f, 9, 0, 0, 15, 0.38f, 0.29f, 0.02f},
+    [IN_OCARINA] = {IT_WAVE, W_FLUTE, 1, 0, 0.03f, 0.3f, 0.9f, 0.1f, 4, 0, 0, 10, 0.45f, 0.26f, 0.015f},
     [IN_OBOE]    = {IT_WAVE, W_REED, 1, 0, 0.035f, 0.3f, 0.88f, 0.10f, 7, 0, 0, 13, 0.38f, 0.26f, 0.01f},
     [IN_CHOIR]   = {IT_SECT, B_AH, 0, 0, 0.10f, 1, 0.95f, 0.35f, 7, 0, 0, 0.40f, 0.55f, 0.72f, 0.01f},
     [IN_MEN]     = {IT_SECT, B_OH, 0, 0, 0.10f, 1, 0.95f, 0.35f, 5, 0, 0, 0.40f, 0.55f, 0.72f, 0.01f},

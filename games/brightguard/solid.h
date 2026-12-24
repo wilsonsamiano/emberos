@@ -73,6 +73,14 @@ static void mat_paint(int m, int snow) {
 #undef PIXELS
 #undef G_
 }
+/* half as large, what is see-through left out of the mixing */
+static void halved(const u32 *b, int w, int h, u32 *to) {
+    for (int y = 0; y < h / 2; y++) for (int x = 0; x < w / 2; x++) {
+        int a = 0, r = 0, g = 0, bl = 0;
+        for (int k = 0; k < 4; k++) { u32 c = b[(y * 2 + k / 2) * w + x * 2 + k % 2]; int o = (int)(c >> 24); a += o; r += (int)cr(c) * o; g += (int)cg(c) * o; bl += (int)cb(c) * o; }
+        to[y * (w / 2) + x] = a ? (PX(r / a, g / a, bl / a) & 0xFFFFFF) | (u32)(a / 4) << 24 : 0;
+    }
+}
 static void make_solids(void) {
     u32 *b = malloc(sizeof(u32) * MTW * MTH), *h = malloc(sizeof(u32) * MTW * MTH / 4);
     for (int sn = 0; sn < 2 && b && h; sn++) {
@@ -89,11 +97,7 @@ static void make_solids(void) {
             if (t) { SDL_UpdateTexture(t, NULL, b, w * 4); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear); }
             mat_tex[sn][l] = t;
             if (l == 2) break;
-            for (int y = 0; y < q / 2; y++) for (int x = 0; x < w / 2; x++) {
-                int a = 0, r = 0, g = 0, bl = 0;
-                for (int k = 0; k < 4; k++) { u32 c = b[(y * 2 + k / 2) * w + x * 2 + k % 2]; int o = (int)(c >> 24); a += o; r += cr(c) * o; g += cg(c) * o; bl += cb(c) * o; }
-                h[y * w / 2 + x] = a ? (PX(r / a, g / a, bl / a) & 0xFFFFFF) | (u32)(a / 4) << 24 : 0;
-            }
+            halved(b, w, q, h);
             w /= 2; q /= 2; bleed(h, w, q); memcpy(b, h, sizeof(u32) * (size_t)(w * q));
         }
     }

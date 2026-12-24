@@ -14,8 +14,10 @@ enum { ST_LEVEL, ST_WIN, ST_TRIUMPH, ST_LOST };
 
 /* ---------- writing it down ---------- */
 static Song *sg;
+static int ceiling = 86;                                /* no part of the piece climbs above this: parts that would are played an octave lower */
 static int key;                                         /* everything with a pitch is moved by this many half steps */
 static void put_ev(float at, float len, int note, int inst, float vel, float pan, int layer) {
+    if (ceiling < 80 && (inst == IN_CRASH || inst == IN_SWELL)) vel *= 0.55f;      /* cymbals belong to the fights */
     if (sg->n == sg->max) { int m = sg->max ? sg->max * 2 : 512; Ev *e = realloc(sg->ev, sizeof(Ev) * (size_t)m); if (!e) return; sg->ev = e; sg->max = m; }
     if (INST[inst].type != IT_DRUM || inst == IN_TIMP) note += key;
     u32 h = (u32)(at * 16) * 2654435761u ^ (u32)(note * 7919 + inst * 131);
@@ -24,8 +26,11 @@ static void put_ev(float at, float len, int note, int inst, float vel, float pan
 }
 static int note_of(const char **p) { static const int semi[7] = {9, 11, 0, 2, 4, 5, 7}; int n = semi[**p - 'a']; (*p)++; if (**p == '#') { n++; (*p)++; } else if (**p == 'b') { n--; (*p)++; } n += (**p - '0' + 1) * 12; (*p)++; return n; }
 static float len_of(const char **p) { float l = 1; if (**p == ':') { (*p)++; l = strtof(*p, (char **)p); } return l; }
+static int highest(const char *s) { int hi = 0; while (*s) { if (*s == ' ') s++; else if (*s == '-') { s++; len_of(&s); } else { int n = note_of(&s); if (n > hi) hi = n; len_of(&s); } } return hi; }
 /* a melody; returns where it ends */
 static float mel(float at, int inst, float vel, float pan, int layer, int up, const char *s) {
+    int hi = highest(s) + up;
+    while (hi > ceiling) { hi -= 12; if (up > 0) vel *= 0.6f; up -= 12; }       /* what was an echo from above only fills in now */
     while (*s) {
         if (*s == ' ') { s++; continue; }
         if (*s == '-') { s++; at += len_of(&s); continue; }
@@ -62,6 +67,7 @@ static int tone(const Chord *c, int from, int k) { int n = from - 1; while (k >=
 /* held chords, each voice moving as little as it can */
 static void pad(int inst, int mid, int voices, float vel, int layer) {
     int prev[6];
+    if (mid > ceiling - 18) mid = ceiling - 18;                      /* held notes lie under the melody, never over it */
     for (int i = 0; i < voices; i++) prev[i] = mid + (i - voices / 2) * 4;
     for (int k = 0; k < nch; k++) {
         int taken[6];
@@ -76,7 +82,9 @@ static void pad(int inst, int mid, int voices, float vel, int layer) {
 /* broken chords: each figure in the pattern is a note of the chord, counted up; "-" rests */
 static void arp(int inst, int from, const char *pat, float step, float vel, float pan, int layer) {
     int n = (int)strlen(pat);
-    for (int k = 0; k < nch; k++) for (int i = 0; i * step < ch[k].len - 0.001f; i++) { char c = pat[i % n]; if (c != '-') put_ev(ch[k].at + i * step, step * 1.6f, tone(&ch[k], from, c - '0'), inst, vel * (i % 4 == 0 ? 1.08f : 0.92f), pan, layer); }
+    while (from > ceiling - (inst == IN_HARP ? 27 : 24)) from -= 12;
+    if (ceiling < 80) vel *= 0.72f;       /* what repeats all the time is the first thing to tire the ear */
+    for (int k = 0; k < nch; k++) for (int i = 0; i * step < ch[k].len - 0.001f; i++) { char c = pat[i % n]; if (c != '-' && c != '.') put_ev(ch[k].at + i * step, step * 1.6f, tone(&ch[k], from, c - '0'), inst, vel * (i % 4 == 0 ? 1.08f : 0.92f), pan, layer); }
 }
 /* r root, 5 fifth, 8 octave, 3 third, a the note below the next root, "-" rest, "." let it ring */
 static void bassline(int inst, int low, const char *pat, float step, float vel, int layer) {
@@ -132,13 +140,14 @@ static void tutti(float at, float vel, int timp, int layer) { put_ev(at, 8, 60, 
 /* strings rushing through the scale (its notes as semitones above c) from one note to another */
 static void rush(float at, float len, int inst, int n0, int n1, const char *scale, float vel, float pan, int layer) {
     static const int semi[7] = {9, 11, 0, 2, 4, 5, 7};
+    while (n0 > ceiling || n1 > ceiling) { n0 -= 12; n1 -= 12; }
     int in[12] = {0}, run[40], n = 0, d = n1 > n0 ? 1 : -1;
     while (*scale) { int p = semi[*scale++ - 'a']; if (*scale == '#') { p++; scale++; } else if (*scale == 'b') { p--; scale++; } in[(p + 12) % 12] = 1; }
     for (int k = n0; k != n1 && n < 40; k += d) if (in[k % 12]) run[n++] = k;
     for (int i = 0; i < n; i++) put_ev(at + len * (float)i / (float)n, len / (float)n * 1.3f, run[i], inst, vel * (0.6f + 0.4f * (float)i / (float)n), pan, layer);
 }
 static int ev_cmp(const void *a, const void *b) { float d = ((const Ev *)a)->at - ((const Ev *)b)->at; return d < 0 ? -1 : d > 0; }
-static void song(int k, float quarter, float gain, int loops) { sg = &songs[k]; memset(sg, 0, sizeof *sg); sg->bps = quarter / 30; sg->gain = gain; sg->loops = loops; key = 0; }      /* time in eighths */
+static void song(int k, float quarter, float gain, int loops) { sg = &songs[k]; memset(sg, 0, sizeof *sg); sg->bps = quarter / 30; sg->gain = gain; sg->loops = loops; key = 0; ceiling = k == MU_FIGHT || k == MU_BOSS ? 86 : k == MU_TITLE || (k >= MU_WIN && k <= MU_LOST) ? 81 : k == MU_NIGHT || k == MU_FELL ? 75 : 79; if (ceiling < 80) sg->gain *= 0.78f; }      /* time in eighths; out walking the music stays in the background */
 static void song_end(float end, float from) { sg->end = end; sg->from = from; qsort(sg->ev, (size_t)sg->n, sizeof(Ev), ev_cmp); }
 
 /* ---------- Lanternrest: a waltz under the Beacon ---------- */
@@ -159,7 +168,7 @@ static void write_town(void) {
             bassline(s == 2 || pass ? IN_PIZZ : IN_HARP, 36, "r.--5.", 1, 0.72f, 0);
             if (busy > 0) pad(IN_STRINGS, 62, 3, 0.36f + 0.05f * busy, 0);
             if (busy > 0) hits(IN_PIZZ, 57, 3, "--x-x-", 1, 0.34f, 0.4f, 0);
-            if (busy > 1) { beat(t, e - t, IN_TRIANGLE, "x-----", 1, 0.6f, 0.5f, 0, 60); bassline(IN_TIMP, 38, "r.....", 1, 0.34f, 0); pad(IN_HORN, 57, 2, 0.30f, 0); }
+            if (busy > 1) { bassline(IN_TIMP, 38, "r.....", 1, 0.34f, 0); pad(IN_HORN, 57, 2, 0.30f, 0); }
             if (busy > 2) { pad(IN_CHOIR, 67, 3, 0.30f, 0); bassline(IN_BASS, 32, "r.....", 1, 0.45f, 0); }
             if (busy > 1) arp(IN_CELESTA, 79, "--2--1", 1, 0.26f, 0.55f, 0);
             t = e;
@@ -238,7 +247,7 @@ static void write_toll(void) {
         if (s) { swell(t, 10, 0.5f, 0); put_ev(t, 16, 60, IN_GONG, 0.5f, -0.2f, 0); arp(IN_LOWS, 40, "0-0-1-0-0-0-2-1-", 0.5f, 0.30f + 0.05f * s, 0.3f, 0); }
         if (s == 3) hits(IN_BONES, 40, 3, "x.......--------", 1, 0.42f, 0.3f, 0);
         arp(IN_PIZZ, 52, s < 2 ? "0--2---1--3-----" : "0--2-1-3--2-1---", 1, 0.42f, -0.4f, 0);
-        for (float b = t; b < e; b += 32) { put_ev(b, 16, 40, IN_TOLL, 0.62f, 0.1f, 0); put_ev(b + 19, 8, 88, IN_CELESTA, 0.22f, 0.7f, 0); put_ev(b + 20, 8, 95, IN_CELESTA, 0.13f, 0.75f, 0); put_ev(b + 27, 4, 83, IN_PIZZ, 0.2f, -0.7f, 0); }
+        for (float b = t; b < e; b += 32) { put_ev(b, 16, 40, IN_TOLL, 0.62f, 0.1f, 0); put_ev(b + 19, 8, 64, IN_CELESTA, 0.22f, 0.7f, 0); put_ev(b + 20, 8, 71, IN_CELESTA, 0.13f, 0.75f, 0); put_ev(b + 27, 4, 59, IN_PIZZ, 0.2f, -0.7f, 0); }
         beat(t, e - t, IN_TAIKO, s < 1 ? "x---------------" : s < 2 ? "X--------o-o----" : "X-----o-x--o-o--", 1, 0.55f, 0, 0, 60);
         if (s >= 2) beat(t, e - t, IN_RIM, "---o---o--o----o", 1, 0.5f, 0.5f, 0, 60);
         mel(t, s == 0 ? IN_CELLO : s == 1 ? IN_VIOLIN : s == 2 ? IN_OCARINA : IN_CELLO, 0.66f, s & 1 ? 0.25f : -0.2f, 0, s == 1 ? 12 : s == 2 ? 24 : 0,
@@ -513,7 +522,10 @@ static void write_short(void) {
 }
 
 /* ---------- playing it ---------- */
-static int mu_now, mu_on = 1, mu_sting;
+static int mu_now, mu_on = 1, mu_sting;                 /* mu_on: 0 off, 1 full, 2 half, 3 low */
+static int mu_steady;                                   /* a story is being told: no pauses */
+#define NVOLUMES 4
+static const char *const VOLUME[NVOLUMES] = {"Off", "Full", "Half", "Low"};
 static float mu_sting_t;
 static SDL_atomic_t mu_written;
 static int music_write(void *u) {                       /* on its own thread: it takes a moment on a handheld */
@@ -542,11 +554,25 @@ static void stinger(int k) {
     sound_lock(0);
     mu_sting = k; mu_sting_t = songs[k].end / songs[k].bps * 0.94f;
 }
+/* Out in the world the music comes and goes: a good minute of it, then about as
+ * long with only the wind and the birds. It goes on where it left off, so the
+ * next stretch is another part of the piece. */
+static int resting;
+static int with_rests(int t) {
+    static float left;
+    static int tune;
+    if (mu_steady || !(t == MU_TOWN || t == MU_FEN || t == MU_NIGHT || t == MU_TOLL || t >= MU_DOWN)) { resting = resting && t != MU_TITLE; return t; }
+    if (t != tune) { tune = t; resting = 0; left = 70 + eg_rand() * 30; }
+    if ((left -= eg.dt) <= 0) { resting = !resting; left = resting ? 50 + eg_rand() * 40 : 70 + eg_rand() * 30; }
+    return resting ? MU_NONE : t;
+}
 /* once a frame: what should be heard now */
 static void music(int t) {
     static int was_ready;
     if (!syn_ready) { if (!SDL_AtomicGet(&mu_written)) return; sound_lock(1); syn_ready = 1; sound_lock(0); }
-    if (!mu_on) t = MU_NONE;
+    static const float LOUD[NVOLUMES] = {1, 1, 0.5f, 0.22f};
+    syn_music = LOUD[mu_on];
+    t = mu_on ? with_rests(t) : MU_NONE;
     if (mu_sting) { mu_sting_t -= eg.dt; if (mu_sting_t <= 0 || !mu_on || ((t == MU_FIGHT || t == MU_BOSS) && mu_sting != MU_LEVEL)) { sound_lock(1); decks[mu_sting].goal = 0; decks[mu_sting].down = 1.2f; sound_lock(0); mu_sting = 0; was_ready = 0; } }
     int hush = mu_sting != 0, st = t * 2 + hush;
     if (st == mu_now && was_ready) return;
@@ -554,13 +580,31 @@ static void music(int t) {
     int old = mu_now / 2, war = t == MU_FIGHT || t == MU_BOSS;
     mu_now = st;
     sound_lock(1);
-    for (int k = 1; k <= MU_TITLE; k++) if (k != t || hush) { decks[k].goal = 0; decks[k].down = war || hush ? 0.35f : 1.6f; }
+    for (int k = 1; k < NTUNES; k++) if ((k != t || hush) && (k < MU_WIN || k > MU_LOST)) { decks[k].goal = 0; decks[k].down = war || hush ? 0.35f : resting ? 6 : 1.6f; }
     if (t && !hush) deck_play(t, war ? 0.01f : old == MU_FIGHT || old == MU_BOSS ? 1.5f : 2.2f, war);
     if (t && hush && mu_sting == MU_LEVEL) { decks[t].goal = 0.22f; if (!decks[t].on) deck_play(t, 1, war); }
     sound_lock(0);
 }
 
 /* ---------- the noises ---------- */
+/* the world itself: wind, a dove, an owl at night, drips below ground. All of it low and a way off */
+static void world_sounds(int below, int by_night, float dt) {
+    static float wind = 2, call = 6;
+    float v = below ? 0.14f : 0.24f, pan = eg_rand() * 1.6f - 0.8f;
+    wind -= dt; call -= dt;
+    if (wind > 0 && call > 0) return;
+    sound_lock(1);
+    if (wind <= 0) { wind = 2.5f + eg_rand() * 4; float f = below ? 110 : 200 + eg_rand() * 160; grain_add(G_NOISE, f, f * (0.8f + eg_rand() * 0.7f), 5 + eg_rand() * 3, 2.2f, v * (0.6f + eg_rand()), 0.5f, pan * 0.6f, 0); if (!below && eg_rand() < 0.5f) grain_add(G_NOISE, 1100, 700, 2.6f, 1, 0.022f, 0.8f, pan, 1); }
+    if (call <= 0) {
+        call = 9 + eg_rand() * 14;
+        float q = 0.06f + eg_rand() * 0.04f;
+        if (below) { grain_add(G_TONE, 640, 380, 0.10f, 0.004f, q * 1.5f, 1, pan, 0); if (eg_rand() < 0.5f) grain_add(G_TONE, 560, 350, 0.10f, 0.004f, q, 1, pan, 0.4f); }
+        else if (by_night) { grain_add(G_TONE, 345, 330, 0.30f, 0.06f, q, 1, pan, 0); grain_add(G_TONE, 350, 300, 0.75f, 0.10f, q, 1, pan, 0.5f); }
+        else { grain_add(G_TONE, 430, 470, 0.28f, 0.07f, q, 1, pan, 0); grain_add(G_TONE, 520, 455, 0.55f, 0.08f, q * 1.2f, 1, pan, 0.32f); grain_add(G_TONE, 440, 425, 0.34f, 0.07f, q, 1, pan, 0.95f); grain_add(G_TONE, 440, 420, 0.34f, 0.07f, q * 0.8f, 1, pan, 1.4f); }
+    }
+    sound_lock(0);
+}
+
 static void sfx(int k, float v, float pan, float wait) {
     float d = wait > 0 ? wait : 0, j = 0.94f + eg_rand() * 0.12f;
     if (v <= 0.02f) return;

@@ -5,7 +5,7 @@
 #ifndef VW_BATTLE_H
 #define VW_BATTLE_H
 #include "stage.h"
-#include "solid.h"
+#include "afar.h"
 
 static int scenes = 1;                                  /* Menu > Battle view */
 static double sc_foe_at;                                /* when there was last someone to fight */
@@ -19,15 +19,26 @@ static SDL_Texture *world_tex, *snap_tex, *back_tex[4];
 
 
 /* ---------- those who fight ---------- */
+static int by_hand(int job) { return job == J_VANGUARD || job == J_DUELIST || job == J_RED; }
 /* monsters keep a stride away, and whoever strikes hand to hand leaps in and back */
 static void leap(int i, int foe) {
     View *v = &V[i];
     Puppet *p = &P[i];
-    if (v->type != E_MOB && i != my_ent && hypotf(v->nx - my_x, v->ny - my_y) < 150) {     /* the party lines up beside you, nobody in front of the monster */
+    static u8 beside[MAXENT];                           /* once in line, they stay in line until they are well away */
+    beside[i] = v->type != E_MOB && i != my_ent && hypotf(v->nx - my_x, v->ny - my_y) < (beside[i] ? 220 : 150);
+    if (beside[i]) {     /* the party lines up beside you, nobody in front of the monster */
         static const float SLOT[5][2] = {{27, -17}, {40, 12}, {66, -12}, {80, 17}, {104, -4}};
         int n = 0;
         for (int j = 0; j < i; j++) n += j != my_ent && V[j].type && V[j].type != E_MOB && V[j].zone == my_zone;
         float sx = SLOT[n % 5][0] * sc_side, sy = SLOT[n % 5][1], c = cosf(sc_yaw), s = sinf(sc_yaw), ax = sx * c - sy * s, ay = sx * s + sy * c;
+        /* those who strike by hand stand round the monster, so that a blow needs no leap across the field */
+        if (foe >= 0 && V[foe].type == E_MOB && by_hand(v->kind)) {
+            static const float ROUND[4] = {1.15f, -1.15f, 2.1f, -2.1f};
+            int k = 0;
+            for (int j = 0; j < i; j++) k += j != my_ent && beside[j] && V[j].type && V[j].zone == my_zone && by_hand(V[j].kind) && V[j].target == foe;
+            float a = atan2f(my_y - V[foe].y, my_x - V[foe].x) + ROUND[k % 4], far_off = MOBS[V[foe].kind].radius + (is_boss(V[foe].kind) ? 30.0f : 23.0f);
+            ax = V[foe].x + cosf(a) * far_off - my_x; ay = V[foe].y + sinf(a) * far_off - my_y;
+        }
         v->ox = my_x + ax - v->nx; v->oy = my_y + ay - v->ny;
     }
     if (foe < 0) { p->hx *= 0.8f; p->hy *= 0.8f; p->hop = 0; return; }

@@ -74,6 +74,35 @@ static int find_ground(const Zone *z, float *px, float *py) {
     return 1;
 }
 static void air_move(const Zone *z, float *x, float *y, float dx, float dy) { *x = clampf(*x + dx, 8, z->w * TILE - 8); *y = clampf(*y + dy, 10, z->h * TILE - 6); }
+/* In the air a land ends nowhere in particular: along a whole side that leads on to the next land one can fly across.
+ * Returns the exit on that side (0 west, 1 east, 2 north, 3 south), or NULL where the wilds begin. */
+static const Exit *border_way(const Zone *z, int side) {
+    for (int i = 0; i < z->nex; i++) {
+        const Exit *q = &z->ex[i];
+        int s = q->x == 0 && q->w < q->h ? 0 : q->x + q->w >= z->w && q->w < q->h ? 1 : q->y == 0 ? 2 : q->y + q->h >= z->h ? 3 : -1;
+        if (s == side) return q;
+    }
+    return NULL;
+}
+static float border_dist(const Zone *z, int side, float x, float y) { return side == 0 ? x : side == 1 ? z->w * TILE - x : side == 2 ? y : z->h * TILE - y; }
+/* Is x, y at a border one can fly across? Then where that comes out: the road leads on to the road, and what lies to
+ * either side of it to that side over there. */
+enum { BORDER_AT = 14, BORDER_IN = 34 };
+static int fly_across(int zone, float x, float y, int *to, float *X, float *Y) {
+    const Zone *z = &ZN[zone];
+    for (int s = 0; s < 4; s++) {
+        const Exit *q = border_dist(z, s, x, y) <= BORDER_AT ? border_way(z, s) : NULL, *b;
+        if (!q || !(b = border_way(&ZN[q->to], s ^ 1)) || b->to != zone) continue;
+        const Zone *o = &ZN[q->to];
+        int ns = s < 2;                                 /* we cross to the west or east: what counts is how far north */
+        float p = ns ? y : x, g = (ns ? q->y + q->h * 0.5f : q->x + q->w * 0.5f) * TILE, l = (float)((ns ? z->h : z->w) * TILE), g2 = (ns ? b->y + b->h * 0.5f : b->x + b->w * 0.5f) * TILE, l2 = (float)((ns ? o->h : o->w) * TILE);
+        float p2 = clampf(p < g ? p / g * g2 : g2 + (p - g) / (l - g) * (l2 - g2), BORDER_IN, l2 - BORDER_IN);
+        *to = q->to;
+        *X = s == 0 ? o->w * TILE - BORDER_IN : s == 1 ? BORDER_IN : p2; *Y = s == 2 ? o->h * TILE - BORDER_IN : s == 3 ? BORDER_IN : p2;
+        return 1;
+    }
+    return 0;
+}
 static void slide_move(const Zone *z, float *x, float *y, float dx, float dy) {
     if (can_stand(z, *x + dx, *y + dy)) { *x += dx; *y += dy; return; }
     if (dx && can_stand(z, *x + dx, *y)) *x += dx;
@@ -115,6 +144,7 @@ static void zsolid(Zone *z) { for (int i = 0; i < z->w * z->h; i++) if (z->t[i] 
 
 /* houses take the room they need: see homes.h */
 static void whouse(Zone *z, int kind, int tx, int ty) { if (kind == PR_INN) wprop(z, kind, tx, ty, 13, 7); else wprop(z, kind, tx, ty, 9, 5); }
+static void make_room(Zone *z);
 static void make_town(Zone *z) {
     zalloc(z, 68, 56);
     for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
@@ -166,7 +196,7 @@ static void make_fen(Zone *z) {
     wpath(z, 30, 39, 26, 14, 2, T_PATH, 44); wpath(z, 40, 39, 38, 66, 2, T_PATH, 45); wpath(z, 70, 38, 86, 62, 2, T_PATH, 46);
     wrect(z, 95, 4, 8, 6, T_ROCK); wrect(z, 98, 8, 3, 3, T_PATH);
     wpath(z, 82, 32, 111, 45, 3, T_PATH, 49); wrect(z, 105, 44, 7, 5, T_PATH);       /* the old road east */
-    zsolid(z);
+    make_room(z); zsolid(z);
     wprop(z, PR_GATE, 99, 9, 0, 0);
     wprop(z, PR_WAYSTONE, 8, 37, 1, 1); wprop(z, PR_WAYSTONE, 66, 36, 1, 1); wprop(z, PR_WAYSTONE, 95, 13, 1, 1);
     for (int i = 0; i < 6; i++) wprop(z, PR_LAMP, 12 + i * 8, 37 + (i & 1) * 6, tile_at(z, 12 + i * 8, 37 + (i & 1) * 6) == T_PATH ? 0 : 1, 1);
@@ -199,9 +229,9 @@ static void make_toll(Zone *z) {
         if (!edge || wnoise(x + rooms[i][0], y + rooms[i][1], 3, 60) > 110) wset(z, rooms[i][0] + x, rooms[i][1] + y, T_CAVE);
     }
     static const u8 ways[][4] = {{9, 46, 26, 45}, {9, 45, 9, 31}, {26, 44, 44, 43}, {9, 31, 27, 28}, {28, 28, 27, 44}, {9, 30, 11, 14}, {11, 14, 28, 12}, {28, 12, 28, 27}, {45, 43, 48, 30}, {48, 30, 49, 20}, {30, 28, 47, 30}};
-    for (int i = 0; i < LEN(ways); i++) wpath(z, ways[i][0], ways[i][1], ways[i][2], ways[i][3], 2, T_CAVE, 61 + (u32)i);
+    for (int i = 0; i < LEN(ways); i++) wpath(z, ways[i][0] - 1, ways[i][1] - 1, ways[i][2] - 1, ways[i][3] - 1, 4, T_CAVE, 61 + (u32)i);      /* four wide: room for a party, and for the camera behind it */
     wblob(z, 27, 45, 3, 2, T_WATER, 80); wblob(z, 45, 45, 4, 2, T_WATER, 81); wblob(z, 28, 11, 2, 2, T_WATER, 82);
-    for (int i = 0; i < LEN(ways); i++) if (i == 2 || i == 0) wpath(z, ways[i][0], ways[i][1], ways[i][2], ways[i][3], 2, T_CAVE, 61 + (u32)i);
+    for (int i = 0; i < LEN(ways); i++) if (i == 2 || i == 0) wpath(z, ways[i][0] - 1, ways[i][1] - 1, ways[i][2] - 1, ways[i][3] - 1, 4, T_CAVE, 61 + (u32)i);
     wrect(z, 6, 51, 5, 3, T_CAVE);
     wrect(z, 43, 9, 13, 11, T_COBBLE);
     zsolid(z);
@@ -219,6 +249,25 @@ static void make_toll(Zone *z) {
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
 #include "lands.h"
+/* No way through between rocks is narrower than three tiles: where it is, the rock gives way */
+static void make_room(Zone *z) {
+    u8 *wide = calloc((size_t)(z->w * z->h), 1);
+    if (!wide) return;
+    for (int y = 1; y < z->h - 1; y++) for (int x = 1; x < z->w - 1; x++) {
+        int open = 1;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (tile_at(z, x + i, y + j) == T_ROCK) open = 0;
+        if (open) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) wide[(y + j) * z->w + x + i] = 1;
+    }
+    for (int y = 3; y < z->h - 3; y++) for (int x = 3; x < z->w - 3; x++) {
+        if (wide[y * z->w + x] || z->t[y * z->w + x] == T_ROCK || z->t[y * z->w + x] == T_WATER) continue;
+        int across = tile_at(z, x - 1, y) == T_ROCK || tile_at(z, x - 2, y) == T_ROCK, on = tile_at(z, x + 1, y) == T_ROCK || tile_at(z, x + 2, y) == T_ROCK;
+        int up = tile_at(z, x, y - 1) == T_ROCK || tile_at(z, x, y - 2) == T_ROCK, down = tile_at(z, x, y + 1) == T_ROCK || tile_at(z, x, y + 2) == T_ROCK;
+        if ((across && on) || (up && down)) wide[y * z->w + x] = 2;
+    }
+    for (int y = 3; y < z->h - 3; y++) for (int x = 3; x < z->w - 3; x++) if (wide[y * z->w + x] == 2)
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (tile_at(z, x + i, y + j) == T_ROCK) wset(z, x + i, y + j, T_GRASS);
+    free(wide);
+}
 /* which tiles can be walked to from here: monsters appear only on those */
 static void find_reach(Zone *z, int sx, int sy) {
     int *q = malloc(sizeof(int) * (size_t)(z->w * z->h)), n = 0, h = 0;

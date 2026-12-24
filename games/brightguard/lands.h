@@ -29,7 +29,7 @@ static void make_down(Zone *z) {
     wpath(z, 104, 66, 122, 40, 2, T_PATH, 147); wpath(z, 56, 60, 54, 98, 2, T_PATH, 148); wpath(z, 54, 97, 36, 98, 2, T_PATH, 149); wpath(z, 50, 60, 32, 48, 2, T_PATH, 150);
     wpath(z, 122, 41, 160, 16, 2, T_PATH, 195); wpath(z, 160, 16, 160, 0, 2, T_PATH, 196); wrect(z, 158, 0, 6, 5, T_PATH);       /* the swept road */
     wblob(z, 124, 30, 7, 5, T_COBBLE, 151); wpath(z, 122, 40, 123, 33, 2, T_PATH, 152);
-    zsolid(z);
+    make_room(z); zsolid(z);
     wprop(z, PR_WAYSTONE, 51, 57, 1, 1); wprop(z, PR_WAYSTONE, 116, 44, 1, 1); wprop(z, PR_WAYSTONE, 152, 86, 1, 1);
     /* Maud's camp at the crossing, the mill, the shepherd's house */
     wprop(z, PR_TENT, 58, 56, 5, 3); wprop(z, PR_TENT, 64, 57, 5, 3); wprop(z, PR_LAMP, 61, 58, 1, 1); wprop(z, PR_LAMP, 52, 64, 1, 1); wprop(z, PR_CRATE, 56, 57, 1, 1); wprop(z, PR_CRATE, 61, 56, 1, 1); wprop(z, PR_CRATE, 66, 58, 1, 1); wprop(z, PR_WELL, 48, 65, 1, 1);
@@ -82,7 +82,7 @@ static void make_shore(Zone *z) {
     wpath(z, 62, 36, 66, 48, 2, T_PATH, 190); wpath(z, 133, 46, 134, 56, 2, T_PATH, 191); wpath(z, 118, 40, 160, 26, 2, T_PATH, 192);
     wrect(z, 65, 47, 3, 25, T_BRIDGE); wrect(z, 61, 69, 11, 3, T_BRIDGE);       /* the pier */
     for (int y = 47; y < 56; y++) if (tile_at(z, 64, y) == T_SAND && tile_at(z, 68, y) == T_SAND) wrect(z, 65, y, 3, 1, T_SAND);
-    zsolid(z);
+    make_room(z); zsolid(z);
     wprop(z, PR_WAYSTONE, 57, 32, 1, 1); wprop(z, PR_WAYSTONE, 128, 48, 1, 1);
     whouse(z, PR_HOUSE, 66, 31); whouse(z, PR_HOUSE, 78, 32); wprop(z, PR_TENT, 54, 38, 5, 3); wprop(z, PR_CRATE, 69, 45, 1, 1); wprop(z, PR_CRATE, 70, 46, 1, 1); wprop(z, PR_CRATE, 57, 39, 1, 1); wprop(z, PR_WELL, 71, 38, 1, 1);
     wprop(z, PR_LIGHT, 135, 52, 5, 3);
@@ -124,7 +124,7 @@ static void make_fell(Zone *z) {
     wpath(z, 60, 107, 60, 92, 3, T_PATH, 213); wrect(z, 58, 101, 6, 7, T_PATH); wpath(z, 60, 93, 62, 56, 2, T_PATH, 214); wblob(z, 62, 52, 6, 4, T_COBBLE, 215);
     wpath(z, 63, 55, 94, 38, 2, T_PATH, 216); wpath(z, 94, 38, 98, 27, 2, T_PATH, 217); wpath(z, 61, 55, 42, 52, 2, T_PATH, 218); wpath(z, 60, 78, 36, 72, 2, T_PATH, 219);
     wblob(z, 98, 20, 7, 5, T_ICE, 220);
-    zsolid(z);
+    make_room(z); zsolid(z);
     wprop(z, PR_WAYSTONE, 57, 94, 1, 1); wprop(z, PR_WAYSTONE, 67, 51, 1, 1); wprop(z, PR_WAYSTONE, 91, 36, 1, 1);
     wprop(z, PR_BEACON, 62, 51, 5, 3);
     whouse(z, PR_HOUSE, 52, 50); whouse(z, PR_HOUSE, 73, 54); whouse(z, PR_HOUSE, 55, 60); whouse(z, PR_HOUSE, 71, 47); wprop(z, PR_WELL, 66, 59, 1, 1);

@@ -107,6 +107,11 @@ air nothing can be fought, picked up or talked to, and nothing can hurt you. It
 lands on the nearest ground you could also have walked to; a character that leaves
 in mid-air is saved where it took off. The host checks all of it (`can_land` in `world.h`).
 
+Each place is a map of its own. On foot the road leads from one to the next. In the
+air any point along a side that has a neighbour will do: the bird goes through a
+cloud and comes out over the next place, still flying (`fly_across`). A side with
+nothing beyond it is an edge.
+
 ## Places
 
 | | Levels | |
@@ -117,6 +122,9 @@ in mid-air is saved where it took off. The host checks all of it (`can_land` in 
 | Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow Giant among its stones |
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
 | Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
+
+Monsters stand about nine tiles apart and keep off the roads (`place_mob` in `sim.h`).
+One friend at most joins a fight you start, and none wander in while you are busy.
 
 Waystones join them. The holder keeps them all running at once.
 
@@ -216,6 +224,7 @@ per character. A file name is that character's secret: don't publish one.
 | `faces.h`, `faces/` | the painted close-ups, built into the program, and the colours a player picked put on their skin and hair. A new painting goes through `faces/prepare.py`, a player's also through `faces/looks.py`, and gets a line in `faces.h`; whoever has none yet is drawn by `toon.h` |
 | `doll.h`, `dollpaint.h`, `dolls.h`, `dolls/` | small figures made from a painted turnaround sheet (front, half right, side, half away, back) in place of the ones `hero.h` builds. `dolls/cut.py` cuts a sheet into a head, a body, arms and legs, and those follow the same poses, weapons and colours; each piece is a net of points stretched over its bones. A new sheet gets a few points on each border in `dolls/heroes.py` (`dolls/wire.py` follows the ink between them and fills in what arms and hair covered; needs scipy and scikit-image) and a line in `dolls.h` and in `dolls/all.h`; `dolls/sheets.py` then makes the files. All twelve heroes have one; whoever has none is built by `hero.h` |
 | `solid.h` | everything that stands about, as solid things for the walking view and the fights: trees, lamps, wells, stones, tents, mills, boats. Each keeps its place and its front, sides and back while the camera goes round. Flat faces from one sheet of materials, sorted from far to near; leaves are balls at their own spots in the crown |
+| `afar.h` | the same trees, bushes, stones and lamps a long way off, as small pictures taken from the solid ones, so that everything is there as far as the land goes |
 | `art.h` | the land, trees, icons and the larger landmarks. The maps next door are painted on a thread of their own while you play, so crossing over needs no waiting; those further off are let go |
 | `figure.h`, `hero.h`, `beast.h`, `wilds.h`, `steed.h` | the painter, and every pose of the six jobs, men and women, of seventeen monsters and of the vesperwing |
 | `visage.h` | heads and faces: one sculpted head for each person, with nose, brow, cheeks, lips, jaw and beard in a single surface, and eyes, brows and lips painted over it |
@@ -234,7 +243,7 @@ per character. A file name is that character's secret: don't publish one.
 | `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |
 | `life.h` | grass and small plants, light on the water, the shadows of clouds, weather, fireflies and butterflies. Drawing only: the plants come out of the map and the weather out of the clock (it can change every five minutes), so nothing is sent or saved. `BRIGHTGUARD_WEATHER` (0 clear, 1 wind, 2 rain, 3 mist) fixes the weather for tests |
 | `synth.h` | the orchestra, the hall it plays in, and the noises of the fights |
-| `music.h` | the score, written as notes and chords, and which piece plays when |
+| `music.h` | the score, written as notes and chords, and which piece plays when. Each piece has a `ceiling`: parts that would climb above it are played an octave lower, because constant high notes tire the ear. Out in the world the music rests for about a minute after every good minute (`with_rests`), with only `world_sounds`. Menu > Music volume: Full, Half, Low, Off |
 | `main.c` | screens and controls |
 | `app/` | the stand-alone apps; built by `.github/workflows/brightguard.yml` |
 

@@ -2,5 +2,5 @@
  * higher number has passed its checks, .github/workflows/brightguard.yml
  * publishes the programs, and every Brightguard offers them (update.h). NEWS is
  * the one line players see about it. */
-#define VW_BUILD 102
-#define VW_NEWS "Trade with players next to you, open a bazaar with your own prices, and butterflies and lights stay behind the trees."
+#define VW_BUILD 103
+#define VW_NEWS "Calmer music with pauses and a volume setting, enemies further apart, higher flying across borders, steady companions, and trading and bazaars."

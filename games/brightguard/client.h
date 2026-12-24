@@ -195,14 +195,14 @@ static struct { int st, who, ver, yes[2], n[2], told; Good g[2][NGOODS]; u32 m[2
 static struct { int who, n; Ware w[NSHOP]; } SH = {.who = -1};
 static double SH_at;
 static void on_event(int ev, int src, int dst, int v, int w);       /* pictures and sounds: main.c */
-static void on_warp(void);
+static void on_warp(float dx, float dy);
 static void trade_forget(void) { memset(&TR, 0, sizeof TR); SH.who = -1; SH.n = 0; }
 static void on_fish(int st, int k, int w);                         /* work.h */
 static void on_message(int t, Rd *r) {
     switch (t) {
     case S_WELCOME: my_ent = r8(r); rstr(r, L.host, sizeof L.host); playing = 1; L.retry_until = 0; break;
     case S_REFUSE: rstr(r, L.why, sizeof L.why); link_down(); if (playing && !L.retry_until) { start_own(0); add_log(LC_BAD, L.why); L.why[0] = 0; } break;
-    case S_WARP: my_zone = clampi(r8(r), 0, NZONES - 1); my_x = r16(r); my_y = r16(r); on_warp(); break;
+    case S_WARP: { float x = my_x, y = my_y; my_zone = clampi(r8(r), 0, NZONES - 1); my_x = r16(r); my_y = r16(r); on_warp(my_x - x, my_y - y); break; }
     case S_CHAR: { char s[CHARTXT + 1]; Char c; rstr(r, s, sizeof s); u32 no = r32(r); int must = r8(r); if (!r->bad && char_parse(&c, s) && !strcmp(c.id, me.id)) { int news = c.lvl[c.job] != me.lvl[c.job] || c.marks != me.marks; if (!strstr(s, "\nbody ")) c.style = me.style; me = c; int ok = 0; if (must || news || now_s - saved_at > 10) ok = save_char(&me); if (must && ok) { Msg m; m_begin(&m, C_SAVED); w32(&m, no); m_send(&m, to_host()); } } break; }
     case S_FETCHED: { char s[CHARTXT + 1]; Char c; rstr(r, s, sizeof s); if (!r->bad && char_parse(&c, s)) { saved_hash = 0; save_char(&c); load_chars(); snprintf(L.why, sizeof L.why, "%s is on this device now.", c.name); } link_down(); break; }
     case S_ME: cast_act = r8(r); cast_pct = r8(r); for (int a = 0; a < NACTS; a++) rec[a] = r8(r); chain_n = r8(r); chain_s = r8(r); meal = r8(r) % NITEMS; meal_min = r8(r); break;
@@ -245,7 +245,7 @@ static void on_message(int t, Rd *r) {
             e->type = tz >> 4; e->zone = tz & 15; e->kind = clampi(kind, 0, e->type == E_MOB ? NMOBS - 1 : NJOBS - 1); e->lvl = lvl; e->nx = x; e->ny = y;
             e->flags = r8(r); e->dir = r8(r) & 3; e->target = r8(r); e->part = r8(r) / 200.0f; e->buffs = r16(r); e->link = r8(r);
             if (e->type != E_MOB) { e->hp = r16(r); e->mhp = r16(r); e->mp = r16(r); e->mmp = r16(r); e->focus = r16(r); e->skin = r8(r) % 5; e->hair = r8(r) % 6; e->style = r8(r) & 7; e->ride = r8(r); e->fly = e->ride >> 3 & 1; e->shop = e->ride >> 4 & 1; e->ride = (e->ride & 7) % (NCOATS + 1); rstr(r, e->name, sizeof e->name); }
-            if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
+            if (fresh || o.zone != e->zone || hypotf(x - e->x, y - e->y) > 70 + hypotf(e->ox, e->oy)) { e->x = x; e->y = y; e->flash = e->ox = e->oy = 0; }
             if (e->type < E_PLAYER || e->type > E_MOB || e->zone >= NZONES) e->type = E_NONE;
             e->seen = snap_no;
         }
@@ -293,7 +293,8 @@ static void client_update(float dt) {
     /* others glide to where they were last seen */
     for (int i = 0; i < MAXENT; i++) if (V[i].type) {
         View *e = &V[i];
-        float dx = e->nx + e->ox - e->x, dy = e->ny + e->oy - e->y, k = clampf(dt * 9, 0, 1);
+        float dx = e->nx + e->ox - e->x, dy = e->ny + e->oy - e->y, k = clampf(dt * 9, 0, 1), most = 210 * dt / (hypotf(dx, dy) + 0.01f);
+        if (k > most && (e->ox != 0 || e->oy != 0)) k = most;       /* walking to its place in a fight, not flying there */
         e->x += dx * k; e->y += dy * k;
         if (e->flash > 0) e->flash -= dt;
     }

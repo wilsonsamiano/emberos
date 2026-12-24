@@ -9,8 +9,9 @@ static int behind;                                      /* Menu > Walking view *
 static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera turned by buttons or a stick, by a finger or the mouse, how long ago, and the walk to the side of the picture */
 static float cam_sy = 158;
 static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
-#define LAND_FAR (760 * reach)
-#define ROCK_FAR fmaxf(LAND_FAR, 540)                    /* cliffs hold the land together: thinned out any nearer, it looks hollow */
+#define LAND_FAR (760 * reach)                          /* small things */
+#define LAND_ALL 2600.0f                                /* whatever stands out: nothing of it may spring up as we come nearer */
+#define ROCK_FAR (indoors(my_zone) ? fmaxf(LAND_FAR, 540) : 900 + 1200 * reach)      /* cliffs hold the land together: thinned out any nearer, it looks hollow */
 #define FOLLOW_DIST 236.0f
 #define FOLLOW_TILT 0.28f                               /* how far down it looks: low enough that trees and houses stand up against the sky */
 
@@ -79,7 +80,9 @@ static void follow_tick(float dt, int panel) {
         want = fminf(want, sum / all);
     }
     if (fabsf(want - bc.dist) > 200) pull = 0;
-    pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; bc.pitch += (tilt - bc.pitch) * e; cam_sy += (180 - 16 * up - cam_sy) * e;
+    pull += ((want - bc.dist) * 9 - pull * 6) * dt; bc.dist += pull * dt; bc.pitch += (tilt - bc.pitch) * e;
+    { float air_ = clampf(up * 5, 0, 1); bc.dist += (want - bc.dist) * air_; bc.pitch += (tilt - bc.pitch) * air_; if (air_ >= 1) pull = 0; }      /* off the ground it keeps to the bird: lagging behind, it would lose sight of it */
+    cam_sy += (180 - 16 * up - cam_sy) * e;
     if (up > 0) { float o = fmaxf(0, bc.dist * cosf(bc.pitch) - FOLLOW_DIST * cosf(FOLLOW_TILT) - 26 * up) * fminf(1, up * 4); off_x = sinf(bc.yaw) * o; off_y = -cosf(bc.yaw) * o; bc.x += off_x; bc.y += off_y; }
     bc.sx += ((panel && !upright ? -VWw * 0.17f : 0) - bc.sx) * fminf(1, dt * 6);
     bc.sy = cam_sy + down_by();
@@ -166,8 +169,8 @@ typedef struct { float x, y, h, u, v; } P3;
 static SDL_Vertex gvb[6 * 256];
 static int ngvb;
 static SDL_Texture *gvt;
-static int land_quads;                                  /* how many were drawn, for measuring */
-static void gsend(void) { if (ngvb) SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0); ngvb = 0; }
+static int land_quads, land_sends;                      /* how many were drawn, and in how many goes, for measuring */
+static void gsend(void) { if (ngvb) { SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0); land_sends++; } ngvb = 0; }
 static SDL_Color lit(u32 c, float f, float a) { return (SDL_Color){(u8)clampf(cr(c) * f, 0, 255), (u8)clampf(cg(c) * f, 0, 255), (u8)clampf(cb(c) * f, 0, 255), (u8)(255 * a)}; }
 /* a, b, c, d around the face; cut into nx by ny so that the picture keeps its perspective: inside one piece it is laid flat,
  * and pieces that are too large slide about when the camera turns */
@@ -235,7 +238,7 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
     float ax = e->side == 3 ? x + 16 : x, ay = e->side == 0 ? y + 16 : y, bx = e->side == 2 ? x : x + 16, by = e->side == 1 ? y : y + 16;
     cam_see(x + 8, y + 8, 0, &sx, &sy, NULL);
     a = 1 - 0.78f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
-    if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 90, 0, 1) * (section > 0 ? section : uncut(depth));
+    if (zone != Z_TOLL) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
     if (a < 0.02f) return;
     float hh = h + (zone == Z_TOLL ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
     face3(t, (P3){ax, ay, hh, u, 0}, (P3){bx, by, hh, u + 0.125f, 0}, (P3){bx, by, 0, u + 0.125f, v1}, (P3){ax, ay, 0, u, v1}, depth < 120 ? 3 : 1, 1, lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a));
@@ -257,7 +260,7 @@ static void find_tops(int zone) {
 static void draw_top(int zone, const Top *o, float depth, u32 lc) {
     const Zone *z = &ZN[zone];
     SDL_Texture *t = depth > 300 && ground_far[zone] ? ground_far[zone] : ground_tex[zone];
-    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 90, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
+    float x = o->x * TILE, y = o->y * TILE, X = x + o->n * TILE, h = cliff_h(zone), a = clampf((ROCK_FAR - depth) / 200, 0, 1) * uncut(depth), sx, sy, u0 = (float)o->x / z->w, u1 = (float)(o->x + o->n) / z->w, v0 = (float)o->y / z->h, v1 = (float)(o->y + 1) / z->h;
     cam_see(x + o->n * 8, y + 8, h, &sx, &sy, NULL);
     a *= 1 - 0.78f * covers(sx, 20 * bc.f / fmaxf(depth, 24), depth);
     if (t && a > 0.02f) face3(t, (P3){x, y, h, u0, v0}, (P3){X, y, h, u1, v0}, (P3){X, y + TILE, h, u1, v1}, (P3){x, y + TILE, h, u0, v1}, depth < 200 ? 3 : 1, depth < 140 ? 2 : 1, lit(lc, 1.05f, a));
@@ -274,7 +277,7 @@ static int way_out(const Zone *z, const Exit *q, float *x, float *y, float *dx, 
 static void draw_ways(const Zone *z, SDL_Texture *g, u32 lc) {
     enum { STEP = 4 * TILE, STEPS = 8 };
     float W = (float)(z->w * TILE), H = (float)(z->h * TILE), x, y, dx, dy;
-    if (g) for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_FAR) {
+    if (g) for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_ALL) {
         float half = (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 6;
         for (int k = 0; k < STEPS; k++) {
             P3 p[4];
@@ -291,7 +294,7 @@ static void draw_ways(const Zone *z, SDL_Texture *g, u32 lc) {
 /* trees out there, seen through the gap: this near to a way out, but not on it */
 static int by_way_out(const Zone *z, float px, float py) {
     float x, y, dx, dy;
-    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_FAR) {
+    for (int i = 0; i < z->nex; i++) if (way_out(z, &z->ex[i], &x, &y, &dx, &dy) && hypotf(x - my_x, y - my_y) < LAND_ALL) {
         float out = (px - x) * dx + (py - y) * dy, side = fabsf((px - x) * dy + (py - y) * dx);
         if (out > 40 && out < 520 && side < 260 && (out > 400 || side > (dx != 0 ? z->ex[i].h : z->ex[i].w) * TILE * 0.5f + 26)) return 1;
     }
@@ -308,7 +311,7 @@ static int house_seen(const Prop *p, float *depth) {
     float cx = p->x, cy = p->y + 2 - o->D / 2.0f, dx = cx - bc.x, dy = cy - bc.y, sx, sy, dp, lo = 1e9f, hi = -1e9f;
     int any = 0;
     *depth = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
-    if (*depth > LAND_FAR) return 0;
+    if (*depth > LAND_ALL) return 0;
     for (int i = 0; i < 8; i++) if (cam_see(cx + (i & 1 ? o->W : -o->W), cy + (i & 2 ? o->D : -o->D) / 2.0f, i & 4 ? o->wall + o->rise : 0, &sx, &sy, &dp) > 0) { any++; lo = fminf(lo, sx); hi = fmaxf(hi, sx); }
     return any && (any < 8 || (hi > -10 && lo < VWw + 10));
 }
@@ -335,7 +338,7 @@ static void draw_house(const Prop *p, float depth, u32 lc) {
     float beside = hypotf(fmaxf(0, fmaxf(q.x0 - eye_x, eye_x - q.x1)), fmaxf(0, fmaxf(q.y0 - eye_y, eye_y - q.y1)));      /* so close to the eye that it would only be in the way */
     float to = (my_ent < 0 || P[my_ent].high < 60) && (house_hides(&q) || beside < 46 || (!follow && depth < hero_d + 40 && in_front(sx, o->W * bc.f / fmaxf(depth, 24)))) ? 0.14f : 1, near_d = fmaxf(24, depth - o->W * 0.7f), px = bc.f / near_d;
     house_a[id] += clampf(to - house_a[id], -eg.dt * 3.5f, eg.dt * 3.5f);
-    float a = house_a[id] * clampf((LAND_FAR - depth) / 160, 0, 1);
+    float a = house_a[id] * clampf((LAND_ALL - depth) / 400, 0, 1);
     if (a < 0.01f) return;
     SDL_Texture *t = home_pic(p->kind, p->var, snowy(my_zone), px * FS >= 2.6f ? 0 : px * FS >= 1.25f ? 1 : 2);
     int g = px > 2 ? 9 : px > 1 ? 12 : 20, uh = (int)(wall / g) / 2 + 1;           /* the size of a piece */

@@ -275,6 +275,7 @@ static void get_down(Ent *e) { e->riding = e->aloft = 0; }
 static void stop_cast(Ent *e) { e->cast = -1; e->cast_t = 0; }
 static void disengage(Ent *e) { e->engaged = 0; }
 
+enum { MOB_ROOM = 9 * TILE, ROAD_ROOM = 7, MOB_SEES = 52, BOSS_SEES = 90, FIGHT_ROOM = 220 };      /* how far apart they keep, how many tiles from a road, and from how near they notice you */
 static void place_mob(int i) {
     Ent *e = &W.e[i];
     Spawn sp = e->sp;
@@ -284,12 +285,22 @@ static void place_mob(int i) {
     const Mob *m = &MOBS[e->kind];
     e->lvl = (u8)(m->l0 + (int)(frnd() * (m->l1 - m->l0 + 0.99f)));
     snprintf(e->name, sizeof e->name, "%s", "");
+    /* The best of many spots: well away from the others, from the players, and, for those that come after you, from the road. */
+    float best = -1e9f, wide = is_great(e->kind) || indoors(zone) ? 1 : 1.5f, bx = sp.x * TILE + 8, by = sp.y * TILE + 8;
     for (int t = 0; t < 60; t++) {
-        e->x = (sp.x + (frnd() * 2 - 1) * sp.r) * TILE + 8; e->y = (sp.y + (frnd() * 2 - 1) * sp.r) * TILE + 8;
-        int tt = tile_at(&ZN[zone], (int)e->x / TILE, (int)e->y / TILE);
-        if (can_stand(&ZN[zone], e->x, e->y) && ZN[zone].reach[(int)e->y / TILE * ZN[zone].w + (int)e->x / TILE] && tt != T_PATH && tt != T_BRIDGE) break;
-        if (t == 59) { e->x = sp.x * TILE + 8; e->y = sp.y * TILE + 8; }
+        float x = (sp.x + (frnd() * 2 - 1) * sp.r * wide) * TILE + 8, y = (sp.y + (frnd() * 2 - 1) * sp.r * wide) * TILE + 8, room = MOB_ROOM;
+        int tx = (int)x / TILE, ty = (int)y / TILE, tt = tile_at(&ZN[zone], tx, ty);
+        if (x < 0 || y < 0 || !can_land(&ZN[zone], x, y) || tt == T_PATH || tt == T_BRIDGE) continue;
+        for (int k = 0; k < MAXENT; k++) if (k != i && W.e[k].type != E_NONE && W.e[k].type != E_COMP && !W.e[k].dead && W.e[k].zone == zone) {
+            const Ent *o = &W.e[k];
+            float d = o->type == E_MOB ? hypotf(o->hx - x, o->hy - y) : hypotf(o->x - x, o->y - y) * 0.8f;
+            if (d < room) room = d;
+        }
+        if (m->aggro && !is_great(e->kind)) for (int b = -ROAD_ROOM; b <= ROAD_ROOM; b++) for (int a = -ROAD_ROOM; a <= ROAD_ROOM; a++) { int u = tile_at(&ZN[zone], tx + a, ty + b); float d = hypotf((float)a, (float)b) * TILE; if ((u == T_PATH || u == T_BRIDGE) && d < room) room = d; }
+        if (room > best) { best = room; bx = x; by = y; }
+        if (room >= MOB_ROOM) break;
     }
+    e->x = bx; e->y = by;
     e->hx = e->tx = e->x; e->hy = e->ty = e->y;
     stats(e); e->hp = e->mhp;
 }
@@ -301,7 +312,7 @@ static void sim_start(const char *name, int open, const Realm *r, float daytime)
     if (r) W.realm = *r;
     snprintf(W.name, sizeof W.name, "%s", name);
     int i = FIRSTMOB;
-    for (int z = 0; z < NZONES; z++) for (int s = 0; s < ZN[z].nsp; s++) for (int k = 0; k < ZN[z].sp[s].n && i < MAXENT; k++, i++) {
+    for (int z = 0; z < NZONES; z++) for (int s = 0; s < ZN[z].nsp; s++) for (int k = 0; k < (ZN[z].sp[s].n * 3 + 4) / 5 && i < MAXENT; k++, i++) {
         W.e[i].sp = ZN[z].sp[s]; W.e[i].zone = (u8)z; W.e[i].slot = s;
         place_mob(i);
         if (W.e[i].kind == M_THORNBACK) { W.e[i].type = E_NONE; W.e[i].dead_t = 1e9f; W.placeholder = i; }
@@ -331,7 +342,7 @@ static void wake(int mi, int who) {
         m->next_hit = 0.9f; m->hurt_at = (float)W.now;
         if (MOBS[m->kind].links && !m->linked) for (int i = FIRSTMOB; i < MAXENT; i++) {
             Ent *o = &W.e[i];
-            if (i != mi && o->type == E_MOB && !o->dead && !o->fought && o->kind == m->kind && o->zone == m->zone && dist(o, m) < 72) { o->linked = 1; wake(i, who); }
+            if (i != mi && o->type == E_MOB && !o->dead && !o->fought && o->kind == m->kind && o->zone == m->zone && dist(o, m) < 56) { o->linked = 1; wake(i, who); break; }      /* one friend, not the whole herd */
         }
     }
 }
@@ -687,6 +698,15 @@ static void mob_special(int i, int t) {
     if (e->kind == M_BAT || e->kind == M_WISP || e->kind == M_BELL) e->hp = clampf(e->hp + v, 0, e->mhp);
 }
 static void mob_calm(Ent *e) { e->fought = 0; e->linked = 0; e->target = -1; memset(e->threat, 0, sizeof e->threat); e->rest = 1; e->focus = 0; e->tele_t = 0; e->link_t = e->burst_t = 0; }
+/* is this player, or anyone at their side, being fought? */
+static int in_a_fight(int who) {
+    for (int m = FIRSTMOB; m < MAXENT; m++) {
+        const Ent *o = &W.e[m];
+        if (o->type != E_MOB || !o->fought || o->dead || o->zone != W.e[who].zone || dist(o, &W.e[who]) > FIGHT_ROOM) continue;
+        for (int k = 0; k < FIRSTMOB; k++) if (o->threat[k] > 0 && is_party(k)) return 1;
+    }
+    return 0;
+}
 static void mob_tick(int i) {
     Ent *e = &W.e[i];
     const Mob *m = &MOBS[e->kind];
@@ -702,13 +722,14 @@ static void mob_tick(int i) {
         }
         if (m->aggro && (W.tick + i) % 6 == 0) for (int k = 0; k < FIRSTMOB; k++) {
             Ent *p = &W.e[k];
-            if (p->type != E_PLAYER || p->dead || p->riding || W.now < p->hold || p->zone != e->zone || p->lvl >= e->lvl + 6) continue;
-            float see = is_boss(e->kind) ? 90 : 62;
+            if (p->type != E_PLAYER || p->dead || p->riding || W.now < p->hold || p->zone != e->zone || p->lvl >= e->lvl + 4) continue;
+            float see = is_boss(e->kind) ? BOSS_SEES : MOB_SEES;
+            if (dist(p, e) < see + 60 && in_a_fight(k)) { p->hold = fmaxf(p->hold, (float)W.now + 5); continue; }      /* nobody barges into a fight, nor right after it */
             if (dist(p, e) < see) { say(e->zone, LC_BAD, "%s%s has noticed %s.", The(e), m->name, p->name); wake(i, k); break; }
         }
         if ((e->think -= TICK) <= 0) {
             e->think = 2 + frnd() * 6;
-            float a = frnd() * 6.283f, r = frnd() * 46;
+            float a = frnd() * 6.283f, r = frnd() * 34;
             e->tx = e->hx + cosf(a) * r; e->ty = e->hy + sinf(a) * r;
         }
         if (hypotf(e->tx - e->x, e->ty - e->y) > 3 && e->stuck < 0.5f && !is_boss(e->kind)) walk_to(e, e->tx, e->ty, e->speed * 0.4f); else { e->moving = 0; e->stuck = 0; }
@@ -950,6 +971,7 @@ static void handle(Conn *c, int type, Rd *r) {
         e->x = x; e->y = y; e->moving = (u8)(mv != 0);
         if (mv || !e->engaged) e->dir = (u8)(d & 3);
         const Zone *z = &ZN[e->zone];
+        if (e->aloft) { int to; float X, Y; if (fly_across(e->zone, x, y, &to, &X, &Y)) { warp(c, to, X, Y); return; } }
         for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
         break; }
     case C_ENGAGE: {
