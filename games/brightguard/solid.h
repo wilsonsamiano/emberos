@@ -13,7 +13,7 @@ enum { MA_LEAF, MA_LEAF1, MA_LEAF2, MA_LEAF3, MA_LEAFB, MA_LEAFB1, MA_LEAFB2, MA
        MA_WILLOW, MA_BUSH, MA_BUSH1, MA_BERRY, MA_BERRY1, MA_PINE, MA_PINE1, MA_CURTAIN,
        MA_BLOCK, MA_ROCK, MA_PLANK, MA_SHINGLE, MA_PLAIN, MA_STRIPE, MA_BARK, MA_GLASS,
        MA_BARREL, MA_DOOR, MA_WINDOW, MA_RUNE, MA_MOSS, MA_BARS, MA_SAIL, MA_WATER,
-       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, MA_BOOKS = MA_BONES + 4, MA_JARS, MA_FIRE, NMA };
+       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, MA_BOOKS = MA_BONES + 4, MA_JARS, MA_FIRE, MA_WHITE, NMA };
 enum { MTC = 64, MTW = 512, MTH = 512 };                 /* a cell, and the sheet: eight cells in a row */
 static SDL_Texture *mat_tex[2][3];                       /* snow or none; whole, half and quarter size for what is further off */
 static float mat_w[NMA], mat_h[NMA];                     /* how much of its cell it fills */
@@ -24,6 +24,7 @@ static void mat_paint(int m, int snow) {
     cv_new(MTC, MTC);
 #define PIXELS for (int y = 0; y < MTC; y++) for (int x = 0; x < MTC; x++)
 #define G_(v) PX(clampi((int)(v), 0, 255), clampi((int)(v), 0, 255), clampi((int)(v), 0, 255))
+    if (m == MA_WHITE) { PIXELS cv.p[y * cv.w + x] = WHITE_; return; }      /* for the haze over the others */
     if (m <= MA_BERRY1) {                                /* leaves: light from straight above, as they are seen from every side */
         u32 s = 300 + (u32)m * 17;
         leaf_tones(t, m < MA_WILLOW ? LEAF[m & 3] : m == MA_WILLOW ? PX(134, 170, 90) : (m - MA_BUSH) & 1 ? PX(82, 146, 74) : PX(110, 154, 68));
@@ -108,7 +109,7 @@ static void make_solids(void) {
 }
 
 /* ---------- the faces of one thing, gathered and then sent from the far to the near ---------- */
-typedef struct { float key; SDL_Vertex v[4]; } Side;
+typedef struct { float key; SDL_Vertex v[4]; int see; } Side;      /* see: one sees through its gaps */
 static Side sides[420];
 static int nsides;
 static struct { float x, y, b, c, s, eh, a, k; u32 lc; int snow; } so;     /* where it stands, on what height, how it is turned, how high the eye is */
@@ -133,7 +134,7 @@ static void quad(int m, S3 a, S3 b, S3 c, S3 d, float u0, float v0, float u1, fl
     const float um = (u0 + u1) / 2, ud = (u1 - u0) / 2 * narrow, U[4] = {um - ud, um + ud, u1, u0}, V_[4] = {v0, v0, v1, v1};
     SDL_Color q = lit(glint(col, so.lc), f, so.a);
     for (int i = 0; i < 4; i++) { float dp; if (cam_see(p[i].x, p[i].y, p[i].h, &o->v[i].position.x, &o->v[i].position.y, &dp) <= 0) return; key += dp / 4; uv_of(m, U[i], V_[i], &o->v[i].tex_coord); o->v[i].color = q; }
-    o->key = key - first; nsides++;
+    o->key = key - first; o->see = m == MA_SAIL || m == MA_BARS; nsides++;
 }
 /* a ball of leaves */
 static void leafball(int m, float x, float y, float h, float r, float f, int flip) {
@@ -144,7 +145,7 @@ static void leafball(int m, float x, float y, float h, float r, float f, int fli
     Side *o = &sides[nsides++];
     SDL_Color q = lit(so.lc, f, so.a);
     for (int i = 0; i < 4; i++) { int R = i == 1 || i == 2, B = i > 1; o->v[i].position = (SDL_FPoint){sx + (R ? r : -r) * k, sy + (B ? r : -r) * 0.94f * k}; uv_of(m, R ^ flip, B, &o->v[i].tex_coord); o->v[i].color = q; }
-    o->key = dp - r * 0.3f;
+    o->key = dp - r * 0.3f; o->see = 1;
 }
 /* something long and round between two points: it looks alike from all sides too */
 static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
@@ -157,7 +158,7 @@ static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
     const float X[4] = {x0 + dy * w0 * k0, x0 - dy * w0 * k0, x1 - dy * w1 * k1, x1 + dy * w1 * k1}, Y[4] = {y0 - dx * w0 * k0, y0 + dx * w0 * k0, y1 + dx * w1 * k1, y1 - dx * w1 * k1};
     SDL_Color c = lit(glint(col, so.lc), 0.86f, so.a);
     for (int i = 0; i < 4; i++) { o->v[i].position = (SDL_FPoint){X[i], Y[i]}; uv_of(m, i == 1 || i == 2 ? 0.45f : 0.05f, i > 1, &o->v[i].tex_coord); o->v[i].color = c; }
-    o->key = (d0 + d1) / 2;
+    o->key = (d0 + d1) / 2; o->see = 0;
 }
 /* turned on a lathe: n sides between two rings; u: how much of the picture a side takes */
 static void ring(int m, float x, float y, int n, float r0, float h0, float r1, float h1, float v0, float v1, float u, u32 col, int two) {
@@ -366,7 +367,14 @@ static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, fl
     if (gvt != t) { gsend(); gvt = t; }
     for (int i = 0; i < nsides; i++) {
         if (ngvb + 6 > LEN(gvb)) gsend();
-        SDL_Vertex *o = &gvb[ngvb], *q = sides[i].v; o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3]; ngvb += 6;
+        SDL_Vertex *o = &gvb[ngvb], *q = sides[i].v;
+        if (fog_on && sides[i].see) for (int j = 0; j < 4; j++) q[j].color.a = (u8)(q[j].color.a * (1 - fogged(q[j].position.y, sides[i].key)));
+        o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3]; ngvb += 6;
+        if (!fog_on || sides[i].see || fogged(q[0].position.y, sides[i].key) + fogged(q[2].position.y, sides[i].key) < 0.004f) continue;
+        if (ngvb + 6 > LEN(gvb)) gsend();
+        o = &gvb[ngvb]; ngvb += 6;
+        for (int j = 0; j < 4; j++) { q[j].color = fog_at(q[j].position.y, sides[i].key, a); uv_of(MA_WHITE, 0.5f, 0.5f, &q[j].tex_coord); }
+        o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3];
     }
     land_quads += nsides;
 }

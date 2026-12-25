@@ -293,11 +293,44 @@ static SDL_Vertex gvb[6 * 256];
 static int ngvb;
 static SDL_Texture *gvt;
 static int land_quads, land_sends;                      /* how many were drawn, and in how many goes, for measuring */
-static void gsend(void) {
+/* The haze of the air is laid over each thing by itself, by how far off each of its corners is. (It used to lie between the
+ * things, in sheets as wide as the screen: the graphics chip of the handheld drew those on a part of the screen only.) So a thing
+ * only ever gets clearer as one comes closer. It is drawn with a white picture, like everything else, never without one. */
+static int fog_on;
+static u32 fog_col;
+static float fogged(float y, float d);                  /* how much of it hides what is d away and seen at this height of the screen (main.c) */
+static SDL_Vertex fvb[6 * 256];
+static int nfvb;
+static SDL_Texture *white_tex(void) {
+    static SDL_Texture *t;
+    static u32 b[16];
+    if (!t && (t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 4, 4))) { memset(b, 255, sizeof b); SDL_UpdateTexture(t, NULL, b, 16); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); }
+    return t;
+}
+static SDL_Color fog_at(float y, float d, float a) { return (SDL_Color){(u8)cr(fog_col), (u8)cg(fog_col), (u8)cb(fog_col), (u8)(clampf(fogged(y, d) * a, 0, 1) * 255 + 0.5f)}; }
+/* pieces of a slope overlap by a hair, so that no light comes through between them. The thicker the haze the thinner the hair:
+ * there it would show, and the gaps don't. */
+static float hair(float y, float d) { return fog_on ? clampf(1 - 3 * fogged(y, d), 0, 1) : 1; }
+static void tsend(void) {
     static int told;
     if (ngvb && SDL_RenderGeometry(eg.ren, gvt, gvb, ngvb, NULL, 0) && !told++) fprintf(stderr, "brightguard: %s\n", SDL_GetError());
     if (ngvb) land_sends++;
     ngvb = 0;
+}
+static void gsend(void) {                               /* what was gathered, and then the haze over it */
+    tsend();
+    if (nfvb) { SDL_RenderGeometry(eg.ren, white_tex(), fvb, nfvb, NULL, 0); land_sends++; }
+    nfvb = 0;
+}
+static void fog_quad(const SDL_Vertex *a, const SDL_Vertex *b, const SDL_Vertex *c, const SDL_Vertex *d, const float *dp, float k) {
+    const SDL_Vertex *q[4] = {a, b, c, d};
+    static const u8 N[6] = {0, 1, 2, 0, 2, 3};
+    SDL_Color col[4];
+    int any = 0;
+    for (int i = 0; i < 4; i++) { col[i] = fog_at(q[i]->position.y, dp[i], k); any |= col[i].a; }
+    if (!any) return;
+    if (nfvb + 6 > LEN(fvb)) gsend();
+    for (int i = 0; i < 6; i++) fvb[nfvb++] = (SDL_Vertex){q[N[i]]->position, col[N[i]], {0.5f, 0.5f}};
 }
 static SDL_Color lit(u32 c, float f, float a) { return (SDL_Color){(u8)clampf(cr(c) * f, 0, 255), (u8)clampf(cg(c) * f, 0, 255), (u8)clampf(cb(c) * f, 0, 255), (u8)(255 * a)}; }
 /* a, b, c, d around the face; cut into nx by ny so that the picture keeps its perspective: inside one piece it is laid flat,
@@ -306,19 +339,21 @@ enum { NXMAX = 20, NYMAX = 12 };
 static void face3(SDL_Texture *t, P3 a, P3 b, P3 c, P3 d, int nx, int ny, SDL_Color q) {
     static SDL_Vertex v[NXMAX + 1][NYMAX + 1];
     static u8 ok[NXMAX + 1][NYMAX + 1];
+    static float dp[NXMAX + 1][NYMAX + 1];
     nx = clampi(nx, 1, NXMAX); ny = clampi(ny, 1, NYMAX);
-    if (gvt != t) { gsend(); smooth(t); }
+    if (gvt != t) { tsend(); smooth(t); }
     gvt = t;
     for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) {
         float p = (float)i / nx, s = (float)j / ny, w0 = (1 - p) * (1 - s), w1 = p * (1 - s), w2 = p * s, w3 = (1 - p) * s;
         SDL_Vertex *o = &v[i][j];
-        ok[i][j] = cam_see(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3, a.h * w0 + b.h * w1 + c.h * w2 + d.h * w3, &o->position.x, &o->position.y, NULL) > 0;
+        ok[i][j] = cam_see(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3, a.h * w0 + b.h * w1 + c.h * w2 + d.h * w3, &o->position.x, &o->position.y, &dp[i][j]) > 0;
         o->tex_coord = (SDL_FPoint){a.u * w0 + b.u * w1 + c.u * w2 + d.u * w3, a.v * w0 + b.v * w1 + c.v * w2 + d.v * w3}; o->color = q;
     }
     for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) {
         if (!(ok[i][j] && ok[i + 1][j] && ok[i + 1][j + 1] && ok[i][j + 1])) continue;                 /* this piece reaches behind us */
-        if (ngvb + 6 > LEN(gvb)) gsend();
+        if (ngvb + 6 > LEN(gvb)) tsend();
         SDL_Vertex *o = &gvb[ngvb]; o[0] = v[i][j]; o[1] = v[i + 1][j]; o[2] = v[i + 1][j + 1]; o[3] = v[i][j]; o[4] = v[i + 1][j + 1]; o[5] = v[i][j + 1]; ngvb += 6; land_quads++;
+        if (fog_on) fog_quad(&v[i][j], &v[i + 1][j], &v[i + 1][j + 1], &v[i][j + 1], (float[]){dp[i][j], dp[i + 1][j], dp[i + 1][j + 1], dp[i][j + 1]}, q.a / 255.0f);
     }
 }
 static float eye_x, eye_y;
@@ -581,11 +616,12 @@ static void draw_rise(int x, int y, int n, float depth, u32 lc) {
     if (ROUND_(0, 1, 2) < 0 && ROUND_(0, 2, 3) < 0) return;      /* it slopes away from us */
 #undef ROUND_
     float mx = (p[0].position.x + p[1].position.x + p[2].position.x + p[3].position.x) / 4, my = (p[0].position.y + p[1].position.y + p[2].position.y + p[3].position.y) / 4;
-    for (int i = 0; i < 4; i++) { float ox = p[i].position.x - mx, oy = p[i].position.y - my, o = 0.8f / (hypotf(ox, oy) + 0.1f); p[i].position.x += ox * o; p[i].position.y += oy * o; }      /* a hair larger, so that no light comes through between two */
-    if (gvt != t) { gsend(); smooth(t); gvt = t; }
-    if (ngvb + 6 > LEN(gvb)) gsend();
+    for (int i = 0; i < 4; i++) { float ox = p[i].position.x - mx, oy = p[i].position.y - my, o = hair(p[i].position.y, dp[i]) * 0.8f / (hypotf(ox, oy) + 0.1f); p[i].position.x += ox * o; p[i].position.y += oy * o; }      /* a hair larger, so that no light comes through between two */
+    if (gvt != t) { tsend(); smooth(t); gvt = t; }
+    if (ngvb + 6 > LEN(gvb)) tsend();
     for (int i = 0; i < 6; i++) gvb[ngvb++] = p[N[i]];
     land_quads++;
+    if (fog_on) fog_quad(&p[0], &p[1], &p[2], &p[3], dp, a);
 }
 /* the tops of the cliffs, which the trees on them stand on: two tiles in a row where they belong together */
 typedef struct { short x, y, n; } Top;
@@ -697,6 +733,7 @@ static void draw_house(const Prop *p, float depth, u32 lc) {
     if (N) for (int i = 0; i < 2; i++) { float m = p->x, a0 = i ? m : q.x1, a1 = i ? q.x0 : m, u = U(D * 0.5f), l = o->W / D; face3(t, (P3){a0, q.y0, wall, u - U(D * 0.5f * fminf(l, 1)), s0}, (P3){a1, q.y0, wall, u + U(D * 0.5f * fminf(l, 1)), s0}, (P3){a1, q.y0, 0, u + U(D * 0.5f * fminf(l, 1)), s1}, (P3){a0, q.y0, 0, u - U(D * 0.5f * fminf(l, 1)), s1}, o->W / g + 1, uh, lit(lc, 0.72f, a)); }
     if (Wd || E) { float x = Wd ? q.x0 : q.x1; face3(t, (P3){x, q.y0, wall, U(0.5f), s0}, (P3){x, q.y1, wall, U(D - 0.5f), s0}, (P3){x, q.y1, 0, U(D - 0.5f), s1}, (P3){x, q.y0, 0, U(0.5f), s1}, o->D / g + 1, uh, lit(lc, Wd ? 0.80f : 0.88f, a)); }
     if (S) face3(t, (P3){q.x0, q.y1, wall, U(0.5f), f0}, (P3){q.x1, q.y1, wall, U(W2 - 0.5f), f0}, (P3){q.x1, q.y1, 0, U(W2 - 0.5f), f1}, (P3){q.x0, q.y1, 0, U(0.5f), f1}, (int)W2 / g + 1, uh, lit(lc, 1, a));
+    if (fog_on) gsend();                                /* the eaves hang over the walls and their haze */
     /* the roof slopes to all four sides; a side shows when the eye is above its plane. The shingles run level on each. */
     float eh = bc.dist * bc.sp, X0 = q.x0 - e, X1 = q.x1 + e, Y0 = q.y0 - e, Y1 = q.y1 + e, hd = (Y1 - Y0) / 2, in = hd * 0.8f, R0 = X0 + in, R1 = X1 - in, sl = (top - eave) / hd, sx_ = (top - eave) / in, rw = X1 - X0;
     int Rs = eh > eave + (Y1 - eye_y) * sl, Rn = eh > eave + (eye_y - Y0) * sl, Rw = eh > eave + (eye_x - X0) * sx_, Re = eh > eave + (X1 - eye_x) * sx_, nr = (int)rw / g + 1, nd = (int)(Y1 - Y0) / g + 1, nh = (int)rl / g + 1;
@@ -709,6 +746,7 @@ static void draw_house(const Prop *p, float depth, u32 lc) {
             if (Re) face3(t, (P3){R1, ym, top, mu, r0}, (P3){R1, ym, top, mu, r0}, (P3){X1, Y0, eave, mu * 2, r1}, (P3){X1, Y1, eave, 0, r1}, nd, nh, lit(lc, 0.92f, a));
         }
     }
+    if (fog_on) gsend();
     /* the chimney stands on the ridge */
     float cx = p->x + o->W * 0.34f, c0 = cx - 7, c1 = cx + 7, z0 = ym - 6, z1 = ym + 6, hb = top - 8, ht = top + 18, k0 = U(D + 2.5f), k1 = U(D + 1.5f + SMOKE_W), k2 = V_(wall + 1.5f), k3 = V_(wall + 0.5f + SMOKE_H);
     if (eye_y > z1) face3(t, (P3){c0, z1, ht, k0, k2}, (P3){c1, z1, ht, k1, k2}, (P3){c1, z1, hb, k1, k3}, (P3){c0, z1, hb, k0, k3}, 1, 2, lit(lc, 1, a));

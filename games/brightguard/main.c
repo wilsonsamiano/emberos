@@ -433,10 +433,11 @@ static void touch_down(const Later *q) {
     }
     stand_off();
 }
+static float airy = 1;                                  /* how much of the small thing being drawn comes through the haze */
 static void glow(float x, float y, float r, u32 c, int a) {
     SDL_FRect d = {lx(x - r), ly(y - r), r * 2 * ln.k, r * 2 * ln.k};
     if (ln.k <= 0 || d.x > VWw || d.y > VWh || d.x + d.w < 0 || d.y + d.h < 0) return;
-    SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)a);
+    SDL_SetTextureColorMod(glow_tex, (u8)cr(c), (u8)cg(c), (u8)cb(c)); SDL_SetTextureAlphaMod(glow_tex, (u8)(a * airy));
     SDL_RenderCopyF(eg.ren, glow_tex, NULL, &d);
 }
 typedef struct { float y; int kind, i; } Drawn;           /* kind 0 prop, 1 living, 2 townsperson, 3 a piece of cliff, 4 what grows on top, 5 a small plant, 6 something to pick up, 11 a small thing in the air, 12 to 14 a light; the rest are named where they are drawn */
@@ -447,7 +448,7 @@ static void draw_cel(const Cel *c, float x, float y, int flash, u32 tint, float 
     float k = c->px1;
     SDL_FRect d = bc.on ? (SDL_FRect){lx(x) - c->ax * k * ln.k, ly(y) - c->ay * k * ln.k, c->w * k * ln.k, c->h * k * ln.k} : (SDL_FRect){floorf(x) - cam_x - c->ax * k, floorf(y) - cam_y - c->ay * k, c->w * k, c->h * k};
     if (ln.k <= 0 || d.x > VWw || d.y > VWh || d.x + d.w < 0 || d.y + d.h < 0) return;
-    SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
+    SDL_SetTextureAlphaMod(c->t, (u8)(255 * alpha * airy)); SDL_SetTextureColorMod(c->t, (u8)cr(tint), (u8)cg(tint), (u8)cb(tint));
     SDL_RenderCopyF(eg.ren, smooth(c->t), NULL, &d);
     if (flash) { SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_ADD); SDL_SetTextureColorMod(c->t, 255, 235, 215); SDL_RenderCopyF(eg.ren, c->t, NULL, &d); SDL_SetTextureBlendMode(c->t, SDL_BLENDMODE_BLEND); }
     SDL_SetTextureColorMod(c->t, 255, 255, 255); SDL_SetTextureAlphaMod(c->t, 255);
@@ -464,6 +465,7 @@ static float trunk_w(int kind, float w) { if (my_ent >= 0 && P[my_ent].high > 12
 /* up among the crowns, one that brushes past the camera would be all there is to see */
 static float brushes(int kind, float dp) { return my_ent >= 0 && P[my_ent].high > 0 && tree_no(kind) >= 0 ? 1 - clampf(P[my_ent].high / 40, 0, 1) * (1 - clampf((dp - 130) / 90, 0, 1)) : 1; }
 static void shadow(float x, float y, int w) {
+    if (airy < 0.7f) return;
     if (bc.on) { float k = ln.k; SDL_FRect d = {lx(x) - w * 0.5f * k, ly(y) - w * 0.13f * k, w * k, w * 0.26f * k}; if (k > 0) SDL_RenderCopyF(eg.ren, shadow_tex, NULL, &d); return; }
     SDL_Rect d = {(int)x - w / 2 - cam_x, (int)y - w / 5 - cam_y + 1, w, w * 2 / 5}; SDL_RenderCopy(eg.ren, shadow_tex, NULL, &d);
 }
@@ -503,8 +505,6 @@ static void drawn_at(const Zone *z, const Drawn *d, float *x, float *y) {
     default: *x = ((i & 4095) - 500) * 72; *y = ((i >> 12) - 500) * 72;
     }
 }
-/* in the picture it stands quite beside what reaches from left to right: then only the distance counts */
-static int beside(float x, float y, float left, float right) { float sx, sy, k = cam_see(x, y, 0, &sx, &sy, NULL); return k > 0 && (sx + 75 * k < left || sx - 75 * k > right); }
 /* A house is too large to have one distance: what is behind it has to go before it in the list, and what is in front of it after. */
 static void sort_houses(const Zone *z, Drawn *dr, int n) {
     static Drawn late[MAXPROPS + MAXENT + NNPCS + NSTALLS + 4096];
@@ -518,14 +518,7 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
         while (at < n && !(dr[at].kind == 0 && dr[at].i == todo[q])) at++;
         if (at == n) continue;
         me_ = dr[at];
-        float far1 = -1e9f, near1 = 1e9f, sx, sy, mid;  /* (what is wholly behind or before it lies right already, and the sheets of the haze lie in between) */
-        if (haze + mist > 0 && cam_see((pl.x0 + pl.x1) / 2, (pl.y0 + pl.y1) / 2, 0, &sx, &sy, &mid) > 0) { float half = (fabsf(bc.s) * (pl.x1 - pl.x0) + fabsf(bc.c) * (pl.y1 - pl.y0)) / 2 * bc.cp + 30; far1 = -mid - half; near1 = -mid + half; }
-        float left = 1e9f, right = -1e9f;
-        for (int i = 0; i < 8 && far1 > -1e9f; i++) {
-            if (cam_see(i & 1 ? pl.x0 : pl.x1, i & 2 ? pl.y0 : pl.y1, i & 4 ? 150 : 0, &sx, &sy, NULL) <= 0) { left = -1e9f; right = 1e9f; break; }
-            left = fminf(left, sx); right = fmaxf(right, sx);
-        }
-#define BEFORE_(i) (dr[i].y < far1 || (dr[i].y <= near1 && (far1 > -1e9f && beside(x, y, left, right) ? dr[i].y < me_.y : before_house(&pl, x, y))))
+#define BEFORE_(i) before_house(&pl, x, y)
         for (lo = 0; lo < at; lo++) { drawn_at(z, &dr[lo], &x, &y); if (!BEFORE_(lo)) break; }
         for (hi = n - 1; hi > at; hi--) { drawn_at(z, &dr[hi], &x, &y); if (BEFORE_(hi)) break; }
         k = lo;
@@ -711,59 +704,47 @@ static int back_on(const Prop *p) {
     const Room *r = &ROOMS[k];
     return (eye_y < r->y * TILE + 24 && p->y < (r->y + 3) * TILE) || (p->kind != PR_TABLE && ((eye_x < r->x * TILE + 8 && p->x < (r->x + 2) * TILE) || (eye_x > (r->x + r->w) * TILE - 8 && p->x > (r->x + r->w - 2) * TILE)));
 }
-/* The haze of the air: laid on in thin sheets from the far to the near, between the things that are drawn, each from the horizon
- * down to where the ground is as far off as the sheet. So it thickens evenly with the distance, whatever stands there. */
-enum { ROW = 56, SHEETS = 33 };                         /* one to each row of things */
-static u32 haze_col;
-static float haze_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * k * (3 - 2 * k) * haze; }
+/* The haze of the air. In the air it thickens with the distance alone; on the ground it is a mist that lies low, thickest at the
+ * ground and gone MIST_HIGH over it. A line of sight through the mist passes it at another height every ROW further on: what
+ * that adds up to is worked out once a frame, for lines of sight FOGY apart. */
+enum { ROW = 56, SHEETS = 33, FOGY = 6 };
 #define MIST_HIGH 280.0f
+static float fog_sum[64][SHEETS + 1], fog_hy;           /* what still comes through, and where the horizon is */
+static float haze_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * k * (3 - 2 * k) * haze; }
 static float mist_at(float d) { float k = clampf((d - MIST_FROM) / (HAZE_FULL - MIST_FROM), 0, 1); return k * (2 - k) * 0.95f * mist; }
-static float sheet_at(int i) { return MIST_FROM + ROW * i; }
-static float hidden(float d) { return 1 - (1 - haze_at(d)) * (1 - mist_at(d)); }
-/* What stands in a row gets the haze of the row's far edge, and would jump as it goes over to the next row. So it is painted that
- * much darker first that it comes out as it should for where it really stands. sheet: the nearest that is still to come. */
-static u32 unhazed(u32 lc, int sheet, const Zone *z, const Drawn *q) {
-    float x, y, sx, sy, d, got = hidden(sheet_at(sheet + 1)), is;
-    drawn_at(z, q, &x, &y);
-    if (cam_see(x, y, 0, &sx, &sy, &d) <= 0 || (is = hidden(d)) >= got) return lc;
-    int kind = q->kind == 0 ? z->pr[q->i].kind : q->kind == 4 ? crowns[my_zone][q->i].kind : -1, var = q->kind == 0 ? z->pr[q->i].var : q->kind == 4 ? crowns[my_zone][q->i].var : 0, snow = snowy(my_zone);
-    if (q->kind == 15) { int o = q->i >> 20, k = (q->i & 0xfffff) - ZN[o].npr; kind = k < 0 ? ZN[o].pr[k + ZN[o].npr].kind : crowns[o][k].kind; var = k < 0 ? ZN[o].pr[k + ZN[o].npr].var : crowns[o][k].var; }
-    int no = kind >= 0 ? afar_no(kind) : -1;
-    u32 own = no >= 0 ? afar_mean(no, var) : kind >= 0 ? PX(160, 140, 105) : q->kind == 3 ? PX(105, 86, 64) : q->kind != 8 && q->kind != 16 ? PX(110, 90, 75) : snow ? PX(205, 215, 228) : PX(95, 105, 78);
-    int slope = (q->kind == 8 || q->kind == 16) && !snow;
-    if (slope) {                                        /* woods below, then rock, then snow */
-        int o = q->kind == 16 ? q->i >> 24 : my_zone;
-        float h = q->kind == 8 ? rise_px(x, y) : vista_raw(&vista[o], x - (vista[o].wx - vista[my_zone].wx) * TILE, y - (vista[o].wy - vista[my_zone].wy) * TILE);
-        own = mix(mix(PX(60, 98, 62), PX(112, 106, 104), clampf((h - 170) / 90, 0, 1)), PX(208, 216, 230), clampf((h - 330) / 110, 0, 1));
+static float fogged(float y, float d) {
+    if (d <= MIST_FROM) return 0;
+    float r = clampf(y / FOGY, 0, LEN(fog_sum) - 1.01f), q = clampf((d - MIST_FROM) / ROW, 0, SHEETS - 0.01f), fr = r - floorf(r), fq = q - floorf(q);
+    const float *a = &fog_sum[(int)r][(int)q], *b = &fog_sum[(int)r + 1][(int)q];
+    float over = y < fog_hy ? clampf(1.1f - 1.1f * (fog_hy - y) / 74, 0, 1) : 1;      /* over the horizon it thins out into the sky */
+    return 1 - ((a[0] * (1 - fq) + a[1] * fq) * (1 - fr) + (b[0] * (1 - fq) + b[1] * fq) * fr) * (1 - haze_at(d) * over * over * (3 - 2 * over));
+}
+static void fog_make(u32 lc) {
+    lc = mix(lc, PX(255, 255, 255), 0.15f); fog_col = PX(216 * cr(lc) / 255, 232 * cg(lc) / 255, 243 * cb(lc) / 255);
+    fog_hy = horizon();
+    for (int r = 0; r < LEN(fog_sum); r++) {
+        float left = 1;
+        for (int i = 0; i <= SHEETS; i++) {
+            fog_sum[r][i] = left;
+            float d = MIST_FROM + ROW * i, k = bc.f / d, foot = bc.sy + (bc.dist - d) / bc.cp * bc.sp * k, up = (foot - r * FOGY) * bc.cp / (MIST_HIGH * k);
+            left *= 1 - (1 - (1 - mist_at(d + ROW)) / fmaxf(0.01f, 1 - mist_at(d))) * clampf((1 - up) / 0.6f, 0, 1);
+        }
     }
-    float k = (got - is) / fmaxf(0.02f, 1 - got);
-#define LESS_(c) (int)(c(lc) * clampf(1 - (c(haze_col) / fmaxf(8, c(own) * c(lc) / 255.0f) - 1) * k, 0.25f, 1))
-    if (slope) return mix(PX(0, 0, 0), lc, (LESS_(cr) + LESS_(cg) + LESS_(cb)) / (float)(cr(lc) + cg(lc) + cb(lc) + 1));      /* (the colours are mixed in a piece: no tint) */
-    return PX(LESS_(cr), LESS_(cg), LESS_(cb));
-#undef LESS_
 }
-static void mist_sheet(int i) {                         /* from the ground up, thinner and thinner */
-    float d = sheet_at(i + 1), a = 1 - (1 - mist_at(d)) / (1 - mist_at(d - ROW)), k = bc.f / sheet_at(i);
-    d = sheet_at(i);
-    float y = bc.sy + (bc.dist - d) / bc.cp * bc.sp * k, up = MIST_HIGH * bc.cp * k;
-    static const int N[12] = {0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5};
-    SDL_Vertex p[6];
-    for (int j = 0; j < 6; j++) { p[j].position = (SDL_FPoint){j & 1 ? VWw : 0, y - up * (j < 2 ? 0 : j < 4 ? 0.4f : 1)}; p[j].tex_coord = (SDL_FPoint){0, 0}; p[j].color = (SDL_Color){(u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), j < 4 ? (u8)(clampf(a, 0, 1) * 255 + 0.5f) : 0}; }
-    if (a > 0.003f) SDL_RenderGeometry(eg.ren, NULL, p, 6, N, 12);
-}
-static void haze_sheet(int i) {
-    if (mist > 0) mist_sheet(i);
-    if (haze <= 0) return;
-    float d = sheet_at(i + 1), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(d - ROW)), hy = horizon();
-    d = sheet_at(i);
-    float rz = (bc.dist - d) / bc.cp, y = bc.sy + rz * bc.sp * bc.f / d;      /* the line of the ground that lies d off */
-    if (a > 0.003f && y > hy) eg_rect(0, (int)hy, VWw, (int)ceilf(y) - (int)hy, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(clampf(a, 0, 1) * 255 + 0.5f)));
-}
-/* over the horizon it thins out into the sky */
-static void haze_sky(u32 lc) {
-    const int up = 74, hy = (int)horizon();
-    lc = mix(lc, PX(255, 255, 255), 0.15f); haze_col = PX(216, 232, 243); haze_col = PX(cr(haze_col) * cr(lc) / 255, cg(haze_col) * cg(lc) / 255, cb(haze_col) * cb(lc) / 255);
-    if (haze > 0) for (int y = 0; y < up; y++) { float k = clampf(1.1f - 1.1f * y / up, 0, 1); eg_rect(0, hy - 1 - y, VWw, 1, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(255 * haze * k * k * (3 - 2 * k)))); }
+/* over the sky and the ground, in pieces no larger than anything else that is drawn */
+static void fog_ground(void) {
+    enum { WIDE = 64 };
+    float end = fminf((float)VWh, fog_hy + bc.dist * bc.sp * bc.f / (bc.cp * MIST_FROM));
+    for (float y = 0; y < end; ) {
+        float to = fminf(end, y + FOGY);
+        if (y < fog_hy - 0.01f && to > fog_hy) to = fog_hy;
+        SDL_Vertex p[4] = {0};
+        float dp[4];
+        for (int i = 0; i < 4; i++) { float v = i < 2 ? y : to; p[i].position.y = v; dp[i] = v <= fog_hy + 0.02f ? 1e6f : bc.dist * bc.sp * bc.f / (bc.cp * (v - fog_hy)); }
+        for (int x = 0; x < VWw; x += WIDE) { p[0].position.x = p[3].position.x = (float)x; p[1].position.x = p[2].position.x = fminf((float)(x + WIDE), (float)VWw); fog_quad(&p[0], &p[1], &p[2], &p[3], dp, 1); }
+        y = to;
+    }
+    gsend();
 }
 static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
@@ -787,7 +768,7 @@ static void draw_world(float t) {
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), indoors(my_zone) ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
     haze = bc.on && !indoors(my_zone) && my_ent >= 0 && V[my_ent].fly + (P[my_ent].high > 0) && !V[my_ent].perch ? clampf((P[my_ent].high / HIGH_BEHIND - 0.15f) / 0.7f, 0, 1) : 0;
     mist = bc.on && !indoors(my_zone) && !halls(my_zone) && my_ent >= 0 ? 1 - haze * haze * haze : 0;
-    if (bc.on) { if (halls(my_zone)) lc = mix(lc, hall_look(my_zone)->sheen, 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); if (haze + mist > 0) haze_sky(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
+    if (bc.on) { if (halls(my_zone)) lc = mix(lc, hall_look(my_zone)->sheen, 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); fog_on = 0; if (haze + mist > 0) fog_make(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
     else { if (snowy(my_zone)) draw_depths(lc, t); ground_flat(cam_x, cam_y, VWw, VWh, lc); }
     if (!bc.on) { draw_faces(my_zone, lc); draw_round_flat(lc); }
     ground_life(z, t, night);
@@ -861,16 +842,20 @@ static void draw_world(float t) {
         else for (int k = 0; k < 24; k++) { float a = k * 0.2618f + t; if (k % 6 < 4) eg_rect((int)(e->x + cosf(a) * r) - cam_x, (int)(e->y + sinf(a) * r * 0.42f) - cam_y, 2, 1, c); }
     }
     vista_melt = fmaxf(0, vista_melt - eg.dt / 1.6f);
+    if (bc.on && haze + mist > 0) fog_ground();
     draw_fx(1);
-    int sheet = haze + mist > 0 ? SHEETS - 1 : -1;
-    static float beyond[LEN(dr) + 1];                   /* the farthest of what is still to come: round a house the list isn't in order */
-    beyond[n] = 0;
-    for (int k = n - 1; k >= 0; k--) beyond[k] = fmaxf(beyond[k + 1], -dr[k].y);
-    const u32 lit_all = lc, lit_living = living;
+    fog_on = bc.on && haze + mist > 0;
+    int bunch = -1;
     for (int k = 0; k < n; k++) {
-        if (sheet >= 0 && beyond[k] < sheet_at(sheet)) { gsend(); while (sheet >= 0 && beyond[k] < sheet_at(sheet)) haze_sheet(sheet--); }
-        lc = lit_all; living = lit_living;
-        if (sheet >= 0 && -dr[k].y < 29000 && dr[k].kind < 17 && dr[k].kind != 5) { if (dr[k].kind == 1 || dr[k].kind == 2 || dr[k].kind == 6 || dr[k].kind == 7) living = unhazed(lit_living, sheet, z, &dr[k]); else lc = unhazed(lit_all, sheet, z, &dr[k]); }
+        /* slopes and cliffs of one row don't hide each other: their haze goes out together, but before anything else is drawn */
+        const int w = dr[k].kind, row = w == 3 || w == 8 || w == 16 ? w << 16 | (int)(-dr[k].y / ROW) : -1;
+        if (nfvb && (row != bunch || row < 0)) gsend();
+        bunch = row; airy = 1;
+        if (fog_on && -dr[k].y > MIST_FROM && (w == 1 || w == 2 || w == 6 || w == 7 || (w >= 11 && w <= 14))) {      /* small things simply fade */
+            float x, y, sx, sy, d;
+            drawn_at(z, &dr[k], &x, &y);
+            if (cam_see(x, y, w == 1 ? P[dr[k].i].high : 0, &sx, &sy, &d) > 0) airy = 1 - fogged(sy, d);
+        }
         if (dr[k].kind == 3) { float d = -dr[k].y; if (d > 540) edge_seen(&edges[my_zone][dr[k].i], &d); draw_edge(my_zone, &edges[my_zone][dr[k].i], d, lc, 0); continue; }
         if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3), 0}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
         if (dr[k].kind == 8 && rise.top) { int c = dr[k].i, l = 1 << (c >> 24), rx = (c & 4095) - 64, ry = (c >> 12 & 4095) - 64; float d; cam_see((rx + l / 2.0f) * TILE, (ry + l / 2.0f) * TILE, 0, &(float){0}, &(float){0}, &d); draw_rise(rx, ry, l, d, lc); continue; }
@@ -980,9 +965,8 @@ static void draw_world(float t) {
             if (an == AN_FISH && V[i].flags & EF_FISH) draw_line(i, t, mt, p->vs);
         }
     }
-    lc = lit_all; living = lit_living;
-    gsend(); while (sheet >= 0) haze_sheet(sheet--);
-    gsend(); stand_off(); lens_at(my_x, my_y);
+    airy = 1;
+    gsend(); fog_on = 0; stand_off(); lens_at(my_x, my_y);
     if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
     if (halls(my_zone) && my_y > (ZN[my_zone].h - 26) * TILE) {       /* the light that falls in at the gate */
         int dark = daytime < 0.25f || daytime > 0.8f;

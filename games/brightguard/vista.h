@@ -141,12 +141,13 @@ static void draw_vista(int no, u32 lc) {
     SDL_Color c = lit(lc, li, (1 - 0.5f * clampf((d - LAND_ALL) / 9000, 0, 1)) * (zone == my_zone && d < LAND_ALL ? clampf(flat ? vista_melt : 2 * vista_melt, 0, 1) : 1));      /* the farther, the more of the haze behind */
     SDL_Texture *t = v->t[d < LAND_ALL ? 0 : d < 5600 ? 1 : 2];
     float mx = (p[0].position.x + p[1].position.x + p[2].position.x + p[3].position.x) / 4, my = (p[0].position.y + p[1].position.y + p[2].position.y + p[3].position.y) / 4;
-    for (int i = 0; i < 4; i++) { float ax = p[i].position.x - mx, ay = p[i].position.y - my, o = (d < LAND_ALL ? 0.6f : 0.3f) / (hypotf(ax, ay) + 0.1f); p[i].position.x += ax * o; p[i].position.y += ay * o; p[i].color = c; }
+    for (int i = 0; i < 4; i++) { float ax = p[i].position.x - mx, ay = p[i].position.y - my, o = hair(p[i].position.y, dp[i]) * (d < LAND_ALL ? 0.6f : 0.3f) / (hypotf(ax, ay) + 0.1f); p[i].position.x += ax * o; p[i].position.y += ay * o; p[i].color = c; }
     if (!t) return;
-    if (gvt != t) { gsend(); gvt = t; }
-    if (ngvb + 6 > LEN(gvb)) gsend();
+    if (gvt != t) { tsend(); gvt = t; }
+    if (ngvb + 6 > LEN(gvb)) tsend();
     for (int i = 0; i < 6; i++) gvb[ngvb++] = p[N[i]];
     land_quads++;
+    if (fog_on) fog_quad(&p[0], &p[1], &p[2], &p[3], dp, c.a / 255.0f);
 }
 #endif
 #endif
