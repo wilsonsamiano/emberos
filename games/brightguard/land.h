@@ -13,6 +13,7 @@ static float reach = 1, reach_to = 1;                   /* how far things are dr
 static float vista_melt;                                /* just flown into this land: what it looked like from outside melts into what it is, 1 to 0 */
 static float haze;                                      /* in the air one sees only so far, and all comes out of the haze bit by bit: 0 on the ground, 1 up there */
 static float mist;                                      /* the same on the ground, where it lies low: trees come out of it, mountains rise above it */
+#define MIST_FROM 650.0f
 #define HAZE_FROM 1000.0f
 #define HAZE_FULL 2450.0f                               /* less than LAND_ALL: whatever begins to be drawn does so unseen */
 #define LAND_ALL 2600.0f                                /* whatever stands out: nothing of it may spring up as we come nearer */

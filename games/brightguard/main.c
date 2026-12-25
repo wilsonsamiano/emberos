@@ -709,11 +709,11 @@ enum { SHEETS = 18 };
 static u32 haze_col;
 static float haze_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * k * (3 - 2 * k) * haze; }
 static int sheets(void) { return haze > 0 ? SHEETS : reach < 0.8f ? SHEETS / 3 : SHEETS / 2; }       /* (from the ground they lie close together in the picture: half as many do) */
-static float sheet_at(int i) { return HAZE_FROM + (HAZE_FULL - HAZE_FROM) * (i + 1) / sheets(); }
-#define MIST_HIGH 210.0f
-static float mist_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * (2 - k) * 0.88f * mist; }
+static float sheet_at(int i) { return MIST_FROM + (HAZE_FULL - MIST_FROM) * (i + 1) / sheets(); }
+#define MIST_HIGH 280.0f
+static float mist_at(float d) { float k = clampf((d - MIST_FROM) / (HAZE_FULL - MIST_FROM), 0, 1); return k * (2 - k) * 0.95f * mist; }
 static void mist_sheet(int i) {                         /* from the ground up, thinner and thinner */
-    float d = sheet_at(i), a = 1 - (1 - mist_at(d)) / (1 - mist_at(i ? sheet_at(i - 1) : HAZE_FROM)), k = bc.f / d;
+    float d = sheet_at(i), a = 1 - (1 - mist_at(d)) / (1 - mist_at(i ? sheet_at(i - 1) : MIST_FROM)), k = bc.f / d;
     float y = bc.sy + (bc.dist - d) / bc.cp * bc.sp * k, up = MIST_HIGH * bc.cp * k;
     static const int N[12] = {0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5};
     SDL_Vertex p[6];
@@ -723,7 +723,7 @@ static void mist_sheet(int i) {                         /* from the ground up, t
 static void haze_sheet(int i) {
     if (mist > 0) mist_sheet(i);
     if (haze <= 0) return;
-    float d = sheet_at(i), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(i ? sheet_at(i - 1) : HAZE_FROM)), hy = horizon();
+    float d = sheet_at(i), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(i ? sheet_at(i - 1) : MIST_FROM)), hy = horizon();
     float rz = (bc.dist - d) / bc.cp, y = bc.sy + rz * bc.sp * bc.f / d;      /* the line of the ground that lies d off */
     if (a > 0.003f && y > hy) eg_rect(0, (int)hy, VWw, (int)ceilf(y) - (int)hy, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(clampf(a, 0, 1) * 255 + 0.5f)));
 }
