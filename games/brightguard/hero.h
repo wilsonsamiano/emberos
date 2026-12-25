@@ -456,6 +456,7 @@ static void held(Easel *e, const Doll *d, int job, int man, const Pose *p, int a
     }
 }
 #include "dollpaint.h"
+#include "film.h"
 /* coat: 1 and up for one who rides, 0 on foot */
 static void hero(Easel *e, const Look *k, int an, float t, float facing, int coat) {
     Pose p;
@@ -463,6 +464,8 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
     if (coat) ride_pose(ride_go(an), t, &p); else hero_pose(job, is_man(k), an, t, &p);
+    const Film *f = FILMS[job][is_man(k)];
+    if (f && !coat && film_hero(e, f, k, &p, an, t, facing)) return;
     const Doll *d = doll_of(k);
     if (d) { doll_hero(e, d, k, &p, an, t, facing, coat); return; }
     easel_clear(e, FIGSCALE * (is_man(k) ? 1.08f : 1));

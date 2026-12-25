@@ -60,8 +60,23 @@ static void stand_load(int who, Stand *s, int man, const unsigned char *a, const
     s->w = w; s->h = h; s->man = man; STANDS[who] = s;
 }
 #define STAND_LOAD(who, man) stand_load(who, &s_##who, man, stand_##who, stand_##who##_end)
+/* heroes with moves of their own, see film.h */
+FACE(film_red_man, "films/red-mage-man.png")
+static void film_load(Film *f, int job, int man, const unsigned char *a, const unsigned char *b) {
+    if (f->px) return;
+    SDL_Surface *p = face_png(a, b);                    /* each pixel's place in the palette, as a grey */
+    if (!p) return;
+    u8 *px = p->w == f->w && p->h == f->h ? malloc((size_t)f->w * (size_t)f->h) : NULL;
+    if (px) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) px[(size_t)y * (size_t)f->w + (size_t)x] = (u8)(((u32 *)((u8 *)p->pixels + y * p->pitch))[x] & 255);
+    SDL_FreeSurface(p);
+    if ((f->px = px) != NULL) FILMS[job][man] = f;
+}
 /* before the first figure is painted */
 static void dolls_load(void) {
+    static Film red_mage_man =
+#include "films/red-mage-man.h"
+    ;
+    film_load(&red_mage_man, J_RED, 1, film_red_man, film_red_man_end);
 #include "dolls/all.h"
 #include "folk/all.h"
 }
