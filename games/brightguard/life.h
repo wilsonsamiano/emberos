@@ -68,7 +68,7 @@ static int decor_at(const Zone *z, int tx, int ty, int *var, float *x, float *y)
     else if (t == T_WATER) k = !halls(my_zone) && my_zone != Z_SHORE && !snowy(my_zone) && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
     else if (t == T_SAND) k = q < 6 ? D_PEBBLE : -1;
     else if (t == T_MUD) k = q < 12 ? D_TALL : q < 22 ? D_PEBBLE : -1;
-    else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < (my_zone == Z_QUARRY ? 11 : 14) ? D_GLOWCAP : -1;
+    else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < 9u + hall_look(my_zone)->caps ? D_GLOWCAP : -1;
     if (k < 0) return -1;
 grown:
     *var = h >> 9 & 3; *x = tx * TILE + 2 + (h >> 12 & 11); *y = ty * TILE + 4 + (h >> 17 & 11);

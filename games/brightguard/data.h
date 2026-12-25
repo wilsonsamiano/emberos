@@ -107,7 +107,7 @@ enum { I_NONE, I_SWORD1, I_SWORD2, I_SWORD3, I_KNIFE1, I_KNIFE2, I_KNIFE3, I_STA
        I_ROD1, I_ROD2, I_DACE, I_PERCH, I_CARP, I_TENCH, I_EEL, I_COD, I_PIKE, I_TROUT, I_LAMPREY, I_KINGFISH, I_BOOT, I_HERB, I_ORE, I_TIMBER,
        I_SKEWER, I_SOUP, I_PIE, I_SMOKED, I_MOONLIT, I_FEAST, I_SWORD4, I_KNIFE4, I_STAFF4, I_WAND4, I_BOW4, I_RAPIER4, I_VEST, I_EELCOAT, I_NIGHTCOAT, I_KNOT,
        I_WOOL, I_FEATHER, I_EMBERSTONE, I_CROWN, I_LENS, I_PEARL, I_HERRING, I_SKATE, I_SAILFISH, I_PASTY, I_CHOWDER, I_CLOAK, I_PEARLRING,
-       I_FROSTFUR, I_WICK, I_CARRIED, I_LEDGERCOAT, I_FURCOAT, I_PITKEY, I_COG, I_PITLAMP, NITEMS };     /* only ever add at the end: bags are saved in this order */
+       I_FROSTFUR, I_WICK, I_CARRIED, I_LEDGERCOAT, I_FURCOAT, I_PITKEY, I_COG, I_PITLAMP, I_SEAGLASS, I_GREATLENS, NITEMS };     /* only ever add at the end: bags are saved in this order */
 #define JB(j) (1 << (j))
 #define ANYJOB 255
 static const Item ITEMS[NITEMS] = {
@@ -142,6 +142,7 @@ static const Item ITEMS[NITEMS] = {
     [I_LEDGERCOAT] = {"Creditor's Coat", "A great many pockets, all of them empty.", IK_ARMOUR, ANYJOB, 15, 26, 50, 3200}, [I_FURCOAT] = {"Hoarfox Coat", "Nobody has ever been cold in it.", IK_ARMOUR, ANYJOB, 14, 20, 62, 2700},
     [I_PITKEY] = {"Foreman's Key", "Opens the stair to the deep cut of the Harrow Quarry.", IK_MAT, 0, 0, 0, 0, 0}, [I_COG] = {"Brass Cog", "Still turning, a little.", IK_MAT, 0, 0, 0, 0, 48},
     [I_PITLAMP] = {"Quarrymaster's Lamp", "+11 to strength, +50 HP. It has never been put out.", IK_CHARM, ANYJOB, 13, 11, 50, 2200},
+    [I_SEAGLASS] = {"Sea Glass", "Hold it to your ear. It has one note, and keeps it.", IK_MAT, 0, 0, 0, 0, 56}, [I_GREATLENS] = {"The Great Lens", "+9 to strength, +75 HP. Every light looks nearer through it.", IK_CHARM, ANYJOB, 14, 9, 75, 2500},
 };
 /* what the shops keep; the rest is found, caught or made */
 static inline int in_shop(int it) { return (it <= I_LANTERN && it != I_MANTLE && (ITEMS[it].kind == IK_WEAPON || ITEMS[it].kind == IK_ARMOUR || ITEMS[it].kind == IK_USE)) || it == I_COPPER || it == I_ROD1; }
@@ -149,8 +150,8 @@ static inline int sells_for(int it) { return ITEMS[it].kind == IK_MAT ? ITEMS[it
 static const u8 START_WEAPON[NJOBS] = {I_SWORD1, I_KNIFE1, I_STAFF1, I_WAND1, I_BOW1, I_RAPIER1};
 
 /* ---------- monsters ---------- */
-enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, M_RAM, M_KITE, M_STONE, M_KING, M_CRAB, M_BELL, M_FOX, M_LAMPLESS, M_CREDITOR, M_DIGGER, M_BAT2, M_FOREMAN, M_MASTER, NMOBS };
-static inline int is_boss(int kind) { return kind == M_WARDEN || kind == M_KING || kind == M_CREDITOR || kind == M_MASTER; }       /* these gather themselves for a blow all around */
+enum { M_HOPPER, M_BEETLE, M_BOAR, M_WISP, M_THORNBACK, M_BAT, M_BONES, M_WARDEN, M_RAM, M_KITE, M_STONE, M_KING, M_CRAB, M_BELL, M_FOX, M_LAMPLESS, M_CREDITOR, M_DIGGER, M_BAT2, M_FOREMAN, M_MASTER, M_ECHO, M_CORAL, M_LANTERN, NMOBS };
+static inline int is_boss(int kind) { return kind == M_WARDEN || kind == M_KING || kind == M_CREDITOR || kind == M_MASTER || kind == M_LANTERN; }       /* these gather themselves for a blow all around */
 static inline int is_great(int kind) { return kind == M_THORNBACK || kind == M_FOREMAN || is_boss(kind); }       /* there is one of each */
 typedef struct { const char *name, *special; u8 l0, l1, aggro, links, magic; float hp, atk, def, speed, delay; int radius; u8 drop, dropc, rare, rarec; int marks, respawn; } Mob;
 static const Mob MOBS[NMOBS] = {
@@ -175,11 +176,14 @@ static const Mob MOBS[NMOBS] = {
     [M_BAT2]      = {"Pit Bat", "Swoop", 11, 13, 1, 1, 0, 0.8f, 1.05f, 0.85f, 64, 2.0f, 8, I_PELT, 40, I_TEA, 14, 28, 35},
     [M_FOREMAN]   = {"The Night Foreman", "Double Shift", 14, 14, 1, 0, 0, 3.2f, 1.25f, 1.25f, 46, 2.6f, 13, I_PITKEY, 100, I_COG, 60, 180, 240},
     [M_MASTER]    = {"The Quarrymaster", "Bring It Down", 15, 15, 1, 0, 0, 8.0f, 1.35f, 1.25f, 44, 2.8f, 18, I_COG, 100, I_PITLAMP, 40, 560, 420},
+    [M_ECHO]      = {"Echo Crab", "Snap Shut", 13, 14, 0, 1, 0, 1.15f, 1.1f, 1.4f, 38, 2.6f, 11, I_SEAGLASS, 40, I_LENS, 25, 40, 40},
+    [M_CORAL]     = {"Reef Walker", "Lean On", 14, 15, 1, 0, 0, 1.45f, 1.15f, 1.4f, 32, 3.2f, 11, I_SEAGLASS, 45, I_PEARL, 30, 46, 45},
+    [M_LANTERN]   = {"Old Lanternback", "All the Lamps at Once", 15, 15, 1, 0, 0, 8.4f, 1.35f, 1.35f, 42, 2.8f, 20, I_SEAGLASS, 100, I_GREATLENS, 40, 600, 420},
 };
 
 /* what a boss is seen to do three seconds before the great blow, and what is said when it falls */
-static const char *const BOSS_WARNS[NMOBS] = {[M_WARDEN] = "The Toll Warden raises his bell...", [M_KING] = "The stones begin to roll...", [M_CREDITOR] = "The Creditor holds up his scales, and reads out a sum...", [M_MASTER] = "The Quarrymaster lifts his maul..."};
-static const char *const BOSS_BLOWS[NMOBS] = {[M_WARDEN] = "The bell of The Toll Warden tolls!", [M_KING] = "The stones come rolling!", [M_CREDITOR] = "The Creditor calls in the debt!", [M_MASTER] = "The maul comes down, and the roof with it!"};
+static const char *const BOSS_WARNS[NMOBS] = {[M_WARDEN] = "The Toll Warden raises his bell...", [M_KING] = "The stones begin to roll...", [M_CREDITOR] = "The Creditor holds up his scales, and reads out a sum...", [M_MASTER] = "The Quarrymaster lifts his maul...", [M_LANTERN] = "Old Lanternback draws in all its light..."};
+static const char *const BOSS_BLOWS[NMOBS] = {[M_WARDEN] = "The bell of The Toll Warden tolls!", [M_KING] = "The stones come rolling!", [M_CREDITOR] = "The Creditor calls in the debt!", [M_MASTER] = "The maul comes down, and the roof with it!", [M_LANTERN] = "Every lamp in the cave blazes at once!"};
 
 /* ---------- vesperwings ---------- */
 #define NCOATS 4

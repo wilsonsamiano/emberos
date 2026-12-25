@@ -80,16 +80,17 @@ static void make_shore(Zone *z) {
     gblob(z, Z_SHORE, 64, 66, 3, 2, T_WATER, 180); gblob(z, Z_SHORE, 136, 66, 4, 2, T_WATER, 181); gblob(z, Z_SHORE, 222, 62, 3, 2, T_WATER, 182);
     for (int y = 4; y < 261; y++) { int x = 462 + (wnoise(y, 6, 41, 183) - 128) / 5; if (tile_at(z, x + 3, y) != T_WATER) for (int k = 0; k < 7; k++) if (y > 170 || inland(z, x + k, y, 40, 175) >= -6) wset(z, x + k, y, T_WATER); }
     gblob(z, Z_SHORE, 97, 48, 26, 13, T_GRASS, 184); gblob(z, Z_SHORE, 192, 72, 16, 12, T_GRASS, 185);
-    sight_ground(z, Z_SHORE);
+    sight_ground(z, Z_SHORE); hall_front(z, Z_SHORE, 138, 12);
     ROAD(z, Z_SHORE, 5, 186, {46, 0}, {46, 6}, {46, 34}, {70, 48}, {90, 52}, {117, 52}, {128, 50}, {148, 50}, {171, 58}, {192, 67});
     ROAD(z, Z_SHORE, 5, 187, {171, 58}, {205, 44}, {236, 40}); ROAD(z, Z_SHORE, 3, 188, {128, 50}, {124, 26}); ROAD(z, Z_SHORE, 3, 189, {46, 34}, {30, 48}, {26, 60});
+    ROAD(z, Z_SHORE, 5, 190, {141, 50}, {137, 38}, {139, 24}, {138, 13});        /* to the caves */
     /* the pier: from the village down over the beach and far out */
     int surf = 160;
     while (surf < z->h && tile_at(z, 290, surf) != T_WATER) surf++;
     wrect(z, 288, 157, 5, surf - 157, T_PATH); wrect(z, 288, surf - 4, 5, 44, T_BRIDGE); wrect(z, 280, surf + 37, 21, 5, T_BRIDGE);
     make_room(z); zsolid(z);
     gprop(z, Z_SHORE, PR_WAYSTONE, 83, 46, 1, 1); gprop(z, Z_SHORE, PR_WAYSTONE, 186, 70, 1, 1);
-    sight_props(z, Z_SHORE);
+    hall_gate(z, Z_SHORE, 138, 12); sight_props(z, Z_SHORE);
     ghouse(z, Z_SHORE, PR_HOUSE, 96, 46); ghouse(z, Z_SHORE, PR_HOUSE, 109, 46); ghouse(z, Z_SHORE, PR_HOUSE, 115, 62); gprop(z, Z_SHORE, PR_TENT, 80, 60, 5, 3); gprop(z, Z_SHORE, PR_CRATE, 88, 62, 0, 0); gprop(z, Z_SHORE, PR_CRATE, 90, 63, 0, 0); gprop(z, Z_SHORE, PR_CRATE, 84, 61, 0, 0); gprop(z, Z_SHORE, PR_WELL, 103, 58, 1, 1);
     gprop(z, Z_SHORE, PR_LIGHT, 196, 75, 7, 5);
     static const short bo[] = {258, 312, 334, 118, 650, 690};      /* boats drawn up where the waves end */
@@ -109,6 +110,7 @@ static void make_shore(Zone *z) {
         else if (t == T_MEADOW && h % 32 == 3) wprop(z, PR_FLOWER, x, y, 0, 0);
     }
     z->ex[z->nex++] = gexit(Z_SHORE, 43, 0, 7, 1, Z_DOWN, 206, 169);
+    z->ex[z->nex++] = hall_door(Z_SHORE, 138, 12, Z_CAVES, 80, 200);
     static const Spawn sp[] = {{M_CRAB, 55, 67, 13, 5}, {M_CRAB, 133, 70, 13, 5}, {M_CRAB, 226, 70, 12, 5}, {M_CRAB, 194, 99, 10, 4}, {M_KITE, 70, 26, 12, 4}, {M_KITE, 131, 32, 12, 4},
                                {M_BELL, 26, 64, 10, 4}, {M_BELL, 212, 44, 12, 5}, {M_BELL, 183, 29, 12, 4}, {M_BELL, 235, 58, 10, 4}, {M_BELL, 136, 64, 9, 3},
                                {M_CRAB, 26, 70, 9, 4}, {M_CRAB, 116, 76, 9, 4}, {M_BELL, 208, 26, 9, 4}, {M_KITE, 102, 20, 9, 4}, {M_KITE, 26, 30, 9, 4}};

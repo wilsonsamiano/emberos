@@ -331,7 +331,10 @@ static void beast(Easel *e, int kind, int an, float t, float facing) {
     case M_KITE: hillkite(e, F, an, t); break;
     case M_STONE: walkstone(e, F, an, t, 0); break;
     case M_KING: walkstone(e, F, an, t, 1); break;
-    case M_CRAB: lampcrab(e, F, an, t); break;
+    case M_CRAB: lampcrab(e, F, an, t, 0); break;
+    case M_ECHO: lampcrab(e, F, an, t, 1); break;
+    case M_LANTERN: lampcrab(e, F, an, t, 2); break;
+    case M_CORAL: walkstone(e, F, an, t, 2); break;
     case M_BELL: driftbell(e, F, an, t); break;
     case M_FOX: hoarfox(e, F, an, t); break;
     case M_LAMPLESS: lampless(e, F, an, t); break;

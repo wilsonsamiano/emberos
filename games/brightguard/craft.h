@@ -33,7 +33,7 @@ static const Fish FISH[] = {
 };
 #define NFISH ((int)(sizeof FISH / sizeof *FISH))
 #define JUNK 200                                         /* what bites that isn't a fish */
-static inline int which_water(int zone, float x, float y) { return zone == Z_TOWN ? WA_POND : zone == Z_TOLL ? WA_TOLL : zone == Z_DOWN || zone == Z_FELL || halls(zone) ? WA_BROOK : zone == Z_SHORE ? (y < 174 * TILE && x > 393 * TILE && x < 522 * TILE ? WA_BROOK : WA_SEA) : x < 192 * TILE ? WA_WEST : y > 219 * TILE ? WA_MERE : WA_RIVER; }
+static inline int which_water(int zone, float x, float y) { return zone == Z_CAVES ? WA_SEA : zone == Z_TOWN ? WA_POND : zone == Z_TOLL ? WA_TOLL : zone == Z_DOWN || zone == Z_FELL || halls(zone) ? WA_BROOK : zone == Z_SHORE ? (y < 174 * TILE && x > 393 * TILE && x < 522 * TILE ? WA_BROOK : WA_SEA) : x < 192 * TILE ? WA_WEST : y > 219 * TILE ? WA_MERE : WA_RIVER; }
 /* where a line cast from here would land: the way it faces first, then all round. dir: 0 down, 1 up, 2 left, 3 right */
 static int cast_spot(const Zone *z, float x, float y, int dir, int *way, float *bx, float *by) {
     static const signed char D[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
@@ -54,7 +54,7 @@ static int cast_spot(const Zone *z, float x, float y, int dir, int *way, float *
 }
 
 /* ---------- what can be picked up on the way ---------- */
-#define MAXSPOTS 720
+#define MAXSPOTS 760
 typedef struct { u8 zone, item; short x, y; } Pick;
 static Pick PICKS[MAXSPOTS];
 static int npicks;

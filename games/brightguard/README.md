@@ -139,6 +139,7 @@ nothing beyond it is an edge.
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
 | Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
 | The Harrow Quarry | 11 to 15 | under Harrowdown: brass diggers nobody told to stop. The Night Foreman carries the key to the stair, the Quarrymaster waits below |
+| The Singing Caves | 13 to 15 | under the Saltlight Shore: lakes in the dark. The stair down is under water while the tide is in (4 minutes of every 10); Old Lanternback is at the bottom |
 
 Every land lies between mountains one can't see past, except the Fell, which lies on top of one: its edges are cliffs that fall into the mist. Roads are wide and nothing
 small stands in the way. Buildings are as large outside as their rooms are to be inside.
@@ -237,7 +238,7 @@ per character. A file name is that character's secret: don't publish one.
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
-| `halls.h` | the dungeons past the Tollhouse: halls hewn out of the hill, a gate in the land above, stairs to another floor of the same zone, and what key a stair wants. A new one is a zone after the last, a `make_…`, and its colours in `hall_stone` |
+| `halls.h` | the dungeons past the Tollhouse: halls hewn out of the hill, a gate in the land above, stairs to another floor of the same zone, and what a stair wants: a key, or low tide. A new one is a zone after the last, a `make_…`, and its colours in `hall_look` (art.h) |
 | `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views. Also the upstairs floors, the stairs, and the towers with their galleries |
 | `towers.h` | the round rooms inside the towers, in third person |
 | `folk.h` | the people at home: what they say as the story goes on, and their errands |

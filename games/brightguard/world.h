@@ -4,10 +4,10 @@
 #define VW_WORLD_H
 #include "data.h"
 #include <time.h>
-enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, Z_QUARRY, NZONES };       /* a new one goes last: where one was is saved by number */
-static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors", "The Harrow Quarry"};
+enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, Z_QUARRY, Z_CAVES, NZONES };       /* a new one goes last: where one was is saved by number */
+static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors", "The Harrow Quarry", "The Singing Caves"};
 enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE, T_DROP, T_FLOOR, T_RUG };      /* T_DROP: past the edge of a high land, nothing but air; T_FLOOR: boards, in the houses */
-enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, PR_POST,
+enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, PR_POST, PR_COLUMN,
        PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, PR_MILLSTONE, PR_SACK, PR_GEAR, PR_STAIRWELL, PR_LADDER, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
 typedef struct { short x, y, w, h; u8 to; short tx, ty; u8 key; } Exit; /* tiles; tx, ty: where you come out; key: what one has to carry to pass, or 0 */
@@ -155,7 +155,7 @@ static void gblob(Zone *z, int zone, int x, int y, int rx, int ry, int t, u32 s)
  * in it, takes twice that: such a place moves as one, by its middle. Everything with a position goes through here. */
 enum { GROWN = 3 };
 enum { TOWN_X = 91, TOWN_Y = 90 };                      /* where one stands on first coming to Lanternrest */
-static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}, {0, 0}, {0, 0}};
+static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}, {0, 0}, {0, 0}, {0, 0}};
 static const struct { u8 zone; short x, y, r, k; } SITES[] = {
     {Z_FEN, 0, 59, 14, 1}, {Z_FEN, 161, 66, 8, 1}, {Z_FEN, 142, 11, 9, 1}, {Z_FEN, 93, 55, 7, 1}, {Z_FEN, 50, 98, 12, 2}, {Z_FEN, 142, 96, 11, 1}, {Z_FEN, 104, 22, 9, 1},
     {Z_DOWN, 0, 88, 8, 1}, {Z_DOWN, 206, 173, 9, 1}, {Z_DOWN, 232, 0, 9, 1}, {Z_DOWN, 82, 87, 17, 1}, {Z_DOWN, 180, 44, 27, 1}, {Z_DOWN, 215, 126, 14, 1}, {Z_DOWN, 46, 65, 12, 2}, {Z_DOWN, 66, 30, 24, 2}, {Z_DOWN, 160, 152, 16, 1}, {Z_DOWN, 230, 107, 13, 1},
@@ -401,8 +401,8 @@ static void on_ground(Zone *z) {
 }
 static void make_worlds(void) {
     spread_out();
-    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]); make_quarry(&ZN[Z_QUARRY]);
-    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}, {77, 198}};
+    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]); make_quarry(&ZN[Z_QUARRY]); make_caves(&ZN[Z_CAVES]);
+    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}, {77, 198}, {80, 196}};
     for (int i = 0; i < NZONES; i++) if (i != Z_ROOMS) {
         int x = from[i][0], y = from[i][1];
         grow_at(i, &x, &y); find_reach(&ZN[i], x, y);

@@ -280,6 +280,10 @@ static void solid_parts(int kind, int v) {
         bough(MA_BARK, (S3){-13, 0, 33}, (S3){13, 0, 33}, 1.6f, 1.6f, WD); bough(MA_PLAIN, (S3){0, 0, 33}, (S3){0, 0, 23}, 0.5f, 0.5f, PX(220, 200, 160)); ring(MA_BARREL, 0, 0, 6, 2.6f, 18, 3.2f, 23, 0, 1, 1, WHITE_, 2);
         gable(0, 0, 18, 14, 37, 50, PX(206, 98, 80), WD); break;
     case PR_WAYSTONE: block(MA_ROCK, 0, 0, 12, 10, 0, 11, 9, 5, 0.3f, ST); block(MA_RUNE, 0, 0, 9, 7, 5, 6, 5, 44, 1, PX(158, 166, 200)); block(MA_ROCK, 0, 0, 6, 5, 44, 2.5f, 2, 49, 0.3f, PX(158, 166, 200)); break;
+    case PR_COLUMN: {                                   /* grown by the drop, from the floor and from the roof until they met */
+        static const float R[] = {15, 11, 8.5f, 7.2f, 7, 7.6f, 9.5f, 13, 18};
+        for (int j = 0; j < 8; j++) ring(MA_ROCK, 0, 0, 8, R[j], j * 23.0f, R[j + 1], j * 23.0f + 23, 0, 1, 0.33f, PX(132, 158, 166), 0);
+        break; }
     case PR_POST:                                       /* in the diggings: four timbers under a cross of beams */
         for (int j = 0; j < 4; j++) block(MA_PLANK, j & 1 ? 7 : -7, j & 2 ? 7 : -7, 3.2f, 3.2f, 0, 3.2f, 3.2f, 164, 1, WD);
         block(MA_PLANK, 0, 0, 15, 4, 164, 15, 4, 174, 1, WD); block(MA_PLANK, 0, 0, 4, 15, 174, 4, 15, 184, 1, WD); break;

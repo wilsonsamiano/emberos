@@ -901,7 +901,7 @@ static void warp(Conn *c, int zone, float x, float y) { warp_to(c, zone, x, y, 0
 /* has this player the key, or somebody beside them? One opens for all */
 static int unlocks(const Conn *c, int key) {
     const Ent *e = &W.e[c->ent];
-    if (!key) return 1;
+    if (!key || key == KEY_TIDE) return !key || tide_out(W.daytime);
     for (int i = 0; i < LEN(W.c); i++) { const Conn *o = &W.c[i]; if (o->used && o->ready && o->c.bag[key] && W.e[o->ent].zone == e->zone && dist(e, &W.e[o->ent]) < 200) return 1; }
     return 0;
 }
@@ -1009,7 +1009,7 @@ static void land_fish(Conn *c) {
     Char *h = &c->c;
     int zone = W.e[c->ent].zone;
     if (c->fish_k >= NFISH) {
-        int it = zone == Z_QUARRY ? I_COG : zone == Z_TOLL ? I_COIN : I_BOOT;
+        int it = zone == Z_CAVES ? I_SEAGLASS : zone == Z_QUARRY ? I_COG : zone == Z_TOLL ? I_COIN : I_BOOT;
         give(c, it, 1); inform(c, LC_GOOD, "Not a fish. You pull up a %s.", ITEMS[it].name); event(zone, EV_CATCH, c->ent, c->ent, it, 0); trade_gain(c, TR_FISH, 1);
         return;
     }
@@ -1072,7 +1072,7 @@ static void handle(Conn *c, int type, Rd *r) {
         if (e->aloft == 2) { if (W.now - c->stairs_at > 0.5 && perch_hatch(zone, x, y) >= 0) perch_down(c); return; }
         if (e->aloft) { int to; float X, Y; if (fly_across(e->zone, x, y, &to, &X, &Y)) { warp(c, to, X, Y); return; } }
         for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) {
-            if (!unlocks(c, q->key)) { if (W.now - c->told_at > 4) { c->told_at = W.now; inform(c, LC_BAD, "The stair is barred with brass. It wants the %s.", ITEMS[q->key].name); } return; }
+            if (!unlocks(c, q->key)) { if (W.now - c->told_at > 4) { c->told_at = W.now; if (q->key == KEY_TIDE) inform(c, LC_BAD, "The sea is in, and the stair is full of it. It goes out again in %d minute%s.", tide_wait(W.daytime), tide_wait(W.daytime) == 1 ? "" : "s"); else inform(c, LC_BAD, "The stair is barred with brass. It wants the %s.", ITEMS[q->key].name); } return; }
             warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
         if (!e->aloft) {
             int to; float X, Y;

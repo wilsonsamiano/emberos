@@ -167,7 +167,7 @@ static void find_edges(int zone) {
     }
 }
 enum { WTW = 128, WTH = 100 };
-static SDL_Texture *wall_tex[4];                        /* cliffs under the sky, and the walls of the tollhouse */
+static SDL_Texture *wall_tex[3 + NZONES];                        /* cliffs under the sky, and the walls of the tollhouse */
 static u32 wall_px(int cave, int x, int y) {            /* y counts down from the top */
     int n0 = NOISE(0, x * 2, y * 2), n1 = NOISE(1, x * 2, y * 2);
     if (cave == 1) {
@@ -190,13 +190,20 @@ static u32 wall_px(int cave, int x, int y) {            /* y counts down from th
     if (y > h - 9 && NOISE(1, x * 2, 40) > 60 + (h - y) * 16) c = mix(c, PX(92, 140, 72), 0.75f);
     return c;
 }
+/* the wall of a cave: worn smooth in long folds, wet at the foot */
+static u32 cave_px(int x, int y) {
+    int n0 = NOISE(0, x * 2, y * 2), n1 = NOISE(1, x * 2, y * 2), col = (x + n1 / 11) % 32, lay = (y + n1 / 9 + n0 / 40) % 23;
+    float f = 0.80f + 0.20f * sinf(col * 0.19635f) + (lay == 0 ? -0.22f : lay == 1 ? 0.14f : 0) + (n0 - 128) / 700.0f;
+    if (y > 78) f *= 1 - (y - 78) * 0.012f;
+    return mul(PX(118, 118, 118), f);
+}
 static SDL_Texture *wall_of(int zone) {
-    int cave = zone == Z_QUARRY ? 3 : halls(zone) ? 1 : snowy(zone) ? 2 : 0;
+    int cave = halls(zone) ? 3 + zone : snowy(zone) ? 2 : 0;
     if (wall_tex[cave]) return wall_tex[cave];
     u32 *b = malloc(sizeof(u32) * WTW * WTH);
     SDL_Texture *t = b ? SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WTW, WTH) : NULL;
     if (t) {
-        for (int y = 0; y < WTH; y++) for (int x = 0; x < WTW; x++) b[y * WTW + x] = cave == 3 ? hall_stone(zone, wall_px(1, x, y)) : wall_px(cave, x, y);
+        for (int y = 0; y < WTH; y++) for (int x = 0; x < WTW; x++) b[y * WTW + x] = cave < 3 ? wall_px(cave, x, y) : hall_stone(zone, hall_look(zone)->natural ? cave_px(x, y) : wall_px(1, x, y));
         SDL_UpdateTexture(t, NULL, b, WTW * 4); SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     }
     free(b);
@@ -423,7 +430,7 @@ static void draw_way(u32 lc) {
     }
     gsend();
 }
-/* The vault of the halls: dark stone between ribs */
+/* The vault of the halls: dark stone between ribs, or bare rock */
 static void draw_vault(u32 lc) {
     static SDL_Texture *vaults[NZONES], *t;
     enum { VC = 4 };
@@ -434,6 +441,7 @@ static void draw_vault(u32 lc) {
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
             int rib = x < 9 || y < 9, row = y / 11, u = (x + (row & 1) * 9) % 18, edge = x == 0 || y == 0 || x == 8 || y == 8;
             b[y * 64 + x] = rib ? mul(PX(112, 102, 138), edge ? 0.66f : 1) : mul(PX(70, 62, 92), (u == 0 || y % 11 == 0 ? 0.62f : 0.9f + (whash((u32)(x + (row & 1) * 9) / 18, (u32)row, 6) & 15) * 0.014f) * (x < 13 || y < 13 ? 0.74f : 1));
+            if (hall_look(my_zone)->natural) b[y * 64 + x] = mul(PX(84, 84, 84), 0.66f + NOISE(1, x * 4, y * 4) / 420.0f + (NOISE(0, x * 4, y * 4) > 186 ? 0.12f : 0));
             b[y * 64 + x] = hall_stone(my_zone, b[y * 64 + x]);
         }
         if (!(t = vaults[my_zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 64, 64))) return;
