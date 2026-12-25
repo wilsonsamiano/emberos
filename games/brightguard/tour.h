@@ -79,6 +79,7 @@ static const Place PLACES[] = {
     {"Pell's store: rods, food, bottles", Z_ROOMS, 1, N_PEDLAR, 5}, {"The inn: friends for hire", Z_ROOMS, 1, N_INN, 5}, {"The stable: vesperwings", Z_TOWN, 1, N_STABLE, 8},
     {"Goldenfen, the town gate", Z_FEN, 0, 0, 2}, {"Goldenfen, the bridge", Z_FEN, 0, 1, 6}, {"Goldenfen, fishing water", Z_FEN, 2, 1, 6}, {"Goldenfen, the Tollhouse door", Z_FEN, 0, 2, 8},
     {"Sunken Tollhouse, the entrance", Z_TOLL, 0, 0, 9}, {"Sunken Tollhouse, near the Warden", Z_TOLL, 0, 1, 11},
+    {"Harrow Quarry, the entrance", Z_QUARRY, 0, 0, 13}, {"Harrow Quarry, the deep cut", Z_QUARRY, 0, 1, 15},
     {"Harrowdown, Maud's camp", Z_DOWN, 1, N_MAUD, 10}, {"Harrowdown, the stone circle", Z_DOWN, 0, 1, 12}, {"Harrowdown, the mill", Z_DOWN, 0, 2, 11},
     {"Saltlight Shore, the pier", Z_SHORE, 0, 0, 13}, {"Saltlight Shore, sea fishing", Z_SHORE, 2, 0, 13}, {"Saltlight Shore, Innis's lighthouse", Z_SHORE, 1, N_INNIS, 13},
     {"Stillwick Fell, the swept road", Z_FELL, 0, 0, 13}, {"Stillwick Fell, the second light", Z_FELL, 1, N_ALDITH, 14}, {"Stillwick Fell, below the circle", Z_FELL, 0, 2, 14},

@@ -466,7 +466,7 @@ static void shadow(float x, float y, int w) {
 }
 /* the colour of the light: day, dusk, night, or under the ground */
 static u32 light_now(float *night) {
-    if (my_zone == Z_TOLL) { *night = 0.8f; return PX(122, 114, 156); }
+    if (halls(my_zone)) { *night = 0.8f; return my_zone == Z_QUARRY ? PX(158, 136, 122) : PX(122, 114, 156); }
     int home = my_zone == Z_ROOMS;
     float t = daytime;                                   /* 0 midnight, 0.5 noon */
     static const struct { float t; u32 c; float n; } K[] = {{0, PX(86, 94, 160), 1}, {0.2f, PX(90, 98, 164), 1}, {0.27f, PX(236, 190, 178), 0.35f}, {0.34f, PX(255, 250, 240), 0}, {0.66f, PX(255, 252, 244), 0}, {0.74f, PX(255, 196, 150), 0.35f}, {0.82f, PX(120, 106, 170), 0.9f}, {1.01f, PX(86, 94, 160), 1}};
@@ -658,7 +658,7 @@ static void draw_world(float t) {
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), indoors(my_zone) ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (my_zone == Z_TOLL) lc = mix(lc, PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
+    if (bc.on) { if (halls(my_zone)) lc = mix(lc, my_zone == Z_QUARRY ? PX(244, 220, 196) : PX(214, 204, 240), 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
     else { if (snowy(my_zone)) draw_depths(lc, t); ground_flat(cam_x, cam_y, VWw, VWh, lc); }
     if (!bc.on) { draw_faces(my_zone, lc); draw_round_flat(lc); }
     ground_life(z, t, night);
@@ -776,8 +776,8 @@ static void draw_world(float t) {
                     float leaves = ly(p->y) - h * (p->kind == PR_TREE ? 0.42f : 0.20f) * ln.k * bc.cp, head = bc.sy - 36 * bc.f / hero_d;
                     a *= 1 - 0.86f * covers(sx, w * 0.42f * ln.k, dp) * clampf((leaves - head + 8) / 10, 0, 1);
                 }
-                if (dp < SOLID_FAR && (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR)) { gsend(); SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a * clampf((SOLID_FAR - dp) / 160, 0, 1))); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 30 : 84 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
-                u32 pc = mix(lc, my_zone == Z_TOLL ? PX(22, 18, 34) : lc, my_zone == Z_ROOMS ? 0 : far_off);
+                if (dp < SOLID_FAR && (sh || p->kind == PR_LAMP || p->kind == PR_WAYSTONE || p->kind == PR_WELL || p->kind == PR_PILLAR || p->kind == PR_POST)) { gsend(); SDL_SetTextureAlphaMod(shadow_tex, (u8)(255 * a * clampf((SOLID_FAR - dp) / 160, 0, 1))); shadow(p->x, p->y, sh ? p->kind == PR_BUSH || p->kind == PR_STONE || p->kind == PR_MENHIR ? 30 : 84 : (int)(w * 0.9f)); SDL_SetTextureAlphaMod(shadow_tex, 255); }
+                u32 pc = mix(lc, halls(my_zone) ? deep_dark() : lc, my_zone == Z_ROOMS ? 0 : far_off);
                 draw_thing(p->kind, p->var, p->x, tower ? p->y - TOWER_R : p->y, 0, pc, a, dp); so_open = 0;
                 continue;
             }
@@ -835,11 +835,11 @@ static void draw_world(float t) {
     }
     gsend(); stand_off(); lens_at(my_x, my_y);
     if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
-    if (my_zone == Z_TOLL && my_y > 100 * TILE) {       /* the light that falls in at the gate */
+    if (halls(my_zone) && my_y > (ZN[my_zone].h - 26) * TILE) {       /* the light that falls in at the gate */
         int dark = daytime < 0.25f || daytime > 0.8f;
-        for (int k = 0; k < 2; k++) { float y = (ZN[Z_TOLL].h - 1 - k * 4) * TILE; lens_at(22 * TILE, y); if (!bc.on || (ln.k > 0 && (22 * TILE - my_x) * bc.s - (y - my_y) * bc.c > 0)) glow(22 * TILE, y, 130 - k * 30, dark ? PX(120, 150, 230) : PX(255, 236, 190), dark ? 45 : 65); }
+        for (int k = 0; k < 2; k++) { float x = (ZN[my_zone].ex[0].x + 5) * TILE, y = (ZN[my_zone].h - 1 - k * 4) * TILE; lens_at(x, y); if (!bc.on || (ln.k > 0 && (x - my_x) * bc.s - (y - my_y) * bc.c > 0)) glow(x, y, 130 - k * 30, dark ? PX(120, 150, 230) : PX(255, 236, 190), dark ? 45 : 65); }
     }
-    if (my_zone == Z_TOLL && night * 150 > 4) { lens_at(my_x, my_y); glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80); }
+    if (halls(my_zone) && night * 150 > 4) { lens_at(my_x, my_y); glow(my_x, my_y - 12, 70, PX(190, 150, 110), 80); }
     air_life(t, night);
     /* the light of blows and spells on what is around */
     for (int i = 0; i < LEN(fxs); i++) if (fxs[i].life > 0 && st_now >= fxs[i].at && !fx_low(fxs[i].kind) && fxs[i].kind != F_PUFF && fxs[i].kind != F_SPIRIT) { lens_at(fxs[i].gx, fxs[i].gy); vmode(SDL_BLENDMODE_ADD); vdisc(fxs[i].x, fxs[i].y, fxs[i].size * 1.6f + 24, 0.8f, fxs[i].c, 0.20f * clampf(1 - (float)(st_now - fxs[i].at) / fxs[i].life, 0, 1)); vsend(); }
@@ -927,7 +927,7 @@ static void draw_over(float t) {
         if (hypotf(my_x - X, my_y - Y) > 230) continue;
         lens_at(X, Y);
         if (bc.on && (X - my_x) * bc.s - (Y - my_y) * bc.c < 0) continue;      /* behind our back */
-        if (ln.k > 0) { char s[64]; const char *nm = ZONE_NAMES[q->to]; int the = !strncmp(nm, "The ", 4); snprintf(s, sizeof s, "To %s%s", the ? "the " : "", nm + (the ? 4 : 0)); int hw = eg_text_w(eg.f_small, s) / 2; shade_text(eg.f_small, s, clampi((int)(lx(X) * 2), hw + 8, eg.w - hw - 8), clampi((int)(ly(Y - 62) * 2), 70, eg.h - 110), RGB(214, 236, 255), 1); }
+        if (ln.k > 0) { char s[64]; const char *nm = ZONE_NAMES[q->to]; int the = !strncmp(nm, "The ", 4); if (q->to == my_zone) snprintf(s, sizeof s, "%s%s", q->ty > q->y ? "Up" : "Down", q->key && !me.bag[q->key] ? ", locked" : ""); else snprintf(s, sizeof s, "To %s%s", the ? "the " : "", nm + (the ? 4 : 0)); int hw = eg_text_w(eg.f_small, s) / 2; shade_text(eg.f_small, s, clampi((int)(lx(X) * 2), hw + 8, eg.w - hw - 8), clampi((int)(ly(Y - 62) * 2), 70, eg.h - 110), RGB(214, 236, 255), 1); }
     }
     float gx, gy;
     if (!SCENE && goal_here(&gx, &gy)) {                /* where the story goes on */
@@ -1154,7 +1154,10 @@ static void play_input(void) {
         if (m->perch) perch_move(my_zone, &my_x, &my_y, dx * speed * eg.dt, dy * speed * eg.dt); else (m->fly ? air_move : slide_move)(&ZN[my_zone], &my_x, &my_y, dx * speed * eg.dt, dy * speed * eg.dt);
         my_moving = 1;
         my_dir = fabsf(dx) > fabsf(dy) * 0.9f ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
-        (void)ox; (void)oy;
+        for (int i = 0; i < ZN[my_zone].nex; i++) {      /* a barred stair: up to its edge and no further. (There the world looks who has the key) */
+            const Exit *q = &ZN[my_zone].ex[i];
+            if (q->key && my_x >= q->x * TILE && my_x < (q->x + q->w) * TILE && my_y >= q->y * TILE && my_y < (q->y + q->h) * TILE - 10) { my_x = ox; my_y = oy; }
+        }
         if (m->fly && !m->perch) border_say();
     }
     if (menu) { quick_side = quick_key = -1; return; }
@@ -1300,7 +1303,7 @@ static void draw_hud(void) {
         char b[80];
         snprintf(b, sizeof b, "%s", MOBS[e->kind].name);
         eg_text(eg.f_small, b, x + 8, Y + 9, INK, 0);
-        if (!is_boss(e->kind)) eg_text(eg.f_tiny, con_text(e->lvl), x + w - 8, Y + 13, con_col(e->lvl), 2); else eg_text(eg.f_tiny, "Bring friends", x + w - 8, Y + 13, RGB(255, 120, 96), 2);
+        if (!is_boss(e->kind)) eg_text(eg.f_tiny, con_text(e->lvl), x + w - 8, Y + 13, con_col(e->lvl), 2); else eg_text(eg.f_tiny, 16 + eg_text_w(eg.f_small, b) + eg_text_w(eg.f_tiny, "Bring friends") < w ? "Bring friends" : "Group", x + w - 8, Y + 13, RGB(255, 120, 96), 2);
         bar(x + 8, Y + 32, w - 16, 12, e->part, HPC);
         if (e->link >> 4) { snprintf(b, sizeof b, "%s spells burst!", ELEMS[clampi(e->link >> 4, 0, 4)]); eg_text(eg.f_small, b, x + w / 2, Y + 47, LOGC[LC_LINK], 1); }
         else if (e->link) { int p = clampi(e->link, 1, 3); snprintf(b, sizeof b, "%s open: %s links", PROPS[p], PROPS[p % 3 + 1]); eg_text(eg.f_small, b, x + w / 2, Y + 47, LOGC[LC_LINK], 1); }
@@ -1491,7 +1494,7 @@ static void draw_map(void) {
     SDL_RenderCopy(eg.ren, mt[mz], NULL, &d);
 #define AT(px, py) x + (int)((px) * k / TILE), y + (int)((py) * k / TILE)
     for (int i = 0; i < z->npr; i++) { int kd = z->pr[i].kind, X = x + (int)(z->pr[i].x * k / TILE), Y = y + (int)(z->pr[i].y * k / TILE); if (kd == PR_WAYSTONE) { eg_rect(X - 4, Y - 5, 8, 10, RGB(20, 30, 50)); eg_rect(X - 3, Y - 4, 6, 8, RGB(120, 240, 230)); } if (kd == PR_MENHIR && k > 1) eg_rect(X - 1, Y - 2, 2, 4, RGB(110, 100, 124)); if (kd == PR_HOUSE || kd == PR_INN || kd == PR_SHOP || kd == PR_TENT || kd == PR_MILL || kd == PR_LIGHT) { int bw = kd == PR_INN ? 13 : is_house(kd) ? 9 : kd == PR_TENT ? 5 : 4, bh = kd == PR_INN ? 7 : is_house(kd) ? 5 : 3; eg_rect(X - bw * k / 2, Y - (bh - 1) * k, bw * k, bh * k, RGB(170, 92, 74)); } if (kd == PR_BEACON) eg_circle(X, Y - 5, 6, RGB(255, 190, 90)); }
-    for (int i = 0; i < z->nex; i++) { int X = x + (int)((z->ex[i].x + z->ex[i].w / 2.0f) * k), Y = y + (int)((z->ex[i].y + z->ex[i].h / 2.0f) * k); eg_circle(X, Y, 6, RGB(255, 236, 170)); eg_text(eg.f_tiny, ZONE_NAMES[z->ex[i].to], clampi(X, x + 60, x + w - 70), Y + (Y > y + h - 30 ? -22 : 8), RGB(30, 20, 34), 1); }
+    for (int i = 0; i < z->nex; i++) { int X = x + (int)((z->ex[i].x + z->ex[i].w / 2.0f) * k), Y = y + (int)((z->ex[i].y + z->ex[i].h / 2.0f) * k); eg_circle(X, Y, 6, RGB(255, 236, 170)); eg_text(eg.f_tiny, z->ex[i].to == mz ? "Stairs" : ZONE_NAMES[z->ex[i].to], clampi(X, x + 60, x + w - 70), Y + (Y > y + h - 30 ? -22 : 8), RGB(30, 20, 34), 1); }
     for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == mz) { eg_circle(x + NPCS[i].x * k + k / 2, y + NPCS[i].y * k + k / 2, 4, RGB(255, 214, 110)); eg_text(eg.f_tiny, NPCS[i].role, x + NPCS[i].x * k, y + NPCS[i].y * k + 5, RGB(30, 20, 34), 1); }
     for (int i = 0; i < FIRSTMOB; i++) if (V[i].type && V[i].zone == mz) { Col c = i == my_ent ? RGB(255, 80, 60) : V[i].type == E_PLAYER ? RGB(70, 120, 255) : RGB(90, 190, 110); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 6, RGB(255, 255, 255)); eg_circle(x + V[i].x * k / TILE, y + V[i].y * k / TILE, 4, c); }
 #undef AT
@@ -1794,9 +1797,9 @@ static void run_menu(void) {
         break; }
     case MN_WARP: {
         rows_clear();
-        static const char *const names[NZONES][4] = {{"Lanternrest"}, {"Goldenfen: town gate", "Goldenfen: the bridge", "Goldenfen: Tollhouse door"}, {"Sunken Tollhouse: entrance", "Sunken Tollhouse: Warden's hall"}, {"Harrowdown: Maud's camp", "Harrowdown: the circle", "Harrowdown: the mill", "Harrowdown: the Long Row"}, {"Saltlight Shore: the pier", "Saltlight Shore: the lighthouse", "Saltlight Shore: Pinewatch"}, {"Stillwick Fell: the swept road", "Stillwick: the second light", "Stillwick Fell: below the circle", "Stillwick Fell: the hearth"}};
-        static const u8 need[NZONES][4] = {{1}, {1, 4, 8}, {8, 10}, {7, 11, 10, 11}, {10, 12, 12}, {11, 12, 14, 14}};
-        for (int z = 0; z < NZONES; z++) for (int k = 0; k < 4; k++) if (names[z][k]) { row_v[nrows] = z << 4 | k; Row *r = row("The stone hums. Put a hand on it and think of a place.", "%s", names[z][k]); r->off = me.lvl[me.job] < need[z][k]; if (r->off) snprintf(r->r, sizeof r->r, "Lv %d", need[z][k]); }
+        static const char *const names[NZONES][4] = {{"Lanternrest"}, {"Goldenfen: town gate", "Goldenfen: the bridge", "Goldenfen: Tollhouse door"}, {"Sunken Tollhouse: entrance", "Sunken Tollhouse: Warden's hall"}, {"Harrowdown: Maud's camp", "Harrowdown: the circle", "Harrowdown: the mill", "Harrowdown: the Long Row"}, {"Saltlight Shore: the pier", "Saltlight Shore: the lighthouse", "Saltlight Shore: Pinewatch"}, {"Stillwick Fell: the swept road", "Stillwick: the second light", "Stillwick Fell: below the circle", "Stillwick Fell: the hearth"}, {0}, {"Harrow Quarry: entrance", "Harrow Quarry: the deep cut"}};
+        static const u8 need[NZONES][4] = {{1}, {1, 4, 8}, {8, 10}, {7, 11, 10, 11}, {10, 12, 12}, {11, 12, 14, 14}, {0}, {11, 14}};
+        for (int z = 0; z < NZONES; z++) for (int k = 0; k < 4; k++) if (names[z][k]) { row_v[nrows] = z << 4 | k; Row *r = row("The stone hums. Put a hand on it and think of a place.", "%s", names[z][k]); r->off = me.lvl[me.job] < need[z][k]; if (r->off) snprintf(r->r, sizeof r->r, "Lv %d", need[z][k]); else if (z == Z_QUARRY && k == 1 && !me.bag[I_PITKEY]) { r->off = 1; snprintf(r->r, sizeof r->r, "Needs a key"); } }
         c = choose(x - 30, y, w + 30, 330, "Waystone");
         if (c >= 0) { ask(C_WARP, row_v[c] >> 4, row_v[c] & 15); menu = MN_NONE; } else if (c == -2) menu = MN_NONE;
         break; }
@@ -2210,8 +2213,8 @@ int main(int argc, char **argv) {
             music_layers((fight_len > 7 || bt > 0 ? 2 : 0) | (warden ? 4 : 0) | (war && mine()->mhp > 0 && mine()->hp < mine()->mhp * 0.35f ? 8 : 0));
             mu_steady = tale.on;
             int land = my_room() >= 0 ? ROOMS[my_room()].zone : my_zone;
-            if (!tale.on) world_sounds(my_zone == Z_TOLL, night > 0.6f, eg.dt);
-            music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : mine()->fly && !mine()->perch ? MU_SKY : bt > 0 ? MU_BOSS : war ? MU_FIGHT : land == Z_TOWN ? MU_TOWN : land == Z_TOLL ? MU_TOLL : land == Z_FELL ? MU_FELL : night > 0.6f ? MU_NIGHT : land == Z_FEN ? MU_FEN : MU_DOWN);
+            if (!tale.on) world_sounds(halls(my_zone), night > 0.6f, eg.dt);
+            music(mine_dead() ? MU_NONE : tale.on ? tale_mood() : mine()->fly && !mine()->perch ? MU_SKY : bt > 0 ? MU_BOSS : war ? MU_FIGHT : land == Z_TOWN ? MU_TOWN : halls(land) ? MU_TOLL : land == Z_FELL ? MU_FELL : night > 0.6f ? MU_NIGHT : land == Z_FEN ? MU_FEN : MU_DOWN);
             if (menu == MN_QUIT) { menu = MN_NONE; leave_world(); tour_end(); go(SC_TITLE); }
         } else { run_title(t); music(MU_TITLE); }
         eg_present();

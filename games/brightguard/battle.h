@@ -238,8 +238,8 @@ static void draw_far(u32 lc, float night) {
     const Zone *z = &ZN[my_zone];
     float hy = horizon(), W = z->w * TILE, H = z->h * TILE;
     SDL_Texture *b = cave ? NULL : smooth(backdrop(snowy(my_zone) ? 3 : 0));      /* indoors there are walls and a ceiling, and nothing behind them */
-    u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
-    if (cave) eg_rect(0, 0, VWw, VWh, room ? RGB(14, 10, 16) : RGB(12, 10, 20));
+    u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? my_zone == Z_QUARRY ? PX(18, 13, 10) : PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
+    if (cave) eg_rect(0, 0, VWw, VWh, room ? RGB(14, 10, 16) : my_zone == Z_QUARRY ? RGB(15, 10, 8) : RGB(12, 10, 20));
     if (hy > BKH && !cave) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
     if (b) {
         SDL_SetTextureColorMod(b, (u8)cr(c), (u8)cg(c), (u8)cb(c));
@@ -266,7 +266,7 @@ static void draw_far(u32 lc, float night) {
         }
     }
     /* the ground */
-    u32 base = dimmed(room ? PX(14, 10, 16) : cave ? PX(12, 10, 20) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
+    u32 base = dimmed(room ? PX(14, 10, 16) : cave ? my_zone == Z_QUARRY ? PX(15, 10, 8) : PX(12, 10, 20) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
     float up = my_ent >= 0 && !snowy(my_zone) ? clampf(P[my_ent].high / 200, 0, 1) : 0;     /* from the air it is woods that go on to the hills */
@@ -349,7 +349,7 @@ static void draw_far(u32 lc, float night) {
         for (int m = 2; m >= 0; m--) if (n[m] && tx[m]) SDL_RenderGeometry(eg.ren, tx[m], v[m], n[m], NULL, 0);
     }
     /* the air between */
-    u32 hz = dimmed(cave ? PX(22, 18, 34) : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
+    u32 hz = dimmed(cave ? deep_dark() : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
     if (!room) for (int y = 0; y < 34; y++) { float a = 1 - y / 34.0f; eg_rect(0, y0 + y, VWw, 1, RGBA((u8)cr(hz), (u8)cg(hz), (u8)cb(hz), (u8)(a * a * (cave ? 220 : 90)))); }
 #else
     (void)lc; (void)night;

@@ -105,7 +105,7 @@ static float big_too(int kind) { return kind == PR_BEACON || kind == PR_LIGHT ||
 static float grown(int kind) {
     switch (kind) {
     case PR_LAMP: return 1.55f; case PR_BEACON: return 1.6f * 1.35f; case PR_MILL: case PR_LIGHT: return 1.5f * 1.35f; case PR_TENT: return 1.15f; case PR_GATE: return 1.5f * 1.9f; case PR_MENHIR: return 1.7f;
-    case PR_WAYSTONE: return 1.3f; case PR_BUSH: return 1.3f; case PR_REED: return 1.3f; case PR_STONE: return 1.25f; case PR_TORCH: case PR_PILLAR: return 1.3f;
+    case PR_WAYSTONE: return 1.3f; case PR_BUSH: return 1.3f; case PR_REED: return 1.3f; case PR_STONE: return 1.25f; case PR_TORCH: case PR_PILLAR: case PR_POST: return 1.3f;
     default: return 1;
     }
 }
@@ -181,6 +181,7 @@ static void make_prop(int k, int v) {
         slab(31, 18, 4, 26, g); slab(65, 18, 4, 26, g); tri(20, 19, 80, 19, 50, -6, PX(150, 74, 66)); tri(50, 19, 80, 19, 50, -6, PX(116, 54, 62)); for (int y = 4; y < 18; y += 5) for (int x = 20; x < 80; x++) if (pget(x, y) >> 24) pset(x, y, mul(pget(x, y), 0.82f)); box(20, 18, 60, 3, g.c[3]);
         home_door(50, 174, 24, 45); home_window(45, 100, 10, 15, PX(112, 72, 50), 0, 0); home_window(46, 70, 8, 12, PX(112, 72, 50), 0, 0); outline(); break; }
     case PR_WAYSTONE: { cv_new(24, 40); Ramp g = ramp(PX(134, 142, 172)); for (int y = 4; y < 36; y++) { int w = 9 + y / 6 - (y < 8 ? 8 - y : 0); slab(12 - w / 2, y, w, 1, g); } slab(3, 35, 18, 4, g); for (int i = 0; i < 4; i++) { box(11, 10 + i * 6, 3, 1, PX(130, 240, 230)); box(i & 1 ? 10 : 13, 12 + i * 6, 1, 2, PX(130, 240, 230)); } outline(); break; }
+    case PR_POST: { cv_new(26, 62); Ramp wd = ramp(PX(150, 104, 66)); slab(4, 8, 7, 52, wd); slab(15, 8, 7, 52, wd); slab(8, 5, 10, 48, wd); for (int y = 12; y < 58; y += 9) { pset(6, y, wd.c[0]); pset(18, y + 3, wd.c[0]); } slab(1, 2, 24, 7, wd); slab(9, 0, 8, 11, wd); box(12, 4, 2, 2, PX(70, 66, 74)); grain(0, 0, 26, 62, 9, 1.12f, 0.85f, s); outline(); break; }
     case PR_PILLAR: { cv_new(26, 62); Ramp g = ramp(PX(120, 124, 146)); slab(6, 8, 14, 48, g); for (int y = 8; y < 56; y++) { pset(10, y, g.c[1]); pset(15, y, g.c[1]); } slab(3, 3, 20, 6, g); slab(3, 55, 20, 6, g); if (v & 1) { box(4, 1, 12, 9, 0); box(5, 8, 12, 6, 0); } grain(0, 0, 26, 62, 9, 1.12f, 0.85f, s); outline(); break; }
     case PR_CRATE: { cv_new(20, 20); Ramp w = ramp(PX(164, 116, 72)); if (v & 1) { slab(2, 4, 16, 14, w); box(2, 4, 16, 2, w.c[3]); line(3, 7, 16, 17, 1, w.c[1]); box(2, 10, 16, 1, w.c[1]); } else { ell(10, 12, 8, 7, w); box(3, 9, 14, 1, PX(100, 100, 114)); box(3, 14, 14, 1, PX(100, 100, 114)); ell(10, 6, 7, 2.6f, ramp(PX(126, 86, 56))); } outline(); break; }
     case PR_FENCE: cv_new(16, 16); slab(2, 4, 3, 11, ramp(PX(150, 110, 74))); break;
@@ -332,7 +333,7 @@ static u32 ground_bare(const Zone *z, int zone, int x, int y) {
 #undef SOFT
     int n0 = NOISE(0, x, y), n1 = NOISE(1, x + 40, y + 9), n2 = NOISE(2, x, y);
     u32 h = whash((u32)x, (u32)y, 5), c;
-    int cave = zone == Z_TOLL, snow = snowy(zone);
+    int cave = halls(zone), snow = snowy(zone);
     if (zone == Z_ROOMS) return room_px(z, x, y);
     switch (t) {
     case T_ICE: {
@@ -415,10 +416,20 @@ static u32 ground_bare(const Zone *z, int zone, int x, int y) {
         return c; }
     }
 }
+/* the Tollhouse is of dark slate; the quarry is cut from warm sandstone */
+static u32 hall_stone(int zone, u32 c) {
+    if (zone != Z_QUARRY) return c;
+    int g = (cr(c) + cg(c) + cb(c)) / 3;
+    return (c & 0xff000000u) | (PX(clampi(g * 142 / 100, 0, 255), clampi(g * 112 / 100, 0, 255), g * 78 / 100) & 0xffffff);
+}
+/* what the far end of a hall fades into */
+static u32 deep_dark(void) { return my_zone == Z_QUARRY ? PX(28, 20, 16) : PX(22, 18, 34); }
 static u32 ground_px(const Zone *z, int zone, int x, int y) {
     u32 c = ground_bare(z, zone, x, y);
-    if (zone != Z_TOLL || y < 112 * TILE || !(c >> 24)) return c;
-    float v = clampf((y - 112 * TILE) / (14.0f * TILE), 0, 1), u = fabsf(x - 22.0f * TILE) / (40 + 40 * v), k = 0.95f * v * v * clampf((1.25f - u) * 3, 0, 1);      /* light falls in at the gate */
+    if (!halls(zone) || !(c >> 24)) return c;
+    if (tile_at(z, x >> 4, y >> 4) != T_WATER) c = hall_stone(zone, c);
+    if (y < (z->h - 14) * TILE) return c;
+    float v = clampf((y - (z->h - 14) * TILE) / (14.0f * TILE), 0, 1), u = fabsf(x - (z->ex[0].x + 5.0f) * TILE) / (40 + 40 * v), k = 0.95f * v * v * clampf((1.25f - u) * 3, 0, 1);      /* light falls in at the gate */
     if (tile_at(z, x >> 4, y >> 4) == T_ROCK || k <= 0) return c;
     k = floorf(k * 10 + ((x + y) & 1) * 0.5f) / 10;
     return mix(c, PX(250, 236, 190), k);
@@ -480,6 +491,9 @@ static void item_icon(int it) {
     else if (it == I_PEARLRING) { ell(10, 12, 6, 6, ramp(PX(170, 180, 206))); ell(10, 12, 3.6f, 3.6f, (Ramp){{0, 0, 0, 0}}); ell(10, 5, 3.2f, 3.2f, ramp(PX(222, 190, 246))); pset(9, 4, PX(255, 255, 255)); }
     else if (it == I_SKATE) { Ramp b = ramp(PX(196, 160, 116)); for (int y = 0; y < 13; y++) { int w = y < 6 ? 2 + y : 14 - y; box(9 - w, 2 + y, w * 2 + 1, 1, b.c[y < 4 ? 3 : 2]); } line(9, 14, 14, 18, 1, b.c[1]); box(7, 5, 1, 2, PX(20, 16, 24)); box(11, 5, 1, 2, PX(20, 16, 24)); for (int k = 0; k < 3; k++) pset(5 + k * 4, 9, PX(255, 240, 170)); }
     else if (it == I_FROSTFUR) { ell(10, 10, 7, 6, ramp(PX(222, 234, 250))); grain(0, 0, 20, 20, 5, 1.08f, 0.84f, 5); box(6, 6, 2, 2, PX(255, 255, 255)); box(12, 11, 2, 2, PX(120, 200, 240)); }
+    else if (it == I_PITKEY) { ell(6, 6, 4.6f, 4.6f, gd); ell(6, 6, 2, 2, (Ramp){{0, 0, 0, 0}}); line(9, 9, 16, 16, 2, gd.c[2]); line(13, 16, 15, 14, 2, gd.c[1]); line(10, 13, 12, 11, 2, gd.c[1]); }
+    else if (it == I_COG) { for (int k = 0; k < 8; k++) box(9 + (int)roundf(cosf(k * 0.785f) * 7), 9 + (int)roundf(sinf(k * 0.785f) * 7), 3, 3, gd.c[1 + (k & 1)]); ell(10, 10, 6, 6, gd); ell(10, 10, 2, 2, (Ramp){{0, 0, 0, 0}}); }
+    else if (it == I_PITLAMP) { box(7, 2, 6, 2, gd.c[2]); box(5, 5, 10, 2, gd.c[3]); ell(10, 11, 4.4f, 4.6f, ramp(PX(255, 214, 120))); box(9, 9, 2, 4, PX(255, 252, 226)); box(5, 15, 10, 3, gd.c[1]); line(5, 7, 5, 15, 1, gd.c[2]); line(14, 7, 14, 15, 1, gd.c[2]); }
     else if (it == I_WICK) { line(10, 18, 10, 9, 2, PX(206, 196, 180)); line(9, 18, 12, 12, 1, PX(150, 138, 130)); ell(10.5f, 6, 2.6f, 4, ramp(PX(130, 206, 250))); box(10, 6, 2, 3, PX(240, 250, 255)); }
     else if (it == I_CARRIED) { ell(9, 11, 6, 6, gd); ell(12, 9, 5.4f, 5.4f, ramp(PX(250, 226, 150))); ell(12, 9, 3.2f, 3.2f, gd); box(11, 7, 2, 4, PX(255, 250, 220)); }
     else if (it == I_BOOT) { slab(6, 3, 6, 9, wd); slab(6, 11, 11, 5, wd); box(6, 16, 11, 1, PX(60, 40, 30)); box(6, 3, 6, 2, wd.c[3]); }

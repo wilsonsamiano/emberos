@@ -141,7 +141,7 @@ static int nedges[NZONES];
 typedef struct { short x, y; u8 kind, var; } Crown;     /* trees on top of the cliffs */
 static Crown *crowns[NZONES];
 static int ncrowns[NZONES];
-static float cliff_h(int zone) { return zone == Z_TOLL ? HALL_HIGH : zone == Z_ROOMS ? ROOM_HIGH : CLIFF; }
+static float cliff_h(int zone) { return halls(zone) ? HALL_HIGH : zone == Z_ROOMS ? ROOM_HIGH : CLIFF; }
 static void find_edges(int zone) {
     const Zone *z = &ZN[zone];
     if (edges[zone]) return;
@@ -167,7 +167,7 @@ static void find_edges(int zone) {
     }
 }
 enum { WTW = 128, WTH = 100 };
-static SDL_Texture *wall_tex[3];                        /* cliffs under the sky, and the walls of the tollhouse */
+static SDL_Texture *wall_tex[4];                        /* cliffs under the sky, and the walls of the tollhouse */
 static u32 wall_px(int cave, int x, int y) {            /* y counts down from the top */
     int n0 = NOISE(0, x * 2, y * 2), n1 = NOISE(1, x * 2, y * 2);
     if (cave == 1) {
@@ -191,12 +191,12 @@ static u32 wall_px(int cave, int x, int y) {            /* y counts down from th
     return c;
 }
 static SDL_Texture *wall_of(int zone) {
-    int cave = zone == Z_TOLL ? 1 : snowy(zone) ? 2 : 0;
+    int cave = zone == Z_QUARRY ? 3 : halls(zone) ? 1 : snowy(zone) ? 2 : 0;
     if (wall_tex[cave]) return wall_tex[cave];
     u32 *b = malloc(sizeof(u32) * WTW * WTH);
     SDL_Texture *t = b ? SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WTW, WTH) : NULL;
     if (t) {
-        for (int y = 0; y < WTH; y++) for (int x = 0; x < WTW; x++) b[y * WTW + x] = wall_px(cave, x, y);
+        for (int y = 0; y < WTH; y++) for (int x = 0; x < WTW; x++) b[y * WTW + x] = cave == 3 ? hall_stone(zone, wall_px(1, x, y)) : wall_px(cave, x, y);
         SDL_UpdateTexture(t, NULL, b, WTW * 4); SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     }
     free(b);
@@ -255,7 +255,7 @@ static SDL_Texture *room_wall(int k, int flat, int door) {
 static int my_room(void) { return my_zone == Z_ROOMS ? room_at((int)my_x / TILE, (int)my_y / TILE) : -1; }
 /* seen from above only the faces to the south show */
 static void draw_faces(int zone, u32 lc) {
-    int room = my_room(), H = room >= 0 ? WALL_UP : zone == Z_TOLL ? 24 : 22;
+    int room = my_room(), H = room >= 0 ? WALL_UP : halls(zone) ? 24 : 22;
     if (is_round(room)) return;                         /* towers.h */
     SDL_Texture *t = room >= 0 ? room_wall(room, 1, 0) : wall_of(zone);
     if (!t) return;
@@ -370,8 +370,8 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
     if (a < 0.02f) return;
     float near_k = depth < 200 ? bc.f / fmaxf(depth - 10, 20) / 14 : 0;       /* close to, in small pieces, or the stones bend */
     float hh = h + (indoors(zone) ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
-    SDL_Color col = lit(lc, SH[e->side] * air(depth, zone == Z_TOLL), a);
-    if (zone == Z_TOLL) {                               /* twice the height of the picture: its upper course of stones once, under the vault */
+    SDL_Color col = lit(lc, SH[e->side] * air(depth, halls(zone)), a);
+    if (halls(zone)) {                                  /* twice the height of the picture: its upper course of stones once, under the vault */
         float m = h / 2, v0 = 1 - m / WTH;
         face3(t, (P3){ax, ay, h, u, 0}, (P3){bx, by, h, u + 0.125f, 0}, (P3){bx, by, m, u + 0.125f, m / WTH}, (P3){ax, ay, m, u, m / WTH}, (int)(20 * near_k), (int)(m * near_k / 3), col);
         face3(t, (P3){ax, ay, m, u, v0}, (P3){bx, by, m, u + 0.125f, v0}, (P3){bx, by, 0, u + 0.125f, 1}, (P3){ax, ay, 0, u, 1}, (int)(20 * near_k), (int)(m * near_k / 3), col);
@@ -405,8 +405,8 @@ static u32 way_px(int dark, int x, int y) {             /* y counts down from th
 }
 static void draw_way(u32 lc) {
     static SDL_Texture *t[2];
-    if (my_zone != Z_TOLL || eye_y > ZN[Z_TOLL].h * TILE - 4) return;
-    const Zone *z = &ZN[Z_TOLL];
+    if (!halls(my_zone) || eye_y > ZN[my_zone].h * TILE - 4) return;
+    const Zone *z = &ZN[my_zone];
     for (int i = 0; i < z->nex; i++) if (z->ex[i].y + z->ex[i].h >= z->h) {
         int dark = daytime < 0.25f || daytime > 0.8f, H = (int)HALL_HIGH;
         float x = z->ex[i].x * TILE, y = z->h * TILE, d = hypotf(x + DOORW / 2 - my_x, y - my_y);
@@ -425,17 +425,18 @@ static void draw_way(u32 lc) {
 }
 /* The vault of the halls: dark stone between ribs */
 static void draw_vault(u32 lc) {
-    static SDL_Texture *t;
+    static SDL_Texture *vaults[NZONES], *t;
     enum { VC = 4 };
     const Zone *z = &ZN[my_zone];
-    if (my_zone != Z_TOLL || bc.dist * bc.sp > HALL_HIGH - 4) return;
-    if (!t) {
+    if (!halls(my_zone) || bc.dist * bc.sp > HALL_HIGH - 4) return;
+    if (!(t = vaults[my_zone])) {
         static u32 b[64 * 64];
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
             int rib = x < 9 || y < 9, row = y / 11, u = (x + (row & 1) * 9) % 18, edge = x == 0 || y == 0 || x == 8 || y == 8;
             b[y * 64 + x] = rib ? mul(PX(112, 102, 138), edge ? 0.66f : 1) : mul(PX(70, 62, 92), (u == 0 || y % 11 == 0 ? 0.62f : 0.9f + (whash((u32)(x + (row & 1) * 9) / 18, (u32)row, 6) & 15) * 0.014f) * (x < 13 || y < 13 ? 0.74f : 1));
+            b[y * 64 + x] = hall_stone(my_zone, b[y * 64 + x]);
         }
-        if (!(t = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 64, 64))) return;
+        if (!(t = vaults[my_zone] = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 64, 64))) return;
         SDL_UpdateTexture(t, NULL, b, 64 * 4);
     }
     int cx = (int)(bc.x / TILE) / VC, cy = (int)(bc.y / TILE) / VC, rr = (int)(ROCK_FAR / (VC * TILE)) + 1;

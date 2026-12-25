@@ -198,7 +198,7 @@ typedef struct {
     char ip[24];
     Buf in, out;
     Char c;
-    double heard, joined, blob_at, me_at, moved_at, stairs_at;
+    double heard, joined, blob_at, me_at, moved_at, stairs_at, told_at;
     u8 on_stairs;                           /* just come by the stairs: first they step off them */
     int chain;
     float chain_t;
@@ -324,7 +324,7 @@ static void place_mob(int i) {
 enum { WAKES_AT = 900, SLEEPS_AT = 1250 };
 static u8 group_up[NZONES][MAXSPAWNS];
 static int group_size(const Spawn *s) { return (s->n * 3 + 4) / 5; }
-static int always_up(int z, int s) { return indoors(z) || is_great(ZN[z].sp[s].mob); }
+static int always_up(int z, int s) { return z == Z_TOLL || z == Z_ROOMS || is_great(ZN[z].sp[s].mob); }
 static int group_wake(int z, int s) {                   /* the first of them, or -1: no room */
     int slot[12], n = 0, need = group_size(&ZN[z].sp[s]);
     for (int i = MAXENT - 1; i >= FIRSTMOB && n < need; i--) if (!W.e[i].sp.n) slot[n++] = i;
@@ -754,7 +754,7 @@ static void mob_special(int i, int t) {
     const Mob *m = &MOBS[e->kind];
     e->focus = 0; e->swing = 0.5f;
     if (is_boss(e->kind)) {
-        if (e->kind == M_KING) say(e->zone, LC_BAD, "The stones come rolling!"); else if (e->kind == M_CREDITOR) say(e->zone, LC_BAD, "The Creditor calls in the debt!"); else say(e->zone, LC_BAD, "The bell of %s tolls!", m->name);
+        say(e->zone, LC_BAD, "%s", BOSS_BLOWS[e->kind]);
         for (int k = 0; k < FIRSTMOB; k++) if (is_party(k) && !W.e[k].dead && W.e[k].zone == e->zone && dist(e, &W.e[k]) < 92) hurt(i, k, blow(e, &W.e[k], e->atk) * 2.4f, EV_CRIT, 0);
         return;
     }
@@ -762,7 +762,7 @@ static void mob_special(int i, int t) {
     float v = blow(e, d, e->atk) * (e->kind == M_THORNBACK ? 2.0f : 1.6f);
     if (m->magic) v = e->mag * 1.5f;
     hurt(i, t, v, EV_CRIT, 0);
-    if (e->kind == M_BAT || e->kind == M_WISP || e->kind == M_BELL) e->hp = clampf(e->hp + v, 0, e->mhp);
+    if (e->kind == M_BAT || e->kind == M_BAT2 || e->kind == M_WISP || e->kind == M_BELL) e->hp = clampf(e->hp + v, 0, e->mhp);
 }
 static void mob_calm(Ent *e) { e->fought = 0; e->linked = 0; e->target = -1; memset(e->threat, 0, sizeof e->threat); e->rest = 1; e->focus = 0; e->tele_t = 0; e->link_t = e->burst_t = 0; }
 /* is this player, or anyone at their side, being fought? */
@@ -822,7 +822,7 @@ static void mob_tick(int i) {
     if ((e->next_hit -= TICK * slow) <= 0 && l <= e->range + 6) {
         e->next_hit = e->delay;
         if (e->focus >= 100) {
-            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, e->kind == M_KING ? "The stones begin to roll..." : e->kind == M_CREDITOR ? "The Creditor holds up his scales, and reads out a sum..." : "The Toll Warden raises his bell..."); }
+            if (is_boss(e->kind)) { e->tele_t = 3; say(e->zone, LC_BAD, "%s", BOSS_WARNS[e->kind]); }
             else mob_special(i, t);
         } else strike(i, t);
     }
@@ -898,6 +898,13 @@ static void warp_to(Conn *c, int zone, float x, float y, int perch) {
     c->changed = 1;
 }
 static void warp(Conn *c, int zone, float x, float y) { warp_to(c, zone, x, y, 0); }
+/* has this player the key, or somebody beside them? One opens for all */
+static int unlocks(const Conn *c, int key) {
+    const Ent *e = &W.e[c->ent];
+    if (!key) return 1;
+    for (int i = 0; i < LEN(W.c); i++) { const Conn *o = &W.c[i]; if (o->used && o->ready && o->c.bag[key] && W.e[o->ent].zone == e->zone && dist(e, &W.e[o->ent]) < 200) return 1; }
+    return 0;
+}
 /* down from the lamp, to the foot of the ladder */
 static void perch_down(Conn *c) {
     Ent *e = &W.e[c->ent];
@@ -1002,7 +1009,7 @@ static void land_fish(Conn *c) {
     Char *h = &c->c;
     int zone = W.e[c->ent].zone;
     if (c->fish_k >= NFISH) {
-        int it = zone == Z_TOLL ? I_COIN : I_BOOT;
+        int it = zone == Z_QUARRY ? I_COG : zone == Z_TOLL ? I_COIN : I_BOOT;
         give(c, it, 1); inform(c, LC_GOOD, "Not a fish. You pull up a %s.", ITEMS[it].name); event(zone, EV_CATCH, c->ent, c->ent, it, 0); trade_gain(c, TR_FISH, 1);
         return;
     }
@@ -1064,7 +1071,9 @@ static void handle(Conn *c, int type, Rd *r) {
         const Zone *z = &ZN[e->zone];
         if (e->aloft == 2) { if (W.now - c->stairs_at > 0.5 && perch_hatch(zone, x, y) >= 0) perch_down(c); return; }
         if (e->aloft) { int to; float X, Y; if (fly_across(e->zone, x, y, &to, &X, &Y)) { warp(c, to, X, Y); return; } }
-        for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) { warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
+        for (int i = 0; i < z->nex; i++) { const Exit *q = &z->ex[i]; int tx = (int)x / TILE, ty = (int)y / TILE; if (tx >= q->x && tx < q->x + q->w && ty >= q->y && ty < q->y + q->h && !(e->aloft && indoors(q->to))) {
+            if (!unlocks(c, q->key)) { if (W.now - c->told_at > 4) { c->told_at = W.now; inform(c, LC_BAD, "The stair is barred with brass. It wants the %s.", ITEMS[q->key].name); } return; }
+            warp(c, q->to, q->tx * TILE + 8, q->ty * TILE + 8); return; } }
         if (!e->aloft) {
             int to; float X, Y;
             int way = door_way(e->zone, (int)x / TILE, (int)y / TILE, &to, &X, &Y);
@@ -1285,6 +1294,7 @@ static void handle(Conn *c, int type, Rd *r) {
         int z = r8(r), k = r8(r), ok = 0;
         for (int i = 0; i < ZN[e->zone].npr; i++) { Prop *p = &ZN[e->zone].pr[i]; if (p->kind == PR_WAYSTONE && hypotf(p->x - e->x, p->y - e->y) < 44) ok = 1; }
         if (!ok || e->dead || e->engaged || z >= NZONES || W.now - e->hurt_at < 6) { inform(c, LC_BAD, "The waystone doesn't answer during a fight."); return; }
+        if (z == Z_QUARRY && k == 1 && !c->c.bag[I_PITKEY]) { inform(c, LC_BAD, "That stone lies behind the Foreman's lock."); return; }
         for (int i = 0; i < ZN[z].npr; i++) if (ZN[z].pr[i].kind == PR_WAYSTONE && k-- == 0) { warp(c, z, ZN[z].pr[i].x, ZN[z].pr[i].y + 14.0f); return; }
         break; }
     case C_TRADE: on_trade_msg(c, r); break;
