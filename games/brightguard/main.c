@@ -290,6 +290,7 @@ static void on_warp(float dx, float dy) {
     P[my_ent] = keep; P[my_ent].px += dx; P[my_ent].py += dy;
     if (vista[from].on && vista[my_zone].on) { dx = (vista[from].wx - vista[my_zone].wx) * TILE; dy = (vista[from].wy - vista[my_zone].wy) * TILE; }      /* the eye stays where it was in the world, and glides after us */
     bc.x += dx; bc.y += dy;
+    if (bc.on && !snowy(my_zone) && !snowy(from)) vista_melt = 1;
 }
 static int mine_dead(void) { return my_ent >= 0 && V[my_ent].flags & EF_DEAD; }
 static int row_v[80];
@@ -515,10 +516,13 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
         while (at < n && !(dr[at].kind == 0 && dr[at].i == todo[q])) at++;
         if (at == n) continue;
         me_ = dr[at];
-        for (lo = 0; lo < at; lo++) { drawn_at(z, &dr[lo], &x, &y); if (!before_house(&pl, x, y)) break; }
-        for (hi = n - 1; hi > at; hi--) { drawn_at(z, &dr[hi], &x, &y); if (before_house(&pl, x, y)) break; }
+        float far1 = haze > 0 ? me_.y - 260 : -1e9f, near1 = haze > 0 ? me_.y + 260 : 1e9f;      /* (what is well before or behind it lies right already, and the sheets of the haze lie in between) */
+#define BEFORE_(i) (dr[i].y < far1 || (dr[i].y <= near1 && before_house(&pl, x, y)))
+        for (lo = 0; lo < at; lo++) { drawn_at(z, &dr[lo], &x, &y); if (!BEFORE_(lo)) break; }
+        for (hi = n - 1; hi > at; hi--) { drawn_at(z, &dr[hi], &x, &y); if (BEFORE_(hi)) break; }
         k = lo;
-        for (int i = lo; i <= hi; i++) if (i != at) { drawn_at(z, &dr[i], &x, &y); if (before_house(&pl, x, y)) dr[k++] = dr[i]; else late[l++] = dr[i]; }
+        for (int i = lo; i <= hi; i++) if (i != at) { drawn_at(z, &dr[i], &x, &y); if (BEFORE_(i)) dr[k++] = dr[i]; else late[l++] = dr[i]; }
+#undef BEFORE_
         dr[k++] = me_;
         memcpy(dr + k, late, sizeof(Drawn) * (size_t)l);
     }
@@ -634,18 +638,19 @@ static int vista_list(Drawn *dr, int room) {
         int own = zone == my_zone;
         if (!v->on || (!own && (vista_up <= 0 || snowy(my_zone)))) continue;
         if (own && snowy(zone)) continue;
+        int melt = own && vista_melt > 0;
         float ox = (v->wx - w->wx - RISE_OUT) * TILE, oy = (v->wy - w->wy - RISE_OUT) * TILE, sx, sy, dp;
         for (int j = 0; j < v->gh - 1; j += 16) for (int i = 0; i < v->gw - 1; i += 16) {
             const float S = VS * TILE;
             float dx = ox + (i + 8) * S - bc.x, dy = oy + (j + 8) * S - bc.y, d = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
-            if (d < -370 || (own && d < LAND_ALL - 800) || fabsf(dx * bc.c + dy * bc.s) > fmaxf(0, d + 370) * (VWw / 2.0f + fabsf(bc.sx)) / bc.f + 380) continue;
+            if (d < -370 || (own && !melt && d < LAND_ALL - 800) || fabsf(dx * bc.c + dy * bc.s) > fmaxf(0, d + 370) * (VWw / 2.0f + fabsf(bc.sx)) / bc.f + 380) continue;
             int l = d < 650 ? 0 : d < 1500 ? 1 : d < 3400 ? 2 : d < 8000 ? 3 : 4, q = 1 << l;
             for (int b = j; b < j + 16 && b < v->gh - 1; b += q) for (int a = i; a < i + 16 && a < v->gw - 1; a += q) {
                 int hi = 0, not = 0, all = 0;
                 for (int y = b; y < b + q && y < v->gh - 1; y++) for (int x = a; x < a + q && x < v->gw - 1; x++) { const short *h = &v->top[y * v->gw + x]; hi |= h[0] | h[1] | h[v->gw] | h[v->gw + 1]; not += v->not[y * v->gw + x]; all++; }
-                if (n >= room || (own && !hi) || (not * 2 > all && (!own || vista_up >= 1))) continue;
+                if (n >= room || (own && !hi && !melt) || (not * 2 > all && (!own || vista_up >= 1))) continue;
                 if (!own && !hi && (a * VS < RISE_OUT || b * VS < RISE_OUT || a * VS >= v->w - RISE_OUT || b * VS >= v->h - RISE_OUT) && zone != Z_SHORE) continue;
-                if (cam_see(ox + (a + q / 2.0f) * S, oy + (b + q / 2.0f) * S, 0, &sx, &sy, &dp) <= 0 || (own && dp < LAND_ALL - 340)) continue;
+                if (cam_see(ox + (a + q / 2.0f) * S, oy + (b + q / 2.0f) * S, 0, &sx, &sy, &dp) <= 0 || (own && !melt && dp < LAND_ALL - 340)) continue;
                 dr[n++] = (Drawn){-dp - (hi ? 7 : 30000), 16, VISTA_NO(zone, l, a, b)};      /* flat ground hides nothing: it goes before all that stands on it */
             }
         }
@@ -698,6 +703,23 @@ static int back_on(const Prop *p) {
     const Room *r = &ROOMS[k];
     return (eye_y < r->y * TILE + 24 && p->y < (r->y + 3) * TILE) || (p->kind != PR_TABLE && ((eye_x < r->x * TILE + 8 && p->x < (r->x + 2) * TILE) || (eye_x > (r->x + r->w) * TILE - 8 && p->x > (r->x + r->w - 2) * TILE)));
 }
+/* The haze of the air: laid on in thin sheets from the far to the near, between the things that are drawn, each from the horizon
+ * down to where the ground is as far off as the sheet. So it thickens evenly with the distance, whatever stands there. */
+enum { SHEETS = 18 };
+static u32 haze_col;
+static float haze_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * k * (3 - 2 * k) * haze; }
+static float sheet_at(int i) { return HAZE_FROM + (HAZE_FULL - HAZE_FROM) * (i + 1) / SHEETS; }
+static void haze_sheet(int i) {
+    float d = sheet_at(i), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(i ? sheet_at(i - 1) : HAZE_FROM)), hy = horizon();
+    float rz = (bc.dist - d) / bc.cp, y = bc.sy + rz * bc.sp * bc.f / d;      /* the line of the ground that lies d off */
+    if (a > 0.003f && y > hy) eg_rect(0, (int)hy, VWw, (int)ceilf(y) - (int)hy, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(clampf(a, 0, 1) * 255 + 0.5f)));
+}
+/* over the horizon it thins out into the sky */
+static void haze_sky(u32 lc) {
+    const int up = 74, hy = (int)horizon();
+    lc = mix(lc, PX(255, 255, 255), 0.15f); haze_col = PX(216, 232, 243); haze_col = PX(cr(haze_col) * cr(lc) / 255, cg(haze_col) * cg(lc) / 255, cb(haze_col) * cb(lc) / 255);
+    for (int y = 0; y < up; y++) { float k = clampf(1.1f - 1.1f * y / up, 0, 1); eg_rect(0, hy - 1 - y, VWw, 1, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(255 * haze * k * k * (3 - 2 * k)))); }
+}
 static void draw_world(float t) {
     const Zone *z = &ZN[my_zone];
     cam_x = clampi((int)roundf(my_x) - VWw / 2, 0, z->w * TILE - VWw); cam_y = clampi((int)roundf(my_y) - 126 - (int)down_by() * 3 / 4 - (my_ent >= 0 && !bc.on ? (int)(P[my_ent].high * (V[my_ent].perch ? 0.95f : 0.6f)) : 0), 0, z->h * TILE - VWh);
@@ -718,7 +740,8 @@ static void draw_world(float t) {
     float night;
     weather_tick(eg.dt);
     u32 lc = weather_light(light_now(&night)), living = mix(lc, PX(255, 255, 255), indoors(my_zone) ? 0.62f : 0.45f);     /* the light on the land, and on those we want to see */
-    if (bc.on) { if (halls(my_zone)) lc = mix(lc, hall_look(my_zone)->sheen, 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
+    haze = bc.on && !indoors(my_zone) && my_ent >= 0 && V[my_ent].fly + (P[my_ent].high > 0) && !V[my_ent].perch ? clampf((P[my_ent].high / HIGH_BEHIND - 0.15f) / 0.7f, 0, 1) : 0;
+    if (bc.on) { if (halls(my_zone)) lc = mix(lc, hall_look(my_zone)->sheen, 0.35f * glide(follow ? 1 : sc_in)); draw_far(lc, night); lc = dimmed(lc); if (haze > 0) haze_sky(lc); draw_apron(lc); draw_ways(z, lc); draw_ceiling(lc); eye_set(); draw_vault(lc); draw_way(lc); draw_round(lc); }
     else { if (snowy(my_zone)) draw_depths(lc, t); ground_flat(cam_x, cam_y, VWw, VWh, lc); }
     if (!bc.on) { draw_faces(my_zone, lc); draw_round_flat(lc); }
     ground_life(z, t, night);
@@ -730,9 +753,9 @@ static void draw_world(float t) {
         int v, bx = (int)(bc.x / TILE), by = (int)(bc.y / TILE), rr = (int)(far_d / TILE);
         for (int ty = by - rr; ty <= by + rr; ty++) for (int tx = bx - rr; tx <= bx + rr; tx++) if (decor_at(z, tx, ty, &v, &x, &y) >= 0 && cam_see(x, y, 0, &sx, &sy, &dp) > 0 && dp > 40 && dp < far_d && sx > -20 && sx < VWw + 20 && sy < 270 && n < LEN(dr)) dr[n++] = (Drawn){dp > 130 ? -(floorf(dp / 24) * 24 + 12) : -dp, 5, ty * z->w + tx};      /* a little way off they go out in rows, which is much lighter */
         NEARBY(NR_PROP, my_x, my_y, LAND_ALL, i) { const Prop *p = &z->pr[i]; if (is_house(p->kind)) { if (house_seen(p, &dp)) dr[n++] = (Drawn){-dp, 0, i}; continue; } if (my_zone == Z_ROOMS && (elsewhere(p->x, p->y) || back_on(p))) continue; float k = cam_see(p->x, p->y - mid_of(p->kind), 0, &sx, &sy, &dp); if (k > 0 && dp > 60 && dp < sight(p->kind) && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 0, i}; }
-        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, P[i].high, &sx, &sy, &dp) > 0 && dp < 1500) { float cx, cy, own = dp; if (V[i].perch && perch_mid(my_zone, V[i].x, V[i].y, &cx, &cy) >= 0) { cam_see(cx, cy, 0, &sx, &sy, &dp); dp += clampf((own - dp) / 1000, -1, 1) - 6; } dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; } }
-        for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 2, i};
-        for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < 700) dr[n++] = (Drawn){-dp, 7, i};
+        for (int i = 0; i < MAXENT; i++) if (V[i].type && V[i].zone == my_zone) { if (i == my_ent) { V[i].x = my_x; V[i].y = my_y; } if (cam_see(V[i].x + P[i].hx, V[i].y + P[i].hy, P[i].high, &sx, &sy, &dp) > 0 && dp < (haze > 0 ? HAZE_FULL : 1500)) { float cx, cy, own = dp; if (V[i].perch && perch_mid(my_zone, V[i].x, V[i].y, &cx, &cy) >= 0) { cam_see(cx, cy, 0, &sx, &sy, &dp); dp += clampf((own - dp) / 1000, -1, 1) - 6; } dr[n++] = (Drawn){-dp - (V[i].flags & EF_DEAD ? 8 : 0), 1, i}; } }
+        for (int i = 0; i < NNPCS; i++) if (NPCS[i].zone == my_zone && cam_see(NPCS[i].x * TILE + 8, NPCS[i].y * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < (haze > 0 ? HAZE_FULL : 700)) dr[n++] = (Drawn){-dp, 2, i};
+        for (int i = 0; i < NSTALLS; i++) if (my_zone == Z_TOWN && cam_see(STALLS[i][0] * TILE + 8, STALLS[i][1] * TILE + 12, 0, &sx, &sy, &dp) > 0 && dp < (haze > 0 ? HAZE_FULL : 700)) dr[n++] = (Drawn){-dp, 7, i};
         NEARBY(NR_EDGE, my_x, my_y, ROCK_FAR, i) if (n < LEN(dr) && !edges[my_zone][i].drop && !(my_zone == Z_ROOMS && (is_round(room) || elsewhere(edges[my_zone][i].x * TILE, edges[my_zone][i].y * TILE))) && edge_seen(&edges[my_zone][i], &dp)) dr[n++] = (Drawn){-dp, 3, i};
         NEARBY(NR_CROWN, my_x, my_y, LAND_ALL, i) if (n < LEN(dr)) { const Crown *q = &crowns[my_zone][i]; float ch = crown_h(q), k = cam_see(q->x, q->y, ch, &sx, &sy, &dp); if (k > 0 && ch < 250 && dp < LAND_ALL && sx > -90 * k && sx < VWw + 90 * k && dp > 70 && uncut(dp) > 0.02f) dr[n++] = (Drawn){-dp + 14, 4, i}; }
         if (cut > 0.02f) NEARBY(NR_TOP, my_x, my_y, 400, i) for (int o = 0; o < tops[my_zone][i].n; o++) {
@@ -755,7 +778,7 @@ static void draw_world(float t) {
     for (int i = 0; i < npicks && n < LEN(dr); i++) if (PICKS[i].zone == my_zone && picks_up[i / 8] >> (i % 8) & 1) {
         float sx, sy, dp;
         if (!bc.on) { if (abs(PICKS[i].x - cam_x - VWw / 2) < VWw / 2 + 12 && abs(PICKS[i].y - cam_y - VWh / 2) < VWh / 2 + 20) dr[n++] = (Drawn){PICKS[i].y, 6, i}; }
-        else if (cam_see(PICKS[i].x, PICKS[i].y, 0, &sx, &sy, &dp) > 0 && dp > 60 && dp < 520) dr[n++] = (Drawn){-dp, 6, i};
+        else if (cam_see(PICKS[i].x, PICKS[i].y, 0, &sx, &sy, &dp) > 0 && dp > 60 && dp < (haze > 0 ? HAZE_FULL : 520)) dr[n++] = (Drawn){-dp, 6, i};
     }
     /* the lights, each right after what carries it, so that what stands in front hides them */
     static Drawn lights[MAXPROPS + MAXENT + NSTALLS];
@@ -777,6 +800,11 @@ static void draw_world(float t) {
         if (w == 15 || w == 16) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 16 ? -3 + (dr[k].i >> 24) * 0.05f : 1 + (56 - fmodf(-dr[k].y, 56)) * 0.01f);
         if (w == 0 || w == 3 || w == 4 || w == 8 || w == 9) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 8 ? -2 : w == 3 ? -1 : w == 0 && afar_no(z->pr[dr[k].i].kind) < 0 ? 0 : 1 + (56 - fmodf(-dr[k].y, 56)) * 0.01f);
     }
+    if (haze >= 1) {                                    /* what the haze hides altogether needn't be drawn */
+        int m = 0;
+        for (int k = 0; k < n; k++) { float d = -dr[k].y; if (d > 29000) d -= 30000; if (d < HAZE_FULL + (dr[k].kind == 16 || dr[k].kind == 8 ? 260 : 60)) dr[m++] = dr[k]; }
+        n = m;
+    }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
     if (bc.on) sort_houses(z, dr, n);
     if (target >= 0 && V[target].type && !(V[target].type == E_MOB && V[target].flags & EF_DEAD)) {                 /* a ring under the target */
@@ -786,8 +814,11 @@ static void draw_world(float t) {
         if (bc.on) { vmode(SDL_BLENDMODE_BLEND); ground_ring(e->x, e->y, r, 1.6f, PX(c.r, c.g, c.b), 0.55f + 0.2f * sinf(t * 5)); vsend(); }
         else for (int k = 0; k < 24; k++) { float a = k * 0.2618f + t; if (k % 6 < 4) eg_rect((int)(e->x + cosf(a) * r) - cam_x, (int)(e->y + sinf(a) * r * 0.42f) - cam_y, 2, 1, c); }
     }
+    vista_melt = fmaxf(0, vista_melt - eg.dt / 1.6f);
     draw_fx(1);
+    int sheet = haze > 0 ? SHEETS - 1 : -1;
     for (int k = 0; k < n; k++) {
+        if (sheet >= 0 && -dr[k].y < sheet_at(sheet)) { gsend(); while (sheet >= 0 && -dr[k].y < sheet_at(sheet)) haze_sheet(sheet--); }
         if (dr[k].kind == 3) { float d = -dr[k].y; if (d > 540) edge_seen(&edges[my_zone][dr[k].i], &d); draw_edge(my_zone, &edges[my_zone][dr[k].i], d, lc, 0); continue; }
         if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3), 0}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
         if (dr[k].kind == 8 && rise.top) { int c = dr[k].i, l = 1 << (c >> 24), rx = (c & 4095) - 64, ry = (c >> 12 & 4095) - 64; float d; cam_see((rx + l / 2.0f) * TILE, (ry + l / 2.0f) * TILE, 0, &(float){0}, &(float){0}, &d); draw_rise(rx, ry, l, d, lc); continue; }
@@ -897,6 +928,7 @@ static void draw_world(float t) {
             if (an == AN_FISH && V[i].flags & EF_FISH) draw_line(i, t, mt, p->vs);
         }
     }
+    gsend(); while (sheet >= 0) haze_sheet(sheet--);
     gsend(); stand_off(); lens_at(my_x, my_y);
     if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
     if (halls(my_zone) && my_y > (ZN[my_zone].h - 26) * TILE) {       /* the light that falls in at the gate */

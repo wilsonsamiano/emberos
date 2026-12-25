@@ -10,6 +10,10 @@ static float turn_in, turn_drag, turn_at, walk_vx;                 /* the camera
 static float cam_sy = 158;
 static float reach = 1, reach_to = 1;                   /* how far things are drawn; less when the device can't keep up */
 #define LAND_FAR (760 * reach)                          /* small things */
+static float vista_melt;                                /* just flown into this land: what it looked like from outside melts into what it is, 1 to 0 */
+static float haze;                                      /* in the air one sees only so far, and all comes out of the haze bit by bit: 0 on the ground, 1 up there */
+#define HAZE_FROM 1000.0f
+#define HAZE_FULL 2450.0f                               /* less than LAND_ALL: whatever begins to be drawn does so unseen */
 #define LAND_ALL 2600.0f                                /* whatever stands out: nothing of it may spring up as we come nearer */
 #define ROCK_FAR (indoors(my_zone) ? fmaxf(LAND_FAR, 540) : LAND_ALL)      /* cliffs hold the land together: thinned out any nearer, it looks hollow */
 #define FOLLOW_DIST 236.0f
@@ -374,7 +378,7 @@ static void draw_edge(int zone, const Edge *e, float depth, u32 lc, float sectio
         return;
     }
     a = 1 - 0.94f * covers(sx, 12 * bc.f / depth, depth);                          /* it stands between us and the hero */
-    if (!indoors(zone)) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth));
+    if (!indoors(zone)) a *= clampf((ROCK_FAR - depth) / 200, 0, 1) * (section > 0 ? section : uncut(depth)) * clampf(2 - 2 * vista_melt, 0, 1);
     if (a < 0.02f) return;
     float near_k = depth < 200 ? bc.f / fmaxf(depth - 10, 20) / 14 : 0;       /* close to, in small pieces, or the stones bend */
     float hh = h + (indoors(zone) ? 0 : (whash((u32)(e->x / 3), (u32)(e->y / 3), 5) & 7) * 0.7f);
@@ -552,7 +556,7 @@ static void draw_rise(int x, int y, int n, float depth, u32 lc) {
     if (my_zone == Z_ROOMS && room_at(x + n / 2, y + n / 2) != my_room()) return;
     float X0 = x * TILE, Y0 = y * TILE, S = n * TILE, h[4] = {rise_show(x, y), rise_show(x + n, y), rise_show(x + n, y + n), rise_show(x, y + n)}, u0, v0, u1, v1, dp[4];
     float mh = (h[0] + h[1] + h[2] + h[3]) / 4, sx, sy;
-    float a = clampf((LAND_ALL - depth) / 300, 0, 1) * uncut(depth);
+    float a = clampf((LAND_ALL - depth) / 300, 0, 1) * uncut(depth) * clampf(2 - 2 * vista_melt, 0, 1);
     if (depth < hero_d) { cam_see(X0 + S / 2, Y0 + S / 2, mh, &sx, &sy, NULL); a *= 1 - 0.94f * covers(sx, S * 0.7f * bc.f / fmaxf(depth, 24), depth); }
     if (a < 0.02f) return;
     int tx = x, ty = y;                                 /* past the map: the last rows, over and over */

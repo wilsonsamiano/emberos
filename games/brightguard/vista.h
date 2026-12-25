@@ -138,7 +138,7 @@ static void draw_vista(int no, u32 lc) {
 #undef ROUND_
     float d = (dp[0] + dp[1] + dp[2] + dp[3]) / 4, sx = (gX - gx) * VS * TILE * 2.0f, sy = (gY - gy) * VS * TILE * 2.0f, nx = (h[1] + h[2] - h[0] - h[3]) / sx, ny = (h[2] + h[3] - h[0] - h[1]) / sy;
     float flat = h[0] + h[1] + h[2] + h[3] <= 0, li = flat ? 1 : clampf(0.62f + 0.56f * (nx * 0.42f - ny * 0.40f + 0.82f) / sqrtf(nx * nx + ny * ny + 1), 0.60f, 1.12f);
-    SDL_Color c = lit(lc, li, 1 - 0.5f * clampf((d - LAND_ALL) / 9000, 0, 1));      /* the farther, the more of the haze behind */
+    SDL_Color c = lit(lc, li, (1 - 0.5f * clampf((d - LAND_ALL) / 9000, 0, 1)) * (zone == my_zone && d < LAND_ALL ? clampf(flat ? vista_melt : 2 * vista_melt, 0, 1) : 1));      /* the farther, the more of the haze behind */
     SDL_Texture *t = v->t[d < LAND_ALL ? 0 : d < 5600 ? 1 : 2];
     float mx = (p[0].position.x + p[1].position.x + p[2].position.x + p[3].position.x) / 4, my = (p[0].position.y + p[1].position.y + p[2].position.y + p[3].position.y) / 4;
     for (int i = 0; i < 4; i++) { float ax = p[i].position.x - mx, ay = p[i].position.y - my, o = (d < LAND_ALL ? 0.6f : 0.3f) / (hypotf(ax, ay) + 0.1f); p[i].position.x += ax * o; p[i].position.y += ay * o; p[i].color = c; }

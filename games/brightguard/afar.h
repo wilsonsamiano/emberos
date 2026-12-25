@@ -10,6 +10,7 @@
 #define SOLID_FAR 560                                   /* from here on things go out in rows */
 static float sight(int kind) {                          /* how far off this can be seen */
     if (indoors(my_zone)) return LAND_FAR;
+    if (haze > 0) return LAND_ALL;
     switch (kind) {
     case PR_REED: case PR_FLOWER: case PR_HEATHER: case PR_DRIFT: case PR_BONES: case PR_CRATE: case PR_FENCE: case PR_TORCH: return LAND_FAR;
     default: return LAND_ALL;
