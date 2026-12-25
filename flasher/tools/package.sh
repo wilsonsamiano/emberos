@@ -27,6 +27,8 @@ image file you already have (.img, .img.xz, .img.gz), then reads the card
 back to check it. Only removable drives are offered; the disk your
 computer runs from never is.
 
+It updates itself: when a newer version is out, a button offers it.
+
 Source and help: https://github.com/wilsonsamiano/emberos/tree/main/flasher
 License: GPL-2.0-or-later. The font is DejaVu Sans (free license, see
 https://dejavu-fonts.github.io/License.html).
@@ -94,6 +96,9 @@ macos)
 EOF
     # no Apple developer certificate: ad-hoc signed, so Gatekeeper asks once
     codesign --force --deep --sign - "$app"
+    # the app by itself, for updates from inside the app
+    rm -f dist/ember-flasher-macos.zip
+    ditto -c -k --keepParent "$app" dist/ember-flasher-macos.zip
     readme build/pkg/README.txt "Start it: drag Ember Flasher to Applications and open it. The first time,
 macOS says it can't check the app: right-click it, choose Open, then Open
 (or System Settings > Privacy & Security > Open Anyway).

@@ -17,10 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends liblzma-dev zlib1g-dev xz-utils libsdl2-dev libsdl2-ttf-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends liblzma-dev zlib1g-dev xz-utils libsdl2-dev libsdl2-ttf-dev xvfb xdotool
       - name: Build
         run: make -C flasher
       - name: Build the window app
         run: make -C flasher gui
       - name: Test
         run: sudo make -C flasher test
+      - name: Test the updates
+        run: sh flasher/tests/update-test.sh

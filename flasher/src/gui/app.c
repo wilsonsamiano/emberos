@@ -13,8 +13,10 @@
 #define _GNU_SOURCE
 #include "../image.h"
 #include "../platform.h"
+#include "../version.h"
 #include "draw.h"
 #include "job.h"
+#include "update.h"
 #include <SDL.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -72,6 +74,7 @@ static struct {
     char toast[160];
     double toast_until;
     double t;
+    update_info up;        /* a newer Ember Flasher, if there is one */
 } A = {.verify = 1};
 
 /* ---------- small helpers ---------- */
@@ -387,7 +390,12 @@ static void list_ok(int i) {
     }
 }
 
+/* the button for a new version is on the main page: focus 3, above the steps */
+static int update_offered(void) { return A.up.state == UP_READY || A.up.state == UP_INSTALLING; }
+
 static void open_step(int step) {
+    if (A.up.state == UP_INSTALLING) return;
+    if (step == 3) { update_install(); return; }
     if (step == 0) {
         job_models m;
         job_models_get(&m);
@@ -413,9 +421,12 @@ static void open_step(int step) {
 }
 
 static void action(int a) {
+    if (A.up.state == UP_INSTALLING) return;
     switch (A.scr) {
     case SCR_MAIN:
-        if (a == A_LEFT && A.focus > 0) A.focus--;
+        if (a == A_UP && update_offered()) A.focus = 3;
+        else if (A.focus == 3 && a != A_OK) { if (a == A_DOWN || a == A_LEFT) A.focus = 2; }
+        else if (a == A_LEFT && A.focus > 0) A.focus--;
         else if (a == A_RIGHT && A.focus < 2) A.focus++;
         else if (a == A_OK) open_step(A.focus);
         break;
@@ -468,7 +479,23 @@ static void draw_header(void) {
     d_logo(36, 22, 44);
     d_text("Ember Flasher", 78, 26, 24, C_TEXT, AL_LEFT);
     d_text("Put Ember OS on a microSD card", 79, 55, 13, C_DIM, AL_LEFT);
-    d_text(EF_VERSION, PAGE_W - 36, 34, 12, C_FAINT, AL_RIGHT);
+    if (A.scr == SCR_WORK || A.scr == SCR_RESULT || !update_offered()) {
+        char v[32];
+        snprintf(v, sizeof v, "Version %d", EF_BUILD);
+        d_text(v, PAGE_W - 36, 34, 12, C_FAINT, AL_RIGHT);
+        return;
+    }
+    int now = A.up.state == UP_INSTALLING;
+    float w = 230, x = PAGE_W - 40 - w;
+    char line[256], fit[256];
+    if (A.scr == SCR_MAIN && A.mouse_moved && hover(x, 20, w, 42)) A.focus = 3;
+    if (button(now ? "Updating..." : "Update and restart", x, 20, w, 42, A.scr == SCR_MAIN && A.focus == 3, 0, !now)) {
+        A.focus = 3;
+        open_step(3);
+    }
+    snprintf(line, sizeof line, "New: %s", A.up.news);
+    d_fit(line, 12, 560, fit, sizeof fit);
+    d_text(fit, PAGE_W - 40, 74, 12, C_DIM, AL_RIGHT);
 }
 
 static void draw_footer(int scr) {
@@ -982,13 +1009,81 @@ static int stick_dir(SDL_GameController *c) {
     return y < -dz ? A_UP : y > dz ? A_DOWN : A_NONE;
 }
 
+/* ---------- the size of the window on high-resolution screens ---------- */
+
+/* before SDL starts: have the window measured in the desktop's own units,
+ * and drawn with all of the screen's pixels */
+static void scale_hints(void) {
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
+#ifdef __linux__
+    /* the menu entry's name, so the desktop shows our icon */
+    setenv("SDL_VIDEO_WAYLAND_WMCLASS", "ember-flasher", 0);
+    setenv("SDL_VIDEO_X11_WMCLASS", "ember-flasher", 0);
+    /* SDL would pick X11, which Wayland desktops enlarge into a blur or leave
+     * tiny. GNOME draws no title bar for Wayland windows: that takes libdecor. */
+    const char *desk = getenv("XDG_CURRENT_DESKTOP");
+    if (desk && strstr(desk, "GNOME")) {
+        void *so = SDL_LoadObject("libdecor-0.so.0");
+        if (!so) return;
+        SDL_UnloadObject(so);
+    }
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "wayland,x11");
+#endif
+}
+
+#ifdef __linux__
+/* the scale set in the desktop's settings, which X11 programs find in the
+ * Xft.dpi resource (96 is 100%); 0 when it isn't set */
+static float x11_setting(void) {
+    void *so = SDL_LoadObject("libX11.so.6");
+    if (!so) return 0;
+    void *(*open_display)(const char *) = (void *(*)(const char *))SDL_LoadFunction(so, "XOpenDisplay");
+    char *(*get_default)(void *, const char *, const char *) =
+        (char *(*)(void *, const char *, const char *))SDL_LoadFunction(so, "XGetDefault");
+    int (*close_display)(void *) = (int (*)(void *))SDL_LoadFunction(so, "XCloseDisplay");
+    float dpi = 0;
+    void *d = open_display && get_default && close_display ? open_display(NULL) : NULL;
+    if (d) {
+        const char *v = get_default(d, "Xft", "dpi");
+        if (v) dpi = (float)SDL_atof(v);
+        close_display(d);
+    }
+    SDL_UnloadObject(so);
+    return dpi / 96;
+}
+#endif
+
+/* how much bigger than 960x600 to open the window. Only X11 leaves this to
+ * us: the others already count in units that follow the display's scale. */
+static float window_scale(void) {
+    float s = 0;
+#ifdef __linux__
+    const char *drv = SDL_GetCurrentVideoDriver();
+    if (!drv || strcmp(drv, "x11")) return 1;
+    s = x11_setting();
+    /* else by the screen's size; laptops of ordinary sharpness have about 140 dots an inch */
+    float dpi;
+    if (s <= 0 && SDL_GetDisplayDPI(0, &dpi, NULL, NULL) == 0) s = dpi / 140;
+#endif
+    if (!(s > 1)) s = 1;
+    if (s > 4) s = 4;
+    SDL_Rect r;
+    if (SDL_GetDisplayUsableBounds(0, &r) == 0 && r.w > 0 && r.h > 0) {
+        float most = fminf(r.w * 0.9f / PAGE_W, r.h * 0.9f / PAGE_H);
+        if (s > most) s = fmaxf(most, 1);
+    }
+    return s;
+}
+
 int main(int argc, char **argv) {
     const char *start_file = NULL, *start_model = NULL;
+    int updated = 0;       /* started by the version before this one */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--allow-loop")) A.flags |= EF_ALLOW_LOOP;
         else if (!strcmp(argv[i], "--no-verify")) A.verify = 0;
+        else if (!strcmp(argv[i], "--updated")) updated = 1;
         else if (!strcmp(argv[i], "--model") && i + 1 < argc) start_model = argv[++i];
-        else if (!strcmp(argv[i], "--version")) { printf("ember-flasher-gui %s\n", EF_VERSION); return 0; }
+        else if (!strcmp(argv[i], "--version")) { printf("ember-flasher-gui %s (version %d)\n", EF_VERSION, EF_BUILD); return 0; }
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             printf("ember-flasher-gui [IMAGE] [--model NAME] [--no-verify] [--allow-loop]\n");
             return 0;
@@ -996,14 +1091,17 @@ int main(int argc, char **argv) {
     }
     SDL_SetHint(SDL_HINT_APP_NAME, "Ember Flasher");
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+    scale_hints();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS)) {
         fprintf(stderr, "Can't open a window: %s\n", SDL_GetError());
         return 1;
     }
-    SDL_Window *win = SDL_CreateWindow("Ember Flasher", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 600,
+    float scale = window_scale();
+    int winw = (int)(PAGE_W * scale), winh = (int)(PAGE_H * scale);
+    SDL_Window *win = SDL_CreateWindow("Ember Flasher", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, winw, winh,
                                        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "Can't open a window: %s\n", SDL_GetError()); return 1; }
-    SDL_SetWindowMinimumSize(win, 720, 450);
+    SDL_SetWindowMinimumSize(win, winw * 3 / 4, winh * 3 / 4);
     SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "Can't draw: %s\n", SDL_GetError()); return 1; }
@@ -1029,6 +1127,7 @@ int main(int argc, char **argv) {
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 
     job_models_fetch();
+    update_start();
     if (start_file) use_file(start_file);
     if (start_model) {
         snprintf(A.model.model, sizeof A.model.model, "%s", start_model);
@@ -1042,6 +1141,13 @@ int main(int argc, char **argv) {
     SDL_GameController *pad = NULL;
     while (!A.quit) {
         A.t = job_now();
+        int was = A.up.state;
+        update_get(&A.up);
+        if (A.up.state == UP_STARTED) break;
+        if (A.up.state == UP_FAILED && was != UP_FAILED) {
+            A.focus = 0;
+            toast(A.up.err);
+        }
         SDL_Event e;
         int act;
         while (SDL_PollEvent(&e)) {
@@ -1136,6 +1242,7 @@ int main(int argc, char **argv) {
         A.click = 0;
         A.wheel = 0;
         SDL_RenderPresent(ren);
+        if (updated) { update_say_ready(); updated = 0; }
         /* idle gently when nothing moves on screen */
         if (A.scr == SCR_MAIN && !job_busy() && A.t >= A.toast_until) SDL_WaitEventTimeout(NULL, 250);
     }

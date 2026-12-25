@@ -36,6 +36,11 @@ ef_proc *ef_proc_start(char **argv, int pipes, char *err, size_t errn) {
     p->pid = fork();
     if (p->pid == 0) {
         if (pipes) { dup2(to[0], 0); dup2(from[1], 1); }
+        /* SDL's threads block signals, and a program started from one would
+         * never notice being asked to stop */
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
         execvp(argv[0], argv);
         _exit(127);
     }

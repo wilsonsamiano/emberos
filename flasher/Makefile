@@ -61,7 +61,7 @@ CORE     = src/main.c src/flash.c src/image.c src/sha256.c src/sums.c src/fetch.
 HDRS     = $(wildcard src/*.h src/posix/*.h)
 
 # the window app: the same core, plus SDL for the window
-GUI_SRC  = src/gui/app.c src/gui/draw.c src/gui/job.c
+GUI_SRC  = src/gui/app.c src/gui/draw.c src/gui/job.c src/gui/update.c
 GUI_CORE = src/image.c src/sha256.c src/sums.c src/fetch.c $(PLATFORM)
 GUI_HDRS = $(HDRS) $(wildcard src/gui/*.h)
 

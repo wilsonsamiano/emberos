@@ -18,6 +18,7 @@
 #include "flash.h"
 #include "image.h"
 #include "platform.h"
+#include "version.h"
 #include "sums.h"
 #include <errno.h>
 #include <limits.h>
@@ -254,7 +255,7 @@ int main(int argc, char **argv) {
     int npos = 0, yes = 0, verify_after = 1, all = 0, elevated = 0, machine = 0;
     unsigned flags = 0;
     if (!cmd || !strcmp(cmd, "-h") || !strcmp(cmd, "--help") || !strcmp(cmd, "help")) { usage(stdout); return 0; }
-    if (!strcmp(cmd, "--version")) { printf("ember-flasher %s\n", EF_VERSION); return 0; }
+    if (!strcmp(cmd, "--version")) { printf("ember-flasher %s (version %d)\n", EF_VERSION, EF_BUILD); return 0; }
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--yes") || !strcmp(a, "-y")) yes = 1;

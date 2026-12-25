@@ -38,5 +38,7 @@ int fetch_list_models(const char *tag, char *err, size_t errn);
 int fetch_image(const char *model, const char *tag, char *out, size_t outn, char *err, size_t errn);
 int fetch_image_opts(const char *model, const char *tag, const fetch_opts *o, char *out, size_t outn,
                      char *err, size_t errn);
+/* Downloads one address to dest, quietly. 0 ok. */
+int fetch_url(const char *url, const char *dest);
 
 #endif
