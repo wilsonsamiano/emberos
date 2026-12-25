@@ -358,6 +358,7 @@ static void perch_move(int zone, float *x, float *y, float dx, float dy) {
     if (perch_mid(zone, *x, *y, &cx, &cy) < 0) return;
     float X = *x + dx - cx, Y = *y + dy - cy, l = hypotf(X, Y), r = clampf(l, PERCH_IN, PERCH_OUT);
     if (l < 1) { X = 0; Y = l = 1; }
+    if (l < PERCH_IN) { float a = (PERCH_IN - l) / PERCH_IN * (X * dy - Y * dx > 0 ? 1 : -1), c = cosf(a), s = sinf(a), u = X * c - Y * s; Y = X * s + Y * c; X = u; }      /* straight at the lamp: round it, on the side one is on */
     *x = cx + X / l * r; *y = cy + Y / l * r;
 }
 static int perch_hatch(int zone, float x, float y) { float cx, cy; int k = perch_mid(zone, x, y, &cx, &cy); return k >= 0 && hypotf(x - cx, y - cy + (PERCH_IN + PERCH_OUT) / 2) < 11 ? k : -1; }
@@ -448,7 +449,7 @@ static int door_way(int zone, int tx, int ty, int *to, float *X, float *Y) {
         if (k < 0) return 0;
         const Room *r = &ROOMS[k];
         if (r->up == PERCH && tx == r->ux && ty == r->uy) { *to = r->zone; *X = r->hx * TILE + 8; *Y = r->hy * TILE + 13 - TOWER_R + (PERCH_IN + PERCH_OUT) / 2; return 3; }
-        for (int i = 0; i < 2; i++) if ((i ? r->down : r->up) >= 0 && ty == (i ? r->dy : r->uy) && abs(tx - (i ? r->dx : r->ux)) <= 1) {
+        for (int i = 0; i < 2; i++) if ((i ? r->down : r->up) >= 0 && (i || r->up != PERCH) && ty == (i ? r->dy : r->uy) && abs(tx - (i ? r->dx : r->ux)) <= 1) {
             const Room *o = &ROOMS[i ? r->down : r->up];
             *to = Z_ROOMS; *X = (i ? o->ux : o->dx) * TILE + 8; *Y = ((i ? o->uy : o->dy) + 1) * TILE + 10;
             return 2;

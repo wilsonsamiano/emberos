@@ -906,6 +906,14 @@ static int unlocks(const Conn *c, int key) {
     return 0;
 }
 /* down from the lamp, to the foot of the ladder */
+static void to_town(Conn *c, const char *why) { warp(c, Z_TOWN, TOWN_X * TILE, TOWN_Y * TILE); inform(c, LC_SYS, "%s", why); }
+/* nobody is left inside a wall, however they got there */
+static void free_stuck(Conn *c) {
+    Ent *e = &W.e[c->ent];
+    float x = e->x, y = e->y;
+    if (e->aloft || e->dead || can_stand(&ZN[e->zone], x, y)) return;
+    if (find_ground(&ZN[e->zone], &x, &y)) warp(c, e->zone, x, y); else to_town(c, "You were stuck. You are back in Lanternrest.");
+}
 static void perch_down(Conn *c) {
     Ent *e = &W.e[c->ent];
     float cx, cy;
@@ -1053,7 +1061,7 @@ static void hire(Conn *c, int j) {
 static void handle(Conn *c, int type, Rd *r) {
     Ent *e = &W.e[c->ent];
     Char *h = &c->c;
-    if (e->aloft && type != C_MOVE && type != C_RIDE && type != C_USE && type != C_CHAT && type != C_EQUIP && type != C_SLOT && type != C_DISMISS && type != C_CODE && type != C_FETCH && type != C_PING && type != C_SAVED) return;      /* the rest is done on the ground */
+    if (e->aloft && type != C_MOVE && type != C_RIDE && type != C_RETURN && type != C_USE && type != C_CHAT && type != C_EQUIP && type != C_SLOT && type != C_DISMISS && type != C_CODE && type != C_FETCH && type != C_PING && type != C_SAVED) return;      /* the rest is done on the ground */
     switch (type) {
     case C_MOVE: {
         int zone = r8(r);
@@ -1288,14 +1296,15 @@ static void handle(Conn *c, int type, Rd *r) {
             e->dead = 0; e->hp = e->mhp; e->mp = e->mmp;
             warp(c, Z_TOWN, 103 * TILE + 8, 76 * TILE);
             inform(c, LC_SYS, "You wake beside the waystone in Lanternrest.");
-        }
+        } else if (e->engaged || W.now - e->hurt_at < 6) inform(c, LC_BAD, "Not during a fight.");
+        else to_town(c, "You are back in Lanternrest.");
         break;
     case C_WARP: {                                       /* from one waystone to another */
         int z = r8(r), k = r8(r), ok = 0;
         for (int i = 0; i < ZN[e->zone].npr; i++) { Prop *p = &ZN[e->zone].pr[i]; if (p->kind == PR_WAYSTONE && hypotf(p->x - e->x, p->y - e->y) < 44) ok = 1; }
         if (!ok || e->dead || e->engaged || z >= NZONES || W.now - e->hurt_at < 6) { inform(c, LC_BAD, "The waystone doesn't answer during a fight."); return; }
         if (z == Z_QUARRY && k == 1 && !c->c.bag[I_PITKEY]) { inform(c, LC_BAD, "That stone lies behind the Foreman's lock."); return; }
-        for (int i = 0; i < ZN[z].npr; i++) if (ZN[z].pr[i].kind == PR_WAYSTONE && k-- == 0) { warp(c, z, ZN[z].pr[i].x, ZN[z].pr[i].y + 14.0f); return; }
+        for (int i = 0; i < ZN[z].npr; i++) if (ZN[z].pr[i].kind == PR_WAYSTONE && k-- == 0) { float x = ZN[z].pr[i].x, y = ZN[z].pr[i].y + 14.0f; find_ground(&ZN[z], &x, &y); warp(c, z, x, y); return; }
         break; }
     case C_TRADE: on_trade_msg(c, r); break;
     case C_SHOP: on_shop_msg(c, r); break;
@@ -1411,7 +1420,7 @@ static void sim_update(double now, float dt) {
         for (int i = 0; i < LEN(W.c); i++) if (W.c[i].used && W.c[i].ready) {
             Conn *c = &W.c[i];
             if (c->chain_t > 0 && (c->chain_t -= TICK) <= 0) c->chain = 0;
-            fish_tick(c); deals_tick(c);
+            fish_tick(c); deals_tick(c); if (W.tick % 20 == 0) free_stuck(c);
             if (W.tick % 20 == 0) c->c.played++;
             if (W.tick % 2 == 0 && c->out.n < 12000) send_snap(c);
             if (W.tick % 5 == 0) send_me(c);

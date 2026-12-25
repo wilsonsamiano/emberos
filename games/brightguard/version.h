@@ -2,5 +2,5 @@
  * higher number has passed its checks, .github/workflows/brightguard.yml
  * publishes the programs, and every Brightguard offers them (update.h). NEWS is
  * the one line players see about it. */
-#define VW_BUILD 115
-#define VW_NEWS "A third dungeon: the Singing Caves, in the north of the Saltlight Shore. Underground lakes, a stair that opens at low tide, and Old Lanternback."
+#define VW_BUILD 116
+#define VW_NEWS "Fixed: beside the ladder at the top of a tower you could end up inside a wall. I'm stuck, new in the menu, takes you back to Lanternrest from anywhere."
