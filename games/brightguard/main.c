@@ -917,7 +917,7 @@ static void draw_world(float t) {
                 if (is_house(p->kind)) { draw_house(p, -dr[k].y, lc); gsend(); continue; }
                 float dp = -dr[k].y, crown = tree_no(p->kind) >= 0, a = clampf((dp - (crown ? 80 : 66)) / (crown ? 80 : 40), 0, 1) * brushes(p->kind, dp), sx = lx(p->x), far_off = clampf((dp - 260) / 640, 0, 0.6f);
                 int tower = p->kind == PR_BEACON || p->kind == PR_LIGHT || p->kind == PR_MILL;
-                if (tower) { float cx, cy; so_open = mine()->perch && perch_mid(my_zone, my_x, my_y, &cx, &cy) >= 0 && fabsf(cx - p->x) < 9; a = so_open ? 1 : 1 - 0.8f * between(p->x, p->y - TOWER_R, 60); }      /* solid, unless it stands right between us */
+                if (tower) { float cx, cy; so_open = mine()->perch && perch_mid(my_zone, my_x, my_y, &cx, &cy) >= 0 && fabsf(cx - p->x) < 9; a = so_open ? 1 : fminf(1 - 0.8f * between(p->x, p->y - TOWER_R, 60), follow && P[my_ent].high < 60 ? clampf((hypotf(p->x - eye_x, p->y - TOWER_R - eye_y) - TOWER_R - 24) / 90, 0, 1) : 1); }      /* solid, unless it stands right between us, or we would look at it from within its wall */
                 else if (follow) { if (h > 14) a = fminf(a, 1 - (h > 30 ? 0.94f : 0.65f) * covers(sx, trunk_w(p->kind, w) * ln.k, dp)); } else if (h > 14 && dp < bc.dist + (h > 30 ? 14 : 0) && fabsf(sx - VWw / 2.0f - bc.sx) < (h > 30 ? 150 : 100)) a = fminf(a, h > 30 ? 0.2f : 0.4f);
                 if (follow && P[my_ent].high < 20 && crown && dp < hero_d) {      /* its leaves between us and the hero */
                     float leaves = ly(p->y) - h * (p->kind == PR_TREE ? 0.42f : 0.20f) * ln.k * bc.cp, head = bc.sy - 36 * bc.f / hero_d;

@@ -44,8 +44,9 @@ FRONT = {104: F(196, 229, 215, .7), 106: F(201, 226, 200, .8), 108: F(215, 218, 
 SRUN = [(118.6,187.2,.248),(121,183.6,.365),(121.7,183.9,.485),(122,184.8,.631),(124.1,171.5,.764),(128.8,157.8,.823),(140.7,152.6,.839),(152.8,146.7,.827),(168.6,147.4,.806),(168.1,157.7,.835),(162.3,164.5,.862),(145.8,171.7,.76),(101.5,178.8,.483),(81.8,182.8,.223),(90.2,185.5,.14),(96.3,187.1,.165)]
 BRUN = [R(171, 160, -38, .8), R(173, 157, -38, .8), R(174, 156, -38, .8), R(173, 157, -36, .8), R(175, 160, -34, .8), R(170, 162, -30, .8), R(168, 160, -26, .8, 0), R(163, 157, -20, .8, 0), R(163, 135, -10, .8, 0), R(163, 125, 0, .8, 0),
         R(163, 125, 5, .8, 0), R(163, 128, 0, .8, 0), R(160, 140, -10, .8, 0), R(160, 162, -20, .8, 0), R(163, 168, -28, .8, 0), R(168, 168, -34, .8)]
+FRUN = [(227, 617, 235, .75, 1), (227, 641, 235, .75, 1), (228, 652, 232, .75, 1), (233, 652, 225, .75, 1), (258, 616, 205, .75, 1), (290, 552, 175, .75, 1), (305, 525, 158, .75, 1), (315, 515, 150, .75, 1), (322, 517, 150, .75, 1), (320, 567, 160, .75, 1), (305, 607, 180, .75, 1), (287, 630, 205, .75, 1), (262, 652, 225, .75, 1), (245, 637, 232, .75, 1), (240, 625, 235, .75, 1), (235, 620, 235, .75, 1)]
 CLIPS = [                                               # in the order of the views: front, side, back; then the still that looks half away
-    ("fight-front", FIGHT, 650, 625, [("still", [2], F(161, 251, -108, .9)), ("run", [], None), ("ready", STANCE, F(190, 230, 215, .7)), ("cut", list(FRONT), FRONT), ("lunge", [], None)]),
+    ("fight-front", FIGHT, 650, 625, [("still", [2], F(161, 251, -108, .9)), ("run", ("run-front", 168), FRUN), ("ready", STANCE, F(190, 230, 215, .7)), ("cut", list(FRONT), FRONT), ("lunge", [], None)]),
     ("fight-side", FIGHT, 652, 628, [("still", [2], F(191, 244, -62, .9)), ("run", ("run-side", 140), SRUN), ("ready", [208 + 3 * i for i in range(8)], S(67, 133, 8)), ("cut", list(CUT), CUT), ("lunge", ("fight-side-2", list(LUNGE)), LUNGE)]),
     ("fight-back", FIGHT, 650, 630, [("still", [2], F(253, 243, -66, .9)), ("run", ("run-back", 178), BRUN), ("ready", STANCE, K(283, 187, 78, .8)), ("cut", list(BACK), BACK), ("lunge", [], None)]),
 ]
@@ -53,7 +54,7 @@ WIPE = {("fight-front", 122): (380, 280, 577, 370)}      # a blade the clip has 
 STAND = {"fight-front": 642, "fight-side": 620, "fight-back": 638}      # the spot between the feet of the stills
 KEYS = [[4, 7, 0, 0], [3, 8, 5, 8], [5, 9, 0, 0]]        # cut and lunge of each view: the picture where the arm is back, and where the blow lands
 LEFT = [(13.9, 33.1), (10.7, 34.2), (-7.4, 28.1)]      # the left fist of the stance, from the spot between the feet
-GROUND = {"fight-side-2": (650, 621), "run-side": None, "run-back": None}
+GROUND = {"fight-side-2": (650, 621), "run-front": None, "run-side": None, "run-back": None}
 
 def key(c):
     """what isn't green, without the smears of light a blow leaves in the clip"""
