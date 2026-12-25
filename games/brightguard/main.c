@@ -804,7 +804,7 @@ static void draw_world(float t) {
             lens_at(X, Y); stand(X, Y);
             int an = puppet_move(i, &mt);
             u32 tint = e->type == E_MOB && (e->kind == M_WISP || e->kind == M_BELL) ? PX(255, 255, 255) : living;
-            Cel *c = cel_show(view_who(e), an, mt, p->vs, &p->last);
+            Cel *c = cel_show(view_who(e) | (an == AN_WALK ? armed_who(i) : 0), an, mt, p->vs, &p->last);
             if (c) { go = c->go; lift = c->lift; }
             if (follow && i != my_ent) a *= clampf((-dr[k].y - 84) / 60, 0.12f, 1);
             if (e->type == E_MOB && p->was) { float u = (float)(st_now - p->dead_at); a *= clampf(1.7f - u, 0, 1); if (a > 0 && a < 1 && eg_rand() < 0.5f) spark(e->x + (eg_rand() - 0.5f) * MOBS[e->kind].radius * 2, e->y - eg_rand() * 12, 0, -34, 0.7f, eg_rand() < 0.5f ? PX(200, 180, 240) : PX(140, 110, 190), 1); }

@@ -30,6 +30,14 @@ static float blow_at(int an, float t, float len, float hit, float back, float la
     return last;
 }
 static V3 still_at(const Still *q, const Card *c, float x, float y) { return vadd(c->o, vadd(vmul(c->X, x - q->mx), vmul(c->Y, q->my - y))); }
+/* the hand once more, over what it holds or hangs beside */
+static void film_fist(Easel *e, const Doll *d, const DollPiece *whole, const Look *k, const Still *q, const Card *C) {
+    int x0 = clampi((int)q->hx - 9, 0, q->w - 1), y0 = clampi((int)q->hy - 8, 0, q->h - 1), x1 = clampi(x0 + 19, 1, q->w), y1 = clampi(y0 + 17, 1, q->h);
+    Pin n[2][NETM];
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { float x = (float)(i ? x1 : x0), y = (float)(j ? y1 : y0); n[j][i] = (Pin){still_at(q, C, x, y), x, y}; n[j][i].p.z += 24; }
+    e->part = 12;
+    doll_net(e, d, whole, k, n, 2, 2);
+}
 /* 0: no clip shows this */
 static int film_hero(Easel *e, const Film *f, const Look *k, const Pose *p, int an, float t, float facing) {
     static const u8 SEEN[5] = {0, 1, 1, 1, 2}, FOUGHT[5] = {0, 1, 1, 2, 2};
@@ -85,7 +93,17 @@ static int film_hero(Easel *e, const Film *f, const Look *k, const Pose *p, int 
         n[j][i].p.z += 3.4f;
     }
     doll_net(e, &d, &whole, k, n, 2, 3);
-    if (!e->bare) {
+    if (!e->bare && put_away(e, k->job, an)) {
+        /* at the left hip, half way up: before the body when one sees that side of it */
+        float hy = q->my * 0.52f, mid_ = 0, m_ = 0;
+        const u32 *row = px + (size_t)clampi((int)(q->my * 0.40f), 0, q->h - 1) * (size_t)q->w;
+        for (int x = 0; x < q->w; x++) if (row[x]) { mid_ += x; m_++; }
+        int near_ = v == 1 && flip;
+        V3 hip = vmad(still_at(q, &C, m_ > 0 ? mid_ / m_ : q->mx, hy), F.r, v == 1 ? -1.0f : v ? -5.4f : -6.3f);
+        if (v == 1) hip = vmad(hip, F.f, near_ ? -0.6f : 0.6f);
+        worn(e, k->job, &F, hip, -1, near_ ? 12 : v == 0 ? 7 : v == 2 ? 4 : -9, near_ ? 12 : v == 2 ? 9 : v == 0 ? -4 : -9);
+        if (near_) film_fist(e, &d, &whole, k, q, &C);
+    } else if (!e->bare) {
         #define BLADE(q_, a_) v3(sx * cosf((a_) + tip) * (q_)->l, sinf((a_) + tip) * (q_)->l, ((q_)->over ? 1 : -1) * sqrtf(1 - (q_)->l * (q_)->l))
         V3 h = still_at(q, &C, q->hx, q->hy), wr = BLADE(q, aimed ? aim : q->a);
         Frame T = {F.o, v3(0, 0, 1), up, v3(sx, 0, 0)};
@@ -111,10 +129,7 @@ static int film_hero(Easel *e, const Film *f, const Look *k, const Pose *p, int 
             }
         }
         if (q->over) {                                  /* the fingers close over the grip */
-            int x0 = clampi((int)q->hx - 9, 0, q->w - 1), y0 = clampi((int)q->hy - 8, 0, q->h - 1), x1 = clampi(x0 + 19, 1, q->w), y1 = clampi(y0 + 17, 1, q->h);
-            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { float x = (float)(i ? x1 : x0), y = (float)(j ? y1 : y0); n[j][i] = (Pin){still_at(q, &C, x, y), x, y}; n[j][i].p.z += 14; }
-            e->part = 12;
-            doll_net(e, &d, &whole, k, n, 2, 2);
+            film_fist(e, &d, &whole, k, q, &C);
         }
     }
     if (an == AN_CAST || (an == AN_LOOSE && t < 0.2f)) { V3 g = vadd(foot, vadd(v3(sx * f->left[v][0], 0, 0), vmul(up, f->left[v][1] + 3))); g.z += v == 2 ? -4 : 14; e->part = 19; ball(e, g, 1.7f + 0.4f * sinf(t * 16), MT_GLOW2); ball(e, g, 1.0f, MT_GLOW); }

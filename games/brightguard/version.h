@@ -2,5 +2,5 @@
  * higher number has passed its checks, .github/workflows/brightguard.yml
  * publishes the programs, and every Brightguard offers them (update.h). NEWS is
  * the one line players see about it. */
-#define VW_BUILD 112
-#define VW_NEWS "The Cavalier has new moves from painted videos: he truly runs, stands ready with his sword and strikes from every side."
+#define VW_BUILD 113
+#define VW_NEWS "Swords are worn at the hip and drawn when a fight starts. The Cavalier has new moves from painted videos."

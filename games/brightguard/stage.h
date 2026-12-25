@@ -250,6 +250,8 @@ static int foe_of(int i) {
     if (v->target < MAXENT && V[v->target].type && V[v->target].type != v->type && v->target != i && (v->type == E_MOB || v->flags & EF_ENGAGED)) return v->target;
     return -1;
 }
+/* blades stay out while someone runs about in a fight */
+static u32 armed_who(int i) { return V[i].type != E_MOB && view_who(&V[i]) >> 12 == 1 && (V[i].flags & EF_ENGAGED || foe_of(i) >= 0) ? WHO_ARMED : 0; }
 static void step_puppets(float dt) {
     if (st_stop > 0) { st_stop -= dt; dt = 0; }
     st_now += dt;
@@ -318,7 +320,7 @@ static void step_puppets(float dt) {
                     int n = v->type == E_MOB ? LEN(mob_an) : LEN(hero_an);
                     for (int k = 0; k < n; k++) { if (v->type != E_MOB && ((l[k] == AN_ART3 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || (l[k] == AN_ART2 && (v->kind == J_MENDER || v->kind == J_KINDLER)) || ((l[k] == AN_CAST || l[k] == AN_LOOSE) && v->kind != J_MENDER && v->kind != J_KINDLER && v->kind != J_RED && v->type != E_PLAYER))) continue; cels_warm(who, l[k], p->vs); }
                 }
-                cels_warm(who, AN_WALK, p->vs); cels_warm(who, AN_IDLE, p->vs);
+                cels_warm(who | armed_who(i), AN_WALK, p->vs); cels_warm(who, AN_IDLE, p->vs);
             }
         }
     }

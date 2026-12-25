@@ -234,6 +234,7 @@ static void doll_hero(Easel *e, const Doll *d, const Look *k, const Pose *p, int
     doll_seam(e, d, head.q, k, vmad(head.o, b.D.u, 1.2f), card_at(&body, body.q->j[1][0], body.q->j[1][1] + 2 * d->unit), 1.7f, 2, -1);
     doll_show(e, d, &head, k, 5.4f);
     if (k->job == J_RED && (an == AN_CAST || an == AN_LOOSE)) { V3 c = vmad(vmad(b.hand[1], b.T.u, 2.6f), b.T.f, 1.2f); e->part = 19; ball(e, c, 1.7f + 0.4f * sinf(t * 16), MT_GLOW2); ball(e, c, 1.0f, MT_GLOW); }
+    if (!e->bare && !coat && put_away(e, k->job, an)) for (int s = -1; s <= (k->job == J_DUELIST); s += 2) worn(e, k->job, &b.R, at(&b.H, s * (man ? 5.6f : 4.6f), 2.4f, 0.6f), s, 0, 0);
     if (!e->bare) held(e, d, k->job, man, p, an, t, facing, coat, &b.T, b.hand[0], b.hand[1], b.w[0], b.w[1], b.sh[0], b.sh[1], b.ank);
     finish(e);
 }
