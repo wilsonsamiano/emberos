@@ -19,7 +19,8 @@ static float sight(int kind) {                          /* how far off this can 
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 enum { AFSIZE = 2048, AFMIPS = 4 };
 static const u8 AFAR[] = {PR_TREE, PR_PINE, PR_WILLOW, PR_MENHIR, PR_LAMP, PR_BUSH, PR_STONE, PR_REED, PR_FLOWER, PR_HEATHER, PR_DRIFT, PR_BONES};
-static struct { SDL_Texture *t[AFMIPS]; struct { short x, y, w, h; float k; } at[LEN(AFAR) * 4]; } afar[2];     /* snow or none; k: pixels to a unit of the map */
+static struct { SDL_Texture *t[AFMIPS]; struct { short x, y, w, h; float k; u32 mean; } at[LEN(AFAR) * 4]; } afar[2];     /* snow or none; k: pixels to a unit of the map */
+static u32 afar_mean(int no, int v) { u32 m = afar[snowy(my_zone)].at[no * 4 + (v & 3)].mean; return m ? m : PX(110, 100, 80); }
 static int afar_no(int kind) { for (int i = 0; i < LEN(AFAR); i++) if (AFAR[i] == kind) return i; return -1; }
 
 static void afar_make(int snow) {
@@ -39,6 +40,8 @@ static void afar_make(int snow) {
         if (y + h + e > AFSIZE) break;
         for (int j = 0; j < h; j++) memcpy(b + (y + j + e / 2) * AFSIZE + x + e / 2, q + j * w, sizeof(u32) * (size_t)w);
         afar[snow].at[i].x = (short)x; afar[snow].at[i].y = (short)y; afar[snow].at[i].w = (short)(w + e); afar[snow].at[i].h = (short)(h + e); afar[snow].at[i].k = 2 / grown(kind);
+        long sum[4] = {0}; for (int j = 0; j < w * h; j++) if (q[j] >> 24 > 127) { sum[0] += cr(q[j]); sum[1] += cg(q[j]); sum[2] += cb(q[j]); sum[3]++; }
+        if (sum[3]) afar[snow].at[i].mean = PX(sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]);
         x = (x + w + e + 7) & ~7; if (((h + e + 7) & ~7) > row) row = (h + e + 7) & ~7;
     }
     for (int l = 0, n = AFSIZE; l < AFMIPS; l++) {
@@ -76,6 +79,7 @@ static void draw_thing(int kind, int v, float x, float y, float base, u32 lc, fl
 #else
 static void afar_make(int snow) { (void)snow; }
 static int afar_no(int kind) { (void)kind; return -1; }
+static u32 afar_mean(int no, int v) { (void)no; (void)v; return PX(110, 100, 80); }
 static void draw_thing(int kind, int v, float x, float y, float base, u32 lc, float a, float dp) { (void)kind; (void)v; (void)x; (void)y; (void)base; (void)lc; (void)a; (void)dp; }
 #endif
 #endif

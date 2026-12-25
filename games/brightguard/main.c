@@ -503,6 +503,8 @@ static void drawn_at(const Zone *z, const Drawn *d, float *x, float *y) {
     default: *x = ((i & 4095) - 500) * 72; *y = ((i >> 12) - 500) * 72;
     }
 }
+/* in the picture it stands quite beside what reaches from left to right: then only the distance counts */
+static int beside(float x, float y, float left, float right) { float sx, sy, k = cam_see(x, y, 0, &sx, &sy, NULL); return k > 0 && (sx + 75 * k < left || sx - 75 * k > right); }
 /* A house is too large to have one distance: what is behind it has to go before it in the list, and what is in front of it after. */
 static void sort_houses(const Zone *z, Drawn *dr, int n) {
     static Drawn late[MAXPROPS + MAXENT + NNPCS + NSTALLS + 4096];
@@ -516,8 +518,14 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
         while (at < n && !(dr[at].kind == 0 && dr[at].i == todo[q])) at++;
         if (at == n) continue;
         me_ = dr[at];
-        float far1 = haze + mist > 0 ? me_.y - 260 : -1e9f, near1 = haze + mist > 0 ? me_.y + 260 : 1e9f;      /* (what is well before or behind it lies right already, and the sheets of the haze lie in between) */
-#define BEFORE_(i) (dr[i].y < far1 || (dr[i].y <= near1 && before_house(&pl, x, y)))
+        float far1 = -1e9f, near1 = 1e9f, sx, sy, mid;  /* (what is wholly behind or before it lies right already, and the sheets of the haze lie in between) */
+        if (haze + mist > 0 && cam_see((pl.x0 + pl.x1) / 2, (pl.y0 + pl.y1) / 2, 0, &sx, &sy, &mid) > 0) { float half = (fabsf(bc.s) * (pl.x1 - pl.x0) + fabsf(bc.c) * (pl.y1 - pl.y0)) / 2 * bc.cp + 30; far1 = -mid - half; near1 = -mid + half; }
+        float left = 1e9f, right = -1e9f;
+        for (int i = 0; i < 8 && far1 > -1e9f; i++) {
+            if (cam_see(i & 1 ? pl.x0 : pl.x1, i & 2 ? pl.y0 : pl.y1, i & 4 ? 150 : 0, &sx, &sy, NULL) <= 0) { left = -1e9f; right = 1e9f; break; }
+            left = fminf(left, sx); right = fmaxf(right, sx);
+        }
+#define BEFORE_(i) (dr[i].y < far1 || (dr[i].y <= near1 && (far1 > -1e9f && beside(x, y, left, right) ? dr[i].y < me_.y : before_house(&pl, x, y))))
         for (lo = 0; lo < at; lo++) { drawn_at(z, &dr[lo], &x, &y); if (!BEFORE_(lo)) break; }
         for (hi = n - 1; hi > at; hi--) { drawn_at(z, &dr[hi], &x, &y); if (BEFORE_(hi)) break; }
         k = lo;
@@ -705,15 +713,38 @@ static int back_on(const Prop *p) {
 }
 /* The haze of the air: laid on in thin sheets from the far to the near, between the things that are drawn, each from the horizon
  * down to where the ground is as far off as the sheet. So it thickens evenly with the distance, whatever stands there. */
-enum { SHEETS = 18 };
+enum { ROW = 56, SHEETS = 33 };                         /* one to each row of things */
 static u32 haze_col;
 static float haze_at(float d) { float k = clampf((d - HAZE_FROM) / (HAZE_FULL - HAZE_FROM), 0, 1); return k * k * (3 - 2 * k) * haze; }
-static int sheets(void) { return haze > 0 ? SHEETS : reach < 0.8f ? SHEETS / 3 : SHEETS / 2; }       /* (from the ground they lie close together in the picture: half as many do) */
-static float sheet_at(int i) { return MIST_FROM + (HAZE_FULL - MIST_FROM) * (i + 1) / sheets(); }
 #define MIST_HIGH 280.0f
 static float mist_at(float d) { float k = clampf((d - MIST_FROM) / (HAZE_FULL - MIST_FROM), 0, 1); return k * (2 - k) * 0.95f * mist; }
+static float sheet_at(int i) { return MIST_FROM + ROW * i; }
+static float hidden(float d) { return 1 - (1 - haze_at(d)) * (1 - mist_at(d)); }
+/* What stands in a row gets the haze of the row's far edge, and would jump as it goes over to the next row. So it is painted that
+ * much darker first that it comes out as it should for where it really stands. sheet: the nearest that is still to come. */
+static u32 unhazed(u32 lc, int sheet, const Zone *z, const Drawn *q) {
+    float x, y, sx, sy, d, got = hidden(sheet_at(sheet + 1)), is;
+    drawn_at(z, q, &x, &y);
+    if (cam_see(x, y, 0, &sx, &sy, &d) <= 0 || (is = hidden(d)) >= got) return lc;
+    int kind = q->kind == 0 ? z->pr[q->i].kind : q->kind == 4 ? crowns[my_zone][q->i].kind : -1, var = q->kind == 0 ? z->pr[q->i].var : q->kind == 4 ? crowns[my_zone][q->i].var : 0, snow = snowy(my_zone);
+    if (q->kind == 15) { int o = q->i >> 20, k = (q->i & 0xfffff) - ZN[o].npr; kind = k < 0 ? ZN[o].pr[k + ZN[o].npr].kind : crowns[o][k].kind; var = k < 0 ? ZN[o].pr[k + ZN[o].npr].var : crowns[o][k].var; }
+    int no = kind >= 0 ? afar_no(kind) : -1;
+    u32 own = no >= 0 ? afar_mean(no, var) : kind >= 0 ? PX(160, 140, 105) : q->kind == 3 ? PX(105, 86, 64) : q->kind != 8 && q->kind != 16 ? PX(110, 90, 75) : snow ? PX(205, 215, 228) : PX(95, 105, 78);
+    int slope = (q->kind == 8 || q->kind == 16) && !snow;
+    if (slope) {                                        /* woods below, then rock, then snow */
+        int o = q->kind == 16 ? q->i >> 24 : my_zone;
+        float h = q->kind == 8 ? rise_px(x, y) : vista_raw(&vista[o], x - (vista[o].wx - vista[my_zone].wx) * TILE, y - (vista[o].wy - vista[my_zone].wy) * TILE);
+        own = mix(mix(PX(60, 98, 62), PX(112, 106, 104), clampf((h - 170) / 90, 0, 1)), PX(208, 216, 230), clampf((h - 330) / 110, 0, 1));
+    }
+    float k = (got - is) / fmaxf(0.02f, 1 - got);
+#define LESS_(c) (int)(c(lc) * clampf(1 - (c(haze_col) / fmaxf(8, c(own) * c(lc) / 255.0f) - 1) * k, 0.25f, 1))
+    if (slope) return mix(PX(0, 0, 0), lc, (LESS_(cr) + LESS_(cg) + LESS_(cb)) / (float)(cr(lc) + cg(lc) + cb(lc) + 1));      /* (the colours are mixed in a piece: no tint) */
+    return PX(LESS_(cr), LESS_(cg), LESS_(cb));
+#undef LESS_
+}
 static void mist_sheet(int i) {                         /* from the ground up, thinner and thinner */
-    float d = sheet_at(i), a = 1 - (1 - mist_at(d)) / (1 - mist_at(i ? sheet_at(i - 1) : MIST_FROM)), k = bc.f / d;
+    float d = sheet_at(i + 1), a = 1 - (1 - mist_at(d)) / (1 - mist_at(d - ROW)), k = bc.f / sheet_at(i);
+    d = sheet_at(i);
     float y = bc.sy + (bc.dist - d) / bc.cp * bc.sp * k, up = MIST_HIGH * bc.cp * k;
     static const int N[12] = {0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5};
     SDL_Vertex p[6];
@@ -723,7 +754,8 @@ static void mist_sheet(int i) {                         /* from the ground up, t
 static void haze_sheet(int i) {
     if (mist > 0) mist_sheet(i);
     if (haze <= 0) return;
-    float d = sheet_at(i), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(i ? sheet_at(i - 1) : MIST_FROM)), hy = horizon();
+    float d = sheet_at(i + 1), a = 1 - (1 - haze_at(d)) / fmaxf(0.001f, 1 - haze_at(d - ROW)), hy = horizon();
+    d = sheet_at(i);
     float rz = (bc.dist - d) / bc.cp, y = bc.sy + rz * bc.sp * bc.f / d;      /* the line of the ground that lies d off */
     if (a > 0.003f && y > hy) eg_rect(0, (int)hy, VWw, (int)ceilf(y) - (int)hy, RGBA((u8)cr(haze_col), (u8)cg(haze_col), (u8)cb(haze_col), (u8)(clampf(a, 0, 1) * 255 + 0.5f)));
 }
@@ -830,9 +862,15 @@ static void draw_world(float t) {
     }
     vista_melt = fmaxf(0, vista_melt - eg.dt / 1.6f);
     draw_fx(1);
-    int sheet = haze + mist > 0 ? sheets() - 1 : -1;
+    int sheet = haze + mist > 0 ? SHEETS - 1 : -1;
+    static float beyond[LEN(dr) + 1];                   /* the farthest of what is still to come: round a house the list isn't in order */
+    beyond[n] = 0;
+    for (int k = n - 1; k >= 0; k--) beyond[k] = fmaxf(beyond[k + 1], -dr[k].y);
+    const u32 lit_all = lc, lit_living = living;
     for (int k = 0; k < n; k++) {
-        if (sheet >= 0 && -dr[k].y < sheet_at(sheet)) { gsend(); while (sheet >= 0 && -dr[k].y < sheet_at(sheet)) haze_sheet(sheet--); }
+        if (sheet >= 0 && beyond[k] < sheet_at(sheet)) { gsend(); while (sheet >= 0 && beyond[k] < sheet_at(sheet)) haze_sheet(sheet--); }
+        lc = lit_all; living = lit_living;
+        if (sheet >= 0 && -dr[k].y < 29000 && dr[k].kind < 17 && dr[k].kind != 5) { if (dr[k].kind == 1 || dr[k].kind == 2 || dr[k].kind == 6 || dr[k].kind == 7) living = unhazed(lit_living, sheet, z, &dr[k]); else lc = unhazed(lit_all, sheet, z, &dr[k]); }
         if (dr[k].kind == 3) { float d = -dr[k].y; if (d > 540) edge_seen(&edges[my_zone][dr[k].i], &d); draw_edge(my_zone, &edges[my_zone][dr[k].i], d, lc, 0); continue; }
         if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3), 0}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
         if (dr[k].kind == 8 && rise.top) { int c = dr[k].i, l = 1 << (c >> 24), rx = (c & 4095) - 64, ry = (c >> 12 & 4095) - 64; float d; cam_see((rx + l / 2.0f) * TILE, (ry + l / 2.0f) * TILE, 0, &(float){0}, &(float){0}, &d); draw_rise(rx, ry, l, d, lc); continue; }
@@ -942,6 +980,7 @@ static void draw_world(float t) {
             if (an == AN_FISH && V[i].flags & EF_FISH) draw_line(i, t, mt, p->vs);
         }
     }
+    lc = lit_all; living = lit_living;
     gsend(); while (sheet >= 0) haze_sheet(sheet--);
     gsend(); stand_off(); lens_at(my_x, my_y);
     if (!bc.on) for (int k = 0; k < nlights; k++) draw_light(z, lights[k].kind, lights[k].i, t, night);      /* from above they shine over everything */
