@@ -127,7 +127,7 @@ Each place is a map of its own. On foot the road leads from one to the next. In 
 air any point along a side that has a neighbour will do: the bird goes on over the
 next place, still flying (`fly_across`). In third-person all five lands lie side by
 side as they are flown over (`vista.h`), so the next ones can be seen beyond the
-mountains, until a haze hides what is farther off (`haze_sheet` in `main.c`), so nothing
+mountains, until a haze hides what is farther off (`haze_sheet` in `main.c`; on the ground a low mist, `mist_sheet`), so nothing
 springs into view; only the way up to the snow goes through a cloud. A side with nothing
 beyond it is an edge.
 
