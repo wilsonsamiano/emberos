@@ -280,6 +280,7 @@ static void on_warp(float dx, float dy) {
         int s = way_side(&ZN[was], q);
         my_dir = s < 0 ? 1 : (int[]){2, 3, 1, 0}[s];
     }
+    int from = was;
     was = my_zone; high = my_ent >= 0 && V[my_ent].perch;
     for (int i = 0; i < MAXENT; i++) if (V[i].type == E_MOB) V[i].type = 0;
     stage_clear(); line_off();
@@ -287,6 +288,7 @@ static void on_warp(float dx, float dy) {
     /* flown over the border: on we go, as high as we were and looking the same way */
     V[my_ent].zone = (u8)my_zone; V[my_ent].x = my_x; V[my_ent].y = my_y;
     P[my_ent] = keep; P[my_ent].px += dx; P[my_ent].py += dy;
+    if (vista[from].on && vista[my_zone].on) { dx = (vista[from].wx - vista[my_zone].wx) * TILE; dy = (vista[from].wy - vista[my_zone].wy) * TILE; }      /* the eye stays where it was in the world, and glides after us */
     bc.x += dx; bc.y += dy;
 }
 static int mine_dead(void) { return my_ent >= 0 && V[my_ent].flags & EF_DEAD; }
@@ -495,6 +497,8 @@ static void drawn_at(const Zone *z, const Drawn *d, float *x, float *y) {
     case 11: *x = flies[i].x; *y = flies[i].y; break;
     case 8: if (rise.top) { int l = 1 << (i >> 24); *x = ((i & 4095) - 64 + l / 2.0f) * TILE; *y = ((i >> 12 & 4095) - 64 + l / 2.0f) * TILE; break; }
             *x = tops[my_zone][i].x * TILE + tops[my_zone][i].n * 8; *y = tops[my_zone][i].y * TILE + 8; break;
+    case 15: { int o = i >> 20, k = (i & 0xfffff) - ZN[o].npr; *x = (vista[o].wx - vista[my_zone].wx) * TILE + (k < 0 ? ZN[o].pr[k + ZN[o].npr].x : crowns[o][k].x); *y = (vista[o].wy - vista[my_zone].wy) * TILE + (k < 0 ? ZN[o].pr[k + ZN[o].npr].y : crowns[o][k].y); break; }
+    case 16: { int o = i >> 24; float h = (1 << (i >> 20 & 15)) / 2.0f; *x = (vista[o].wx - vista[my_zone].wx - RISE_OUT + ((i & 1023) + h) * VS) * TILE; *y = (vista[o].wy - vista[my_zone].wy - RISE_OUT + ((i >> 10 & 1023) + h) * VS) * TILE; break; }
     default: *x = ((i & 4095) - 500) * 72; *y = ((i >> 12) - 500) * 72;
     }
 }
@@ -519,11 +523,12 @@ static void sort_houses(const Zone *z, Drawn *dr, int n) {
         memcpy(dr + k, late, sizeof(Drawn) * (size_t)l);
     }
 }
-/* near a border that can be flown across one goes through a cloud, thickest where the lands change: 0 to 1 */
+/* near a border that can be flown across one goes through a cloud, thickest where the lands change: 0 to 1. In third-person
+ * the next land already lies there to be seen, so only the way up to the snow, which stands above the clouds, has one. */
 static float border_cloud(void) {
     float a = 0;
     if (my_ent < 0 || !V[my_ent].fly || P[my_ent].high <= 0 || V[my_ent].perch || indoors(my_zone)) return 0;
-    for (int k = 0; k < 4; k++) if (border_way(&ZN[my_zone], k)) a = fmaxf(a, clampf(1 - (border_dist(&ZN[my_zone], k, my_x, my_y) - BORDER_IN - 4) / 130, 0, 1));
+    for (int k = 0; k < 4; k++) if (border_way(&ZN[my_zone], k) && !(bc.on && !snowy(my_zone) && !snowy(border_way(&ZN[my_zone], k)->to))) a = fmaxf(a, clampf(1 - (border_dist(&ZN[my_zone], k, my_x, my_y) - BORDER_IN - 4) / 130, 0, 1));
     return glide(a) * clampf(P[my_ent].high / (bc.on ? HIGH_BEHIND : HIGH_ABOVE), 0, 1);
 }
 /* what gives light: kind 12 something that stands there, 13 one of the living, 14 a bird at the stable */
@@ -554,7 +559,7 @@ static void draw_light(const Zone *z, int kind, int i, float t, float night) {
     }
     Prop own = z->pr[i];
     const Prop *p = &own;
-    float fl = 1 + 0.05f * sinf(t * 9 + i);
+    float fl = 1 + 0.03f * sinf(t * 2.2f + i);
     if (bc.on && tower_kind(p->kind)) own.y -= (int)TOWER_R;
     lens_at(p->x, p->y);
     if (bc.on && ln.k <= 0) return;
@@ -593,7 +598,7 @@ static float crown_h(const Crown *q) { float h = rise.top ? rise_px(q->x, q->y) 
 static int rise_list(Drawn *dr, int room) {
     int n = 0;
     float up = my_ent >= 0 ? clampf(P[my_ent].high / HIGH_BEHIND, 0, 1) : 0, sx, sy, dp;
-    rise_low = 0.62f * up;
+    rise_low = 0.62f * up; vista_up = clampf((up - 0.1f) / 0.6f, 0, 1);
     for (int j = 0; j < rise.bh; j++) for (int i = 0; i < rise.bw; i++) {
         int f = rise.full[j * rise.bw + i], x = i * 8 - RISE_OUT, y = j * 8 - RISE_OUT;
         if (!f) continue;
@@ -612,11 +617,66 @@ static int rise_list(Drawn *dr, int room) {
                 if ((!all && !rock_at(X, Y)) || n >= room) continue;
                 cam_see((X + (1 << s) / 2.0f) * TILE, (Y + (1 << s) / 2.0f) * TILE, 0, &sx, &sy, &dp);
                 if (dp < 24) continue;
+                if (vista_up >= 1 && vista_other(X + (1 << s) / 2, Y + (1 << s) / 2) >= 0) continue;      /* there the next land begins */
                 dr[n++] = (Drawn){-dp - 6, 8, s << 24 | (Y + 64) << 12 | (X + 64)};
             }
         }
     }
     return n;
+}
+/* the lands about us, and our own mountains where they are too far off for small pieces */
+static int vista_list(Drawn *dr, int room) {
+    int n = 0;
+    const Vista *w = &vista[my_zone];
+    if (!w->on || !rise.top) return 0;
+    for (int zone = 0; zone < NZONES; zone++) {
+        const Vista *v = &vista[zone];
+        int own = zone == my_zone;
+        if (!v->on || (!own && (vista_up <= 0 || snowy(my_zone)))) continue;
+        if (own && snowy(zone)) continue;
+        float ox = (v->wx - w->wx - RISE_OUT) * TILE, oy = (v->wy - w->wy - RISE_OUT) * TILE, sx, sy, dp;
+        for (int j = 0; j < v->gh - 1; j += 16) for (int i = 0; i < v->gw - 1; i += 16) {
+            const float S = VS * TILE;
+            float dx = ox + (i + 8) * S - bc.x, dy = oy + (j + 8) * S - bc.y, d = bc.dist - (-dx * bc.s + dy * bc.c) * bc.cp;
+            if (d < -370 || (own && d < LAND_ALL - 800) || fabsf(dx * bc.c + dy * bc.s) > fmaxf(0, d + 370) * (VWw / 2.0f + fabsf(bc.sx)) / bc.f + 380) continue;
+            int l = d < 650 ? 0 : d < 1500 ? 1 : d < 3400 ? 2 : d < 8000 ? 3 : 4, q = 1 << l;
+            for (int b = j; b < j + 16 && b < v->gh - 1; b += q) for (int a = i; a < i + 16 && a < v->gw - 1; a += q) {
+                int hi = 0, not = 0, all = 0;
+                for (int y = b; y < b + q && y < v->gh - 1; y++) for (int x = a; x < a + q && x < v->gw - 1; x++) { const short *h = &v->top[y * v->gw + x]; hi |= h[0] | h[1] | h[v->gw] | h[v->gw + 1]; not += v->not[y * v->gw + x]; all++; }
+                if (n >= room || (own && !hi) || (not * 2 > all && (!own || vista_up >= 1))) continue;
+                if (!own && !hi && (a * VS < RISE_OUT || b * VS < RISE_OUT || a * VS >= v->w - RISE_OUT || b * VS >= v->h - RISE_OUT) && zone != Z_SHORE) continue;
+                if (cam_see(ox + (a + q / 2.0f) * S, oy + (b + q / 2.0f) * S, 0, &sx, &sy, &dp) <= 0 || (own && dp < LAND_ALL - 340)) continue;
+                dr[n++] = (Drawn){-dp - (hi ? 7 : 30000), 16, VISTA_NO(zone, l, a, b)};      /* flat ground hides nothing: it goes before all that stands on it */
+            }
+        }
+        if (own) continue;
+        ox += RISE_OUT * TILE; oy += RISE_OUT * TILE;   /* what stands there: near enough to be seen it must not spring up when we fly across */
+        if (my_x < ox - LAND_ALL || my_y < oy - LAND_ALL || my_x > ox + ZN[zone].w * TILE + LAND_ALL || my_y > oy + ZN[zone].h * TILE + LAND_ALL) continue;
+        for (int i = 0; i < ZN[zone].npr + ncrowns[zone] && n < room; i++) {
+            int up = i >= ZN[zone].npr;
+            const Crown *q = up ? &crowns[zone][i - ZN[zone].npr] : NULL;
+            const Prop *p = up ? NULL : &ZN[zone].pr[i];
+            float x = ox + (up ? q->x : p->x), y = oy + (up ? q->y : p->y);
+            if (fabsf(x - my_x) > LAND_ALL || fabsf(y - my_y) > LAND_ALL) continue;
+            int kind = up ? q->kind : p->kind;
+            if (sight(kind) < LAND_ALL) continue;
+            float k = cam_see(x, y, 0, &sx, &sy, &dp);
+            if (k > 0 && dp > 60 && dp < LAND_ALL && sx > -90 * k && sx < VWw + 90 * k) dr[n++] = (Drawn){-dp, 15, zone << 20 | i};
+        }
+    }
+    return n;
+}
+static void draw_beyond(int no, float dp, u32 lc) {
+    int zone = no >> 20, i = (no & 0xfffff) - ZN[zone].npr;
+    const Vista *v = &vista[zone];
+    float ox = (v->wx - vista[my_zone].wx) * TILE, oy = (v->wy - vista[my_zone].wy) * TILE;
+    Prop p = {0};
+    if (i >= 0) { p.kind = crowns[zone][i].kind; p.var = crowns[zone][i].var; p.x = crowns[zone][i].x; p.y = crowns[zone][i].y; } else p = ZN[zone].pr[i + ZN[zone].npr];
+    float base = i >= 0 || snowy(zone) ? vista_at(v, p.x, p.y) - 1 : 0;
+    p.x += ox; p.y += oy;
+    if (is_house(p.kind)) { gsend(); draw_house(&p, dp, lc); gsend(); return; }
+    lens_up(p.x, p.y, base);
+    draw_thing(p.kind, p.var, p.x, tower_kind(p.kind) ? p.y - TOWER_R : p.y, base, lc, vista_up, dp);
 }
 /* what one sees over the edge of a high land, from above: nothing but mist, drifting */
 static void draw_depths(u32 lc, float t) {
@@ -680,7 +740,7 @@ static void draw_world(float t) {
             if (cam_see(tx * TILE + 8, ty * TILE + 8, 0, &sx, &sy, &dp) <= 0 || dp < hero_d - 34 || dp > hero_d + 30) continue;
             for (int s = 0; s < 4 && n < LEN(dr); s++) if (cut_face(z, tx, ty, s, &dp) > 0.02f) dr[n++] = (Drawn){-dp, 10, ty << 12 | tx << 2 | s};
         }
-        if (rise.top) n += rise_list(dr + n, (int)LEN(dr) - n);
+        if (rise.top) { n += rise_list(dr + n, (int)LEN(dr) - n); n += vista_list(dr + n, (int)LEN(dr) - n); }
         else if (bc.dist * bc.sp > cliff_h(my_zone) + 2 && !indoors(my_zone)) for (int i = 0; i < ntops[my_zone] && n < LEN(dr); i++) { const Top *q = &tops[my_zone][i]; float k = cam_see(q->x * TILE + q->n * 8, q->y * TILE + 8, cliff_h(my_zone), &sx, &sy, &dp); if (k > 0 && dp < ROCK_FAR && sx > -36 * k && sx < VWw + 36 * k && sy < VWh + 36 * k) dr[n++] = (Drawn){-dp - 6, 8, i}; }
     } else {
         NEARBY(NR_PROP, cam_x + VWw / 2, cam_y + VWh / 2, VWw / 2 + VWh / 2 + 260, i) { const Prop *p = &z->pr[i]; int w = (int)(prop_w[p->kind] * grown(p->kind)), h = (int)(prop_h[p->kind] * grown(p->kind)); if (p->x + w / 2 < cam_x || p->x - w / 2 > cam_x + VWw || p->y + 4 < cam_y || p->y - h > cam_y + VWh) continue; dr[n++] = (Drawn){p->kind == PR_FLOWER ? p->y - 6.0f : p->y, 0, i}; }
@@ -713,6 +773,8 @@ static void draw_world(float t) {
     }
     if (bc.on && !indoors(my_zone)) for (int k = 0; k < n; k++) if (-dr[k].y > SOLID_FAR + 40) {      /* a long way off things go out in rows, each row's cliffs first and then its trees: that is much lighter */
         int w = dr[k].kind;
+        if (w == 12) { float d = 3 - dr[k].y; dr[k].y = -(floorf(d / 56) * 56 + 28) + 1.005f + (56 - fmodf(d, 56)) * 0.01f; }      /* a light goes with its lamp, or it would go out behind it now and then */
+        if (w == 15 || w == 16) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 16 ? -3 + (dr[k].i >> 24) * 0.05f : 1 + (56 - fmodf(-dr[k].y, 56)) * 0.01f);
         if (w == 0 || w == 3 || w == 4 || w == 8 || w == 9) dr[k].y = -(floorf(-dr[k].y / 56) * 56 + 28) + (w == 8 ? -2 : w == 3 ? -1 : w == 0 && afar_no(z->pr[dr[k].i].kind) < 0 ? 0 : 1 + (56 - fmodf(-dr[k].y, 56)) * 0.01f);
     }
     qsort(dr, (size_t)n, sizeof *dr, drawn_cmp);
@@ -730,6 +792,8 @@ static void draw_world(float t) {
         if (dr[k].kind == 10) { Edge e = {(short)(dr[k].i >> 2 & 1023), (short)(dr[k].i >> 12), (u8)(dr[k].i & 3), 0}; float d; draw_edge(my_zone, &e, -dr[k].y, lc, cut_face(z, e.x, e.y, e.side, &d)); continue; }
         if (dr[k].kind == 8 && rise.top) { int c = dr[k].i, l = 1 << (c >> 24), rx = (c & 4095) - 64, ry = (c >> 12 & 4095) - 64; float d; cam_see((rx + l / 2.0f) * TILE, (ry + l / 2.0f) * TILE, 0, &(float){0}, &(float){0}, &d); draw_rise(rx, ry, l, d, lc); continue; }
         if (dr[k].kind == 8) { draw_top(my_zone, &tops[my_zone][dr[k].i], -dr[k].y, lc); continue; }
+        if (dr[k].kind == 16) { draw_vista(dr[k].i, lc); continue; }
+        if (dr[k].kind == 15) { draw_beyond(dr[k].i, -dr[k].y, lc); continue; }
         if (dr[k].kind != 0 && dr[k].kind != 4 && dr[k].kind != 5 && dr[k].kind != 9) gsend();
         if (dr[k].kind == 5) {
             int v, kd; float x, y;
@@ -2151,6 +2215,7 @@ int main(int argc, char **argv) {
     music_start();
     make_art();
     for (int i = 0; i < NZONES; i++) { find_edges(i); find_tops(i); }
+    vista_start();
     make_life();
     dolls_load();
     cels_start();

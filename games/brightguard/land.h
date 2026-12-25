@@ -146,6 +146,7 @@ static void find_edges(int zone) {
     const Zone *z = &ZN[zone];
     if (edges[zone]) return;
     static const signed char N[4][2] = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
+    if (!indoors(zone)) rise_make(zone);
     for (int pass = 0; pass < 2; pass++) {              /* count, then write down */
         int ne = 0, nc = 0;
         for (int y = 0; y < z->h; y++) for (int x = 0; x < z->w; x++) {
@@ -159,7 +160,7 @@ static void find_edges(int zone) {
             u32 h = whash((u32)x, (u32)y, 77);
             if (z->t == ZN[Z_FEN].t && y < 40 && abs(x - 426) < 9) continue;      /* nothing hangs over the door of the Tollhouse */
             if (indoors(zone)) continue;
-            int bush = by ? h % 5 == 0 : 0, tree = !by && tree_spot(x, y, 78) && (int)tree_luck(x, y, 78) < 46;
+            int bush = by ? h % 5 == 0 : 0, tree = !by && tree_spot(x, y, 78) && (int)tree_luck(x, y, 78) < 46 && rise_steep(x, y) < 0.62f && rise_at(x, y) < 330;      /* not on the steep, nor up in the snow */
             if (bush || tree) { if (pass) crowns[zone][nc] = (Crown){(short)(x * TILE + 3 + (h >> 4) % 10), (short)(y * TILE + 3 + (h >> 9) % 10), bush ? PR_BUSH : (h >> 14) % 5 < 3 || snowy(zone) ? PR_PINE : PR_TREE, (u8)(h >> 18 & 3)}; nc++; }
         }
         if (!pass) { edges[zone] = malloc(sizeof(Edge) * (size_t)(ne + 1)); crowns[zone] = malloc(sizeof(Crown) * (size_t)(nc + 1)); if (!edges[zone] || !crowns[zone]) { edges[zone] = NULL; return; } }
@@ -532,7 +533,9 @@ static void draw_apron(u32 lc) {
 /* ---------- mountains ---------- */
 /* A square of the slopes, n tiles wide. Its picture is the map's own, so they look the same from above. */
 static float rise_low;                                  /* how much they are pressed down: from the air one looks over them */
-static float rise_show(int x, int y) { float h = rise_at(x, y); return h > CLIFF ? CLIFF + (h - CLIFF) * (1 - rise_low) : h; }
+static float vista_up;                                  /* how far the hills between two lands have made way: 0 on the ground, 1 in the air */
+static float vista_meet(int x, int y, float h);
+static float rise_show(int x, int y) { float h = vista_meet(x, y, rise_at(x, y)); return h > CLIFF ? CLIFF + (h - CLIFF) * (1 - rise_low) : h; }
 static SDL_Color rise_lit(int x, int y, u32 lc, float a) {
     float gx = (rise_at(x + 2, y) - rise_at(x - 2, y)) / (4 * TILE), gy = (rise_at(x, y + 2) - rise_at(x, y - 2)) / (4 * TILE), l = sqrtf(gx * gx + gy * gy + 1);
     return lit(lc, clampf(0.62f + 0.56f * (-gx * -0.42f - gy * 0.40f + 0.82f) / l, 0.60f, 1.12f), a);
@@ -671,14 +674,14 @@ static void draw_house(const Prop *p, float depth, u32 lc) {
     static int was = -1;
     const Home *o = home_of(p->kind);
     Plot q = plot_of(p);
-    int id = (int)(p - ZN[my_zone].pr), S = eye_y > q.y1, N = eye_y < q.y0, Wd = eye_x < q.x0, E = eye_x > q.x1;
+    int own = p >= ZN[my_zone].pr && p < ZN[my_zone].pr + MAXPROPS, id = own ? (int)(p - ZN[my_zone].pr) : 0, S = eye_y > q.y1, N = eye_y < q.y0, Wd = eye_x < q.x0, E = eye_x > q.x1;
     float sx, sy, e = EAVES, wall = o->wall, top = wall + o->rise, eave = wall - 3, D = o->D, W2 = o->W * 2, ym = (q.y0 + q.y1) / 2, pw = home_pw(o), ph = home_ph(o), rl = floorf(home_slope(o));
     if (was != my_zone) { was = my_zone; for (int i = 0; i < MAXPROPS; i++) house_a[i] = 1; }
     cam_see(p->x, ym, 0, &sx, &sy, NULL);
     float beside = hypotf(fmaxf(0, fmaxf(q.x0 - eye_x, eye_x - q.x1)), fmaxf(0, fmaxf(q.y0 - eye_y, eye_y - q.y1)));      /* so close to the eye that it would only be in the way */
     float to = (my_ent < 0 || P[my_ent].high < 60) && (house_hides(&q) || beside < 46 || (!follow && depth < hero_d + 40 && in_front(sx, o->W * bc.f / fmaxf(depth, 24)))) ? 0.14f : 1, near_d = fmaxf(24, depth - o->W * 0.7f), px = bc.f / near_d;
-    house_a[id] += clampf(to - house_a[id], -eg.dt * 3.5f, eg.dt * 3.5f);
-    float a = house_a[id] * clampf((LAND_ALL - depth) / 400, 0, 1);
+    if (own) house_a[id] += clampf(to - house_a[id], -eg.dt * 3.5f, eg.dt * 3.5f);
+    float a = (own ? house_a[id] : 1) * clampf((LAND_ALL - depth) / 400, 0, 1);
     if (a < 0.01f) return;
     SDL_Texture *t = home_pic(p->kind, p->var, snowy(my_zone), px * FS >= 2.6f ? 0 : px * FS >= 1.25f ? 1 : 2);
     int g = px > 2 ? 9 : px > 1 ? 12 : 20, uh = (int)(wall / g) / 2 + 1;           /* the size of a piece */

@@ -107,8 +107,8 @@ static int fly_across(int zone, float x, float y, int *to, float *X, float *Y) {
         if (!q || !(b = border_way(&ZN[q->to], s ^ 1)) || b->to != zone) continue;
         const Zone *o = &ZN[q->to];
         int ns = s < 2;                                 /* we cross to the west or east: what counts is how far north */
-        float p = ns ? y : x, g = (ns ? q->y + q->h * 0.5f : q->x + q->w * 0.5f) * TILE, l = (float)((ns ? z->h : z->w) * TILE), g2 = (ns ? b->y + b->h * 0.5f : b->x + b->w * 0.5f) * TILE, l2 = (float)((ns ? o->h : o->w) * TILE);
-        float p2 = clampf(p < g ? p / g * g2 : g2 + (p - g) / (l - g) * (l2 - g2), BORDER_IN, l2 - BORDER_IN);
+        float p = ns ? y : x, g = (ns ? q->y + q->h * 0.5f : q->x + q->w * 0.5f) * TILE, g2 = (ns ? b->y + b->h * 0.5f : b->x + b->w * 0.5f) * TILE, l2 = (float)((ns ? o->h : o->w) * TILE);
+        float p2 = clampf(g2 + p - g, BORDER_IN, l2 - BORDER_IN);
         *to = q->to;
         *X = s == 0 ? o->w * TILE - BORDER_IN : s == 1 ? BORDER_IN : p2; *Y = s == 2 ? o->h * TILE - BORDER_IN : s == 3 ? BORDER_IN : p2;
         return 1;

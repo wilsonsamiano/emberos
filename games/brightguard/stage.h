@@ -258,6 +258,7 @@ static void step_puppets(float dt) {
     for (int i = 0; i < MAXENT; i++) {
         View *v = &V[i];
         Puppet *p = &P[i];
+        if (i == my_ent && v->type && p->high > 0) v->zone = (u8)my_zone;      /* (flown over a border: word of the old land may still come in) */
         if (!v->type || v->zone != my_zone) { p->type = 0; continue; }
         u32 who = view_who(v);
         if (p->type == v->type && p->type != E_MOB && p->look != (int)who && ((u32)p->look ^ who) < 1u << 16 && !(((u32)p->look ^ who) & 0x1fff)) { p->look = (int)who; p->an = -1; p->warm = 0; }      /* in and out of the saddle */
