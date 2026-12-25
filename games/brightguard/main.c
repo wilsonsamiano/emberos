@@ -1012,7 +1012,7 @@ static void draw_over(float t) {
 
 /* ---------- what the player is doing ---------- */
 static int bench;                                       /* the trade whose bench we stand at */
-enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_FOLK, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES, MN_GREET, MN_ASKED, MN_DEALS, MN_TRADE, MN_OFFER, MN_NUMBER, MN_WARES, MN_ADDWARE, MN_WARE, MN_LOOK, MN_TAKE };
+enum { MN_NONE, MN_ACT, MN_ALLY, MN_MAIN, MN_BAG, MN_STATUS, MN_TASKS, MN_CHAT, MN_TYPE, MN_MAP, MN_BUY, MN_SELL, MN_SHOP, MN_INN, MN_TAM, MN_CAPTAIN, MN_WREN, MN_WARP, MN_FRIENDS, MN_DEAD, MN_HELP, MN_QUIT, MN_JOBS, MN_SLOTS, MN_PICK, MN_STORY, MN_LOG, MN_BENCH, MN_STABLE, MN_COAT, MN_STEED, MN_SAY, MN_FOLK, MN_TOUR, MN_PLACES, MN_BEATS, MN_FOES, MN_GREET, MN_ASKED, MN_DEALS, MN_TRADE, MN_OFFER, MN_NUMBER, MN_WARES, MN_ADDWARE, MN_WARE, MN_LOOK, MN_TAKE, MN_SUPPORT };
 static int act_page, slot_pick, menu, menu_from, pick_act = -1, last_act = -1, shop_npc;
 static int menu_open(void);
 /* phones and tablets: the picture turns with the device, or stays as the player likes it (GameActivity.java) */
@@ -1603,6 +1603,7 @@ static void sky_row(void) {
     r->off = !me.wings && !sky_ready();
     if (me.ride && !me.wings && best_lvl() >= SKY_LVL) snprintf(r->r, sizeof r->r, "%d/%d  %d/%d", me.bag[I_FEATHER], SKY_FEATHERS, me.bag[I_PEARL], SKY_PEARLS);
 }
+#include "support.h"
 #include "market.h"
 #include "tour.h"
 #include "update.h"
@@ -1681,7 +1682,7 @@ static void run_menu(void) {
     case MN_GREET: case MN_ASKED: case MN_DEALS: case MN_TRADE: case MN_OFFER: case MN_NUMBER: case MN_WARES: case MN_ADDWARE: case MN_WARE: case MN_LOOK: case MN_TAKE: market_menu(menu, x, y, w, h); break;
     case MN_TOUR: case MN_PLACES: case MN_BEATS: case MN_FOES: tour_menu(menu); break;
     case MN_MAIN: {
-        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Trade and bazaar", MN_DEALS}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"View", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music volume", -1}, {"I'm stuck", -6}, {"Save and leave", MN_QUIT}};
+        static const struct { const char *s; int m; } it[] = {{"Jump to", MN_TOUR}, {"Ride", -4}, {"Bag and gear", MN_BAG}, {"Character", MN_STATUS}, {"Story", MN_STORY}, {"Tasks", MN_TASKS}, {"Fishing and crafts", MN_LOG}, {"Map", MN_MAP}, {"Chat", MN_CHAT}, {"Trade and bazaar", MN_DEALS}, {"Play with others", MN_FRIENDS}, {"How to play", MN_HELP}, {"View", -3}, {"Battle view", -2}, {"Screen", -5}, {"Music volume", -1}, {"I'm stuck", -6}, {"Support the game", MN_SUPPORT}, {"Save and leave", MN_QUIT}};
         rows_clear();
         int down = mine()->ride, no = !me.ride || indoors(my_zone);
         for (int i = 0; i < LEN(it); i++) { if ((it[i].m == MN_TOUR || it[i].m == MN_FRIENDS) ? touring != (it[i].m == MN_TOUR) : (it[i].m == -4 && no) || (it[i].m == -5 && !CAN_TURN)) continue; row_v[nrows] = i; Row *r = row(it[i].m == -6 ? "Takes you back to Lanternrest, from anywhere." : NULL, "%s", it[i].s); if (it[i].m == -4) { if (down) snprintf(r->s, sizeof r->s, "Get down"); else snprintf(r->s, sizeof r->s, "Ride %s", me.steed); } else if (it[i].m == MN_QUIT && touring) snprintf(r->s, sizeof r->s, "Leave the test"); else if (it[i].m == -1) snprintf(r->r, sizeof r->r, "%s", VOLUME[mu_on]); else if (it[i].m == -2) snprintf(r->r, sizeof r->r, scenes ? "Close up" : "Map"); else if (it[i].m == -5) snprintf(r->r, sizeof r->r, "%s", TURNS[turn_how]); else if (it[i].m == -3) snprintf(r->r, sizeof r->r, behind ? "Third-person" : "Top-down"); }
@@ -1891,6 +1892,7 @@ static void run_menu(void) {
         c = choose(eg.w / 2 - 190, 130, 380, 170, "You are knocked out");
         if (c == 0) { ask(C_RETURN, 0, 0); menu = MN_NONE; }
         break;
+    case MN_SUPPORT: if (support_page()) open_menu(MN_MAIN); break;
     case MN_HELP: {
         static const char *const touch[] = {"Walk with your left thumb anywhere on the left. Tap a person or a monster, or use the big button on the right: it always says what it does here.",
             "Fight: tap a monster, then Fight. You hit by yourself. Act opens your actions, Again repeats the last one, Stop lets go. The eight skills above the buttons are yours to choose: Act, then Change the buttons.",
@@ -1964,7 +1966,7 @@ static int fit_screen(void) {
 }
 
 /* ---------- before the world: characters and worlds ---------- */
-enum { SC_TITLE, SC_NEW, SC_NAME, SC_WHERE, SC_ADDR, SC_CODE, SC_ERASE, SC_PLAY };
+enum { SC_TITLE, SC_NEW, SC_NAME, SC_WHERE, SC_ADDR, SC_CODE, SC_ERASE, SC_SUPPORT, SC_PLAY };
 static int screen, fetching, upd_now;
 static Char draft;
 static int editing;                                    /* changing the looks of the one we have */
@@ -2006,6 +2008,7 @@ static void run_title(float t) {
             else if (us == UP_GETTING) snprintf(r->r, sizeof r->r, "%d%%", clampi((int)(upd_have() * 100.0 / (upd.size + 1)), 0, 99));
             else if (us != UP_NONE) snprintf(r->r, sizeof r->r, "%s", us == UP_LOOKING ? "Looking..." : us == UP_SAME ? "Up to date" : "Not now");
         }
+        row(NULL, "Support the game");
         row(NULL, "Quit");
         c = choose(eg.w / 2 - 190, 122, 380, clampi(48 + nrows * 28 + (up >= 0 && rows[up].help ? 62 : 0), 100, 292), "Who is playing?");
         if (c < 0) break;
@@ -2015,6 +2018,7 @@ static void run_title(float t) {
         else if (c == nchars + 1) { fetching = 1; go(SC_WHERE); }
         else if (nchars && c == nchars + 2) go(SC_ERASE);
         else if (c == nrows - 1) eg.running = 0;
+        else if (c == nrows - 2) go(SC_SUPPORT);
         else if (c == up) { if (us == UP_READY) upd_now = 1; else upd_start(); }
         else tour_start();
         break;
@@ -2084,6 +2088,7 @@ static void run_title(float t) {
         c = type_screen("The four-digit code", "Shown on your other device     START  done     B  back");
         if (c == 1) { int code = atoi(typed); char at[40]; snprintf(at, sizeof at, "%s", L.where); L.why[0] = 0; go(SC_TITLE); start_away(at); L.fetch = code ? code : 1; } else if (c == -1) go(SC_WHERE);
         break;
+    case SC_SUPPORT: if (support_page()) go(SC_TITLE); break;
     case SC_ERASE:
         rows_clear();
         for (int i = 0; i < nchars; i++) row("Press again to delete. The file stays in the saves folder with .deleted at the end.", "Delete %s", chars[i].name);

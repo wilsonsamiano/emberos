@@ -124,9 +124,11 @@ in mid-air is saved where it took off. The host checks all of it (`can_land` in 
 The lands grew in version 105 and again, to three times the width and height, in 106. A save says `at` from before 105, `in` from 105 and `on` since; `char_parse` moves the older two to the same spot of today's land, or into the town where that isn't solid ground.
 
 Each place is a map of its own. On foot the road leads from one to the next. In the
-air any point along a side that has a neighbour will do: the bird goes through a
-cloud and comes out over the next place, still flying (`fly_across`). A side with
-nothing beyond it is an edge.
+air any point along a side that has a neighbour will do: the bird goes on over the
+next place, still flying (`fly_across`). In third-person all five lands lie side by
+side as they are flown over (`vista.h`), so the next ones can be seen beyond the
+mountains; only the way up to the snow goes through a cloud. A side with nothing
+beyond it is an edge.
 
 ## Places
 
@@ -260,6 +262,7 @@ per character. A file name is that character's secret: don't publish one.
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the third-person view (Menu > View), and what stands up from the map in it: mountains, cliffs, walls and houses. Drawing only; the ground is the top-down one. The camera comes closer, slowly, when a house or a cliff is behind you; close to a wall it also looks down more steeply; what still comes between turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
 | `ground.h` | the ground, painted piece by piece around whoever walks on it, by helping threads. A land costs the same memory however large it is |
+| `vista.h` | the lands as one world, seen from the air, and our own mountains from far off |
 | `rise.h` | how high the mountains around and within each land are |
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
@@ -268,6 +271,7 @@ per character. A file name is that character's secret: don't publish one.
 | `deal.h` | Goods changing hands between two devices: trades and bazaars |
 | `market.h` | The windows for them |
 | `version.h` | The version number and its line of news: raising it releases it |
+| `support.h` | Support the game: the address of its maker's coffee page and the code for it |
 | `update.h` | Updates from inside the game: see above |
 | `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |
 | `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |
