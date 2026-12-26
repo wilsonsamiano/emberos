@@ -163,6 +163,7 @@ A  open (QR code to scan)     B  back	A  ouvrir (code QR)     B  retour
 A  open in Steam     B  back	A  ouvrir dans Steam     B  retour
 A  open it to set it up     B  back	A  l'ouvrir pour le configurer     B  retour
 A  open its website     B  back	A  ouvrir son site     B  retour
+A  open the page     B  back	A  ouvrir la page     B  retour
 A  pair     Y  search     B  back	A  associer     Y  rechercher     B  retour
 A  pair a controller     Y  skip     B  back	A  appairer une manette     Y  passer     B  retour
 A  pause     X  cancel     Y  +1 minute     L/R  tabs     B  back (keeps going)	A  pause     X  annuler     Y  +1 minute     L/R  onglets     B  retour (continue)
@@ -370,6 +371,7 @@ Button order can differ between arcade games.	L'ordre des boutons peut varier se
 Buttons	Boutons
 Buttons reset for this console	Boutons réinitialisés pour cette console
 Buttons reset for this game	Boutons réinitialisés pour ce jeu
+Buy me a coffee	Offrez-moi un café
 By name, A here is A in the game. By place, the bottom button is A, as on an Xbox pad.	Par nom, A ici est A dans le jeu. Par position, le bouton du bas est A, comme sur une manette Xbox.
 C-buttons: hold R2 and press A, B, X or Y. The control stick is the d-pad.	Boutons C : maintenez R2 et appuyez sur A, B, X ou Y. Le stick est la croix.
 CPU speed	Vitesse du processeur
@@ -436,6 +438,7 @@ Couch layout	Affichage canapé
 Couch layout, picture size, controllers	Affichage canapé, taille de l'image, manettes
 Could not delete it (is the card read-only?)	Suppression impossible (carte en lecture seule ?)
 Could not open Steam	Impossible d'ouvrir Steam
+Could not open the page	Impossible d'ouvrir la page
 Could not reach that device	Impossible de joindre cet appareil
 Could not save the playlist	Impossible d'enregistrer la liste
 Could not start the emulator	Impossible de lancer l'émulateur
@@ -835,6 +838,7 @@ Only games made with rumble	Seulement les jeux conçus avec vibration
 Only what changed	Seulement ce qui a changé
 Open	Ouvrir
 Open a text box on the device first, then type	Ouvrez d'abord une zone de texte sur l'appareil, puis tapez
+Open the page here, or scan it with your phone. Thank you!	Ouvrez la page ici ou scannez-la avec le téléphone. Merci !
 Opening page	Ouverture de la page
 Or copy them to the photos folder on the games card.	Ou copiez-les dans le dossier photos de la carte de jeux.
 Or from your PC:	Ou depuis ton PC :

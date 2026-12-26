@@ -6924,7 +6924,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_SENDSAVES, SET_RECEIVE, -1}},
     {"System", "Language, about", "system",
-     {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_ABOUT, -1}},
 #elif defined(EMBER_DESKTOP)
     {"Display", "Theme, picture size, filters, bezels", "display",
      {SET_FULLSCREEN, SET_THEME, SET_GET_ROW SET_STYLE, SET_TEXTSIZE, SET_FONT, SET_NIGHT, SET_WARMTH, SET_INTSCALE, SET_FILTER, SET_COLOR, SET_BORDER, SET_BZGET, SET_GMENU, -1}},
@@ -6937,7 +6937,7 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Saves", "Cloud backup, saves in step across devices", "saves",
      {SET_CLOUD, SET_CLOUDNOW, SET_CLOUDBAK, SET_CLOUDRES, SET_SENDSAVES, SET_RECEIVE, -1}},
     {"System", "Language, netplay name, about", "system",
-     {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_LANG, SET_NICK, SET_PROFILES, SET_PROFASK, SET_SETUP, SET_ABOUT, -1}},
 #else
     {"Network", "Wi-Fi, Bluetooth, file sharing, streaming", "wifi",
      {SET_WIFI, SET_HOTSPOT, SET_BT, SET_WEB, SET_NETSHARE, SET_RECEIVE, SET_USBDRIVE, SET_STREAM, SET_NICK, SET_DEVNAME, SET_NETINFO, -1}},
@@ -6956,10 +6956,12 @@ static const struct { const char *name, *about, *icon; int items[20]; } SET_CATS
     {"Battery & charging", "Performance, charge limit, low battery", "battery",
      {SET_PERF, SET_CHARGE, SET_PLUGGED, SET_USBPOWER, SET_LOWWARN, SET_LOWOFF, SET_BATOSD, SET_BATHIST, -1}},
     {"System", "Players, language, time zone, kid mode, updates", "system",
-     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_TIPS, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_SUPPORT, SET_ABOUT, -1}},
+     {SET_PROFILES, SET_PROFASK, SET_LANG, SET_TZ, SET_KID, SET_KIDGAMES, SET_SETUP, SET_TIPS, SET_BOOTRESUME, SET_UPDATE, SET_UPDCHAN, SET_CARDCHECK, SET_RESET, SET_REPORT, SET_ABOUT, -1}},
     {"TV", "Couch layout, picture size, controllers", "display",
      {SET_TVLAYOUT, SET_TVSIZE, SET_TVPAIR, SET_CTRLS, -1}},
 #endif
+    {"Support Ember OS", "Buy me a coffee", "about",      /* one page, not a list */
+     {SET_SUPPORT, -1}},
 };
 #define NSET_CATS ((int)(sizeof SET_CATS / sizeof SET_CATS[0]))
 static int cat_count(int c) { int n = 0; while (n < 19 && SET_CATS[c].items[n] >= 0) n++; return n; }
@@ -10953,6 +10955,18 @@ static void welcome_input(enum Action a) {
 }
 
 /* ---------- Support EmberOS: a QR code for the developer's Buy Me a Coffee page ---------- */
+/* is there a browser to open the page in? Not on the handhelds, nor in
+   SteamOS's Game Mode: there the code is scanned with a phone */
+static int support_browser(void) {
+#ifdef __ANDROID__
+    return 1;
+#elif defined(EMBER_DESKTOP)
+    return !dk_game_mode();
+#else
+    return 0;
+#endif
+}
+
 static void draw_support(void) {
     static SDL_Texture *qr;
     static unsigned qr_gen;
@@ -10974,8 +10988,9 @@ static void draw_support(void) {
     fill_round(x - 12, y - 12, sz + 24, sz + 24, 14, (Col){255, 255, 255, 255});
     if (qr) { SDL_Rect r = {x, y, sz, sz}; SDL_RenderCopy(G.ren, qr, NULL, &r); }
     draw_text(G.f_med, SUPPORT_URL, SCREEN_W / 2, y + sz + 26, C_ACCENT, 1, 0);
-    draw_text(G.f_small, "Scan it with your phone's camera. Thank you!", SCREEN_W / 2, y + sz + 60, C_DIM, 1, 0);
-    draw_footer("B  back");
+    draw_text(G.f_small, support_browser() ? "Open the page here, or scan it with your phone. Thank you!" : "Scan it with your phone's camera. Thank you!",
+              SCREEN_W / 2, y + sz + 60, C_DIM, 1, SCREEN_W - 40);
+    draw_footer(support_browser() ? "A  open the page     B  back" : "B  back");
 }
 
 /* ---------- video previews: after resting on a game for a moment, its
@@ -11828,7 +11843,11 @@ static void handle(enum Action a) {
 #ifdef EMBER_DESKTOP
     if (G.screen == SCR_EMUS) { emus_handle(a); return; }
 #endif
-    if (G.screen == SCR_SUPPORT) { if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS; return; }
+    if (G.screen == SCR_SUPPORT) {
+        if (a == A_OK && support_browser()) toast(SDL_OpenURL("https://" SUPPORT_URL) == 0 ? "Opening page" : "Could not open the page");
+        else if (a == A_BACK || a == A_OK) G.screen = SCR_SETTINGS;
+        return;
+    }
     if (a == A_CANCEL && (G.screen == SCR_HOME || G.screen == SCR_GAMES || G.screen == SCR_RECENT)) { switch_open(); return; }
     if (a == A_SEARCH && (G.screen == SCR_HOME || G.screen == SCR_GAMES || G.screen == SCR_RECENT)) {
         /* in a console's list: that console; in a search: the same place again; else every console */
@@ -12040,6 +12059,7 @@ static void handle(enum Action a) {
             if (a == A_UP) G.cat_sel = (G.cat_sel + NSET_CATS - 1) % NSET_CATS;
             if (a == A_DOWN) G.cat_sel = (G.cat_sel + 1) % NSET_CATS;
             if (a == A_OK || a == A_RIGHT) {
+                if (SET_CATS[G.cat_sel].items[0] == SET_SUPPORT) { G.screen = SCR_SUPPORT; break; }
                 G.set_cat = G.cat_sel; G.set_pos = G.set_top = 0;
                 G.set_sel = SET_CATS[G.set_cat].items[0];
             }
