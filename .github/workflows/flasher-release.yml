@@ -1,6 +1,8 @@
 # Builds the ready-to-run Ember Flasher downloads for Linux, Windows and
 # macOS (SDL, xz and zlib built in), keeps them as workflow artifacts, and
-# attaches them to a GitHub Release when one is published.
+# attaches them to a GitHub Release when one is published. When EF_BUILD in
+# flasher/src/version.h has gone up on main, it also publishes them to the
+# release "flasher", where every Ember Flasher looks for updates.
 name: Ember Flasher downloads
 
 on:
@@ -81,6 +83,12 @@ jobs:
           name: ${{ matrix.file }}
           path: flasher/dist/${{ matrix.file }}
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'macos'
+        with:
+          name: update-macos
+          path: flasher/dist/ember-flasher-macos.zip
+          if-no-files-found: error
 
   attach:
     needs: build
@@ -91,6 +99,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: ember-flasher-*
           path: dl
           merge-multiple: true
       - name: Attach to the release
@@ -100,3 +109,51 @@ jobs:
         run: |
           ls -l dl
           gh release upload "$TAG" dl/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:              # one at a time, and never cut off halfway
+      group: flasher-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+      - name: Publish, if the number went up
+        run: |
+          build=$(sed -n 's/^#define EF_BUILD \([0-9]*\)$/\1/p' flasher/src/version.h)
+          news=$(sed -n 's/^#define EF_NEWS "\(.*\)"$/\1/p' flasher/src/version.h)
+          test -n "$build" && test -n "$news"
+          gh release view flasher >/dev/null 2>&1 || gh release create flasher --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Ember Flasher" --notes "The newest Ember Flasher, which writes Ember OS to a card. Pick the file for your computer: linux-x86_64.tar.gz, windows-x86_64.zip or macos.dmg. The numbered files are for its own updates."
+          out=0
+          if gh release view flasher --json assets --jq '.assets[].name' | grep -qx flasher.manifest; then
+            gh release download flasher -p flasher.manifest -D old
+            out=$(sed -n 's/^build \([0-9]*\)$/\1/p' old/flasher.manifest)
+          fi
+          if [ "$build" -le "$out" ]; then echo "Version $out is out already; raise EF_BUILD to release."; exit 0; fi
+          mkdir new
+          printf 'build %s\nnews %s\n' "$build" "$news" > flasher.manifest
+          for p in linux-x86_64.tar.gz windows-x86_64.zip macos.zip; do
+            f=ember-flasher-$build-$p
+            cp "dl/ember-flasher-$p" "new/$f"
+            echo "file ${p%%.*} $(stat -c %s "new/$f") $(sha256sum "new/$f" | cut -d' ' -f1) $f" >> flasher.manifest
+          done
+          cat flasher.manifest
+          cp dl/ember-flasher-linux-x86_64.tar.gz dl/ember-flasher-windows-x86_64.zip dl/ember-flasher-macos.dmg new/
+          gh release upload flasher new/* --clobber
+          gh release upload flasher flasher.manifest --clobber     # last: from here on it is offered
+          # the version before this one stays a while, for downloads under way
+          gh release view flasher --json assets --jq '.assets[].name' | grep '^ember-flasher-[0-9]' | while read -r f; do
+            n=${f#ember-flasher-}; n=${n%%-*}
+            if [ "$n" -lt "$out" ]; then gh release delete-asset flasher "$f" --yes; fi
+          done

@@ -50,6 +50,35 @@ can't make it write a disk the command line wouldn't. `ember-flasher` has to
 be next to `ember-flasher-gui` (both are installed by `make install-gui`,
 with the font, icon and a menu entry).
 
+On a high-resolution screen the window follows the display's scale and is drawn
+with all of the screen's pixels. On Wayland it opens as a Wayland window for
+that (X11 when Wayland can't be used; `SDL_VIDEODRIVER=x11` forces it). On X11
+the scale is the desktop's own setting (`Xft.dpi`), or else worked out from the
+screen's size.
+
+## Updates
+
+The window app updates itself, apart from Ember OS. When it starts it looks at
+this repository's release `flasher`; a newer version is downloaded in the
+background and *Update and restart* appears at the top, with a line about what
+is new. Nothing changes until you press it, and it isn't there while a card is
+being written.
+
+- A download counts only when its size and SHA-256 match the published list and
+  both of its programs have run on this computer.
+- The old version steps aside only when the new one has its window open. If it
+  doesn't start, the old one is put back.
+- Installed where only an administrator can write (`make install-gui`), it asks
+  for your password. A copy in `/usr/bin` is left to the system's packages, and
+  on a Mac the app has to be out of the disk image first.
+
+**To release a version**, raise `EF_BUILD` and write the news line in
+`src/version.h`. Once that is on `main` and all three systems have built,
+`.github/workflows/flasher-release.yml` publishes it, the list
+(`flasher.manifest`) last. Version 2 is the first that can update itself.
+`tests/update-test.sh` goes through good, damaged and crashing updates; on Linux
+and macOS `EMBER_FLASHER_UPDATE_URL` points a test elsewhere.
+
 ## The command line
 
     ember-flasher list [--all]                 drives it can write (--all: every disk, and why it isn't offered)
@@ -91,6 +120,8 @@ against this SHA256SUMS; by default one next to the image is used),
 | `data/*.policy.in` | polkit action, so the password prompt names Ember Flasher (`make install`) |
 | `src/gui/app.c` | the window app: the three steps, lists, progress, mouse/keyboard/controller |
 | `src/gui/draw.c` | drawing with SDL: Ember's colours, rounded panels, text; scales to the window |
+| `src/gui/update.c` | the app updating itself: see Updates |
+| `src/version.h` | the version number that releases an update |
 | `src/gui/job.c` | the app's background work: download/check, then running the writer with admin rights |
 | `data/ember-flasher.desktop.in` | menu entry (`make install-gui`) |
 | `src/posix/proc-posix.c` | Linux and macOS: running programs (curl, the writer), small helpers |

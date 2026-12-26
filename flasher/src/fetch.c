@@ -24,6 +24,8 @@ static int curl(const char *url, const char *dest, int show_progress) {
     return ef_proc_finish(p, err, sizeof err);
 }
 
+int fetch_url(const char *url, const char *dest) { return curl(url, dest, 0); }
+
 /* a download the caller shows progress for, by watching the file grow;
  * -2 when cancelled */
 static int curl_watched(const char *url, const char *dest, uint64_t total, const fetch_opts *o) {
