@@ -516,7 +516,67 @@ static int hidden_skip(const char *path);
 /* a system's folder under root: any of its names, any letter case ("GBA",
    "megadrive"), also inside a roms/ folder as Knulli/Batocera cards have it.
    which picks the n-th match so a card with both "md" and "megadrive" gives both. */
+/* while every console is counted (systems_count), each card's list of folders is
+   read once and kept: asked again for each of ~90 consoles, a card with many
+   folders was a good part of the start-up */
+static struct DirNames { char base[PATH_LEN]; char **name; int n; } dnames[12];
+static int ndnames, dnames_on;
+static struct DirNames *dir_names(const char *base) {
+    for (int i = 0; i < ndnames; i++) if (!strcmp(dnames[i].base, base)) return &dnames[i];
+    if (!dnames_on || ndnames == (int)(sizeof dnames / sizeof *dnames)) return NULL;
+    DIR *d = opendir(base);
+    if (!d) return NULL;
+    struct DirNames *l = &dnames[ndnames++];
+    snprintf(l->base, sizeof l->base, "%s", base);
+    l->name = NULL;
+    l->n = 0;
+    int cap = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        if (l->n == cap) {
+            char **nn = realloc(l->name, sizeof *nn * (size_t)(cap = cap ? cap * 2 : 64));
+            if (!nn) break;
+            l->name = nn;
+        }
+        if ((l->name[l->n] = strdup(e->d_name))) l->n++;
+    }
+    closedir(d);
+    return l;
+}
+static void dir_names_keep(int on) {
+    dnames_on = on;
+    while (ndnames) {
+        struct DirNames *l = &dnames[--ndnames];
+        for (int i = 0; i < l->n; i++) free(l->name[i]);
+        free(l->name);
+    }
+}
+static int system_alias(const System *s, const char *name) {
+    char key[80];
+    snprintf(key, sizeof key, " %s ", name);
+    str_lower(key);
+    return strstr(s->aliases, key) != NULL;
+}
+
 static int system_dir_n(const char *root, const System *s, int which, char *out, size_t n) {
+    if (dnames_on) {
+        struct DirNames *l = dir_names(root);
+        if (l) {
+            char sub[PATH_LEN] = "";
+            int k = 0;
+            for (int i = 0; i < l->n; i++) {
+                if (!sub[0] && !strcasecmp(l->name[i], "roms")) snprintf(sub, sizeof sub, "%s/%s", root, l->name[i]);
+                if (system_alias(s, l->name[i]) && k++ == which) { snprintf(out, n, "%s/%s", root, l->name[i]); return 1; }
+            }
+            if (!sub[0]) return 0;
+            if ((l = dir_names(sub))) {
+                for (int i = 0; i < l->n; i++)
+                    if (system_alias(s, l->name[i]) && k++ == which) { snprintf(out, n, "%s/%s", sub, l->name[i]); return 1; }
+                return 0;
+            }
+        }
+    }
     char bases[2][PATH_LEN];
     int nb = 0;
     snprintf(bases[nb++], PATH_LEN, "%s", root);
@@ -531,10 +591,7 @@ static int system_dir_n(const char *root, const System *s, int which, char *out,
         if (!(d = opendir(bases[b]))) continue;
         while ((e = readdir(d))) {
             if (e->d_name[0] == '.') continue;
-            char key[80];
-            snprintf(key, sizeof key, " %s ", e->d_name);
-            str_lower(key);
-            if (!strstr(s->aliases, key)) continue;
+            if (!system_alias(s, e->d_name)) continue;
             if (k++ == which) { snprintf(out, n, "%s/%s", bases[b], e->d_name); closedir(d); return 1; }
         }
         closedir(d);
@@ -722,6 +779,13 @@ static int scan_system(const System *s, Rom *out, int max) {
         out = count_buf;
         max = MAX_ROMS;
     }
+    /* (looked up once: at start-up this runs on a thread of its own, scan_begin) */
+    static const char *builtin_ports, *ports_get;
+    if (!builtin_ports) {
+        builtin_ports = env_or("EMBER_BUILTIN_PORTS", SHARE("ports"));
+        ports_get = env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get"));
+    }
+    if (!s) return 0;
     int n = 0;
     /* (the desktop app only runs the built-in ports: the others are for ARM handhelds) */
     for (int r = -1; r < G.nroots && !(DESKTOP && !strcmp(s->core, "port")); r++) {
@@ -731,11 +795,11 @@ static int scan_system(const System *s, Rom *out, int max) {
         for (int w = 0; system_dir_n(root, s, w, dir, sizeof dir); w++) n = scan_dir(s, dir, 0, out, n, max);
     }
     /* ports: Ember OS's own games, built in (/usr/share/ember/ports) */
-    if (strstr(s->exts, " sh ")) n = scan_dir(s, env_or("EMBER_BUILTIN_PORTS", SHARE("ports")), 0, out, n, max);
+    if (strstr(s->exts, " sh ")) n = scan_dir(s, builtin_ports, 0, out, n, max);
     /* ports Ember can get (ports.h); after the cards, so an installed one hides its .eport
        (on a computer: PC Ports, all from share/ember) */
     if (strstr(s->exts, " eport ") && (!DESKTOP || strcmp(s->core, "port")))
-        n = scan_dir(s, env_or("EMBER_PORTS_GET", DESKTOP ? SHARE("ports-get-pc") : SHARE("ports-get")), 0, out, n, max);
+        n = scan_dir(s, ports_get, 0, out, n, max);
     n = fold_discs(out, n);
     /* ports: the same script on both cards (PortMaster on this card and on a
        Knulli card) shows once, the games card's copy first */
@@ -769,15 +833,47 @@ static int scan_system(const System *s, Rom *out, int max) {
 
 static void build_tiles(void);
 
-static void refresh_systems(void) {
-    G.nvis = 0;
+static void systems_count(void) {        /* reads the cards */
     known_clear();
-    for (int i = 0; i < G.nsys; i++) {
-        G.systems[i].rom_count = scan_system(&G.systems[i], NULL, MAX_ROMS);
-        if (G.systems[i].rom_count > 0) G.vis[G.nvis++] = i;
-    }
+    dir_names_keep(1);
+    for (int i = 0; i < G.nsys; i++) G.systems[i].rom_count = scan_system(&G.systems[i], NULL, MAX_ROMS);
+    dir_names_keep(0);
+}
+static void systems_counted(void) {
+    G.nvis = 0;
+    for (int i = 0; i < G.nsys; i++) if (G.systems[i].rom_count > 0) G.vis[G.nvis++] = i;
     G.coll_dirty |= COLL_ALL;
     build_tiles();
+}
+static void refresh_systems(void) {
+    systems_count();
+    systems_counted();
+}
+
+/* At start-up on the handheld the cards are read on a thread, while the screen
+   comes up and the start-up animation plays. Until scan_wait nothing else may
+   use what scan_system does: the counts, the known games, the hidden ones. */
+static SDL_Thread *scan_t;
+static SDL_atomic_t scan_done;
+static int scan_thread(void *u) {
+    (void)u;
+    systems_count();
+    SDL_AtomicSet(&scan_done, 1);
+    return 0;
+}
+static void scan_begin(void) {
+    /* what the thread would otherwise read or work out for itself */
+    scan_system(NULL, NULL, 0);
+    hidden_shown();
+    is_hidden("");
+    SDL_AtomicSet(&scan_done, 0);
+    if (!DESKTOP) scan_t = SDL_CreateThread(scan_thread, "games", NULL);
+    if (!scan_t) systems_count();
+}
+static void scan_wait(void) {
+    if (scan_t) SDL_WaitThread(scan_t, NULL);
+    scan_t = NULL;
+    systems_counted();
 }
 
 static int find_system(const char *id) {
@@ -803,7 +899,7 @@ static void load_recent(void) {
         char *tab = strchr(line, '\t');
         if (!tab) continue;
         *tab = 0;
-        if (!file_exists(tab + 1) || hidden_skip(tab + 1)) continue;
+        if (!file_known(tab + 1) || hidden_skip(tab + 1)) continue;
         Recent *r = &G.recent[G.nrecent++];
         snprintf(r->sys, sizeof r->sys, "%s", line);
         snprintf(r->path, sizeof r->path, "%s", tab + 1);
@@ -10556,7 +10652,11 @@ static void intro_end(void) {
 
 static void draw_intro(void) {
     Uint32 t = SDL_GetTicks() - G.intro_t0;
-    if (t >= INTRO_MS) { intro_end(); return; }
+    /* it fades out at the end, once the games are counted (scan_begin): on a
+       very full card the flame burns a little longer */
+    static Uint32 fade;
+    if (!fade && t >= INTRO_MS - 450 && !scan_t) fade = SDL_GetTicks();
+    if (fade && SDL_GetTicks() - fade >= 450) { intro_end(); return; }
     SDL_SetRenderDrawColor(G.ren, C_BG.r, C_BG.g, C_BG.b, 255);
     SDL_RenderClear(G.ren);
     SDL_Rect mr, wr;
@@ -10594,9 +10694,9 @@ static void draw_intro(void) {
     SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
     if (wd) SDL_RenderCopy(G.ren, wd, NULL, &wr);
     /* fade out into the menu */
-    if (t > INTRO_MS - 450) {
+    if (fade) {
         SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_BLEND);
-        fill(0, 0, SCREEN_W, SCREEN_H, (Col){C_BG.r, C_BG.g, C_BG.b, (Uint8)((t - (INTRO_MS - 450)) * 255 / 450)});
+        fill(0, 0, SCREEN_W, SCREEN_H, (Col){C_BG.r, C_BG.g, C_BG.b, (Uint8)((SDL_GetTicks() - fade) * 255 / 450)});
         SDL_SetRenderDrawBlendMode(G.ren, SDL_BLENDMODE_NONE);
     }
 }
@@ -12104,6 +12204,13 @@ static double up_s(void) {            /* seconds since the kernel started */
     return t;
 }
 
+/* when each part of the start-up was done, for one line in the log */
+static char start_marks[160];
+static void start_mark(const char *what) {
+    size_t l = strlen(start_marks);
+    if (!DESKTOP) snprintf(start_marks + l, sizeof start_marks - l, " %s %.2f", what, up_s());
+}
+
 static void render(void) {
     nhot = 0;
     pic_now++;
@@ -12292,6 +12399,7 @@ shot:
     static int first = 0;
     if (!DESKTOP && first < 2 && (first == 0 || G.screen != SCR_INTRO)) {
         fprintf(stderr, "ember: %s at %.2f s\n", first ? "menu" : "first frame", up_s());
+        if (first) fprintf(stderr, "ember: ready, in s:%s\n", start_marks);
         first++;
     }
 }
@@ -12430,9 +12538,8 @@ int main(int argc, char **argv) {
     coll_load();
     players_check();
     media_check(1);
-    refresh_systems();
-    load_recent();
-    players_refresh(0);
+    start_mark("settings");
+    scan_begin();                         /* the games, on the cards (scan_wait below) */
     tz_load();
     ra_load();
     wifi_status_async();                   /* answers arrive while the start-up animation plays */
@@ -12445,7 +12552,9 @@ int main(int argc, char **argv) {
         pref_str("ember/language", lc, sizeof lc);
         for (int i = 0; i < NLANGS; i++) if (!strcmp(lc, LANGS[i][0])) lang_load(i);
     }
+    start_mark("theme");
     if (video_up() != 0) return 1;
+    start_mark("screen");
     bootlogo_write();
     unlink(RP("/run/ember-pad-separate"));
     unlink(RP("/run/ember-pads-join"));
@@ -12465,6 +12574,12 @@ int main(int argc, char **argv) {
     usbdrive_boot();                      /* the card is on a computer: only that screen */
     padlink_boot();                       /* it is a computer's controller: only that screen */
 #endif
+    /* the animation plays while the games are counted */
+    while (scan_t && !SDL_AtomicGet(&scan_done) && G.screen == SCR_INTRO) { render(); SDL_Delay(1); }
+    scan_wait();
+    start_mark("games");
+    load_recent();
+    players_refresh(0);
     if (getenv("EMBER_WIZARD")) welcome_open(SCR_HOME);    /* dev aid: the setup wizard, for screenshots */
     if (getenv("EMBER_STARTUP")) intro_end();               /* dev aid: what follows the start-up animation */
     srand((unsigned)time(NULL));
