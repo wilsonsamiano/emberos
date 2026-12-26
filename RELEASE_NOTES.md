@@ -1,4 +1,4 @@
-**Ember OS 0.2.5, third test build**: use your handheld as a PC controller, send Steam games to it from your computer, a save kept for every play session, a new Home, player profiles, Bluetooth headphones, 23 more consoles and a lot more. This is a test release, and the stable release is still 0.2.4. From this build on, you only get test builds if you choose Settings › System › Update channel › Test. **On 0.2.4 or older there is no such setting yet, so Settings › System › Update Ember OS offers this test build too.** Website: https://wilsonsamiano.github.io/emberos/
+**Ember OS 0.2.5, fourth test build**: Brightguard, a small online world with no server, a quicker start, both SD cards on your computer, updates without Wi-Fi, chapters and pictures for your videos, and fixes for the charge limit and crashing videos. This is a test release, and the stable release is still 0.2.4. You get test builds if you choose Settings › System › Update channel › Test. **On 0.2.4 or older there is no such setting yet, so Settings › System › Update Ember OS offers this test build too.** Website: https://wilsonsamiano.github.io/emberos/
 
 ### Which file is mine?
 | Device | Card image | Status |
@@ -19,8 +19,21 @@
 ### Ember for Linux computers
 `ember-desktop-*-linux-x86_64.tar.gz` is the same launcher for a Linux PC, with its emulators included. Unpack it and run `./install.sh`: it goes in your home folder and app menu, with no password needed. `Ember-*-x86_64.AppImage` is the same thing as a single file you can just run. Both need a distribution with glibc 2.36 or newer (Debian 12, Ubuntu 23.04, Fedora 37 and later, Arch). Cloud saves (Settings › Saves) keep the PC and the handheld in step, with everything needed included; Dropbox is the easiest sign-in. Syncing with a real handheld is still being tested. This is an early preview.
 
-### New since the last test build (December 19)
-- **Use the handheld as a PC controller**: Settings › Controls › Use as a PC controller, with a USB-C cable or over Bluetooth. The computer sees an Xbox controller, and the D-pad can act as the left stick. To stop, hold M first, then B as well, for a second: in this build the other order doesn't work. The next build takes M + B in either order, and M + START held for 3 seconds.
+### New since the last test build (December 22)
+- **Brightguard**, a new built-in game under Ports: a 2D online role-playing world for up to six, with no server and no account. One player's device holds the world, and others on the same network join in. Six jobs, a story in two chapters, three dungeons, fishing and crafting, trading, and a big bird to ride and fly. Play from above or in third person. It also runs on computers, and it updates itself over Wi-Fi without a new Ember OS. Everyone who plays together needs the same version. *Playing together hasn't been tried between real devices yet.*
+- **Quicker start**: on the RG34XX, Ember's launcher now starts about 5 seconds sooner. This build also counts your games while the start-up animation plays, which should bring the first picture sooner; that part hasn't been timed on a handheld yet.
+- **Both SD cards on your computer**: Settings › Network › Use the card on a computer shows the second card as a drive too. Your own files go in the `music`, `videos` and `photos` folders.
+- **Update without Wi-Fi**: copy your device's `emberos-<device>-<version>.img.xz` into the `update` folder on a card, then open Settings › System › Update Ember OS. A file for another handheld, a damaged one or an older version is refused. It needs about 830 MB free. *Not tried on a handheld yet.*
+- **Videos**: covers and pictures in the list, and chapters. Fixed a bug that turned some videos green, tore the picture and crashed Ember.
+- **Videos & music in the companion app**: a tab of their own to upload, download and delete, on either card. The handheld stays awake while files arrive.
+- **The charge limit holds** while the cards are on a computer, while asleep and while switched off. Switched off, 60% and 70% stop at about 80%.
+- **PC controller**: M + B held for a second ends it whichever you press first, and M + START held for 3 seconds works too. It has connected to an iPad over Bluetooth; some phones and tablets don't pair yet.
+- **Game info**: a download no longer stops partway when a picture's link has a space in it.
+- **Support Ember OS** has its own row at the end of Settings.
+- **Ember Flasher** is sharp and the right size on high-resolution screens, and from now on it updates itself. If you have an older one, download it once more. *Updating itself on Windows and macOS is untested.*
+
+### New in test build 3 (December 22)
+- **Use the handheld as a PC controller**: Settings › Controls › Use as a PC controller, with a USB-C cable or over Bluetooth. The computer sees an Xbox controller, and the D-pad can act as the left stick. To stop, hold M + B for a second.
 - **Steam games for your handheld**: Ember on a Linux computer lists the games in your Steam library that have a PortMaster port for the RG34XX (261 known today), prepares the files from your own installed copy and sends them over Wi-Fi or to the card. The handheld needs PortMaster. Steam itself doesn't run on the handheld. *Not tried with a real Steam library or on a handheld yet.*
 - **A save for every play session**: leave a game after a minute or more and that moment is kept as its own save, with its picture and date. Nothing is overwritten. They stay in X › Your saves until you delete them with Y.
 - **New Home look**: everything fits on one screen. The main row is big square cards with the one you're on ringed and named below it. UP goes to Search in the top bar. DOWN goes to a row of round buttons (Calendar, Photos, Screenshots, Music, Videos, Clock) with Settings at its end.
@@ -42,7 +55,7 @@
 - **Achievements**: a page per game with badges, points and your progress. Achievements earned without Wi-Fi are kept and sent later (softcore). They also work for disc games renamed after dumping.
 - **Manuals and maps**: hold M in a game to open them.
 - **Upright arcade games** can be played with the handheld held sideways.
-- **Two more built-in games**: Snake, and Emberling, a platformer with four worlds and 12 levels.
+- **More built-in games**: Snake, and Emberling, a platformer with four worlds and 12 levels.
 - **Pokemon ports**: Gen1Recomp (Red, Blue and Yellow) and Pokemon Fulldex (the DS and GBA games in widescreen), using your own games. No game is ever downloaded.
 
 **Your library**
@@ -77,6 +90,7 @@
 ### Known problems in this test build
 - The TV's remote doesn't work on every TV.
 - Charging through a USB-C dongle or hub doesn't work with every one. If yours doesn't charge, plug the charger straight into the handheld.
+- Brightguard's speed on the RG34XX hasn't been measured since its newest changes. If the third-person view feels slow, choose Menu › View for the view from above.
 - Save sync between a handheld and a computer is new and still being tested. Keep a copy of saves you care about.
 
 ### New in 0.2.4
