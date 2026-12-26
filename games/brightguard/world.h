@@ -4,13 +4,13 @@
 #define VW_WORLD_H
 #include "data.h"
 #include <time.h>
-enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, NZONES };
-static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors"};
+enum { Z_TOWN, Z_FEN, Z_TOLL, Z_DOWN, Z_SHORE, Z_FELL, Z_ROOMS, Z_QUARRY, Z_CAVES, NZONES };       /* a new one goes last: where one was is saved by number */
+static const char *const ZONE_NAMES[NZONES] = {"Lanternrest", "Goldenfen", "The Sunken Tollhouse", "Harrowdown", "The Saltlight Shore", "Stillwick Fell", "Indoors", "The Harrow Quarry", "The Singing Caves"};
 enum { T_GRASS, T_PATH, T_WATER, T_COBBLE, T_ROCK, T_CAVE, T_BRIDGE, T_MEADOW, T_MUD, T_SAND, T_ICE, T_DROP, T_FLOOR, T_RUG };      /* T_DROP: past the edge of a high land, nothing but air; T_FLOOR: boards, in the houses */
-enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT,
-       PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
+enum { PR_TREE, PR_PINE, PR_BUSH, PR_STONE, PR_REED, PR_LAMP, PR_HOUSE, PR_SHOP, PR_INN, PR_BEACON, PR_WAYSTONE, PR_PILLAR, PR_TORCH, PR_CRATE, PR_FENCE, PR_GATE, PR_WELL, PR_BONES, PR_FLOWER, PR_WILLOW, PR_MENHIR, PR_HEATHER, PR_TENT, PR_MILL, PR_LIGHT, PR_BOAT, PR_DRIFT, PR_POST, PR_COLUMN,
+       PR_TABLE, PR_STOOL, PR_BED, PR_SHELF, PR_COUNTER, PR_HEARTH, PR_ANVIL, PR_CHEST, PR_PLANT, PR_STAIRS, PR_CANDLE, PR_MILLSTONE, PR_SACK, PR_GEAR, PR_STAIRWELL, PR_LADDER, NPROPS };      /* from PR_TABLE on: in the houses, see rooms.h */
 typedef struct { u8 kind, var; short x, y; } Prop;        /* x, y: the middle of its foot, in pixels */
-typedef struct { short x, y, w, h; u8 to; short tx, ty; } Exit;         /* tiles; tx, ty: where you come out */
+typedef struct { short x, y, w, h; u8 to; short tx, ty; u8 key; } Exit; /* tiles; tx, ty: where you come out; key: what one has to carry to pass, or 0 */
 typedef struct { u8 mob; short x, y, r, n; } Spawn;
 enum { N_CAPTAIN, N_SMITH, N_PEDLAR, N_INN, N_TAM, N_WREN, N_STABLE, N_MAUD, N_INNIS, N_ALDITH, N_JOSS,
        N_NESSA, N_NELL, N_IDONY, N_PERRIN, N_SELA, N_GAR, N_DUNSTAN, N_TOBIN, N_FENNA, N_BRIONY, N_ODILE, N_MARGET, N_RUFUS, N_OSRIC, N_TILDA, N_WAT, N_ALDER, N_THEA, N_COLM, N_MORWEN, N_BRAN, N_PETRA, N_HOB, N_MERCY, N_EVANDER, NNPCS };      /* from N_NESSA on: those one meets at home, see folk.h */
@@ -18,7 +18,8 @@ typedef struct { const char *name, *role; u8 zone, look_job, skin, hair, style; 
 /* the weather, the same for everyone at the same time: 0 clear, 1 wind, 2 rain, 3 mist */
 static u32 whash(u32 x, u32 y, u32 s);
 static inline int weather_now(void) { u32 q = whash((u32)(time(NULL) / 300), 5, 7) % 100; return q < 50 ? 0 : q < 70 ? 1 : q < 88 ? 2 : 3; }
-static inline int indoors(int zone) { return zone == Z_TOLL || zone == Z_ROOMS; }
+static inline int indoors(int zone) { return zone == Z_TOLL || zone >= Z_ROOMS; }
+static inline int halls(int zone) { return zone == Z_TOLL || zone > Z_ROOMS; }      /* the dungeons: under a vault, by torchlight */
 static inline int snowy(int zone) { return zone == Z_FELL; }
 /* the vesperwings at the stable: tile, coat, side */
 #define NSTALLS 3
@@ -46,7 +47,7 @@ static Npc NPCS[NNPCS] = {
 };
 #define MAXPROPS 18000
 #define MAXSPAWNS 180
-typedef struct { int w, h, past; u8 *t, *block, *reach; Prop pr[MAXPROPS]; int npr; Exit ex[4]; int nex; Spawn sp[MAXSPAWNS]; int nsp; } Zone;      /* past: the tile that goes on where the map ends */
+typedef struct { int w, h, past; u8 *t, *block, *reach; Prop pr[MAXPROPS]; int npr; Exit ex[8]; int nex; Spawn sp[MAXSPAWNS]; int nsp; } Zone;      /* past: the tile that goes on where the map ends */
 static Zone ZN[NZONES];
 
 static u32 whash(u32 x, u32 y, u32 s) {
@@ -106,8 +107,8 @@ static int fly_across(int zone, float x, float y, int *to, float *X, float *Y) {
         if (!q || !(b = border_way(&ZN[q->to], s ^ 1)) || b->to != zone) continue;
         const Zone *o = &ZN[q->to];
         int ns = s < 2;                                 /* we cross to the west or east: what counts is how far north */
-        float p = ns ? y : x, g = (ns ? q->y + q->h * 0.5f : q->x + q->w * 0.5f) * TILE, l = (float)((ns ? z->h : z->w) * TILE), g2 = (ns ? b->y + b->h * 0.5f : b->x + b->w * 0.5f) * TILE, l2 = (float)((ns ? o->h : o->w) * TILE);
-        float p2 = clampf(p < g ? p / g * g2 : g2 + (p - g) / (l - g) * (l2 - g2), BORDER_IN, l2 - BORDER_IN);
+        float p = ns ? y : x, g = (ns ? q->y + q->h * 0.5f : q->x + q->w * 0.5f) * TILE, g2 = (ns ? b->y + b->h * 0.5f : b->x + b->w * 0.5f) * TILE, l2 = (float)((ns ? o->h : o->w) * TILE);
+        float p2 = clampf(g2 + p - g, BORDER_IN, l2 - BORDER_IN);
         *to = q->to;
         *X = s == 0 ? o->w * TILE - BORDER_IN : s == 1 ? BORDER_IN : p2; *Y = s == 2 ? o->h * TILE - BORDER_IN : s == 3 ? BORDER_IN : p2;
         return 1;
@@ -154,7 +155,7 @@ static void gblob(Zone *z, int zone, int x, int y, int rx, int ry, int t, u32 s)
  * in it, takes twice that: such a place moves as one, by its middle. Everything with a position goes through here. */
 enum { GROWN = 3 };
 enum { TOWN_X = 91, TOWN_Y = 90 };                      /* where one stands on first coming to Lanternrest */
-static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}, {0, 0}};
+static const short CHART[NZONES][2] = {{0, 0}, {162, 116}, {0, 0}, {255, 174}, {255, 126}, {186, 157}, {0, 0}, {0, 0}, {0, 0}};
 static const struct { u8 zone; short x, y, r, k; } SITES[] = {
     {Z_FEN, 0, 59, 14, 1}, {Z_FEN, 161, 66, 8, 1}, {Z_FEN, 142, 11, 9, 1}, {Z_FEN, 93, 55, 7, 1}, {Z_FEN, 50, 98, 12, 2}, {Z_FEN, 142, 96, 11, 1}, {Z_FEN, 104, 22, 9, 1},
     {Z_DOWN, 0, 88, 8, 1}, {Z_DOWN, 206, 173, 9, 1}, {Z_DOWN, 232, 0, 9, 1}, {Z_DOWN, 82, 87, 17, 1}, {Z_DOWN, 180, 44, 27, 1}, {Z_DOWN, 215, 126, 14, 1}, {Z_DOWN, 46, 65, 12, 2}, {Z_DOWN, 66, 30, 24, 2}, {Z_DOWN, 160, 152, 16, 1}, {Z_DOWN, 230, 107, 13, 1},
@@ -255,9 +256,9 @@ static void make_town(Zone *z) {
         if (!blocked(z, x, y) && (tile_at(z, x, y) == T_MEADOW || (tile_at(z, x, y) == T_GRASS && i % 3 == 0))) wprop(z, i % 5 ? PR_FLOWER : PR_BUSH, x, y, 0, 0);
     }
     int fx = 4, fy = 59; grow_at(Z_FEN, &fx, &fy);
-    z->ex[z->nex++] = (Exit){191, 78, 1, 8, Z_FEN, (short)fx, (short)fy};
+    z->ex[z->nex++] = (Exit){191, 78, 1, 8, Z_FEN, (short)fx, (short)fy, 0};
 }
-static Exit gexit(int zone, int x, int y, int w, int h, int to, int tx, int ty) { grow_at(zone, &x, &y); grow_at(to, &tx, &ty); return (Exit){(short)x, (short)y, (short)w, (short)h, (u8)to, (short)tx, (short)ty}; }
+static Exit gexit(int zone, int x, int y, int w, int h, int to, int tx, int ty) { grow_at(zone, &x, &y); grow_at(to, &tx, &ty); return (Exit){(short)x, (short)y, (short)w, (short)h, (u8)to, (short)tx, (short)ty, 0}; }
 static void gspawns(Zone *z, const Spawn *sp, int n) { for (int i = 0; i < n; i++) { Spawn s = sp[i]; if (!is_great(s.mob)) { s.r = 12; } s.x *= GROWN; s.y *= GROWN; z->sp[z->nsp++] = s; } }
 static void make_fen(Zone *z) {
     zalloc(z, 162 * GROWN, 116 * GROWN);
@@ -297,8 +298,8 @@ static void make_fen(Zone *z) {
         else if (h % 170 == 2) wprop(z, PR_BUSH, x, y, 0, 0);
         else if (t == T_MEADOW && h % 22 == 3) wprop(z, PR_FLOWER, x, y, 0, 0);
     }
-    z->ex[z->nex++] = (Exit){0, 174, 1, 7, Z_TOWN, 187, 82};
-    { int x = 142, y = 11; grow_at(Z_FEN, &x, &y); z->ex[z->nex++] = (Exit){(short)(x - 3), (short)(y - 3), 7, 2, Z_TOLL, 22, 111}; }
+    z->ex[z->nex++] = (Exit){0, 174, 1, 7, Z_TOWN, 187, 82, 0};
+    { int x = 142, y = 11; grow_at(Z_FEN, &x, &y); z->ex[z->nex++] = (Exit){(short)(x - 3), (short)(y - 3), 7, 2, Z_TOLL, 22, 118, 0}; }
     z->ex[z->nex++] = gexit(Z_FEN, 161, 63, 1, 7, Z_DOWN, 4, 88);
     static const Spawn sp[] = {{M_HOPPER, 23, 49, 10, 5}, {M_HOPPER, 26, 70, 12, 5}, {M_HOPPER, 44, 38, 12, 5}, {M_HOPPER, 49, 73, 10, 4}, {M_BEETLE, 36, 20, 10, 5}, {M_BEETLE, 64, 41, 10, 5}, {M_BEETLE, 62, 90, 12, 5},
                                {M_BEETLE, 46, 80, 7, 3}, {M_BOAR, 104, 41, 12, 5}, {M_BOAR, 122, 54, 12, 5}, {M_BOAR, 133, 41, 10, 4}, {M_WISP, 113, 81, 12, 5}, {M_WISP, 125, 96, 10, 4}, {M_WISP, 128, 61, 10, 3}, {M_THORNBACK, 150, 78, 3, 1},
@@ -328,11 +329,12 @@ static void make_toll(Zone *z) {
         int x = 3 + whash(i, 1, 90) % 134, y = 3 + whash(i, 2, 90) % 120;
         if (!blocked(z, x, y) && tile_at(z, x, y) == T_CAVE && near_tile(z, x, y, T_ROCK, 3)) wprop(z, i % 3 ? PR_BONES : PR_CRATE, x, y, 0, 0);
     }
-    int fx = 142, fy = 15; grow_at(Z_FEN, &fx, &fy);
-    z->ex[z->nex++] = (Exit){17, 123, 10, 3, Z_FEN, (short)fx, (short)fy};
+    int fx = 142, fy = 11; grow_at(Z_FEN, &fx, &fy);
+    z->ex[z->nex++] = (Exit){17, 123, 10, 3, Z_FEN, (short)fx, (short)(fy + 5), 0};      /* just before the gate */
     static const Spawn sp[] = {{M_BAT, 22, 68, 9, 4}, {M_BAT, 67, 66, 10, 4}, {M_BONES, 67, 104, 9, 4}, {M_BONES, 114, 100, 11, 5}, {M_BAT, 22, 32, 9, 4}, {M_BONES, 67, 29, 9, 4}, {M_BONES, 116, 64, 10, 4}, {M_BAT, 100, 100, 6, 3}, {M_BONES, 44, 69, 5, 2}, {M_BAT, 44, 31, 5, 2}, {M_WARDEN, 115, 20, 1, 1}};
     for (int i = 0; i < LEN(sp); i++) z->sp[z->nsp++] = sp[i];
 }
+#include "halls.h"
 #include "lands.h"
 #include "rooms.h"
 /* No way through between rocks is narrower than three tiles: where it is, the rock gives way */
@@ -399,10 +401,14 @@ static void on_ground(Zone *z) {
 }
 static void make_worlds(void) {
     spread_out();
-    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]);
-    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}};
-    for (int i = 0; i < Z_ROOMS; i++) { int x = from[i][0], y = from[i][1]; grow_at(i, &x, &y); find_reach(&ZN[i], x, y); on_ground(&ZN[i]); more_mobs(&ZN[i], i); }
-    for (int k = 0; k < NROOMS; k++) find_reach(&ZN[Z_ROOMS], ROOMS[k].x + ROOMS[k].w / 2, ROOMS[k].y + ROOMS[k].h - 2);
+    make_town(&ZN[Z_TOWN]); make_fen(&ZN[Z_FEN]); make_toll(&ZN[Z_TOLL]); make_down(&ZN[Z_DOWN]); make_shore(&ZN[Z_SHORE]); make_fell(&ZN[Z_FELL]); rooms_find(); make_rooms(&ZN[Z_ROOMS]); make_quarry(&ZN[Z_QUARRY]); make_caves(&ZN[Z_CAVES]);
+    static const short from[NZONES][2] = {{TOWN_X, TOWN_Y}, {4, 59}, {22, 112}, {4, 88}, {46, 5}, {87, 151}, {0, 0}, {77, 198}, {80, 196}};
+    for (int i = 0; i < NZONES; i++) if (i != Z_ROOMS) {
+        int x = from[i][0], y = from[i][1];
+        grow_at(i, &x, &y); find_reach(&ZN[i], x, y);
+        for (int k = 0; k < ZN[i].nex; k++) if (ZN[i].ex[k].to == i) find_reach(&ZN[i], ZN[i].ex[k].tx, ZN[i].ex[k].ty);      /* its other floors */
+        on_ground(&ZN[i]); more_mobs(&ZN[i], i); }
+    for (int k = 0; k < NROOMS; k++) find_reach(&ZN[Z_ROOMS], ROOMS[k].x + ROOMS[k].w / 2, ROOMS[k].y + ROOMS[k].h - 3);
     u32 h = 2166136261u;
     for (int i = 0; i < NZONES; i++) h = fnv(fnv(h, ZN[i].t, (size_t)(ZN[i].w * ZN[i].h)), ZN[i].block, (size_t)(ZN[i].w * ZN[i].h));
     char s[160];

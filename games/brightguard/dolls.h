@@ -34,8 +34,50 @@ static void doll_load(Doll *d, int job, int man, const unsigned char *a, const u
     DOLLS[job][man] = d;
 }
 #define DOLL_LOAD(job, man, d) doll_load(&d, job, man, doll_##job##_##man, doll_##job##_##man##_end, dlook_##job##_##man, dlook_##job##_##man##_end)
+/* who, file (folk/): the people who only stand about, see stand.h. A new one also gets its lines in folk/all.h */
+#define STAND_SHEETS(X) \
+    X(N_WREN, "wren") \
+    X(N_CAPTAIN, "captain-ysolde") \
+    X(N_SMITH, "bram") \
+    X(N_PEDLAR, "pell") \
+    X(N_INN, "orla") \
+    X(N_TAM, "old-tam") \
+    X(N_STABLE, "hollis") \
+    X(N_MAUD, "maud") \
+    X(N_INNIS, "innis") \
+    X(N_ALDITH, "aldith") \
+    X(N_JOSS, "joss")
+#define X(who, file) FACE(stand_##who, "folk/" file ".png")
+STAND_SHEETS(X)
+#undef X
+static void stand_load(int who, Stand *s, int man, const unsigned char *a, const unsigned char *b) {
+    if (s->px) return;
+    SDL_Surface *p = face_png(a, b);
+    if (!p) return;
+    int w = p->w, h = p->h;
+    SDL_FreeSurface(p);
+    if (!(s->px = doll_png(a, b, w, h))) return;
+    s->w = w; s->h = h; s->man = man; STANDS[who] = s;
+}
+#define STAND_LOAD(who, man) stand_load(who, &s_##who, man, stand_##who, stand_##who##_end)
+/* heroes with moves of their own, see film.h */
+FACE(film_red_man, "films/red-mage-man.png")
+static void film_load(Film *f, int job, int man, const unsigned char *a, const unsigned char *b) {
+    if (f->px) return;
+    SDL_Surface *p = face_png(a, b);                    /* each pixel's place in the palette, as a grey */
+    if (!p) return;
+    u8 *px = p->w == f->w && p->h == f->h ? malloc((size_t)f->w * (size_t)f->h) : NULL;
+    if (px) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) px[(size_t)y * (size_t)f->w + (size_t)x] = (u8)(((u32 *)((u8 *)p->pixels + y * p->pitch))[x] & 255);
+    SDL_FreeSurface(p);
+    if ((f->px = px) != NULL) FILMS[job][man] = f;
+}
 /* before the first figure is painted */
 static void dolls_load(void) {
+    static Film red_mage_man =
+#include "films/red-mage-man.h"
+    ;
+    film_load(&red_mage_man, J_RED, 1, film_red_man, film_red_man_end);
 #include "dolls/all.h"
+#include "folk/all.h"
 }
 #endif

@@ -178,10 +178,11 @@ static void wisp(Easel *e, Frame F, int an, float t) {
     for (int i = 0; i < 6; i++) { float ph = t * 3.6f + i * 1.047f, o = 11.5f + 2 * sinf(t * 5 + i) - back * 4; e->part = 6; ball(e, at(&B, cosf(ph) * o, -3 + 4 * sinf(ph * 2), sinf(ph) * o), 0.95f + (i & 1) * 0.4f, i & 1 ? MT_WHITE : MT_D); }
     for (int i = 0; i < 3; i++) ball(e, at(&B, sinf(t * 6 + i) * 2.0f, -r - 2 - i * 3.0f, -1), 2.2f - i * 0.6f, i ? MT_C : MT_A);
 }
-static void batbeast(Easel *e, Frame F, int an, float t) {
+static void batbeast(Easel *e, Frame F, int an, float t, int pit) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     m[MT_A] = matte(0x845a9c); m[MT_B] = matte(0x5a3a78); m[MT_C] = matte(0xc89cc8); m[MT_D] = matte(0xe0b4a8); m[MT_GLOW] = glowing(0xffd850); m[MT_WHITE] = glowing(0xffffff); m[MT_DARK] = matte(0x3a1c34); m[MT_E] = matte(0x9c5c8c); m[MT_EYE] = matte(0x2c1020);
+    if (pit) { m[MT_A] = matte(0x9c7858); m[MT_B] = matte(0x6c4c38); m[MT_C] = matte(0xd8b088); m[MT_E] = matte(0xa87858); m[MT_DARK] = matte(0x3c2818); }
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), fl = sinf(t * (an == AN_WALK ? 22.4f : 18.85f));
     const Move *mv = &BMOVES[an];
     float beats = mv->loop ? floorf(mv->len / 0.33f + 0.5f) / mv->len : 3;
@@ -222,10 +223,13 @@ static int brass_face(const void *arg, V3 q) {           /* two round lamps, and
 }
 static int coat_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0 && fabsf(q.x) < 0.30f) return fabsf(sinf(q.y * 7)) > 0.45f ? MT_WHITE : MT_EYE; if (q.z > 0 && fabsf(q.x) < 0.40f) return MT_GOLD; return MT_A; }
 /* a clerk made of brass, wound up long ago and still collecting */
-static void clerk(Easel *e, Frame F, int an, float t) {
+/* dig: 1 a digger from the quarry, with a helmet, a lamp and a pick; 2 their foreman, larger, in red */
+static void clerk(Easel *e, Frame F, int an, float t, int dig) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     m[MT_A] = matte(0x3c7478); m[MT_B] = matte(0x2c4a5c); m[MT_C] = matte(0xa4543c); m[MT_D] = matte(0x54404c); m[MT_WHITE] = metal(0xd09a50); m[MT_GOLD] = metal(0xe8c070); m[MT_EYE] = matte(0x201c34); for (int i = 0; i < TONES; i++) m[MT_EYE].c[i] = HEX(0x201c34); m[MT_GLOW] = glowing(0xffe8a0); m[MT_GLOW2] = glowing(0xffc85c); m[MT_E] = matte(0x6c9c50); m[MT_WOOD] = matte(0x8c6444);
+    if (dig) { m[MT_A] = matte(dig == 2 ? 0x8c3830 : 0x4c6078); m[MT_B] = matte(dig == 2 ? 0xc89040 : 0x8c6440); m[MT_D] = matte(0x4c3c34); m[MT_STEEL] = metal(0x9ca4b0); m[MT_WOOD] = matte(0x8c6440); m[MT_GLOW] = glowing(0xffe8a0); }
+    if (dig == 2) { e->k *= 1.28f; F.o = vmul(F.o, 1 / 1.28f); }
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), s1 = a.walk * sinf(a.w);
     Frame R = moved(F, 0, 0, hit * 8 - back * 3 - a.hurt * 4 - a.hop * 7), up = R;
     Frame H = moved(R, 0, 16 - a.fall * 11 + 0.5f * a.breath - back * 1.5f, 0), T = turned(H, 0.24f + hit * 0.45f - back * 0.2f - a.hurt * 0.5f + a.fall * 0.7f, s1 * 0.12f, (back - hit) * 0.55f);
@@ -233,31 +237,43 @@ static void clerk(Easel *e, Frame F, int an, float t) {
     for (int s = 0; s < 2; s++) { V3 f = s ? fl : fr, h = at(&H, s ? -2.4f : 2.4f, 0, 0); e->part = (u8)(1 + s); V3 k = bend(h, &f, 7.8f, 7.6f, R.f); limb(e, h, k, 1.5f, 1.3f, MT_WHITE); ball(e, k, 1.7f, MT_WHITE); limb(e, k, f, 1.3f, 1.0f, MT_WHITE); limb(e, f, vmad(vmad(f, R.f, 3.6f), R.u, -0.7f), 1.8f, 1.4f, MT_D); }
     e->part = 3; Frame q = moved(T, 0, 8.4f, 0); egg(e, &q, 5.2f, 5.8f, 3.9f, MT_A, coat_skin, NULL);
     limb(e, at(&H, 0, 0, 0), at(&T, 0, 6, 0), 3.2f, 3.8f, MT_A);
-    e->part = 4; skirt(e, &H, fr, fl, 13.5f, 4.0f, 3.5f, 7.2f, t, 0.2f + a.walk * 0.5f + hit * 0.7f, MT_A, MT_B, 1);
-    for (int i = 0; i < 5; i++) { V3 p = at(&T, (i - 2) * 2.2f, 5 + (i % 2) * 5, 4); limb(e, p, vmad(vmad(p, up.u, -5 - i % 3 * 2), up.r, sinf(t * 4 + i)), 0.7f, 0.35f, MT_E); }     /* weed */
+    e->part = 4; skirt(e, &H, fr, fl, dig ? 5.5f : 13.5f, 4.0f, 3.5f, dig ? 5.0f : 7.2f, t, 0.2f + a.walk * 0.5f + hit * 0.7f, MT_A, MT_B, 1);      /* the diggers wear a short apron */
+    for (int i = 0; i < 5 && !dig; i++) { V3 p = at(&T, (i - 2) * 2.2f, 5 + (i % 2) * 5, 4); limb(e, p, vmad(vmad(p, up.u, -5 - i % 3 * 2), up.r, sinf(t * 4 + i)), 0.7f, 0.35f, MT_E); }     /* weed */
     /* lantern hand, ledger hand */
     V3 sr = at(&T, 5.0f, 11, 0), sl = at(&T, -5.0f, 11, 0);
     V3 hr = at(&T, 6.6f - hit * 6, 4 + back * 13 - hit * 1.0f + a.tele * 9, 6 + hit * 5 - back * 7), hl = at(&T, -4.6f, 4.0f, 6.5f);
     if (a.fall > 0) { hr = vlerp(hr, at(&T, 10, 2, 2), a.fall); }
     e->part = 6; V3 el = bend(sr, &hr, 7, 7, vmad(vmul(T.u, -1), T.r, 0.4f)); limb(e, sr, el, 2.5f, 2.2f, MT_A); limb(e, el, vlerp(el, hr, 0.6f), 2.3f, 2.8f, MT_A); limb(e, vlerp(el, hr, 0.6f), hr, 0.9f, 0.9f, MT_WHITE); ball(e, hr, 1.6f, MT_WHITE);
     V3 sw = vnorm(vadd(vmul(up.u, -1), vadd(vmul(R.f, -hit * 1.3f + back * 0.8f), vmul(R.r, 0.2f * sinf(t * 4))))), ln = vmad(hr, sw, 8);
-    e->part = 7; limb(e, hr, vmad(hr, sw, 4), 0.45f, 0.45f, MT_GOLD); limb(e, vmad(hr, sw, 4.2f), vmad(hr, sw, 5.2f), 1.0f, 2.6f, MT_GOLD); limb(e, vmad(ln, sw, 3.4f), vmad(ln, sw, 4.0f), 2.7f, 2.4f, MT_GOLD); e->part = 8; limb(e, vmad(ln, sw, -1.2f), vmad(ln, sw, 1.8f), 2.3f, 2.5f, MT_GLOW2);
+    if (dig) {                                          /* a pick, and a fist */
+        V3 w = vnorm(dirof(&T, v3(0.1f - hit * 0.3f, 0.75f + back * 0.4f - hit * 1.0f + a.tele * 0.5f, 0.6f - back * 1.3f + hit * 0.6f))), top = vmad(hr, w, 12), n = vnorm(vcross(T.r, w));
+        if (a.fall > 0) { w = vnorm(vlerp(w, R.r, a.fall)); top = vmad(hr, w, 12); }
+        e->part = 7; limb(e, vmad(hr, w, -4.5f), vmad(top, w, 1.2f), 0.9f, 1.0f, MT_WOOD); ball(e, top, 1.5f, MT_STEEL);
+        for (int s = -1; s <= 1; s += 2) { V3 b = vmad(vmad(top, n, s * 4.2f), w, -0.6f), c = vmad(vmad(top, n, s * 8.0f), w, -3.0f); e->part = 8; limb(e, top, b, 1.3f, 1.0f, MT_STEEL); limb(e, b, c, 1.0f, 0.25f, MT_STEEL); }
+    } else { e->part = 7; limb(e, hr, vmad(hr, sw, 4), 0.45f, 0.45f, MT_GOLD); limb(e, vmad(hr, sw, 4.2f), vmad(hr, sw, 5.2f), 1.0f, 2.6f, MT_GOLD); limb(e, vmad(ln, sw, 3.4f), vmad(ln, sw, 4.0f), 2.7f, 2.4f, MT_GOLD); e->part = 8; limb(e, vmad(ln, sw, -1.2f), vmad(ln, sw, 1.8f), 2.3f, 2.5f, MT_GLOW2); }
     e->part = 9; el = bend(sl, &hl, 7, 7, vmad(vmul(T.u, -1), T.r, -0.4f)); limb(e, sl, el, 2.5f, 2.2f, MT_A); limb(e, el, vlerp(el, hl, 0.7f), 2.3f, 2.8f, MT_A); ball(e, hl, 1.6f, MT_WHITE);
-    { V3 c = vadd(hl, vadd(vmul(T.u, 2.4f), vmul(T.f, 0.6f))), w = vmul(T.r, 3.8f), h = vadd(vmul(T.u, 4.6f), vmul(T.f, 1.0f)), d = vmul(T.f, 1.5f); e->part = 10;
+    if (!dig) { V3 c = vadd(hl, vadd(vmul(T.u, 2.4f), vmul(T.f, 0.6f))), w = vmul(T.r, 3.8f), h = vadd(vmul(T.u, 4.6f), vmul(T.f, 1.0f)), d = vmul(T.f, 1.5f); e->part = 10;
       flat4(e, vsub(vsub(c, w), h), vsub(vadd(c, w), h), vadd(vadd(c, w), h), vadd(vsub(c, w), h), MT_C, 0); c = vadd(c, d); flat4(e, vsub(vsub(c, w), h), vsub(vadd(c, w), h), vadd(vadd(c, w), h), vadd(vsub(c, w), h), MT_C, 0.12f);
       V3 a0 = vadd(vsub(c, w), h), a1 = vadd(vadd(c, w), h); flat4(e, a0, a1, vsub(a1, d), vsub(a0, d), MT_WHITE, 0.2f); ball(e, vadd(c, vmul(T.f, 0.2f)), 1.3f, MT_GOLD); }
     Frame K = turned(moved(T, 0, 18.6f, 1.6f), 0.05f - T.f.y * 0 + 0.1f * sinf(t * 2.4f) - a.hurt * 0.4f, 0.12f * sinf(t * 2.1f) + a.fall * 0.8f, (hit - back) * 0.4f);
     limb(e, at(&T, 0, 12, 0), at(&K, 0, -3, -1), 1.3f, 1.2f, MT_WHITE);
     e->part = 11; egg(e, &K, 5.7f, 5.9f, 5.7f, MT_WHITE, brass_face, NULL); { Frame j = moved(K, 0, -4.6f - fmaxf(hit, a.tele * 0.6f) * 1.6f, 1.6f); e->part = 12; egg(e, &j, 3.7f, 1.7f, 3.8f, MT_WHITE, NULL, NULL); }
+    if (dig) {                                          /* a round helmet with a brim, and the lamp on its front */
+        e->part = 13; Frame h1 = turned(moved(K, 0, 2.6f, -0.2f), -0.1f, 0, 0), dome = moved(h1, 0, 1.6f, 0), lamp = moved(h1, 0, 2.6f, 5.6f);
+        egg(e, &h1, 7.4f, 0.9f, 7.6f, MT_B, NULL, NULL); egg(e, &dome, 6.2f, 4.8f, 6.2f, MT_B, NULL, NULL); limb(e, at(&h1, 0, 6.2f, -4.4f), at(&h1, 0, 6.4f, 2.6f), 0.9f, 0.9f, MT_GOLD);
+        e->part = 14; limb(e, at(&lamp, 0, 0, -1), at(&lamp, 0, 0, 1.2f), 1.8f, 2.4f, MT_GOLD); ball(e, at(&lamp, 0, 0, 1.6f), 1.8f, MT_GLOW);
+        return;
+    }
     e->part = 13; Frame h1 = turned(moved(K, 0, 3.8f, -0.4f), -0.12f, 0.1f, 0); egg(e, &h1, 8.4f, 1.1f, 8.0f, MT_B, NULL, NULL); limb(e, at(&h1, 0, 0.5f, 0), at(&h1, 0.6f, 7.0f, -0.6f), 5.3f, 4.6f, MT_B); { Frame b = moved(h1, 0, 1.9f, 0); egg(e, &b, 5.8f, 1.1f, 5.7f, MT_C, NULL, NULL); }
 }
 static int plate_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0 && fabsf(q.x) < 0.09f) return MT_GOLD; if (fabsf(q.y + 0.30f) < 0.08f || fabsf(q.y - 0.62f) < 0.07f) return MT_GOLD; if (q.z > 0 && hypotf(q.x, q.y - 0.18f) < 0.24f) return hypotf(q.x, q.y - 0.18f) < 0.15f ? MT_GLOW : MT_GOLD; return MT_A; }
 static int visor_skin(const void *arg, V3 q) { (void)arg; if (q.z > 0 && fabsf(q.y - 0.02f - fabsf(q.x) * 0.22f) < 0.13f && fabsf(q.x) < 0.74f) return fabsf(q.x) > 0.16f && fabsf(q.x) < 0.52f ? MT_GLOW : MT_EYE; if (q.z > 0 && q.y < -0.25f && fabsf(sinf(q.x * 9)) < 0.28f) return MT_EYE; if (fabsf(q.x) < 0.09f && q.y > 0) return MT_GOLD; return MT_STEEL; }
 /* the keeper of the flooded tollhouse, and the bell he carries */
-static void warden(Easel *e, Frame F, int an, float t) {
+static void warden(Easel *e, Frame F, int an, float t, int quarry) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     m[MT_A] = metal(0x5c5a80); m[MT_B] = matte(0x4a2c64); m[MT_C] = matte(0x8c3444); m[MT_D] = matte(0x34304c); m[MT_STEEL] = metal(0x8c90b0); m[MT_GOLD] = metal(0xe0a840); m[MT_WHITE] = matte(0xdcd0b4); m[MT_EYE] = matte(0x181020); for (int i = 0; i < TONES; i++) m[MT_EYE].c[i] = HEX(0x181020); m[MT_GLOW] = glowing(0xffd880); m[MT_WOOD] = matte(0x6c5040); m[MT_E] = matte(0x5c8c5c); m[MT_DARK] = matte(0x241c30);
+    if (quarry) { m[MT_A] = metal(0xa87c44); m[MT_B] = matte(0x5c4430); m[MT_C] = matte(0x3c5878); m[MT_D] = matte(0x4c3c34); m[MT_STEEL] = metal(0xb89058); m[MT_WHITE] = matte(0xd8c8a8); m[MT_E] = metal(0x8c949c); }
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), s1 = a.walk * sinf(a.w), rise = a.tele;
     e->k *= 1.62f; F.o = vmul(F.o, 1 / 1.62f);
     Frame R = moved(F, 0, 0, hit * 6 - back * 2 - a.hurt * 1.5f);
@@ -277,7 +293,11 @@ static void warden(Easel *e, Frame F, int an, float t) {
     e->part = 8; V3 el = bend(sr, &hr, 8, 7.6f, vmad(vmul(T.u, -1), T.r, 0.5f)); limb(e, sr, el, 3.2f, 2.7f, MT_D); limb(e, el, hr, 3.0f, 2.8f, MT_A); ball(e, el, 2.9f, MT_GOLD); ball(e, hr, 2.7f, MT_STEEL);
     e->part = 9; el = bend(sl, &hl, 8, 7.6f, vmad(vmul(T.u, -1), T.r, -0.5f)); limb(e, sl, el, 3.2f, 2.7f, MT_D); limb(e, el, hl, 3.0f, 2.8f, MT_A); ball(e, el, 2.9f, MT_GOLD); ball(e, hl, 2.7f, MT_STEEL);
     e->part = 10; V3 top = vmad(hr, w, 12); limb(e, vmad(hr, w, -6), top, 1.1f, 1.1f, MT_WOOD); ball(e, vmad(hr, w, -6.4f), 1.6f, MT_GOLD);
-    { float tl = rise > 0 ? 0.5f * sinf(a.w * 2) : 0.12f * sinf(t * 3); V3 d = vnorm(vadd(w, vmul(R.r, tl))); static const float bell[8] = {2.6f, 4.4f, 5.0f, 5.3f, 5.7f, 6.4f, 7.6f, 9.0f};
+    if (quarry) {                                       /* a mason's maul: a block of stone, banded with iron */
+        V3 n = vnorm(vcross(T.r, w)), a0 = vmad(vmad(top, w, 3), n, -8), a1 = vmad(vmad(top, w, 3), n, 8);
+        e->part = 11; limb(e, a0, a1, 5.6f, 5.6f, MT_WHITE); e->part = 12; for (int s = -1; s <= 1; s += 2) { V3 c = vmad(vmad(top, w, 3), n, s * 6.0f); limb(e, vmad(c, n, -0.8f), vmad(c, n, 0.8f), 6.3f, 6.3f, MT_E); }
+        ball(e, vmad(top, w, 3), 6.2f, MT_E);
+    } else { float tl = rise > 0 ? 0.5f * sinf(a.w * 2) : 0.12f * sinf(t * 3); V3 d = vnorm(vadd(w, vmul(R.r, tl))); static const float bell[8] = {2.6f, 4.4f, 5.0f, 5.3f, 5.7f, 6.4f, 7.6f, 9.0f};
       V3 b0 = vmad(top, d, 0.5f), b3 = vmad(top, d, 13.4f);
       e->part = 11; ball(e, b0, 2.7f, MT_GOLD); lathe(e, b0, b3, bell, 8, MT_GOLD, MT_STEEL);
       for (int i = 0; i < 2; i++) { float r2[3] = {5.55f, 5.75f, 5.9f}; if (i) { r2[0] = 5.25f; r2[1] = 5.3f; r2[2] = 5.35f; } lathe(e, vmad(top, d, i ? 4.0f : 6.8f), vmad(top, d, i ? 4.9f : 8.4f), r2, 3, MT_C, MT_C); }
@@ -285,13 +305,13 @@ static void warden(Easel *e, Frame F, int an, float t) {
     Frame K = turned(moved(T, 0, 19.4f, 1.4f), -T.f.y * 0 - 0.05f + hit * -0.25f + rise * -0.1f, a.fall * 0.5f, (hit - back) * 0.35f);
     e->part = 14; limb(e, at(&T, 0, 13, 0), at(&K, 0, -2, -1), 3.4f, 3.0f, MT_D); egg(e, &K, 5.9f, 6.6f, 6.1f, MT_STEEL, visor_skin, NULL);
     e->part = 17; { Frame c = moved(K, 0, 4.2f, 0); egg(e, &c, 5.6f, 1.2f, 5.7f, MT_GOLD, NULL, NULL); for (int i = 0; i < 5; i++) { float g = (i - 2) * 0.62f; limb(e, at(&c, sinf(g) * 5.2f, 0.4f, cosf(g) * 5.2f), at(&c, sinf(g) * 5.9f, 4.4f - abs(i - 2) * 0.6f, cosf(g) * 5.6f), 1.0f, 0.2f, MT_GOLD); } }
-    for (int i = 0; i < 4; i++) { V3 p = at(&T, -7 + i * 4.5f, 2, 5.6f); e->part = 18; limb(e, p, vmad(vmad(p, F.u, -6 - i % 2 * 3), F.r, sinf(t * 3 + i)), 0.7f, 0.3f, MT_E); }
+    for (int i = 0; i < 4 && !quarry; i++) { V3 p = at(&T, -7 + i * 4.5f, 2, 5.6f); e->part = 18; limb(e, p, vmad(vmad(p, F.u, -6 - i % 2 * 3), F.r, sinf(t * 3 + i)), 0.7f, 0.3f, MT_E); }
 }
 #include "wilds.h"
 static void beast(Easel *e, int kind, int an, float t, float facing) {
     /* a little toward us, so that we see its face */
     if (facing == 2) facing = 1.5f; else if (facing == 6) facing = 6.5f;
-    if (kind == M_BAT) facing += facing == 1.5f ? -0.4f : facing == 6.5f ? 0.4f : 0;
+    if (kind == M_BAT || kind == M_BAT2) facing += facing == 1.5f ? -0.4f : facing == 6.5f ? 0.4f : 0;
     easel_clear(e, 0.92f);
     if (BMOVES[an].len <= 0) an = AN_IDLE;
     Frame F = standing(facing);
@@ -301,18 +321,25 @@ static void beast(Easel *e, int kind, int an, float t, float facing) {
     case M_BOAR: boarbeast(e, F, an, t, 0); break;
     case M_THORNBACK: boarbeast(e, F, an, t, 1); break;
     case M_WISP: wisp(e, F, an, t); break;
-    case M_BAT: batbeast(e, F, an, t); break;
-    case M_BONES: clerk(e, F, an, t); break;
+    case M_BAT: batbeast(e, F, an, t, 0); break;
+    case M_BAT2: batbeast(e, F, an, t, 1); break;
+    case M_BONES: clerk(e, F, an, t, 0); break;
+    case M_DIGGER: clerk(e, F, an, t, 1); break;
+    case M_FOREMAN: clerk(e, F, an, t, 2); break;
+    case M_MASTER: warden(e, F, an, t, 1); break;
     case M_RAM: hushram(e, F, an, t); break;
     case M_KITE: hillkite(e, F, an, t); break;
     case M_STONE: walkstone(e, F, an, t, 0); break;
     case M_KING: walkstone(e, F, an, t, 1); break;
-    case M_CRAB: lampcrab(e, F, an, t); break;
+    case M_CRAB: lampcrab(e, F, an, t, 0); break;
+    case M_ECHO: lampcrab(e, F, an, t, 1); break;
+    case M_LANTERN: lampcrab(e, F, an, t, 2); break;
+    case M_CORAL: walkstone(e, F, an, t, 2); break;
     case M_BELL: driftbell(e, F, an, t); break;
     case M_FOX: hoarfox(e, F, an, t); break;
     case M_LAMPLESS: lampless(e, F, an, t); break;
     case M_CREDITOR: creditor(e, F, an, t); break;
-    default: warden(e, F, an, t); break;
+    default: warden(e, F, an, t, 0); break;
     }
     finish(e);
 }

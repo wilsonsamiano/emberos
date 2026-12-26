@@ -52,7 +52,7 @@ static void bust_make(int who) {
     Toon t = toon_of(k, who < NNPCS ? who : who == SP_YOU || who == SP_DRAFT ? SP_YOU : who == SP_WARDEN ? TW_WARDEN : who == SP_CREDITOR ? TW_CREDITOR : TW_EDRIC);
     t.mood = mood_of(who);
     busts[i].who = who + 1; busts[i].k = k;
-    if ((busts[i].t = face_of(who == SP_YOU || who == SP_DRAFT || is_folk(who) ? -1 : who, &k, &busts[i].w, &busts[i].h))) return;     /* a painting; left stays 0: nothing in it moves */
+    if ((busts[i].t = face_of(who == SP_YOU || who == SP_DRAFT ? -1 : who, &k, &busts[i].w, &busts[i].h))) return;     /* a painting; left stays 0: nothing in it moves */
     int ow, oh;
     if (!SDL_GetRendererOutputSize(eg.ren, &ow, &oh)) toonscale = clampf(oh / 480.0f, 1, 1.9f);
     busts[i].scale = toonscale; busts[i].toon = t; busts[i].left = 4;

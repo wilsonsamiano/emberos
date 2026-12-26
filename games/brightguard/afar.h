@@ -5,10 +5,12 @@
 #ifndef VW_AFAR_H
 #define VW_AFAR_H
 #include "solid.h"
+#include "towers.h"
 
 #define SOLID_FAR 560                                   /* from here on things go out in rows */
 static float sight(int kind) {                          /* how far off this can be seen */
     if (indoors(my_zone)) return LAND_FAR;
+    if (haze > 0) return LAND_ALL;
     switch (kind) {
     case PR_REED: case PR_FLOWER: case PR_HEATHER: case PR_DRIFT: case PR_BONES: case PR_CRATE: case PR_FENCE: case PR_TORCH: return LAND_FAR;
     default: return LAND_ALL;
@@ -24,7 +26,7 @@ static void afar_make(int snow) {
     static u8 tried[2];
     if (tried[snow]) return;
     tried[snow] = 1;
-    u32 *b = calloc((size_t)(AFSIZE * AFSIZE), sizeof(u32)), *to = malloc(sizeof(u32) * (size_t)(AFSIZE * AFSIZE / 4));
+    u32 *b = calloc((size_t)(AFSIZE * AFSIZE), sizeof(u32)), *to = malloc(sizeof(u32) * (size_t)(AFSIZE * AFSIZE / 2));
     if (!b || !to) { free(b); free(to); return; }
     int x = 0, y = 0, row = 0;
     for (int i = 0; i < LEN(AFAR) * 4; i++) {
@@ -41,8 +43,11 @@ static void afar_make(int snow) {
     }
     for (int l = 0, n = AFSIZE; l < AFMIPS; l++) {
         bleed(b, n, n);
-        SDL_Texture *p = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, n, n);
-        if (p) { SDL_UpdateTexture(p, NULL, b, n * 4); SDL_SetTextureBlendMode(p, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear); }
+        SDL_Texture *p = SDL_CreateTexture(eg.ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, n, l ? n * 2 : n);      /* below the smaller copies lie their bare shapes, for the haze over them */
+        if (p) {
+            SDL_UpdateTexture(p, &(SDL_Rect){0, 0, n, n}, b, n * 4);
+            if (l) { for (int j = 0; j < n * n; j++) to[j] = b[j] | 0xFFFFFF; SDL_UpdateTexture(p, &(SDL_Rect){0, n, n, n}, to, n * 4); }
+            SDL_SetTextureBlendMode(p, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear); }
         afar[snow].t[l] = p;
         if (l < AFMIPS - 1) { halved(b, n, n, to); n /= 2; memcpy(b, to, sizeof(u32) * (size_t)(n * n)); }
     }
@@ -54,15 +59,22 @@ static void draw_afar(int no, int v, float x, float y, float base, u32 lc, float
     float sx, sy, k = cam_see(x, y, base, &sx, &sy, NULL), q = k / afar[snow].at[i].k, h = q * bc.cp, w = afar[snow].at[i].w, H = afar[snow].at[i].h, dot = q * FS;
     float x0 = sx - w / 2 * q, x1 = sx + w / 2 * q, y1 = sy + (8 + 6) * h, y0 = y1 - H * h;      /* (3 units of it lie before the foot) */
     int l = dot > 0.72f ? 0 : dot > 0.36f ? 1 : dot > 0.18f ? 2 : 3;
+    float dp = 0;
+    if (fog_on) { cam_see(x, y, base, &sx, &sy, &dp); if (fogged(y1, dp) < 0.004f && fogged(y0, dp) < 0.004f) dp = 0; else if (!l) l = 1; }
     SDL_Texture *t = afar[snow].t[l];
     if (!t || !w || k <= 0 || a < 0.02f || x1 < 0 || x0 > VWw || y1 < 0 || y0 > VWh) return;
     float u0 = afar[snow].at[i].x / (float)AFSIZE, u1 = u0 + w / AFSIZE, v0 = afar[snow].at[i].y / (float)AFSIZE, v1 = v0 + H / AFSIZE;
+    if (l) { v0 /= 2; v1 /= 2; }
     SDL_Color c = lit(lc, 1, a);
     SDL_Vertex p[4] = {{{x0, y0}, c, {u0, v0}}, {{x1, y0}, c, {u1, v0}}, {{x1, y1}, c, {u1, v1}}, {{x0, y1}, c, {u0, v1}}};
     if (gvt != t) { gsend(); gvt = t; }
     if (ngvb + 6 > LEN(gvb)) gsend();
     for (int j = 0; j < 6; j++) gvb[ngvb++] = p[N[j]];
     land_quads++;
+    if (dp <= 0) return;
+    if (ngvb + 6 > LEN(gvb)) gsend();
+    for (int j = 0; j < 4; j++) { p[j].color = fog_at(p[j].position.y, dp, a); p[j].tex_coord.y += 0.5f; }
+    for (int j = 0; j < 6; j++) gvb[ngvb++] = p[N[j]];
 }
 static void draw_thing(int kind, int v, float x, float y, float base, u32 lc, float a, float dp) {
     int no = afar_no(kind);

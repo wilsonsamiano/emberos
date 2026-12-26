@@ -97,6 +97,13 @@ Bran sell a few things, and 25 people have something to say that changes with
 the story. Most have an errand: bring something, chase something off, or carry
 something to someone in another land. Errands stand under Menu > Tasks.
 
+Every house has an upstairs, the inn two. The Beacon, the windmill, the
+lighthouse and the Fell Beacon are open too: stairs lead up to a loft, and a
+ladder from there to the gallery at the lamp, where the real land lies below in
+both views. X, or the hatch, leads down again. Nobody is saved up there: whoever
+stops playing on a gallery comes back at the foot of its ladder. Test worlds
+have these places under Jump to.
+
 ## Riding
 
 From level 5, Hollis's stable in Lanternrest trades a vesperwing, a
@@ -117,9 +124,12 @@ in mid-air is saved where it took off. The host checks all of it (`can_land` in 
 The lands grew in version 105 and again, to three times the width and height, in 106. A save says `at` from before 105, `in` from 105 and `on` since; `char_parse` moves the older two to the same spot of today's land, or into the town where that isn't solid ground.
 
 Each place is a map of its own. On foot the road leads from one to the next. In the
-air any point along a side that has a neighbour will do: the bird goes through a
-cloud and comes out over the next place, still flying (`fly_across`). A side with
-nothing beyond it is an edge.
+air any point along a side that has a neighbour will do: the bird goes on over the
+next place, still flying (`fly_across`). In third-person all five lands lie side by
+side as they are flown over (`vista.h`), so the next ones can be seen beyond the
+mountains, until a haze hides what is farther off (`haze_sheet` in `main.c`; on the ground a low mist, `mist_sheet`), so nothing
+springs into view; only the way up to the snow goes through a cloud. A side with nothing
+beyond it is an edge.
 
 ## Places
 
@@ -131,6 +141,8 @@ nothing beyond it is an edge.
 | Harrowdown | 9 to 14 | open grass east of Goldenfen, Maud's camp, a mill, and the Harrow Giant among its stones |
 | The Saltlight Shore | 11 to 15 | south of Harrowdown: a beach, a pier, a lighthouse, and fish that live nowhere else |
 | Stillwick Fell | 12 to 15 | in the snow north of Harrowdown: a frozen lake, the second light, and the Creditor in the top circle |
+| The Harrow Quarry | 11 to 15 | under Harrowdown: brass diggers nobody told to stop. The Night Foreman carries the key to the stair, the Quarrymaster waits below |
+| The Singing Caves | 13 to 15 | under the Saltlight Shore: lakes in the dark. The stair down is under water while the tide is in (4 minutes of every 10); Old Lanternback is at the bottom |
 
 Every land lies between mountains one can't see past, except the Fell, which lies on top of one: its edges are cliffs that fall into the mist. Roads are wide and nothing
 small stands in the way. Buildings are as large outside as their rooms are to be inside.
@@ -229,7 +241,9 @@ per character. A file name is that character's secret: don't publish one.
 |---|---|
 | `data.h` | jobs, actions, monsters, items, tasks |
 | `world.h`, `lands.h` | the maps: town, fen and Tollhouse, and the three wide lands |
-| `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views |
+| `halls.h` | the dungeons past the Tollhouse: halls hewn out of the hill, a gate in the land above, stairs to another floor of the same zone, and what a stair wants: a key, or low tide. A new one is a zone after the last, a `make_…`, and its colours in `hall_look` (art.h) |
+| `rooms.h` | inside the houses. All rooms lie in one zone, "Indoors", far enough apart never to see each other: a plan for each kind of house, who lives where, the doors both ways, and the furniture, box by box, for both views. Also the upstairs floors, the stairs, and the towers with their galleries |
+| `towers.h` | the round rooms inside the towers, in third person |
 | `folk.h` | the people at home: what they say as the story goes on, and their errands |
 | `sights.h` | the twelve hidden places: where they are, the ground and houses there, what finding one pays. Found ones are a bit each in the save (`found`) and named on the map |
 | `sim.h` | the world as its holder runs it |
@@ -238,6 +252,8 @@ per character. A file name is that character's secret: don't publish one.
 | `trees.h` | the grown trees: broad ones, pines and willows, four of each |
 | `faces.h`, `faces/` | the painted close-ups, built into the program, and the colours a player picked put on their skin and hair. A new painting goes through `faces/prepare.py`, a player's also through `faces/looks.py`, and gets a line in `faces.h`; whoever has none yet is drawn by `toon.h` |
 | `doll.h`, `dollpaint.h`, `dolls.h`, `dolls/` | small figures made from a painted turnaround sheet (front, half right, side, half away, back) in place of the ones `hero.h` builds. `dolls/cut.py` cuts a sheet into a head, a body, arms and legs, and those follow the same poses, weapons and colours; each piece is a net of points stretched over its bones. A new sheet gets a few points on each border in `dolls/heroes.py` (`dolls/wire.py` follows the ink between them and fills in what arms and hair covered; needs scipy and scikit-image) and a line in `dolls.h` and in `dolls/all.h`; `dolls/sheets.py` then makes the files. All twelve heroes have one; whoever has none is built by `hero.h` |
+| `film.h`, `films/` | heroes whose moves come from videos of the painted figure, so far the Cavalier man. `films/make.py` cuts the pictures out of the clips and writes one sheet and a table (where each picture stands, where the fist is, how the blade lies); `film.h` picks the picture for a pose and puts the hero's own weapon into the fist. What has no clip yet (running towards the viewer, riding, resting, fishing) stays with the jointed figure |
+| `stand.h`, `folk/` | the people of the story as they stand about: whole figures from their painted turnaround sheets, in one piece, only breathing. `folk/cut.py` makes the files from a sheet; a new one gets a few lines in `folk/all.h` and its name in `STAND_SHEETS` (`dolls.h`) |
 | `solid.h` | what stands about as a solid thing, in third person and in the fights: lamps, wells, tents, mills, boats, the Beacon. Each keeps its place and its front, sides and back while the camera goes round. Flat faces from one sheet of materials, sorted from far to near |
 | `afar.h` | trees, bushes, stones and plants in third person: the very paintings of the top-down view, in four sizes on one sheet, so nothing changes its looks as one comes closer |
 | `art.h` | the land, trees, icons and the larger landmarks. |
@@ -247,6 +263,7 @@ per character. A file name is that character's secret: don't publish one.
 | `lens.h`, `battle.h` | the battle view: a low camera behind the party with the map in perspective, hills or hall behind, the swirl, spirits for the strongest spells. Drawing only: positions and rules stay those of the map. Menu > Battle view turns it off |
 | `land.h` | the third-person view (Menu > View), and what stands up from the map in it: mountains, cliffs, walls and houses. Drawing only; the ground is the top-down one. The camera comes closer, slowly, when a house or a cliff is behind you; close to a wall it also looks down more steeply; what still comes between turns to glass or is cut away. Hold L or R, drag, or use the right stick to turn; when frames take longer than 24 ms, in any view, less is drawn |
 | `ground.h` | the ground, painted piece by piece around whoever walks on it, by helping threads. A land costs the same memory however large it is |
+| `vista.h` | the lands as one world, seen from the air, and our own mountains from far off |
 | `rise.h` | how high the mountains around and within each land are |
 | `story.h`, `second.h` | the story: every line of every scene, and what has to happen before each |
 | `craft.h` | what there is to catch, to pick up and to make; the host's side of it is in `sim.h` |
@@ -255,6 +272,7 @@ per character. A file name is that character's secret: don't publish one.
 | `deal.h` | Goods changing hands between two devices: trades and bazaars |
 | `market.h` | The windows for them |
 | `version.h` | The version number and its line of news: raising it releases it |
+| `support.h` | Support the game: the address of its maker's coffee page and the code for it |
 | `update.h` | Updates from inside the game: see above |
 | `tale.h` | plays the scenes: camera, words, and the mark over where the story goes on; also the close-ups of whoever talks, in scenes, shops and the character screen |
 | `toon.h`, `toonface.h`, `toonwear.h` | those close-ups: cartoon characters drawn from curves with ink lines, cel shading, blinking eyes and moving lips. The pen; faces and hair; clothes, hats and who is who. They follow the same looks and job as the small figures |

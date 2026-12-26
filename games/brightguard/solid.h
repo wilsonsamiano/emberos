@@ -13,7 +13,7 @@ enum { MA_LEAF, MA_LEAF1, MA_LEAF2, MA_LEAF3, MA_LEAFB, MA_LEAFB1, MA_LEAFB2, MA
        MA_WILLOW, MA_BUSH, MA_BUSH1, MA_BERRY, MA_BERRY1, MA_PINE, MA_PINE1, MA_CURTAIN,
        MA_BLOCK, MA_ROCK, MA_PLANK, MA_SHINGLE, MA_PLAIN, MA_STRIPE, MA_BARK, MA_GLASS,
        MA_BARREL, MA_DOOR, MA_WINDOW, MA_RUNE, MA_MOSS, MA_BARS, MA_SAIL, MA_WATER,
-       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, MA_BOOKS = MA_BONES + 4, MA_JARS, MA_FIRE, NMA };
+       MA_REED, MA_FLOWER = MA_REED + 4, MA_HEATHER = MA_FLOWER + 4, MA_DRIFT = MA_HEATHER + 4, MA_BONES = MA_DRIFT + 4, MA_BOOKS = MA_BONES + 4, MA_JARS, MA_FIRE, MA_WHITE, NMA };
 enum { MTC = 64, MTW = 512, MTH = 512 };                 /* a cell, and the sheet: eight cells in a row */
 static SDL_Texture *mat_tex[2][3];                       /* snow or none; whole, half and quarter size for what is further off */
 static float mat_w[NMA], mat_h[NMA];                     /* how much of its cell it fills */
@@ -24,6 +24,7 @@ static void mat_paint(int m, int snow) {
     cv_new(MTC, MTC);
 #define PIXELS for (int y = 0; y < MTC; y++) for (int x = 0; x < MTC; x++)
 #define G_(v) PX(clampi((int)(v), 0, 255), clampi((int)(v), 0, 255), clampi((int)(v), 0, 255))
+    if (m == MA_WHITE) { PIXELS cv.p[y * cv.w + x] = WHITE_; return; }      /* for the haze over the others */
     if (m <= MA_BERRY1) {                                /* leaves: light from straight above, as they are seen from every side */
         u32 s = 300 + (u32)m * 17;
         leaf_tones(t, m < MA_WILLOW ? LEAF[m & 3] : m == MA_WILLOW ? PX(134, 170, 90) : (m - MA_BUSH) & 1 ? PX(82, 146, 74) : PX(110, 154, 68));
@@ -108,7 +109,7 @@ static void make_solids(void) {
 }
 
 /* ---------- the faces of one thing, gathered and then sent from the far to the near ---------- */
-typedef struct { float key; SDL_Vertex v[4]; } Side;
+typedef struct { float key; SDL_Vertex v[4]; int see; } Side;      /* see: one sees through its gaps */
 static Side sides[420];
 static int nsides;
 static struct { float x, y, b, c, s, eh, a, k; u32 lc; int snow; } so;     /* where it stands, on what height, how it is turned, how high the eye is */
@@ -133,7 +134,7 @@ static void quad(int m, S3 a, S3 b, S3 c, S3 d, float u0, float v0, float u1, fl
     const float um = (u0 + u1) / 2, ud = (u1 - u0) / 2 * narrow, U[4] = {um - ud, um + ud, u1, u0}, V_[4] = {v0, v0, v1, v1};
     SDL_Color q = lit(glint(col, so.lc), f, so.a);
     for (int i = 0; i < 4; i++) { float dp; if (cam_see(p[i].x, p[i].y, p[i].h, &o->v[i].position.x, &o->v[i].position.y, &dp) <= 0) return; key += dp / 4; uv_of(m, U[i], V_[i], &o->v[i].tex_coord); o->v[i].color = q; }
-    o->key = key - first; nsides++;
+    o->key = key - first; o->see = m == MA_SAIL || m == MA_BARS; nsides++;
 }
 /* a ball of leaves */
 static void leafball(int m, float x, float y, float h, float r, float f, int flip) {
@@ -144,7 +145,7 @@ static void leafball(int m, float x, float y, float h, float r, float f, int fli
     Side *o = &sides[nsides++];
     SDL_Color q = lit(so.lc, f, so.a);
     for (int i = 0; i < 4; i++) { int R = i == 1 || i == 2, B = i > 1; o->v[i].position = (SDL_FPoint){sx + (R ? r : -r) * k, sy + (B ? r : -r) * 0.94f * k}; uv_of(m, R ^ flip, B, &o->v[i].tex_coord); o->v[i].color = q; }
-    o->key = dp - r * 0.3f;
+    o->key = dp - r * 0.3f; o->see = 1;
 }
 /* something long and round between two points: it looks alike from all sides too */
 static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
@@ -157,7 +158,7 @@ static void bough(int m, S3 a, S3 b, float w0, float w1, u32 col) {
     const float X[4] = {x0 + dy * w0 * k0, x0 - dy * w0 * k0, x1 - dy * w1 * k1, x1 + dy * w1 * k1}, Y[4] = {y0 - dx * w0 * k0, y0 + dx * w0 * k0, y1 + dx * w1 * k1, y1 - dx * w1 * k1};
     SDL_Color c = lit(glint(col, so.lc), 0.86f, so.a);
     for (int i = 0; i < 4; i++) { o->v[i].position = (SDL_FPoint){X[i], Y[i]}; uv_of(m, i == 1 || i == 2 ? 0.45f : 0.05f, i > 1, &o->v[i].tex_coord); o->v[i].color = c; }
-    o->key = (d0 + d1) / 2;
+    o->key = (d0 + d1) / 2; o->see = 0;
 }
 /* turned on a lathe: n sides between two rings; u: how much of the picture a side takes */
 static void ring(int m, float x, float y, int n, float r0, float h0, float r1, float h1, float v0, float v1, float u, u32 col, int two) {
@@ -194,6 +195,7 @@ static void crossed(int m, float w, float h) {
     for (int i = 0; i < 2; i++) { float x = (i ? 0.7071f : 0.7071f) * w / 2, y = (i ? 0.7071f : -0.7071f) * w / 2; quad(m, (S3){-x, -y, h}, (S3){x, y, h}, (S3){x, y, 0}, (S3){-x, -y, 0}, 0, 0, 1, 1, 0xFFFFFFFFu, 1, 0); }
 }
 static void door_on(float y, float h) { quad(MA_DOOR, (S3){-16, y, h + 60}, (S3){16, y, h + 60}, (S3){16, y, h - 3}, (S3){-16, y, h - 3}, 0, 0, 1, 1, WHITE_, 0, 14); }
+static void hatch_on(float h) { quad(MA_PLANK, (S3){-9, -42, h + 0.6f}, (S3){9, -42, h + 0.6f}, (S3){9, -26, h + 0.6f}, (S3){-9, -26, h + 0.6f}, 0, 0, 1, 1, PX(112, 78, 54), 1, 4); }
 static void window_on(float x, float y, float h) { quad(MA_WINDOW, (S3){x - 13, y, h + 28}, (S3){x + 13, y, h + 28}, (S3){x + 13, y, h}, (S3){x - 13, y, h}, 0, 0, 1, 1, WHITE_, 0, 14); }
 
 static void grow_tree(int kind, int v) {
@@ -229,6 +231,7 @@ static void grow_tree(int kind, int v) {
     if (wl) ring(MA_CURTAIN, 0, 0, 10, 84, 34, 62, 122, 0, 1, 1, PX(236, 240, 232), 2);
 }
 /* what stands in the houses: the boxes of rooms.h. What stands on something is drawn after it */
+static int so_open;                                     /* the tower we stand on ourselves: without its roof, and nothing between us and the land. 2: only the lamp room, over who stands behind it */
 static void furniture_parts(int kind, int v) {
     static const u8 M[] = {[BM_WOOD] = MA_PLANK, [BM_PLAIN] = MA_PLAIN, [BM_STONE] = MA_BLOCK, [BM_BOOKS] = MA_BOOKS, [BM_JARS] = MA_JARS, [BM_FIRE] = MA_FIRE, [BM_LEAF] = MA_LEAF, [BM_STEEL] = MA_PLAIN, [BM_CLOTH] = MA_PLAIN};
     int n = 0;
@@ -237,6 +240,7 @@ static void furniture_parts(int kind, int v) {
         int from = nsides;
         if (b->mat == BM_LEAF) { for (int q = 0; q < 6; q++) leafball((v > 1 ? MA_BERRY : MA_BUSH) + (v & 1), cosf(q * 1.05f) * 5, b->y + sinf(q * 1.05f) * 5, 17 + (q & 1) * 5, 7, 0.9f, q & 1); leafball(MA_BUSH, 0, b->y, 25, 7, 1, 0); }
         else if (b->mat == BM_FIRE) { u32 lc = so.lc; so.lc = WHITE_; for (int q = 0; q < (b->w < 4 ? 2 : 1); q++) { float X = q ? 0 : b->w, Y = q ? b->w : 0; quad(MA_FIRE, (S3){b->x - X, b->y - Y, b->h1}, (S3){b->x + X, b->y + Y, b->h1}, (S3){b->x + X, b->y + Y, b->h0}, (S3){b->x - X, b->y - Y, b->h0}, 0, 0, 1, 1, WHITE_, 1, 0); } so.lc = lc; }
+        else if (b->mat == BM_ROUND) { ring(MA_PLAIN, b->x, b->y, 12, b->w, b->h0, b->w, b->h1, 0, 1, 1, mul(b->col, 0.86f), 0); disc(MA_PLAIN, b->x, b->y, 12, b->w, b->h1, b->col, 0); }
         else block(M[b->mat], b->x, b->y, b->w, b->d, b->h0, b->w, b->d, b->h1, b->mat == BM_STONE ? clampf((b->h1 - b->h0) / 60, 0.2f, 1) : 1, b->col);
         for (int q = from; q < nsides; q++) sides[q].key -= b->h0 * 0.8f + n * 0.3f + (kind == PR_SHELF && n ? 30 : 0);
         n++;
@@ -277,8 +281,20 @@ static void solid_parts(int kind, int v) {
         bough(MA_BARK, (S3){-13, 0, 33}, (S3){13, 0, 33}, 1.6f, 1.6f, WD); bough(MA_PLAIN, (S3){0, 0, 33}, (S3){0, 0, 23}, 0.5f, 0.5f, PX(220, 200, 160)); ring(MA_BARREL, 0, 0, 6, 2.6f, 18, 3.2f, 23, 0, 1, 1, WHITE_, 2);
         gable(0, 0, 18, 14, 37, 50, PX(206, 98, 80), WD); break;
     case PR_WAYSTONE: block(MA_ROCK, 0, 0, 12, 10, 0, 11, 9, 5, 0.3f, ST); block(MA_RUNE, 0, 0, 9, 7, 5, 6, 5, 44, 1, PX(158, 166, 200)); block(MA_ROCK, 0, 0, 6, 5, 44, 2.5f, 2, 49, 0.3f, PX(158, 166, 200)); break;
+    case PR_COLUMN: {                                   /* grown by the drop, from the floor and from the roof until they met */
+        static const float R[] = {15, 11, 8.5f, 7.2f, 7, 7.6f, 9.5f, 13, 18};
+        for (int j = 0; j < 8; j++) ring(MA_ROCK, 0, 0, 8, R[j], j * 23.0f, R[j + 1], j * 23.0f + 23, 0, 1, 0.33f, PX(132, 158, 166), 0);
+        break; }
+    case PR_POST:                                       /* in the diggings: four timbers under a cross of beams */
+        for (int j = 0; j < 4; j++) block(MA_PLANK, j & 1 ? 7 : -7, j & 2 ? 7 : -7, 3.2f, 3.2f, 0, 3.2f, 3.2f, 164, 1, WD);
+        block(MA_PLANK, 0, 0, 15, 4, 164, 15, 4, 174, 1, WD); block(MA_PLANK, 0, 0, 4, 15, 174, 4, 15, 184, 1, WD); break;
     case PR_PILLAR: {
         u32 c = PX(148, 152, 178); int broken = v & 1; float H = broken ? 58 : 70;
+        if (halls(my_zone)) {                           /* in the halls they carry the vault */
+            block(MA_BLOCK, 0, 0, 13, 13, 0, 13, 13, 9, 0.25f, c);
+            for (int j = 0; j < 4; j++) ring(MA_ROCK, 0, 0, 8, 9.5f - j * 0.25f, 9 + j * 39.5f, 9.25f - j * 0.25f, 48.5f + j * 39.5f, 0, 1, 0.33f, c, 0);
+            block(MA_BLOCK, 0, 0, 10, 10, 167, 15, 15, 180, 0.25f, c); break;
+        }
         block(MA_BLOCK, 0, 0, 13, 13, 0, 13, 13, 7, 0.25f, c); ring(MA_ROCK, 0, 0, 8, 9.5f, 7, 8.5f, 38, 0, 1, 0.33f, c, 0); ring(MA_ROCK, 0, 0, 8, 8.5f, 38, 8.5f, H, 0, 1, 0.33f, c, 0);
         if (broken) disc(MA_ROCK, 0, 0, 8, 8.5f, H, c, 0); else block(MA_BLOCK, 0, 0, 10, 10, 70, 13, 13, 77, 0.25f, c); break; }
     case PR_GATE: {
@@ -297,9 +313,9 @@ static void solid_parts(int kind, int v) {
         for (int j = 0; j < 5; j++) ring(MA_BLOCK, 0, 0, 12, R0 + (R1 - R0) * j / 5, H * j / 5 + (b && !j ? 9 : 0), R0 + (R1 - R0) * (j + 1) / 5, H * (j + 1) / 5, 0, 1, 0.5f, c, 0);
         door_on(R0 * 0.966f + 0.8f, b ? 9 : 0); window_on(0, R0 * 0.966f + (R1 - R0) * 0.5f + 1, H * 0.46f); window_on(0, R0 * 0.966f + (R1 - R0) * 0.8f + 1, H * 0.74f);
         if (b) {
-            ring(MA_BLOCK, 0, 0, 12, 30, 206, 42, 214, 0, 0.25f, 0.5f, c, 0); ring(MA_BLOCK, 0, 0, 12, 42, 214, 42, 220, 0, 0.2f, 0.5f, c, 0); disc(MA_ROCK, 0, 0, 12, 42, 220, c, 0); ring(MA_BARS, 0, 0, 12, 40, 220, 40, 232, 0, 0.4f, 0.75f, GO, 1);
-            ring(MA_PLAIN, 0, 0, 8, 12, 220, 18, 227, 0, 1, 1, GO, 2); for (int i = 0; i < 4; i++) { float a = 0.7854f + i * 1.5708f; block(MA_PLAIN, cosf(a) * 33, sinf(a) * 33, 2.4f, 2.4f, 220, 2.4f, 2.4f, 264, 1, GO); }
-            ring(MA_SHINGLE, 0, 0, 8, 48, 262, 1, 304, 0, 1, 0.5f, PX(196, 96, 84), 2);
+            ring(MA_BLOCK, 0, 0, 12, 30, 196, 49, 214, 0, 0.5f, 0.5f, c, 0); ring(MA_BLOCK, 0, 0, 12, 49, 214, 49, 220, 0, 0.2f, 0.5f, c, 0); disc(MA_ROCK, 0, 0, 12, 49, 220, c, -30); ring(MA_BARS, 0, 0, 12, 47, 220, 47, 232, 0, 0.4f, 0.75f, GO, 1);
+            ring(MA_PLAIN, 0, 0, 8, 12, 220, 18, 230, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 8, 17.4f, 229, PX(120, 60, 40), 4); for (int i = 0; i < 4; i++) { float a = 0.7854f + i * 1.5708f; block(MA_PLAIN, cosf(a) * 46, sinf(a) * 46, 2.4f, 2.4f, 220, 2.4f, 2.4f, so_open ? 233 : 264, 1, GO); }
+            if (so_open) hatch_on(220); else ring(MA_SHINGLE, 0, 0, 8, 55, 262, 1, 304, 0, 1, 0.5f, PX(196, 96, 84), 2);
         } else {
             ring(MA_SHINGLE, 0, 0, 12, 40, 176, 1, 228, 0, 1, 0.5f, PX(196, 92, 78), 2);
             bough(MA_BARK, (S3){0, 28, 186}, (S3){0, 48, 186}, 4, 4, WD);
@@ -308,10 +324,11 @@ static void solid_parts(int kind, int v) {
         break; }
     case PR_LIGHT: {
         u32 w = PX(248, 242, 232), rd = PX(214, 82, 72);
+        if (so_open == 2) { ring(MA_GLASS, 0, 0, 8, 19, 220, 19, 256, 0, 1, 1, WHITE_, 0); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2); break; }
         ring(MA_ROCK, 0, 0, 10, 60, 0, 48, 14, 0, 0.5f, 0.6f, ST, 0); disc(MA_ROCK, 0, 0, 10, 48, 14, topped(ST), -40);
         for (int j = 0; j < 6; j++) ring(MA_PLAIN, 0, 0, 12, 44 - j * 3, 14 + j * 33, 41 - j * 3, 47 + j * 33, 0, 1, 1, j & 1 ? rd : w, 0);
         door_on(44, 14); window_on(0, 34.5f, 112); window_on(0, 29, 172);
-        ring(MA_PLAIN, 0, 0, 12, 27, 210, 36, 216, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 12, 36, 217, GO, 0); ring(MA_BARS, 0, 0, 12, 35, 217, 35, 228, 0, 0.4f, 0.75f, GO, 1); ring(MA_GLASS, 0, 0, 8, 23, 217, 23, 256, 0, 1, 1, WHITE_, 0); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2);
+        ring(MA_PLAIN, 0, 0, 12, 27, 200, 48, 216, 0, 1, 1, GO, 0); ring(MA_PLAIN, 0, 0, 12, 48, 216, 48, 220, 0, 1, 1, GO, 0); disc(MA_PLAIN, 0, 0, 12, 48, 220, mul(GO, 0.8f), -30); ring(MA_BARS, 0, 0, 12, 46, 220, 46, 232, 0, 0.4f, 0.75f, GO, 1); ring(MA_GLASS, 0, 0, 8, 19, 220, 19, 256, 0, 1, 1, WHITE_, 0); if (so_open) hatch_on(220); ring(MA_PLAIN, 0, 0, 8, 31, 254, 1, 288, 0, 1, 1, topped(rd), 2);
         block(MA_PLAIN, 66, 0, 23, 20, 0, 23, 20, 50, 1, w); gable(66, 0, 28, 26, 48, 80, rd, w); window_on(66, 20.8f, 14); break; }
     case PR_BOAT: {
         static const float X[6] = {-27, -18, -6, 8, 19, 28}, W[6] = {5, 9, 11, 10.5f, 7, 0.6f}, T_[6] = {14, 12.5f, 12, 12, 13.5f, 17}; u32 c = BOAT[v], in = PX(150, 104, 66);
@@ -350,11 +367,19 @@ static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, fl
     if (gvt != t) { gsend(); gvt = t; }
     for (int i = 0; i < nsides; i++) {
         if (ngvb + 6 > LEN(gvb)) gsend();
-        SDL_Vertex *o = &gvb[ngvb], *q = sides[i].v; o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3]; ngvb += 6;
+        SDL_Vertex *o = &gvb[ngvb], *q = sides[i].v;
+        if (fog_on && sides[i].see) for (int j = 0; j < 4; j++) q[j].color.a = (u8)(q[j].color.a * (1 - fogged(q[j].position.y, sides[i].key)));
+        o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3]; ngvb += 6;
+        if (!fog_on || sides[i].see || fogged(q[0].position.y, sides[i].key) + fogged(q[2].position.y, sides[i].key) < 0.004f) continue;
+        if (ngvb + 6 > LEN(gvb)) gsend();
+        o = &gvb[ngvb]; ngvb += 6;
+        for (int j = 0; j < 4; j++) { q[j].color = fog_at(q[j].position.y, sides[i].key, a); uv_of(MA_WHITE, 0.5f, 0.5f, &q[j].tex_coord); }
+        o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; o[3] = q[0]; o[4] = q[2]; o[5] = q[3];
     }
     land_quads += nsides;
 }
 #else
+static int so_open;
 static void make_solids(void) { }
 static void draw_solid(int kind, int v, float x, float y, float base, u32 lc, float a) { (void)kind; (void)v; (void)x; (void)y; (void)base; (void)lc; (void)a; }
 #endif

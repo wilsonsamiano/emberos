@@ -97,11 +97,14 @@ static int mossy(const void *arg, V3 q) {                /* stone, green on top,
     return q.y < -0.7f + 0.1f * sinf(q.x * 12) ? MT_C : MT_A;
 }
 /* a standing stone that has stopped standing. king: the biggest of them */
-static void walkstone(Easel *e, Frame F, int an, float t, int king) {
+/* what: 0 of the downs, 1 their king, 2 of coral, from the caves */
+static void walkstone(Easel *e, Frame F, int an, float t, int what) {
+    int king = what == 1;
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     float g = king ? 1.62f : 1;
     m[MT_A] = matte(king ? 0x8c88a4 : 0xa49c98); m[MT_B] = matte(king ? 0xb89c44 : 0x7ca04c); m[MT_C] = matte(king ? 0x64607c : 0x7c7470); m[MT_D] = matte(king ? 0x9894ac : 0xb4aca4); m[MT_GLOW] = glowing(king ? 0xffb050 : 0x74e8d0); m[MT_WHITE] = glowing(0xfff8e0); m[MT_EYE] = matte(0x2c2438); m[MT_GOLD] = matte(0xd8b04c);
+    if (what == 2) { m[MT_A] = matte(0xd88078); m[MT_B] = matte(0x58b0a4); m[MT_C] = matte(0xa85468); m[MT_D] = matte(0xf0a890); m[MT_GLOW] = glowing(0x90f0ff); m[MT_GOLD] = matte(0xf4d4b0); }
     e->k *= g; F.o = vmul(F.o, 1 / g);
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), s1 = a.walk * sinf(a.w), slam = an == AN_ART1;
     Frame R = moved(F, 0, 0, hit * 9 / g - back * 3 - a.hurt * 2 - a.hop * 5);
@@ -132,10 +135,14 @@ static void walkstone(Easel *e, Frame F, int an, float t, int king) {
     }
 }
 /* a hermit crab in the lamp of a lighthouse that fell into the sea */
-static void lampcrab(Easel *e, Frame F, int an, float t) {
+/* kind: 1 the pale ones in the caves, 2 the oldest of them */
+static void lampcrab(Easel *e, Frame F, int an, float t, int kind) {
     Act8 a = act_of(an, t);
     Mat *m = e->mat;
     m[MT_A] = matte(0xe0684c); m[MT_B] = matte(0xf8b088); m[MT_C] = matte(0xa03c44); m[MT_GOLD] = metal(0xc89048); m[MT_GLOW] = glowing(0xffe490); m[MT_GLOW2] = glowing(0xffb848); m[MT_WHITE] = glowing(0xffffff); m[MT_EYE] = matte(0x201828); m[MT_STEEL] = metal(0x6c98a0); m[MT_D] = matte(0x4c8478);
+    if (kind) { m[MT_A] = matte(kind == 2 ? 0x3c5c94 : 0x8cb8c4); m[MT_B] = matte(kind == 2 ? 0x90b4d4 : 0xd8ecec); m[MT_C] = matte(kind == 2 ? 0x2c3c6c : 0x54849c); }
+    if (kind == 1) { m[MT_GLOW] = glowing(0xa0f4f0); m[MT_GLOW2] = glowing(0x50c8dc); }
+    if (kind == 2) { e->k *= 1.9f; F.o = vmul(F.o, 1 / 1.9f); }
     float hit = fmaxf(a.blow, a.sp), back = fmaxf(-a.blow, -a.sp), snap = an == AN_ART1;
     Frame R = moved(F, a.walk * 0.8f * sinf(a.w), 0, hit * 7 - back * 4 - a.hurt * 4 - a.hop * 7);
     Frame B = turned(moved(R, 0, 7.6f + 0.35f * a.breath + a.walk * fabsf(sinf(a.w)) * 0.9f - back * 1.6f + a.hop * 3, 0), back * 0.12f - hit * 0.16f, a.walk * 0.05f * sinf(a.w), 0);

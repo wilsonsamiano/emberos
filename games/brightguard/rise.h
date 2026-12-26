@@ -62,6 +62,12 @@ static void rise_make(int zone) {
 }
 static float rise_at(int x, int y) { x += RISE_OUT; y += RISE_OUT; return !rise.top ? CLIFF : rise.top[clampi(y, 0, rise.h - 1) * rise.w + clampi(x, 0, rise.w - 1)]; }
 static int rock_at(int x, int y) { x += RISE_OUT; y += RISE_OUT; return rise.rock && x >= 0 && y >= 0 && x < rise.w - 1 && y < rise.h - 1 && rise.rock[y * rise.w + x]; }
+/* how steep it is about this tile, a step to a step: trees don't hold on a wall */
+static float rise_steep(int x, int y) {
+    float s = 0;
+    for (int k = -2; k <= 2; k += 2) s = fmaxf(s, hypotf(rise_at(x + k + 1, y) - rise_at(x + k - 1, y), rise_at(x, y + k + 1) - rise_at(x, y + k - 1)) / (2 * TILE));
+    return s;
+}
 static float rise_px(float px, float py) {              /* in between the corners, by pixels of the map */
     float x = px / TILE, y = py / TILE, fx = x - floorf(x), fy = y - floorf(y);
     int i = (int)floorf(x), j = (int)floorf(y);

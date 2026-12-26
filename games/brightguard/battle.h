@@ -6,6 +6,7 @@
 #define VW_BATTLE_H
 #include "stage.h"
 #include "afar.h"
+#include "vista.h"
 
 static int scenes = 1;                                  /* Menu > Battle view */
 static double sc_foe_at;                                /* when there was last someone to fight */
@@ -149,18 +150,8 @@ static void scene_tick(float dt, int panel) {          /* panel: a menu covers t
 
 /* ---------- what lies behind ---------- */
 enum { BKW = 768, BKH = 128 };
-static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon; cave: 0 hills, 1 the hall's walls, 2 only the sky, over the sea; 3 hills under snow */
+static u32 far_px(int cave, int x, int y) {             /* y counts up from the horizon; cave: 0 hills, 2 only the sky, over the sea; 3 hills under snow */
     float a = x * 6.2831853f / BKW;
-    if (cave == 1) {                                    /* the hall of the tollhouse: arches between buttresses */
-        int c = x % 96, in = abs(c - 56), top = in < 26 ? 62 + (int)sqrtf((float)(26 * 26 - in * in)) : 0;
-        float fade = clampf(1.05f - y / 118.0f, 0, 1);
-        u32 k;
-        if (c < 16) { k = mul(PX(104, 94, 132), c < 3 ? 1.2f : c > 12 ? 0.62f : 0.92f); if (y % 22 == 0) k = mul(k, 0.7f); if (y < 9 || (y > 78 && y < 86)) k = mul(PX(118, 106, 146), c < 3 ? 1.2f : c > 12 ? 0.7f : 1); }
-        else if (in < 26 && y < top - 6) { k = mix(PX(20, 16, 34), PX(34, 40, 66), clampf(1 - y / 60.0f, 0, 1)); if (in % 9 == 0 && y > 8) k = PX(62, 58, 82); if (y == 30 || y == 58) k = PX(62, 58, 82); if (y < 7) k = mix(PX(40, 84, 104), PX(70, 130, 144), (NOISE(1, x, y * 5) & 63) / 63.0f); }
-        else if (in < 26 && y < top) k = mul(PX(124, 112, 150), (x / 5 + y / 6) & 1 ? 0.95f : 0.8f);
-        else { int row = y / 10, off = (row & 1) * 9, u = (x + off) % 18; k = mul(PX(76, 68, 98), 0.86f + (whash((u32)((x + off) / 18), (u32)row, 12) & 31) * 0.009f); if (u == 0 || y % 10 == 0) k = mul(k, 0.66f); else if (u == 1 || y % 10 == 9) k = mul(k, 1.14f); if (NOISE(1, x, y) > 176) k = mix(k, PX(60, 92, 80), 0.35f); }
-        return mix(PX(16, 12, 24), k, fade);
-    }
     int dith = (x + y) & 1;
     float far1 = 62 + 23 * sinf(a * 3 + 1) + 13 * sinf(a * 7 + 2) + 8 * sinf(a * 13) + (NOISE(0, x, 7) - 128) / 22.0f, far2 = 24 + 9 * sinf(a * 4 + 4) + 5 * sinf(a * 9 + 1) + (NOISE(0, x, 90) - 128) / 40.0f, hill = 13 + 5 * sinf(a * 5 + 3) + 3 * sinf(a * 11);
     int tc = x % 11 - 5, th = 9 + (int)(whash((u32)(x / 11), 5, 6) % 9);
@@ -247,11 +238,11 @@ static void draw_far(u32 lc, float night) {
     int room = my_zone == Z_ROOMS, cave = indoors(my_zone);
     const Zone *z = &ZN[my_zone];
     float hy = horizon(), W = z->w * TILE, H = z->h * TILE;
-    SDL_Texture *b = smooth(backdrop(snowy(my_zone) ? 3 : cave));
-    u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? PX(16, 12, 24) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
-    if (room) eg_rect(0, 0, VWw, VWh, RGB(14, 10, 16));
-    if (hy > BKH && !room) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
-    if (b && !room) {
+    SDL_Texture *b = cave ? NULL : smooth(backdrop(snowy(my_zone) ? 3 : 0));      /* indoors there are walls and a ceiling, and nothing behind them */
+    u32 c = dimmed(cave ? PX(214, 206, 236) : mix(lc, PX(255, 255, 255), 0.12f)), top = cave ? mul(hall_look(my_zone)->dark, 1.2f) : mix(PX(0, 0, 0), PX(94, 156, 226), 0.96f);
+    if (cave) { u32 k = room ? PX(14, 10, 16) : hall_look(my_zone)->dark; eg_rect(0, 0, VWw, VWh, RGB((u8)cr(k), (u8)cg(k), (u8)cb(k))); }
+    if (hy > BKH && !cave) { u32 q = PX(cr(top) * cr(c) / 255, cg(top) * cg(c) / 255, cb(top) * cb(c) / 255); eg_rect(0, 0, VWw, (int)hy - BKH + 2, RGB((u8)cr(q), (u8)cg(q), (u8)cb(q))); }
+    if (b) {
         SDL_SetTextureColorMod(b, (u8)cr(c), (u8)cg(c), (u8)cb(c));
         float x0 = -fmodf(bc.yaw / 6.2831853f * BKW * 2 + BKW * 64, BKW);
         for (float x = x0; x < VWw; x += BKW) { SDL_FRect d = {x, hy - BKH + 1, BKW, BKH}; SDL_RenderCopyF(eg.ren, b, NULL, &d); }
@@ -276,7 +267,7 @@ static void draw_far(u32 lc, float night) {
         }
     }
     /* the ground */
-    u32 base = dimmed(room ? PX(14, 10, 16) : cave ? PX(26, 22, 38) : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
+    u32 base = dimmed(room ? PX(14, 10, 16) : cave ? hall_look(my_zone)->dark : snowy(my_zone) ? PX(cr(lc) * 210 / 255, cg(lc) * 222 / 255, cb(lc) * 240 / 255) : PX(cr(lc) * 60 / 255, cg(lc) * 112 / 255, cb(lc) * 74 / 255)), gc = dimmed(lc);
     int y0 = (int)ceilf(hy);
     eg_rect(0, y0, VWw, VWh - y0, RGB((u8)cr(base), (u8)cg(base), (u8)cb(base)));
     float up = my_ent >= 0 && !snowy(my_zone) ? clampf(P[my_ent].high / 200, 0, 1) : 0;     /* from the air it is woods that go on to the hills */
@@ -359,7 +350,7 @@ static void draw_far(u32 lc, float night) {
         for (int m = 2; m >= 0; m--) if (n[m] && tx[m]) SDL_RenderGeometry(eg.ren, tx[m], v[m], n[m], NULL, 0);
     }
     /* the air between */
-    u32 hz = dimmed(cave ? PX(22, 18, 34) : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
+    u32 hz = dimmed(cave ? hall_look(my_zone)->deep : snowy(my_zone) ? PX(cr(lc) * 216 / 255, cg(lc) * 228 / 255, cb(lc) * 246 / 255) : PX(cr(lc) * 190 / 255, cg(lc) * 214 / 255, cb(lc) * 200 / 255));
     if (!room) for (int y = 0; y < 34; y++) { float a = 1 - y / 34.0f; eg_rect(0, y0 + y, VWw, 1, RGBA((u8)cr(hz), (u8)cg(hz), (u8)cb(hz), (u8)(a * a * (cave ? 220 : 90)))); }
 #else
     (void)lc; (void)night;

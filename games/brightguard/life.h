@@ -65,10 +65,10 @@ static int decor_at(const Zone *z, int tx, int ty, int *var, float *x, float *y)
         else if (wood) k = q < 18 ? D_FERN : q < 30 ? D_LEAVES : q < 37 ? D_CAP : q < 50 ? D_TUFT : -1;
         else k = lush > 150 ? (q < 24 ? D_TUFT : q < 38 ? D_CLOVER : q < 48 ? D_BLOOM : q < 54 ? D_TALL : -1) : q < 20 ? D_TUFT : q < 26 ? D_CLOVER : q < 29 ? D_PEBBLE : -1;
     } else if (t == T_PATH) k = q < 7 ? D_PEBBLE : -1;
-    else if (t == T_WATER) k = my_zone != Z_TOLL && my_zone != Z_SHORE && !snowy(my_zone) && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
+    else if (t == T_WATER) k = !halls(my_zone) && my_zone != Z_SHORE && !snowy(my_zone) && q < 15 && (tile_at(z, tx + 1, ty) != T_WATER || tile_at(z, tx - 1, ty) != T_WATER || tile_at(z, tx, ty + 2) != T_WATER) ? D_LILY : -1;
     else if (t == T_SAND) k = q < 6 ? D_PEBBLE : -1;
     else if (t == T_MUD) k = q < 12 ? D_TALL : q < 22 ? D_PEBBLE : -1;
-    else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < 14 ? D_GLOWCAP : -1;
+    else if (t == T_CAVE) k = q < 9 ? D_RUBBLE : q < 9u + hall_look(my_zone)->caps ? D_GLOWCAP : -1;
     if (k < 0) return -1;
 grown:
     *var = h >> 9 & 3; *x = tx * TILE + 2 + (h >> 12 & 11); *y = ty * TILE + 4 + (h >> 17 & 11);
@@ -140,7 +140,7 @@ static u32 weather_light(u32 lc) { lc = mix(lc, PX(cr(lc) * 176 / 255, cg(lc) * 
 /* ---------- on the ground: water and the shadows of clouds ---------- */
 static void ground_life(const Zone *z, float t, float night) {
     if (my_zone == Z_ROOMS) return;
-    int cave = my_zone == Z_TOLL;
+    int cave = halls(my_zone);
     float ox = fmodf(t * 2.6f + 3 * sinf(t * 0.5f), 64), oy = fmodf(t * 1.7f, 64), wa = cave ? 0.3f : 0.62f - 0.25f * night;
     int X0 = cam_x / TILE, X1 = (cam_x + VWw) / TILE, Y0 = cam_y / TILE, Y1 = (cam_y + VWh) / TILE;
     if (bc.on) { X0 = (int)(bc.x / TILE) - 26; X1 = X0 + 52; Y0 = (int)(bc.y / TILE) - 26; Y1 = Y0 + 52; }

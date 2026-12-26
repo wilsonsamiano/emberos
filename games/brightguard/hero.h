@@ -26,7 +26,7 @@ static const char *const STANCE[NJOBS] = {
     "0 pel=0,-1.6,0 yaw=.4 lean=.1 hy=-.35 fr=3,0,-4 fl=-2.6,0,4 hr=5,-7.5,3.5 hl=-2.4,-3.6,6.6 wr=-.52,.78,.35 cape=.08",
     "0 pel=0,-1.8,0 yaw=-.4 lean=.14 hy=.35 fr=2.6,0,4.2 fl=-3,0,-4.4 hr=4.4,-3.4,7.6 wr=-.05,.72,.7 hl=-6.6,-7,1.2 cape=.14",
     "0 pel=0,-2,0 yaw=.95 lean=.06 hy=-.85 fr=3.2,0,-4.4 fl=-2.8,0,4.8 hl=-8,-3.6,6.4 wl=0,1,0 hr=1.6,-6,6 wr=-.6,0,.75 cape=.1",
-    "0 pel=0,-2.8,0 yaw=-.72 lean=.06 hy=.62 fr=3,0,5.8 fl=-2.8,0,-5 hr=8.2,-4.6,5.8 wr=.58,.34,.72 hl=-6.6,-7.6,-1.4 wl=0,1,0 cape=.18",
+    "0 pel=0,-2.6,0 yaw=-.36 lean=.2 hy=.34 hp=-.1 fr=5.2,0,4.2 fl=-5.2,0,-4.6 hr=6.2,-7.2,7.6 wr=.12,.7,.7 hl=-5.4,-6.6,6.2 wl=0,1,0 cape=.18",
 };
 #define BACK " ; "
 static const Move MOVES[NJOBS][NANIMS] = {
@@ -380,9 +380,36 @@ static void ride_pose(int go, float t, Pose *p) {
     for (int s = 0; s < 2; s++) { float *f = s ? p->fl : p->fr, *h = s ? p->hl : p->hr, sg = s ? -1 : 1; f[0] = sg * 9.4f; f[1] = 22.5f + g.y * 0.9f; f[2] = go == GO_FLY ? -5.0f : 1.0f; h[0] = sg * 2.7f; h[1] = go ? -6.4f : -7.6f; h[2] = 8.6f; }
     p->cape = go == GO_FLY ? 0.95f + 0.1f * sinf(g.w) : go ? 0.72f + 0.1f * sinf(g.w) : 0.1f;
 }
+/* the blades that are worn at the hip while there is no fight; staves and bows stay in the hand */
+static int put_away(const Easel *e, int job, int an) { return !e->armed && (job == J_RED || job == J_VANGUARD || job == J_DUELIST) && (an == AN_IDLE || an == AN_WALK || an == AN_FISH || an == AN_REST); }
+static void hilt(Easel *e, int job, V3 h, V3 w, V3 g, V3 fore) {
+    if (job == J_VANGUARD) {
+        limb(e, vmad(h, w, -3.4f), vmad(h, w, 1.6f), 0.85f, 0.85f, MT_LEATHER); ball(e, vmad(h, w, -3.8f), 1.3f, MT_GOLD);
+        limb(e, vmad(vmad(h, w, 2.0f), g, -3.8f), vmad(vmad(h, w, 2.0f), g, 3.8f), 0.95f, 0.95f, MT_GOLD);
+    } else if (job == J_DUELIST) {
+        limb(e, vmad(h, w, -2.6f), vmad(h, w, 1.2f), 0.75f, 0.75f, MT_DARK); limb(e, vmad(vmad(h, w, 1.5f), g, -2.0f), vmad(vmad(h, w, 1.5f), g, 2.0f), 0.8f, 0.8f, MT_GOLD);
+    } else {
+        limb(e, vmad(h, w, -3.0f), vmad(h, w, 1.4f), 0.75f, 0.75f, MT_DARK); ball(e, vmad(h, w, -3.4f), 1.15f, MT_GOLD);
+        Frame q; q.o = vmad(h, w, 2.0f); q.u = w; q.r = g; q.f = vcross(q.r, q.u); egg(e, &q, 2.9f, 1.3f, 2.9f, MT_GOLD, NULL, NULL);
+        limb(e, vmad(h, w, 2.0f), vadd(vmad(h, w, -2.4f), vmul(fore, 1.9f)), 0.5f, 0.5f, MT_GOLD);
+    }
+}
+/* one of them in its sheath. F: which way the wearer looks; hip: where the belt holds it; s: -1 on the left, 1 on the right. on, off: how far the hilt and the sheath are brought before the body, for a body that is only a picture */
+static void worn(Easel *e, int job, const Frame *F, V3 hip, int s, float on, float off) {
+    V3 w = vnorm(dirof(F, v3(s * 0.20f, -0.66f, -0.72f))), g = vnorm(vcross(w, F->r)), h = vmad(hip, w, -3.2f), z = v3(0, 0, 1);
+    float ln = WLEN[job] + 1, fat = job == J_VANGUARD ? 1.7f : job == J_DUELIST ? 1.35f : 1.2f;
+    V3 a = vmad(vmad(h, w, 2.8f), z, off), b = vmad(vmad(h, w, ln), z, off);
+    e->part = (u8)(s < 0 ? 26 : 27);
+    if (job == J_DUELIST) { V3 m = vmad(a, w, 5), c = vmad(m, vnorm(vmad(w, g, 0.18f)), 6); limb(e, a, m, fat, fat, MT_LEATHER); limb(e, m, c, fat, 0.8f, MT_LEATHER); b = c; }
+    else limb(e, a, b, fat, fat * 0.75f, MT_LEATHER);
+    limb(e, a, vmad(a, w, 1.3f), fat + 0.25f, fat + 0.25f, MT_GOLD); limb(e, vmad(b, w, -1.6f), b, fat * 0.8f + 0.2f, fat * 0.55f + 0.2f, MT_GOLD);
+    e->part = (u8)(s < 0 ? 28 : 29);
+    hilt(e, job, vmad(h, z, on), w, g, F->f);
+}
 /* weapons, tools and the bird under the saddle: whatever the hands (hr, hl) hold, pointing along wr and wl. sr, sl: the shoulders */
 static void held(Easel *e, const Doll *d, int job, int man, const Pose *p, int an, float t, float facing, int coat, const Frame *T, V3 hr, V3 hl, V3 wr, V3 wl, V3 sr, V3 sl, const V3 *foot) {
     V3 up = v3(0, cosf(TILT), sinf(TILT));
+    int away = put_away(e, job, an);
     e->part = 16;
     V3 side = vnorm(vcross(wr, T->r));
     if (coat) {
@@ -396,26 +423,23 @@ static void held(Easel *e, const Doll *d, int job, int man, const Pose *p, int a
     } else switch (job) {
     case J_VANGUARD: {
         V3 g = vnorm(vcross(wr, vadd(T->r, vmul(T->f, 0.2f))));
-        limb(e, vmad(hr, wr, -3.4f), vmad(hr, wr, 1.6f), 0.85f, 0.85f, MT_LEATHER); ball(e, vmad(hr, wr, -3.8f), 1.3f, MT_GOLD);
-        limb(e, vmad(vmad(hr, wr, 2.0f), g, -3.8f), vmad(vmad(hr, wr, 2.0f), g, 3.8f), 0.95f, 0.95f, MT_GOLD);
-        e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.75f, 3.4f, MT_STEEL);
+        if (!away) { hilt(e, job, hr, wr, g, T->f); e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.75f, 3.4f, MT_STEEL); }
         e->part = 18;                                   /* the shield, on the forearm */
         V3 out = vnorm(vadd(vsub(hl, at(T, 1.0f, 8, -3)), vmul(T->r, -1.2f)));
         Frame q; q.o = vmad(hl, out, 0.4f); q.f = out; q.u = vnorm(vsub(vadd(T->u, vmul(up, 0.4f)), vmul(out, vdot(vadd(T->u, vmul(up, 0.4f)), out)))); q.r = vcross(q.f, q.u); if (vdot(q.r, T->r) < 0) q.r = vmul(q.r, -1);
         egg(e, &q, 6.4f, 8.6f, 2.6f, MT_A, shield_skin, NULL); break; }
     case J_DUELIST:
-        for (int s = 0; s < 2; s++) {
+        for (int s = 0; s < 2 && !away; s++) {
             V3 h = s ? hl : hr, w = s ? wl : wr, g = vnorm(vcross(w, T->r)), cu = vmad(w, g, 0.18f);
             e->part = (u8)(17 + s);
-            limb(e, vmad(h, w, -2.6f), vmad(h, w, 1.2f), 0.75f, 0.75f, MT_DARK); limb(e, vmad(vmad(h, w, 1.5f), g, -2.0f), vmad(vmad(h, w, 1.5f), g, 2.0f), 0.8f, 0.8f, MT_GOLD);
+            hilt(e, job, h, w, g, T->f);
             V3 m = vmad(h, w, 7); blade(e, vmad(h, w, 1.8f), vmad(m, w, 0.6f), g, 1.5f, 0.1f, MT_STEEL); blade(e, m, vmad(m, vnorm(cu), 6.2f), g, 1.45f, 4.6f, MT_STEEL);
         }
         break;
     case J_RED: {                                       /* a thin blade behind a round guard */
         V3 g = vnorm(vcross(wr, vadd(T->r, vmul(T->f, 0.2f))));
-        limb(e, vmad(hr, wr, -3.0f), vmad(hr, wr, 1.4f), 0.75f, 0.75f, MT_DARK); ball(e, vmad(hr, wr, -3.4f), 1.15f, MT_GOLD);
-        Frame q; q.o = vmad(hr, wr, 2.0f); q.u = wr; q.r = g; q.f = vcross(q.r, q.u); egg(e, &q, 2.9f, 1.3f, 2.9f, MT_GOLD, NULL, NULL);
-        limb(e, vmad(hr, wr, 2.0f), vadd(vmad(hr, wr, -2.4f), vmul(T->f, 1.9f)), 0.5f, 0.5f, MT_GOLD);
+        if (away) break;
+        hilt(e, job, hr, wr, g, T->f);
         e->part = 17; blade(e, vmad(hr, wr, 2.6f), vmad(hr, wr, WLEN[job] + 2), g, 1.05f, 6.5f, MT_STEEL); break; }
     case J_MENDER: case J_KINDLER: {
         float ln = WLEN[job], bk = WBACK[job];
@@ -456,6 +480,7 @@ static void held(Easel *e, const Doll *d, int job, int man, const Pose *p, int a
     }
 }
 #include "dollpaint.h"
+#include "film.h"
 /* coat: 1 and up for one who rides, 0 on foot */
 static void hero(Easel *e, const Look *k, int an, float t, float facing, int coat) {
     Pose p;
@@ -463,6 +488,8 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
     /* seen from the side, everyone turns a little toward us: faces show */
     facing += facing == 2 ? -0.3f : facing == 6 ? 0.3f : facing == 3 ? -0.15f : facing == 5 ? 0.15f : 0;
     if (coat) ride_pose(ride_go(an), t, &p); else hero_pose(job, is_man(k), an, t, &p);
+    const Film *f = FILMS[job][is_man(k)];
+    if (f && !coat && film_hero(e, f, k, &p, an, t, facing)) return;
     const Doll *d = doll_of(k);
     if (d) { doll_hero(e, d, k, &p, an, t, facing, coat); return; }
     easel_clear(e, FIGSCALE * (is_man(k) ? 1.08f : 1));
@@ -626,6 +653,7 @@ static void hero(Easel *e, const Look *k, int an, float t, float facing, int coa
         Frame q = turned(moved(T, s * (man ? 9.0f : 6.1f), 12.2f, 0), 0, s * 0.35f, 0);
         egg(e, &q, 3.7f, 2.9f, 3.9f, MT_STEEL, NULL, NULL); q = moved(q, s * 0.6f, -1.7f, 0); egg(e, &q, 3.7f, 1.2f, 3.9f, MT_GOLD, NULL, NULL);
     }
+    if (!coat && put_away(e, job, an)) for (int s = -1; s <= (job == J_DUELIST); s += 2) worn(e, job, &R, at(&H, s * (man ? 5.6f : 4.6f), 2.4f, 0.6f), s, 0, 0);
     held(e, NULL, job, man, &p, an, t, facing, coat, &T, hr, hl, wr, wl, sr, sl, foot);
     finish(e);
 }
