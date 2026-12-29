@@ -53,6 +53,7 @@ typedef struct {
     TTF_Font *f_big, *f_med, *f_small, *f_huge, *f_tiny;
     char name[32];
     int running;
+    int wayland;                    /* 1 on a Wayland desktop, 2 once the window had the focus */
     unsigned frame;
     float dt;                       /* seconds since the last frame (capped) */
     /* input */
@@ -85,6 +86,7 @@ void eg_quit(void);
 void eg_to_screen(void);
 int eg_frame(void);                     /* poll input; 0 = time to quit */
 void eg_present(void);
+void eg_typing(int on);                 /* every frame, in a game with a text field: is it open? */
 int eg_held(int b);
 int eg_pressed(int b);                  /* just pressed, or auto-repeat for directions */
 int eg_ok(void);                        /* the confirm button was pressed */
@@ -282,6 +284,11 @@ static void eg_open_pads(void) {
         if (SDL_IsGameController(i)) eg.pads[k++] = SDL_GameControllerOpen(i);
 }
 
+/* Typed letters are wanted now, or no longer. Wayland sends them without text input being on, so nothing opens there. */
+void eg_typing(int on) {
+    if (eg.wayland == 2 && SDL_GetEventState(SDL_TEXTINPUT) != (on ? SDL_ENABLE : SDL_DISABLE)) SDL_EventState(SDL_TEXTINPUT, on ? SDL_ENABLE : SDL_DISABLE);
+}
+
 int eg_init(const char *name, const char *title) {
     memset(&eg, 0, sizeof eg);
     snprintf(eg.name, sizeof eg.name, "%s", name);
@@ -293,6 +300,8 @@ int eg_init(const char *name, const char *title) {
         fprintf(stderr, "%s: SDL: %s\n", name, SDL_GetError());
         return 0;
     }
+    const char *drv = SDL_GetCurrentVideoDriver();
+    eg.wayland = drv && !strcmp(drv, "wayland");
     SDL_GameControllerAddMapping(EG_H700_MAP);
     const char *dbf = getenv("SDL_GAMECONTROLLERCONFIG_FILE");
     if (dbf) SDL_GameControllerAddMappingsFromFile(dbf);
@@ -441,6 +450,13 @@ int eg_frame(void) {
     while (SDL_PollEvent(&e)) {
         if (eg_hook && eg_hook(&e)) continue;
         if (e.type == SDL_QUIT) { fprintf(stderr, "%s: asked to quit\n", eg.name); eg.running = 0; }
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && eg.wayland == 1) {
+            /* With a keyboard attached, SDL turns text input on by itself. On Wayland that tells the desktop that a
+               text field is open, and its on-screen keyboard covers the game. Wayfire only listens to this once the
+               window has the focus. A game that types calls eg_typing. */
+            eg.wayland = 2;
+            SDL_StopTextInput();
+        }
         if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) eg_open_pads();
         if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
             int b = eg_key_button(e.key.keysym.sym);
