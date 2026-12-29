@@ -2305,7 +2305,7 @@ int main(int argc, char **argv) {
     if (getenv("BRIGHTGUARD_TOUR") || (argc > 1 && !strcmp(argv[1], "--tour"))) { name_device(); now_s = SDL_GetTicks() / 1000.0; tour_start(); }
     if (!eg.script || getenv("BRIGHTGUARD_UPDATE_URL")) upd_start();
     float t = 0, bt = 0;
-    while (eg_frame()) {
+    while (eg_typing(typing), eg_frame()) {
         if (eg.script && !getenv("EG_REALTIME")) now_s += eg.dt; else now_s = SDL_GetTicks() / 1000.0;
         t += eg.dt;
         name_device();
