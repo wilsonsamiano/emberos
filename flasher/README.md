@@ -37,8 +37,8 @@ Three steps, like Etcher: **Ember OS for** (a device from the newest release,
 or an image file on this computer), **Card** (removable drives only; when
 just one is plugged in it's picked for you), **Flash!**. Then it shows the
 download, the write and the read-back check, and says when the card can be
-taken out. It looks like the Ember launcher and works with a mouse, a
-keyboard (arrows, Enter, Esc) or a game controller (D-pad, A, B). You can
+taken out. It looks like the Ember launcher and works with a finger (swipe
+to scroll), a mouse, a keyboard (arrows, Enter, Esc) or a game controller (D-pad, A, B). You can
 also drop an image file on the window, or start it with one:
 `ember-flasher-gui IMAGE`, `--model rg34xx`, `--no-verify`, `--allow-loop`.
 
@@ -83,7 +83,7 @@ and macOS `EMBER_FLASHER_UPDATE_URL` points a test elsewhere.
 
     ember-flasher list [--all]                 drives it can write (--all: every disk, and why it isn't offered)
     ember-flasher models [--release TAG]       devices with images in the newest release
-    ember-flasher flash IMAGE [DRIVE]          write an image file: .img, .img.xz or .img.gz
+    ember-flasher flash IMAGE [DRIVE]          write an image file: .img, .img.xz, .img.gz or .iso
     ember-flasher flash --model NAME [DRIVE]   download the newest image for a device and write it
     ember-flasher download --model NAME        only download and check it
 

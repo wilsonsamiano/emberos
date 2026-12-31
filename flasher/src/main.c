@@ -3,7 +3,7 @@
  *
  *   ember-flasher list                       drives it can write (--all: every disk, and why not)
  *   ember-flasher models                     devices the newest release has images for
- *   ember-flasher flash IMAGE [DRIVE]        write an image file (.img, .img.xz, .img.gz)
+ *   ember-flasher flash IMAGE [DRIVE]        write an image file (.img, .img.xz, .img.gz, .iso)
  *   ember-flasher flash --model rg34xx [DRIVE]   download the newest image and write it
  *   ember-flasher download --model rg34xx    only download and check it
  *
@@ -41,7 +41,7 @@ static void usage(FILE *f) {
         "Ember Flasher %s: writes Ember OS to a microSD card or USB drive.\n\n"
         "  ember-flasher list [--all]               drives that can be written\n"
         "  ember-flasher models [--release TAG]     devices with images in the newest release\n"
-        "  ember-flasher flash IMAGE [DRIVE]        write an image file (.img, .img.xz, .img.gz)\n"
+        "  ember-flasher flash IMAGE [DRIVE]        write an image file (.img, .img.xz, .img.gz, .iso)\n"
         "  ember-flasher flash --model NAME [DRIVE] download the newest image for a device and write it\n"
         "  ember-flasher download --model NAME      download and check an image only\n\n"
         "Options:\n"

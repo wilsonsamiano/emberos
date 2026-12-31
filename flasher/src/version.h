@@ -6,7 +6,7 @@
 #ifndef EF_VERSION_H
 #define EF_VERSION_H
 #ifndef EF_BUILD        /* tests build others */
-#define EF_BUILD 2
+#define EF_BUILD 3
 #endif
-#define EF_NEWS "Sharp and the right size on high-resolution screens"
+#define EF_NEWS "Scroll lists with a finger, and choose .iso files too"
 #endif

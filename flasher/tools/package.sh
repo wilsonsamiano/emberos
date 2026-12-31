@@ -23,8 +23,8 @@ Writes Ember OS to a microSD card or USB drive.
 $2
 
 It downloads the newest Ember OS for the handheld you pick, or writes an
-image file you already have (.img, .img.xz, .img.gz), then reads the card
-back to check it. Only removable drives are offered; the disk your
+image file you already have (.img, .img.xz, .img.gz, .iso), then reads the
+card back to check it. Only removable drives are offered; the disk your
 computer runs from never is.
 
 It updates itself: when a newer version is out, a button offers it.
