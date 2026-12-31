@@ -88,6 +88,20 @@ void d_to_page(int wx, int wy, float *px, float *py) {
     *py = (wy * ky - OY) / S;
 }
 
+void d_pointer(float *px, float *py) {
+    int x, y;
+    SDL_GetMouseState(&x, &y);
+    d_to_page(x, y, px, py);
+}
+
+void d_clip(float x, float y, float w, float h) {
+    int x0 = (int)floorf(OX + x * S), y0 = (int)floorf(OY + y * S);
+    SDL_Rect c = {x0, y0, (int)ceilf(OX + (x + w) * S) - x0, (int)ceilf(OY + (y + h) * S) - y0};
+    SDL_RenderSetClipRect(R, &c);
+}
+
+void d_clip_off(void) { SDL_RenderSetClipRect(R, NULL); }
+
 Col d_mix(Col a, Col b, float t) {
     if (t < 0) t = 0;
     if (t > 1) t = 1;

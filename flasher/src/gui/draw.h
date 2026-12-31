@@ -33,6 +33,11 @@ void d_quit(void);
 void d_frame(void);
 /* page coordinates of a point in window pixels (for the mouse) */
 void d_to_page(int wx, int wy, float *px, float *py);
+/* where the pointer is, in page coordinates */
+void d_pointer(float *px, float *py);
+/* draw only inside this box, until d_clip_off() */
+void d_clip(float x, float y, float w, float h);
+void d_clip_off(void);
 Col d_mix(Col a, Col b, float t);
 Col d_alpha(Col c, Uint8 a);
 

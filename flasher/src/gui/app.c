@@ -1,6 +1,6 @@
 /*
  * Ember Flasher, the window app: pick a device (or an image file), pick a
- * card, Flash. Works with a mouse, a keyboard or a game controller.
+ * card, Flash. Works with a finger, a mouse, a keyboard or a game controller.
  *
  *   ember-flasher-gui [IMAGE] [--model NAME] [--no-verify] [--allow-loop]
  *
@@ -54,7 +54,11 @@ static struct {
     int ndrives;
     double drives_at;
     /* list screens */
-    int sel, scroll;
+    int sel;
+    float pos, vel;        /* how far the list is scrolled, and its glide after a swipe (a second) */
+    int reveal;            /* bring the selected row into view */
+    double glide_at;
+    float lx, ly, lw, lh;  /* where the list was drawn last; lw 0 when there is none */
     char dir[PATH_MAX];
     fentry files[MAXFILES];
     int nfiles;
@@ -68,6 +72,15 @@ static struct {
     int behind;            /* drawing the page under a list or dialog: it takes no mouse input */
     float click_x, click_y;
     float wheel;
+    /* a finger: it taps when it is lifted without having moved */
+    struct {
+        int down, moved, scrolls, caught;   /* caught: it stopped a gliding list */
+        SDL_TouchID dev;
+        SDL_FingerID id;
+        float x0, y0, y, v;
+        Uint32 at;
+        double since;
+    } fin;
     /* options */
     unsigned flags;
     int verify;
@@ -209,10 +222,17 @@ static int drive_too_small(const ef_drive *d) {
 
 /* ---------- choosing a file ---------- */
 
+/* a list that was just opened: at the top, or wherever the selected row is */
+static void list_top(void) {
+    A.sel = 0;
+    A.pos = A.vel = 0;
+    A.reveal = 1;
+}
+
 static int img_name(const char *n) {
     size_t l = strlen(n);
-    const char *ext[] = {".img", ".img.xz", ".img.gz", ".raw"};
-    for (size_t i = 0; i < 4; i++) {
+    const char *ext[] = {".img", ".img.xz", ".img.gz", ".iso", ".raw"};
+    for (size_t i = 0; i < sizeof ext / sizeof ext[0]; i++) {
         size_t e = strlen(ext[i]);
         if (l > e && !strcasecmp(n + l - e, ext[i])) return 1;
     }
@@ -243,7 +263,7 @@ static void load_dir(const char *dir) {
     static char roots[26][8];
     int nroots = ef_roots(roots, 26);
     A.nfiles = 0;
-    A.sel = A.scroll = 0;
+    list_top();
     if (!*dir && nroots > 1) {   /* Windows: the drives */
         A.dir[0] = 0;
         for (int i = 0; i < nroots; i++) {
@@ -401,15 +421,13 @@ static void open_step(int step) {
         job_models_get(&m);
         if (m.state == -1) job_models_fetch();
         A.scr = SCR_OS;
-        A.sel = 0;
+        list_top();
         if (A.src == SRC_MODEL && m.state == 1)
             for (int i = 0; i < m.n; i++) if (!strcmp(m.m[i].model, A.model.model)) A.sel = i;
-        A.scroll = 0;
     } else if (step == 1) {
         refresh_drives(1);
         A.scr = SCR_DRIVE;
-        A.sel = 0;
-        A.scroll = 0;
+        list_top();
         if (A.have_drive)
             for (int i = 0; i < A.ndrives; i++) if (!strcmp(A.drives[i].path, A.drive.path)) A.sel = i;
     } else if (step == 2) {
@@ -432,6 +450,8 @@ static void action(int a) {
         break;
     case SCR_OS: case SCR_FILES: case SCR_DRIVE: {
         int n = list_count();
+        A.reveal = 1;
+        A.vel = 0;
         if (a == A_UP && A.sel > 0) A.sel--;
         else if (a == A_DOWN && A.sel < n - 1) A.sel++;
         else if (a == A_LEFT) A.sel = A.sel > 5 ? A.sel - 5 : 0;
@@ -620,32 +640,46 @@ static void list_frame(const char *title, const char *sub, float *x, float *y, f
 /* draws a scrolling list; row(i, x, y, w, h, selected) draws one row */
 static void list_rows(float x, float y, float w, float h, int n, void (*row)(int, float, float, float, float, int)) {
     const float rh = 58;
-    int vis = (int)(h / rh);
+    float end = fmaxf(n * rh - 6 - h, 0), dt = (float)fmin(A.t - A.glide_at, 0.05);
+    A.glide_at = A.t;
+    A.lx = x; A.ly = y; A.lw = w; A.lh = h;
     if (A.wheel != 0 && hover(x, y, w, h)) {
-        A.scroll -= (int)A.wheel;
+        A.pos -= A.wheel * rh;
         A.wheel = 0;
-        if (A.scroll > n - vis) A.scroll = n - vis;
-        if (A.scroll < 0) A.scroll = 0;
-    } else {
-        if (A.sel < A.scroll) A.scroll = A.sel;
-        if (A.sel >= A.scroll + vis) A.scroll = A.sel - vis + 1;
+        A.vel = 0;
     }
-    for (int k = 0; k < vis && A.scroll + k < n; k++) {
-        int i = A.scroll + k;
-        float ry = y + k * rh;
-        if (A.mouse_moved && hover(x, ry, w, rh - 4)) A.sel = i;
+    A.pos += A.vel * dt;
+    A.vel *= expf(-3.5f * dt);
+    if (fabsf(A.vel) < 20) A.vel = 0;
+    if (A.reveal) {
+        A.reveal = 0;
+        A.pos = fminf(A.pos, A.sel * rh);
+        A.pos = fmaxf(A.pos, A.sel * rh + rh - 6 - h);
+    }
+    if (A.pos > end) { A.pos = end; A.vel = 0; }
+    if (A.pos < 0) { A.pos = 0; A.vel = 0; }
+    int pressed = A.fin.down && !A.fin.moved && !A.fin.caught && A.t - A.fin.since > 0.06;
+    int tapped = A.click && A.click_y >= y && A.click_y < y + h, chosen = -1;
+    d_clip(x - 2, y - 1, w + 4, h + 1);
+    for (int i = (int)(A.pos / rh); i < n && i * rh - A.pos < h; i++) {
+        float ry = y + i * rh - A.pos;
+        if (A.mouse_moved && hover(x, y, w, h) && hover(x, ry, w, rh - 4)) A.sel = i;
+        if (pressed && A.fin.x0 >= x && A.fin.x0 < x + w && A.fin.y0 >= fmaxf(y, ry) &&
+            A.fin.y0 < fminf(y + h, ry + rh - 6)) A.sel = i;
         int sel = i == A.sel;
         if (sel) {
             d_round(x, ry, w, rh - 6, 14, d_mix(C_PANEL2, C_ACCENT, 0.12f));
             d_round_border(x, ry, w, rh - 6, 14, 2, C_ACCENT);
         }
         row(i, x + 16, ry, w - 32, rh - 6, sel);
-        if (clicked(x, ry, w, rh - 6)) { A.sel = i; list_ok(i); return; }
+        if (tapped && clicked(x, ry, w, rh - 6)) chosen = i;
     }
-    if (n > vis) {   /* scroll bar */
-        float bh = h * vis / n, by = y + (h - bh) * A.scroll / (n - vis);
-        d_round(x + w + 8, by, 4, bh, 2, C_PANEL2);
+    d_clip_off();
+    if (end > 0) {   /* scroll bar */
+        float bh = h * h / (end + h), by = y + (h - bh) * A.pos / end;
+        d_round(x + w + 5, by, 5, bh, 2.5f, A.vel != 0 || A.fin.scrolls ? C_DIM : C_PANEL2);
     }
+    if (chosen >= 0) { A.sel = chosen; list_ok(chosen); }
 }
 
 static job_models M;
@@ -666,7 +700,7 @@ static void os_row(int i, float x, float y, float w, float h, int sel) {
         d_text("Look for the newest release on GitHub again", x, y + 30, 12, C_DIM, AL_LEFT);
     } else {
         d_text("Image file on this computer...", x, y + 8, 17, sel ? C_TEXT : C_ACCENT2, AL_LEFT);
-        d_text(".img, .img.xz or .img.gz, for example one you downloaded or built", x, y + 30, 12, C_DIM, AL_LEFT);
+        d_text(".img, .img.xz, .img.gz or .iso, for example one you downloaded", x, y + 30, 12, C_DIM, AL_LEFT);
     }
 }
 
@@ -719,7 +753,7 @@ static void draw_files(void) {
     list_frame("Choose an image file", *A.dir ? A.dir : "This PC", &x, &y, &w, &h);
     float ly = y + 92;
     if (A.nfiles == 0 || (A.nfiles == 1 && !strcmp(A.files[0].name, "..")))
-        d_text("No .img, .img.xz or .img.gz files in this folder", x + w / 2, ly + 160, 15, C_DIM, AL_CENTER);
+        d_text("No .img, .img.xz, .img.gz or .iso files in this folder", x + w / 2, ly + 160, 15, C_DIM, AL_CENTER);
     list_rows(x + 14, ly, w - 28, h - (ly - y) - 20, A.nfiles, file_row);
 }
 
@@ -956,6 +990,7 @@ static void draw_behind(void) {
 }
 
 static void draw(void) {
+    A.lw = 0;
     switch (A.scr) {
     case SCR_MAIN: refresh_drives(0); draw_main(); break;
     case SCR_OS: draw_behind(); draw_os(); draw_footer(SCR_OS); break;
@@ -998,6 +1033,54 @@ static int find_data(const char *const *rel, char *out, size_t n) {
 }
 
 /* ---------- input ---------- */
+
+/* Fingers are read here, not as the mouse SDL can make of them: a mouse clicks
+ * when it is pressed, so a swipe would choose the row it started on. */
+static void finger(const SDL_TouchFingerEvent *f, SDL_Window *win) {
+    /* a laptop's touchpad reports fingers too (macOS); there they move the pointer */
+    if (f->touchId == SDL_MOUSE_TOUCHID || SDL_GetTouchDeviceType(f->touchId) != SDL_TOUCH_DEVICE_DIRECT) return;
+    int ww, wh;
+    float x, y;
+    SDL_GetWindowSize(win, &ww, &wh);
+    d_to_page((int)(f->x * ww), (int)(f->y * wh), &x, &y);
+    if (f->type == SDL_FINGERDOWN) {
+        if (A.fin.down) return;                 /* one finger at a time */
+        memset(&A.fin, 0, sizeof A.fin);
+        A.fin.down = 1;
+        A.fin.dev = f->touchId;
+        A.fin.id = f->fingerId;
+        A.fin.x0 = x;
+        A.fin.y0 = A.fin.y = y;
+        A.fin.at = f->timestamp;
+        A.fin.since = A.t;
+        A.fin.caught = A.vel != 0;
+        A.vel = 0;
+        A.mouse_moved = 0;
+        A.mx = A.my = -1;                       /* the pointer is not on anything */
+        return;
+    }
+    if (!A.fin.down || f->touchId != A.fin.dev || f->fingerId != A.fin.id) return;
+    if (f->type == SDL_FINGERMOTION) {
+        if (!A.fin.moved) {
+            if (hypotf(x - A.fin.x0, y - A.fin.y0) < 9) return;
+            A.fin.moved = 1;
+            A.fin.scrolls = A.lw > 0 && A.fin.x0 >= A.lx && A.fin.x0 < A.lx + A.lw + 16 &&
+                            A.fin.y0 >= A.ly && A.fin.y0 < A.ly + A.lh;
+        }
+        float dy = A.fin.y - y, ms = (float)(f->timestamp - A.fin.at);
+        A.fin.y = y;
+        if (ms > 0) {
+            A.fin.v = 0.4f * A.fin.v + 0.6f * dy * 1000 / ms;
+            A.fin.at = f->timestamp;
+        }
+        if (A.fin.scrolls) A.pos += dy;
+        return;
+    }
+    /* lifted */
+    if (A.fin.scrolls && f->timestamp - A.fin.at < 80) A.vel = fmaxf(-3500, fminf(3500, A.fin.v));
+    if (!A.fin.moved && !A.fin.caught) { A.click = 1; A.click_x = A.fin.x0; A.click_y = A.fin.y0; }
+    A.fin.down = A.fin.scrolls = 0;
+}
 
 typedef struct { int dir; double next; } repeat;
 
@@ -1091,6 +1174,7 @@ int main(int argc, char **argv) {
     }
     SDL_SetHint(SDL_HINT_APP_NAME, "Ember Flasher");
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* see finger() */
     scale_hints();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS)) {
         fprintf(stderr, "Can't open a window: %s\n", SDL_GetError());
@@ -1210,7 +1294,15 @@ int main(int argc, char **argv) {
                 else if (e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_RIGHT) act = A_BACK;
                 break;
             case SDL_MOUSEWHEEL:
-                A.wheel += e.wheel.y;
+                d_pointer(&A.mx, &A.my);        /* it may not have moved since a tap */
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+                A.wheel += e.wheel.preciseY;    /* touchpads scroll in small steps */
+#else
+                A.wheel += (float)e.wheel.y;
+#endif
+                break;
+            case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP:
+                finger(&e.tfinger, win);
                 break;
             case SDL_DROPFILE:
                 if (A.scr != SCR_WORK && A.scr != SCR_RESULT && !job_busy()) {
